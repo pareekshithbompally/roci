@@ -12,6 +12,7 @@ pub enum ActivityKind {
     Import,
     Download,
     Indexing,
+    Routine,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -33,6 +34,7 @@ pub enum ActivityStage {
     Importing,
     Downloading,
     Indexing,
+    Running,
 }
 
 /// What a row's buttons do, Stop last.
@@ -179,6 +181,7 @@ impl From<api::ActivityKind> for ActivityKind {
             api::ActivityKind::Import => Self::Import,
             api::ActivityKind::Download => Self::Download,
             api::ActivityKind::Indexing => Self::Indexing,
+            api::ActivityKind::Routine => Self::Routine,
         }
     }
 }
@@ -205,6 +208,7 @@ impl From<api::ActivityStage> for ActivityStage {
             api::ActivityStage::Importing => Self::Importing,
             api::ActivityStage::Downloading => Self::Downloading,
             api::ActivityStage::Indexing => Self::Indexing,
+            api::ActivityStage::Running => Self::Running,
         }
     }
 }

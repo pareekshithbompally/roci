@@ -66,6 +66,9 @@ public final class ShellViewModel {
     public let upcoming: CalendarViewModel
     public let todos: TodosViewModel
     public let overview: OverviewViewModel
+    public let routines: RoutinesViewModel
+    /// Open at Login, offered with the first routine turned on.
+    public let loginOffer: LoginOffer
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel? {
@@ -113,6 +116,8 @@ public final class ShellViewModel {
         upcoming = CalendarViewModel(client: client, system: system)
         todos = TodosViewModel(client: client)
         overview = OverviewViewModel(client: client)
+        loginOffer = LoginOffer(system: system)
+        routines = RoutinesViewModel(client: client, loginOffer: loginOffer)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
 
@@ -207,9 +212,17 @@ public final class ShellViewModel {
         return model
     }
 
-    /// The chat for `destination` (`.newChat` or `.chat`): the same instance each time it is shown while it is kept.
+    /// The page of routine `id`: the same instance while it is kept.
+    public func routineModel(id: String) -> RoutineViewModel {
+        if let model = details.first(where: { $0.key == .routine(id) })?.routine { return model }
+        let model = RoutineViewModel(client: client, id: id)
+        keep(.routine(id), .routine(model))
+        return model
+    }
+
+    /// The chat for `destination` (`.newChat`, `.chat` or `.result`): the same instance each time it is shown while it is kept.
     public func chatModel(for destination: Destination) -> ChatViewModel {
-        if case .chat(let id) = destination {
+        if let id = destination.chatId {
             // A chat started from a meeting's or document's Ask is that same chat.
             if let model = details.first(where: { $0.key == .chat(id) || $0.chat?.sessionId == id })?.chat {
                 return model
@@ -246,13 +259,13 @@ public final class ShellViewModel {
 
     /// A detail kept in memory: which screen it is, and its model.
     private struct Detail {
-        /// A chat by id, a page's Ask chat, a meeting page, or a person's.
+        /// A chat by id, a page's Ask chat, a meeting page, a person's, or a routine's.
         enum Key: Equatable {
-            case chat(String), ask(Destination), meeting(String), entity(String)
+            case chat(String), ask(Destination), meeting(String), entity(String), routine(String)
         }
 
         enum Model {
-            case chat(ChatViewModel), meeting(MeetingViewModel), entity(EntityViewModel)
+            case chat(ChatViewModel), meeting(MeetingViewModel), entity(EntityViewModel), routine(RoutineViewModel)
         }
 
         let key: Key
@@ -261,6 +274,7 @@ public final class ShellViewModel {
         var chat: ChatViewModel? { if case .chat(let chat) = model { chat } else { nil } }
         var meeting: MeetingViewModel? { if case .meeting(let meeting) = model { meeting } else { nil } }
         var entity: EntityViewModel? { if case .entity(let entity) = model { entity } else { nil } }
+        var routine: RoutineViewModel? { if case .routine(let routine) = model { routine } else { nil } }
     }
 
     /// The kept chat under `key`.
@@ -318,11 +332,12 @@ public final class ShellViewModel {
     }
 
     private func isShown(_ detail: Detail, on destination: Destination?) -> Bool {
-        if let id = detail.chat?.sessionId, destination == .chat(id: id) { return true }
+        if let id = detail.chat?.sessionId, destination?.chatId == id { return true }
         switch (detail.key, destination) {
         case (.ask(let page), let open?): return page == open.item
         case (.meeting(let id), .meeting(let open)?): return id == open
         case (.entity(let id), .entity(let open)?): return id == open
+        case (.routine(let id), .routine(let open)?): return id == open
         default: return false
         }
     }
@@ -333,6 +348,7 @@ public final class ShellViewModel {
         let shown = destination?.section
         if shown != .dictations { dictations.trimToFirstPage() }
         if shown != .knowledge { knowledge.trimToFirstPage() }
+        if shown != .routines { routines.trimToFirstPage() }
         if shown != .library { gallery.trimToFirstPage() }
         if shown?.isAgenda != true || agendaTab != .todos { todos.trimToFirstPage() }
     }
@@ -383,9 +399,11 @@ public final class ShellViewModel {
     /// `destination` can show whole now: opened before, or nothing to read.
     private func isReady(_ destination: Destination) -> Bool {
         switch destination {
-        case .chat: !chatModel(for: destination).isLoading
+        case .chat, .result: !chatModel(for: destination).isLoading
         case .meeting(let id): !meetingModel(id: id).isOpening
         case .entity(let id): !entityModel(id: id).isOpening
+        case .routine(let id): !routineModel(id: id).isOpening
+        case .routines: routines.phase.stage != .loading
         case .knowledge: knowledge.phase.stage != .loading
         case .library: gallery.phase.stage != .loading
         case .dictations: dictations.phase.stage != .loading
@@ -396,9 +414,11 @@ public final class ShellViewModel {
     /// Reads `destination`'s first view.
     private func prepare(_ destination: Destination) async {
         switch destination {
-        case .chat: await chatModel(for: destination).prepare()
+        case .chat, .result: await chatModel(for: destination).prepare()
         case .meeting(let id): await meetingModel(id: id).prepare()
         case .entity(let id): await entityModel(id: id).reload()
+        case .routine(let id): await routineModel(id: id).reload()
+        case .routines: await routines.load()
         case .knowledge: await knowledge.load()
         case .library: await gallery.load()
         case .dictations: await dictations.load()
@@ -504,6 +524,7 @@ public final class ShellViewModel {
         ]
         let destinations: [(Destination, String, String)] =
             agendaTabs.map { (.agenda($0), AgendaCopy.tab($0), AgendaCopy.symbol($0)) } + [
+                (.routines, RoutinesCopy.title, RoutinesCopy.symbol),
                 (.knowledge, String(localized: "Knowledge"), "books.vertical"),
                 (.library, String(localized: "Gallery"), "photo.on.rectangle"),
                 (.dictations, String(localized: "Dictations"), "mic"),
@@ -659,10 +680,24 @@ public final class ShellViewModel {
     public func run(_ action: ActivityAction, on item: ActivityItem) async {
         switch action {
         case .pause, .resume: await togglePause()
-        case .stop: await stopRecording(saveForLater: false)
-        case .open: open(item.kind == .import ? .knowledge : .meeting(id: item.subjectId))
+        case .stop:
+            if item.kind == .routine { await stopRun(item.subjectId) } else { await stopRecording(saveForLater: false) }
+        case .open:
+            if item.kind == .routine {
+                if let chat = try? await client.getRun(id: item.subjectId).chatId { open(.result(chatId: chat)) }
+            } else {
+                open(item.kind == .import ? .knowledge : .meeting(id: item.subjectId))
+            }
         case .cancel, .retry: await activity.run(action, on: item)
         }
+    }
+
+    private func stopRun(_ id: String) async {
+        do {
+            try await client.stopRun(id: id)
+        } catch let error as ClientError {
+            notice = error
+        } catch {}
     }
 
     // MARK: History
@@ -731,14 +766,17 @@ public final class ShellViewModel {
         case .chatDeleted(let id):
             release { $0.key == .chat(id) || $0.chat?.sessionId == id }
             if destination == .chat(id: id) { destination = .newChat }
+            if destination == .result(chatId: id) { closePage() }
             recents.remove { $0.id == SessionItem.chatId(id) }
         case .notificationAnswered(_, "open", let userInfo):
-            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`, `dictation:<id>`, `todo:<id>`).
+            // A notice Roci posted opens what it is about (`meeting:<id>`, `chat:<id>`, `dictation:<id>`,
+            // `todo:<id>`, `result:<chat id>`).
             let target = userInfo["open"]?.split(separator: ":", maxSplits: 1).map(String.init) ?? []
             if target.count == 2 {
                 switch target[0] {
                 case "meeting": open(.meeting(id: target[1]))
                 case "chat": open(.chat(id: target[1]))
+                case "result": open(.result(chatId: target[1]))
                 case "dictation":
                     dictations.reveal(target[1])
                     open(.dictations)

@@ -108,6 +108,7 @@ extension ChatTool {
         case .meetingTools: .meetingTools
         case .todos: .todos
         case .settings: .settings
+        case .skills: .skills
         case .imageGeneration: .imageGeneration
         case .audioGeneration: .audioGeneration
         case .resultViews: .resultViews
@@ -136,6 +137,7 @@ extension DefaultModels {
         chatTools.meetingTools = value.chatTools.meetingTools
         chatTools.todos = value.chatTools.todos
         chatTools.settings = value.chatTools.settings
+        chatTools.skills = value.chatTools.skills
         chatTools.imageGeneration = value.chatTools.imageGeneration
         chatTools.audioGeneration = value.chatTools.audioGeneration
         chatTools.resultViews = value.chatTools.resultViews
@@ -178,6 +180,7 @@ extension NotificationKind {
         case .chatReplies: self = .chatReplies
         case .todoReminders: self = .todoReminders
         case .dictations: self = .dictations
+        case .routineResults: self = .routineResults
         }
     }
 
@@ -191,6 +194,7 @@ extension NotificationKind {
         case .chatReplies: .chatReplies
         case .todoReminders: .todoReminders
         case .dictations: .dictations
+        case .routineResults: .routineResults
         }
     }
 }
@@ -205,6 +209,7 @@ extension NotificationSettings {
                     .recordingReady: p.recordingReady, .hexImports: p.hexImports,
                     .modelDownloads: p.modelDownloads, .chatReplies: p.chatReplies,
                     .todoReminders: p.todoReminders, .dictations: p.dictations,
+                    .routineResults: p.routineResults,
                 ],
                 meetingLeadMinutes: Int(p.meetingLeadMinutes)
             ),

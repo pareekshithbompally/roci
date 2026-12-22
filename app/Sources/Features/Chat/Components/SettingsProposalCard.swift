@@ -34,7 +34,7 @@ struct SettingsProposalCard: View {
             if isWaiting { keys }
         } choices: {
             if isWaiting {
-                Button(String(localized: "Not Now")) { onAnswer(false, ProposalEdits()) }
+                Button(SharedCopy.notNow) { onAnswer(false, ProposalEdits()) }
                 Button(confirm) { onAnswer(true, edits) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!canApply)

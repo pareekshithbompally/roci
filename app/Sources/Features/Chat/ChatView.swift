@@ -63,7 +63,9 @@ public struct ChatView: View {
 
     public var body: some View {
         page.measuresWidthClass($widthClass)
-            .modifier(ChatSurface(actions: actions, artifacts: model.artifacts, widthClass: widthClass))
+            .modifier(ChatSurface(model: model, actions: actions, widthClass: widthClass))
+            // Only while it shows: a run that ends out of sight stays a new result.
+            .task(id: model.run?.status) { await model.noteRunSeen() }
             .sheet(item: $model.pendingAttach) { pending in
                 AddFilesSheet(pending, onCancel: { model.pendingAttach = nil }) { keep, pictures in
                     model.confirmAttach(keep: keep, pictures: pictures)
@@ -133,10 +135,14 @@ public struct ChatView: View {
 
     private var composerColumn: some View {
         VStack(spacing: Spacing.small) {
-            ComposerRequest(model: model, openSettings: openSettings)
-            ChatComposer(
-                model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
-                openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
+            // A run at work takes no questions yet.
+            if model.run?.status.isLive != true {
+                if let run = model.run, !model.isRunReplied { RunNotice(run: run) { Task { await model.retryRun() } } }
+                ComposerRequest(model: model, openSettings: openSettings)
+                ChatComposer(
+                    model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
+                    openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
+            }
         }
         .pageColumn()
         .onGeometryChange(for: CGFloat.self) {
@@ -196,6 +202,13 @@ public struct ChatView: View {
                         .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
                         .holdsPlace(turn.id)
                 }
+                if let run = model.run, run.status.isLive {
+                    HStack(spacing: Spacing.small) {
+                        ProgressView().controlSize(.small).frame(width: IconSize.rowGlyph)
+                        ShimmerText(RoutinesCopy.headline(run)).font(Typography.callout)
+                    }
+                    .padding(.top, Layout.turnGap)
+                }
                 if let failure = model.failure {
                     FailureNote(
                         failure.text,
@@ -250,7 +263,7 @@ public struct ChatView: View {
     private var outline: Outline {
         Outline(
             model.turns.enumerated().compactMap { index, turn in
-                guard turn.isUser else { return nil }
+                guard turn.isUser, !turn.isRunTask else { return nil }
                 let title = turn.text.split(whereSeparator: \.isNewline).first?.trimmingCharacters(in: .whitespaces)
                 guard let title, !title.isEmpty else { return nil }
                 let replies = model.turns[(index + 1)...].prefix { !$0.isUser }
@@ -332,19 +345,32 @@ extension ChatViewModel {
 
 /// A chat page's chrome: its ⋯ menu, and its artifacts in the side pane; a chat in the side pane (no `actions`) has none.
 private struct ChatSurface: ViewModifier {
+    let model: ChatViewModel
     let actions: SessionActions?
-    let artifacts: ArtifactViewModel
     let widthClass: WidthClass
     /// The arrivals already answered, so one answered is not answered again when the chat comes back on screen.
     @State private var answered: Int
     @Environment(\.sidePane) private var sidePane
 
-    init(actions: SessionActions?, artifacts: ArtifactViewModel, widthClass: WidthClass) {
+    init(model: ChatViewModel, actions: SessionActions?, widthClass: WidthClass) {
+        self.model = model
         self.actions = actions
-        self.artifacts = artifacts
         self.widthClass = widthClass
-        _answered = State(initialValue: artifacts.arrivals)
+        _answered = State(initialValue: model.artifacts.arrivals)
     }
+
+    private var artifacts: ArtifactViewModel { model.artifacts }
+
+    /// A result says when it ran and what waits, and stops while it runs; every chat offers its artifacts.
+    private var surface: PageSurface {
+        let isRunning = model.run?.status.isLive == true
+        return PageSurface(
+            subtitle: model.run.map(RoutinesCopy.resultSubtitle),
+            actions: isRunning ? [SurfaceAction(Self.stop, title: RoutinesCopy.stop, systemImage: "stop")] : [],
+            pane: artifacts.list.isEmpty ? [] : [.artifacts])
+    }
+
+    private static let stop = "stopRun"
 
     /// A reply just made an artifact and the page has offered its pane, in whichever order the two happened.
     private var hasArrival: Bool {
@@ -353,7 +379,8 @@ private struct ChatSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         if let actions {
-            content.pageSurface(PageSurface(pane: artifacts.list.isEmpty ? [] : [.artifacts])) { _ in
+            content.pageSurface(surface) { event in
+                if event == .action(Self.stop) { Task { await model.stopRun() } }
             } accessory: {
                 Menu {
                     actions

@@ -7,6 +7,7 @@ use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
 use roci_ai::tools::{AppleResult, ToolMedia, ToolResultMeta};
 use roci_core::knowledge::EntityHit;
 use roci_core::models::registry::keys::ModelRef;
+use roci_core::routines::runs::Run;
 use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -18,12 +19,17 @@ use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pret
 /// What a tool call stopped before it finished is saved with: the model reads it on the next turn.
 pub(crate) const STOPPED_TOOL_TEXT: &str = "Stopped before it finished.";
 
+/// In a message's metadata: a routine's run was told it; the user never wrote it.
+pub(crate) const RUN_TASK_KEY: &str = "runTask";
+
 /// A message as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChatMessageView {
     pub id: String,
     /// `user` or `model`.
     pub role: String,
+    /// What a routine's run was told, not something the user wrote.
+    pub is_run_task: bool,
     /// The words, without thinking or tool calls.
     pub text: String,
     pub parts: Vec<MessagePart>,
@@ -291,17 +297,20 @@ pub struct ChatThread {
     pub last_message_at: i64,
     /// The model its next reply runs on (`Backend::get_chat`); None until a reply has gone through.
     pub model: Option<ModelRef>,
+    /// The routine's run this chat is the result of.
+    pub run: Option<Run>,
 }
 
 impl ChatThread {
     /// The header of `chat`, whose model is `model`.
-    pub(crate) fn new(chat: ChatRow, model: Option<ModelRef>) -> Self {
+    pub(crate) fn new(chat: ChatRow, model: Option<ModelRef>, run: Option<Run>) -> Self {
         Self {
             id: chat.id.0,
             title: chat.title,
             meeting_id: chat.meeting_id.map(|id| id.0),
             last_message_at: chat.last_message_at,
             model,
+            run,
         }
     }
 }
@@ -418,6 +427,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
     ChatMessageView {
         id: id.to_string(),
         role: role.to_string(),
+        is_run_task: metadata.get(RUN_TASK_KEY).and_then(Value::as_bool).unwrap_or(false),
         text: words(&shown),
         provider: text_of("provider"),
         model: text_of("model"),

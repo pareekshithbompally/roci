@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// What "@" and "/" offer by the composer: meetings and Knowledge files to add as context, saved prompts to write in.
+/// What "@" and "/" offer by the composer: meetings and Knowledge files to add as context, skills to write in.
 struct ComposerCompletions: View {
     @Bindable var model: ChatViewModel
 
@@ -30,7 +30,7 @@ extension ChatViewModel.Completion: ResultItem {
         switch self {
         case .meeting(let meeting): meeting.title
         case .file(let file): file.name
-        case .prompt(let prompt): prompt.name
+        case .skill(let skill): skill.name
         }
     }
 
@@ -38,7 +38,7 @@ extension ChatViewModel.Completion: ResultItem {
         switch self {
         case .meeting: SessionSymbol.meeting
         case .file(let file): SessionSymbol.of(mediaType: file.mediaType, isNote: file.isNote)
-        case .prompt: "text.quote"
+        case .skill: SkillsCopy.symbol
         }
     }
 }

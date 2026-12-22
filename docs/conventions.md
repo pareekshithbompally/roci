@@ -68,7 +68,7 @@ Client's platform protocols, which LocalClient adapts (ADR 0020).
 
 ## crates/core modules (these names only)
 store, search, knowledge, memories, sessions, meetings, recording,
-transcription, speech, models, library, secrets, settings, integrations,
+transcription, speech, models, library, skills, routines, secrets, settings, integrations,
 events, error
 
 ## crates/ai modules

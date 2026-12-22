@@ -19,7 +19,36 @@ struct TurnRow: View, Equatable {
     }
 
     var body: some View {
-        if turn.isUser { question } else { reply }
+        if turn.isRunTask {
+            // Part of the work, shown with it.
+            if showToolActivity { runTask }
+        } else if turn.isUser {
+            question
+        } else {
+            reply
+        }
+    }
+
+    private var runTask: some View {
+        DisclosureGroup(isExpanded: openBinding(step: "task")) {
+            Text(turn.text)
+                .font(Typography.callout)
+                .foregroundStyle(Palette.secondaryText)
+                .textSelection(.enabled)
+        } label: {
+            ActivityLabel(RoutinesCopy.instructionsGiven, glyph: .symbol(SkillsCopy.symbol), running: false) {
+                EmptyView()
+            }
+        }
+        .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
+    }
+
+    /// The reply; a failed run's reason is in the notice over the composer, not here too.
+    private var shown: ChatTurn {
+        guard isLast, model.run?.status == .failed else { return turn }
+        var shown = turn
+        shown.error = nil
+        return shown
     }
 
     /// A question reads its documents' index states only when it sent some.
@@ -32,7 +61,7 @@ struct TurnRow: View, Equatable {
 
     private var reply: some View {
         ReplyView(
-            turn: turn, live: turn.isStreaming ? model.live : nil,
+            turn: shown, live: turn.isStreaming ? model.live : nil,
             spoken: model.readingAloud == turn.id ? model.spoken : nil, model: model.replyModel(of: turn),
             suggestions: isLast ? model.suggestions : [], readAloud: readAloud, showToolActivity: showToolActivity,
             fileURL: model.fileURL(path:), artifact: model.artifacts.artifact(path:),

@@ -72,6 +72,17 @@ extension MockClient {
         state.memories["memory-role"] = Memory(
             id: "memory-role", text: "Leads the launch team.", source: "user", pinned: true, createdAt: now,
             updatedAt: now)
+        state.skills = [
+            Skill(
+                id: "skill-digest", name: "Customer Digest",
+                description: "Sums up what customers asked for this week. Use for customer updates.",
+                body: "Goal\nTell me what customers asked for this week."),
+            Skill(id: "skill-status", name: "Status Update", body: "Write my weekly status update.", enabled: false),
+            Skill(
+                id: "app-weekly-review", name: "Weekly Review",
+                description: "Shows what a week decided and what it dropped. Use for a weekly review.",
+                body: "Goal\nShow what this week settled and what it dropped.", source: .app),
+        ]
         addDemoEntities(to: &state, standup: standup, review: review)
         let prompts = ["A lighthouse at dusk, copper light on the water", "A fox in fresh snow", "A city map in ink"]
         for index in 0..<12 {
@@ -111,6 +122,7 @@ extension MockClient {
         state.codingAgents = [CodingAgentKind.claudeCode, .codex].map {
             CodingAgent(id: $0, installed: true, registration: .none, configPath: "~/.\($0.rawValue)", available: true)
         }
+        state.addDemoRoutines(now: now)
         return MockClient(state: state)
     }
 

@@ -12,6 +12,11 @@ public enum Destination: Hashable, Sendable {
     case agenda(AgendaTab)
     /// A person, organization or project: pushed over where its name was clicked.
     case entity(id: String)
+    case routines
+    /// A routine: pushed over the list.
+    case routine(id: String)
+    /// A routine run's result, by its chat: pushed over where it was opened (its routine, the Overview).
+    case result(chatId: String)
     case knowledge
     case library
     /// An image, by its app path (its asset's key): pushed over where it was opened (the Gallery, a chat).
@@ -25,11 +30,20 @@ public enum Destination: Hashable, Sendable {
         if case .document(let path, _) = self { .document(path: path, page: nil) } else { self }
     }
 
-    /// A page pushed over the screen it was opened from (Back returns there): a document, an image, an artifact, a person.
+    /// A page pushed over the screen it was opened from (Back returns there): a document, an image, an artifact, a person,
+    /// a routine, a result.
     public var isPushed: Bool {
         switch self {
-        case .document, .image, .artifact, .entity: true
+        case .document, .image, .artifact, .entity, .routine, .result: true
         default: false
+        }
+    }
+
+    /// The saved chat it shows, as a chat or as a result.
+    var chatId: String? {
+        switch self {
+        case .chat(let id), .result(chatId: let id): id
+        default: nil
         }
     }
 
@@ -44,6 +58,7 @@ public enum Destination: Hashable, Sendable {
         case .document: .knowledge
         case .image, .artifact: .library
         case .entity: .agenda(.people)
+        case .routine, .result: .routines
         default: self
         }
     }

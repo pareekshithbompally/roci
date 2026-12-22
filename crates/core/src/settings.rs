@@ -9,6 +9,7 @@ pub mod notification_prefs;
 pub mod patch;
 pub mod personalization;
 pub mod providers;
+pub mod routines;
 pub mod storage;
 pub mod values;
 
@@ -24,6 +25,7 @@ use integrations::{IntegrationChange, IntegrationKind};
 use notification_prefs::NotificationsChange;
 use patch::{Patch, write_patches};
 use providers::{ProviderChange, ProviderRow, ProviderRowEdit, ProviderUpsertInput};
+use routines::RoutineSettingsChange;
 use values::{SettingValues, SettingsSetInput, read_setting_values};
 
 /// Every saved setting, each value's JSON read.
@@ -49,6 +51,11 @@ pub async fn update_settings(
 }
 
 pub async fn update_general(store: &Store, change: GeneralChange) -> Result<()> {
+    update_settings(store, move |_| change.to_patches()).await?;
+    Ok(())
+}
+
+pub async fn update_routine_settings(store: &Store, change: RoutineSettingsChange) -> Result<()> {
     update_settings(store, move |_| change.to_patches()).await?;
     Ok(())
 }
@@ -567,7 +574,6 @@ mod tests {
             "responses": { "length": "brief" },
             "customInstructions": "Be short.",
             "templates": { "chatStyle": "Plain." },
-            "savedPrompts": [{ "id": "p1", "name": "Recap", "prompt": "Recap this." }],
             "memory": { "enabled": false },
             "vocabulary": [{ "term": "Roci", "soundsLike": ["rocky", "roach"] }],
             "recognitionBoost": "strong",

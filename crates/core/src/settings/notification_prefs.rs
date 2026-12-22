@@ -21,12 +21,14 @@ pub enum NotificationKind {
     ModelDownloads,
     ChatReplies,
     TodoReminders,
+    /// A routine's run ended with something to say.
+    RoutineResults,
     /// A dictation made outside the app that couldn't be pasted.
     Dictations,
 }
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 8] = [
+    pub const ALL: [NotificationKind; 9] = [
         NotificationKind::MeetingReminders,
         NotificationKind::DetectedCalls,
         NotificationKind::RecordingReady,
@@ -34,6 +36,7 @@ impl NotificationKind {
         NotificationKind::ModelDownloads,
         NotificationKind::ChatReplies,
         NotificationKind::TodoReminders,
+        NotificationKind::RoutineResults,
         NotificationKind::Dictations,
     ];
 
@@ -47,6 +50,7 @@ impl NotificationKind {
             NotificationKind::ModelDownloads => "modelDownloads",
             NotificationKind::ChatReplies => "chatReplies",
             NotificationKind::TodoReminders => "todoReminders",
+            NotificationKind::RoutineResults => "routineResults",
             NotificationKind::Dictations => "dictations",
         }
     }
@@ -63,6 +67,7 @@ pub struct NotificationPrefs {
     pub model_downloads: bool,
     pub chat_replies: bool,
     pub todo_reminders: bool,
+    pub routine_results: bool,
     pub dictations: bool,
     pub meeting_lead_minutes: u32,
 }
@@ -77,6 +82,7 @@ impl Default for NotificationPrefs {
             model_downloads: true,
             chat_replies: true,
             todo_reminders: true,
+            routine_results: true,
             dictations: true,
             meeting_lead_minutes: DEFAULT_MEETING_LEAD_MINUTES,
         }
@@ -93,6 +99,7 @@ impl NotificationPrefs {
             NotificationKind::ModelDownloads => self.model_downloads,
             NotificationKind::ChatReplies => self.chat_replies,
             NotificationKind::TodoReminders => self.todo_reminders,
+            NotificationKind::RoutineResults => self.routine_results,
             NotificationKind::Dictations => self.dictations,
         }
     }

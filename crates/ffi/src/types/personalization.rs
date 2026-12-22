@@ -1,4 +1,4 @@
-//! Settings › Personalization: the profile, responses, templates, saved prompts, memory's switch, speech, and Model Tuning.
+//! Settings › Personalization: the profile, responses, templates, memory's switch, speech, and Model Tuning.
 
 use roci_ai::prompts::personalization as prompts;
 use roci_core::models::catalog as core_catalog;
@@ -15,7 +15,6 @@ pub struct Personalization {
     pub format: ResponseFormat,
     pub custom_instructions: String,
     pub templates: Vec<PromptTemplate>,
-    pub saved_prompts: Vec<SavedPrompt>,
     pub memory_enabled: bool,
     pub vocabulary: Vec<VocabularyTerm>,
     pub recognition_boost: RecognitionBoost,
@@ -42,15 +41,6 @@ impl From<roci_api::PersonalizationView> for Personalization {
                     edited: t.edited,
                     text: t.text,
                     default_text: t.default_text,
-                })
-                .collect(),
-            saved_prompts: view
-                .saved_prompts
-                .into_iter()
-                .map(|p| SavedPrompt {
-                    id: p.id,
-                    name: p.name,
-                    prompt: p.prompt,
                 })
                 .collect(),
             memory_enabled: view.memory_enabled,
@@ -88,13 +78,6 @@ pub struct PromptTemplate {
     /// The text in use: the user's, or the default for the current responses.
     pub text: String,
     pub default_text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SavedPrompt {
-    pub id: String,
-    pub name: String,
-    pub prompt: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -198,15 +181,6 @@ pub enum PersonalizationChange {
         id: PromptTemplateId,
         text: Option<String>,
     },
-    /// nil id: a new prompt.
-    SavePrompt {
-        id: Option<String>,
-        name: String,
-        prompt: String,
-    },
-    DeletePrompt {
-        id: String,
-    },
     SetMemoryEnabled {
         on: bool,
     },
@@ -279,8 +253,6 @@ impl From<PersonalizationChange> for roci_api::PersonalizationChange {
             P::SetFormat { format } => Self::SetFormat(format.into()),
             P::SetCustomInstructions { text } => Self::SetCustomInstructions(text),
             P::SetTemplate { id, text } => Self::SetTemplate { id: id.into(), text },
-            P::SavePrompt { id, name, prompt } => Self::SavePrompt { id, name, prompt },
-            P::DeletePrompt { id } => Self::DeletePrompt(id),
             P::SetMemoryEnabled { on } => Self::SetMemoryEnabled(on),
             P::SaveTerm {
                 previous,
@@ -330,8 +302,6 @@ pub enum PersonalizationProblem {
     SpellingHasComma,
     TooManyTerms { max: u32 },
     DuplicateTerm { term: String },
-    PromptNeedsNameAndText,
-    TooManyPrompts { max: u32 },
 }
 
 impl From<roci_api::PersonalizationProblem> for PersonalizationProblem {
@@ -345,8 +315,6 @@ impl From<roci_api::PersonalizationProblem> for PersonalizationProblem {
             P::SpellingHasComma => Self::SpellingHasComma,
             P::TooManyTerms { max } => Self::TooManyTerms { max },
             P::DuplicateTerm { term } => Self::DuplicateTerm { term },
-            P::PromptNeedsNameAndText => Self::PromptNeedsNameAndText,
-            P::TooManyPrompts { max } => Self::TooManyPrompts { max },
         }
     }
 }

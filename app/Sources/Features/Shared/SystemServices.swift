@@ -25,6 +25,9 @@ public protocol SystemServices: AnyObject {
     func isRunning(bundleId: String) -> Bool
     /// The app's own icon, for an integration's row; nil when it isn't installed.
     func icon(bundleId: String) -> Image?
+    /// macOS opens the app when the user logs in.
+    var opensAtLogin: Bool { get }
+    func setOpensAtLogin(_ on: Bool) throws
     /// Software Update can start a check now (false while one runs).
     var canCheckForUpdates: Bool { get }
     /// Checks for a newer version and offers it (Sparkle on the Mac).

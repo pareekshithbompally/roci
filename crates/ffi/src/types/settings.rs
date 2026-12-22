@@ -256,6 +256,7 @@ pub struct ChatTools {
     pub apple_notes: bool,
     pub apple_calendar: bool,
     pub settings: bool,
+    pub skills: bool,
     /// MCP tools switched off, by their tool key.
     pub disabled_mcp_tools: Vec<String>,
 }
@@ -273,6 +274,7 @@ impl From<default_models::ChatTools> for ChatTools {
             apple_notes: tools.apple_notes,
             apple_calendar: tools.apple_calendar,
             settings: tools.settings,
+            skills: tools.skills,
             disabled_mcp_tools: tools.disabled_mcp_tools,
         }
     }
@@ -291,6 +293,7 @@ pub enum ChatTool {
     AppleNotes,
     AppleCalendar,
     Settings,
+    Skills,
 }
 
 impl From<ChatTool> for default_models::ChatTool {
@@ -306,6 +309,7 @@ impl From<ChatTool> for default_models::ChatTool {
             ChatTool::AppleNotes => Self::AppleNotes,
             ChatTool::AppleCalendar => Self::AppleCalendar,
             ChatTool::Settings => Self::Settings,
+            ChatTool::Skills => Self::Skills,
         }
     }
 }
@@ -435,6 +439,7 @@ pub enum NotificationKind {
     ChatReplies,
     TodoReminders,
     Dictations,
+    RoutineResults,
 }
 
 impl From<notification_prefs::NotificationKind> for NotificationKind {
@@ -449,6 +454,7 @@ impl From<notification_prefs::NotificationKind> for NotificationKind {
             Core::ChatReplies => Self::ChatReplies,
             Core::TodoReminders => Self::TodoReminders,
             Core::Dictations => Self::Dictations,
+            Core::RoutineResults => Self::RoutineResults,
         }
     }
 }
@@ -464,6 +470,7 @@ impl From<NotificationKind> for notification_prefs::NotificationKind {
             NotificationKind::ChatReplies => Self::ChatReplies,
             NotificationKind::TodoReminders => Self::TodoReminders,
             NotificationKind::Dictations => Self::Dictations,
+            NotificationKind::RoutineResults => Self::RoutineResults,
         }
     }
 }
@@ -479,6 +486,7 @@ pub struct NotificationPrefs {
     pub chat_replies: bool,
     pub todo_reminders: bool,
     pub dictations: bool,
+    pub routine_results: bool,
     pub meeting_lead_minutes: u32,
 }
 
@@ -493,6 +501,7 @@ impl From<notification_prefs::NotificationPrefs> for NotificationPrefs {
             chat_replies: prefs.chat_replies,
             todo_reminders: prefs.todo_reminders,
             dictations: prefs.dictations,
+            routine_results: prefs.routine_results,
             meeting_lead_minutes: prefs.meeting_lead_minutes,
         }
     }
@@ -871,6 +880,7 @@ pub enum SettingKey {
     Onboarding,
     Haptics,
     SilenceCheckMinutes,
+    Routines,
 }
 
 impl From<roci_core::settings::SettingKey> for SettingKey {
@@ -911,6 +921,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::Onboarding => Self::Onboarding,
             K::Haptics => Self::Haptics,
             K::SilenceCheckMinutes => Self::SilenceCheckMinutes,
+            K::Routines => Self::Routines,
         }
     }
 }

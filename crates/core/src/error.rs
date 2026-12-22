@@ -49,6 +49,9 @@ pub enum Error {
     ArtifactChanged { current: u32 },
     #[error("invalid input: {0}")]
     InvalidInput(String),
+    /// It can't be deleted while these use it (their names, joined by commas).
+    #[error("in use by {0}")]
+    InUse(String),
     #[error("constraint failed: {0}")]
     Constraint(String),
     #[error("database: {0}")]
@@ -94,6 +97,7 @@ impl Error {
             Error::Conflict(_) => "conflict",
             Error::ArtifactChanged { .. } => "artifact_changed",
             Error::InvalidInput(_) => "invalid_input",
+            Error::InUse(_) => "in_use",
             Error::Constraint(_) => "constraint",
             Error::Database(_) => "database",
             Error::NewerData { .. } => "newer_data",

@@ -3,7 +3,7 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::chart as ai_chart;
 
-use super::{CalendarEvent, EntityHit, ModelRef, ProposedWrite, TokenUsage, WebSource, convert_all};
+use super::{CalendarEvent, EntityHit, ModelRef, ProposedWrite, RoutineRun, TokenUsage, WebSource, convert_all};
 use crate::ApiError;
 
 /// A chat's header: its row and the model it keeps (its messages: `get_chat_messages`).
@@ -15,6 +15,8 @@ pub struct ChatThread {
     pub last_message_at: i64,
     /// The model the chat keeps; None until a reply has gone through.
     pub model: Option<ModelRef>,
+    /// The routine's run whose result this chat is.
+    pub run: Option<RoutineRun>,
 }
 
 impl From<roci_api::ChatThread> for ChatThread {
@@ -25,6 +27,7 @@ impl From<roci_api::ChatThread> for ChatThread {
             meeting_id: chat.meeting_id,
             last_message_at: chat.last_message_at,
             model: chat.model.map(Into::into),
+            run: chat.run.map(Into::into),
         }
     }
 }
@@ -54,6 +57,8 @@ pub struct ChatMessageView {
     pub id: String,
     /// `user` or `model`.
     pub role: String,
+    /// What a routine's run was asked, not words of the user's.
+    pub is_run_task: bool,
     /// The words, without thinking or tool calls.
     pub text: String,
     pub parts: Vec<MessagePart>,
@@ -142,6 +147,7 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
         Self {
             id: message.id,
             role: message.role,
+            is_run_task: message.is_run_task,
             text: message.text,
             parts: convert_all(message.parts),
             provider: message.provider,

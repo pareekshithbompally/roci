@@ -38,6 +38,7 @@ extension SettingKey {
             case .onboarding: .onboarding
             case .haptics: .haptics
             case .silenceCheckMinutes: .silenceCheckMinutes
+            case .routines: .routines
             }
     }
 }

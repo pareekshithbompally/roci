@@ -24,6 +24,13 @@ public enum AppEvent: Sendable, Hashable {
     case todosChanged(todoIds: [String])
     /// People, organizations, projects or the memories about them changed other than with a meeting: read them again.
     case entitiesChanged
+    /// Skills were added, changed or deleted: read them again.
+    case skillsChanged
+    /// Routines were added, changed or deleted: read them again.
+    case routinesChanged
+    /// A routine's run was queued, moved on or ended: read it again.
+    case runChanged(runId: String, routineId: String)
+    case summaryReady(meetingId: String)
     case callOfferWithdrawn(bundleId: String)
     case chatSaved(sessionId: String)
     case chatDeleted(sessionId: String)

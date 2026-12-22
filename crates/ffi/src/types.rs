@@ -17,8 +17,10 @@ mod personalization;
 mod platform;
 mod recording;
 mod reply;
+mod routines;
 mod sessions;
 mod settings;
+mod skills;
 mod usage;
 
 pub use activity::*;
@@ -38,8 +40,10 @@ pub use personalization::*;
 pub use platform::*;
 pub use recording::*;
 pub use reply::*;
+pub use routines::*;
 pub use sessions::*;
 pub use settings::*;
+pub use skills::*;
 pub use usage::*;
 
 /// Every item of a list, converted.

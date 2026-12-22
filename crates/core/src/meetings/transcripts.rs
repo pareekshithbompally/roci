@@ -197,6 +197,8 @@ pub struct SummarySaveInput {
 pub struct SummarySaved {
     pub replaced_todo_ids: Vec<TodoId>,
     pub new_todo_ids: Vec<TodoId>,
+    /// The meeting had no summary before.
+    pub is_first: bool,
 }
 
 /// Writes a meeting's transcript and moves the meeting to `transcribed`; a redo keeps the version it replaces.
@@ -250,6 +252,11 @@ pub(crate) fn write_summary(tx: &Connection, input: &SummarySaveInput) -> Result
     if is_redoing(tx, &input.meeting_id)? {
         keep_version(tx, &input.meeting_id)?;
     }
+    let had_summary: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM summaries WHERE meeting_id = ?1)",
+        [&input.meeting_id],
+        |row| row.get(0),
+    )?;
     tx.execute(
         "INSERT INTO summaries (meeting_id, overview, data, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?4)
@@ -308,6 +315,7 @@ pub(crate) fn write_summary(tx: &Connection, input: &SummarySaveInput) -> Result
     Ok(SummarySaved {
         replaced_todo_ids: removed,
         new_todo_ids: added,
+        is_first: !had_summary,
     })
 }
 

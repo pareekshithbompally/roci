@@ -2,12 +2,12 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › Personalization: Prompts, Saved Prompts, Memory, Speech & Vocabulary and Model Tuning.
+/// Settings › Personalization: Prompts, Skills, Memory, Speech & Vocabulary and Model Tuning.
 @Observable @MainActor
 public final class PersonalizationViewModel {
     /// Where the pane's rows lead.
     public enum Route: Hashable, Sendable {
-        case prompts, savedPrompts, memory, speech, languages, modelTuning
+        case prompts, skills, memory, speech, languages, modelTuning
     }
 
     public private(set) var settings = Personalization()
@@ -18,12 +18,14 @@ public final class PersonalizationViewModel {
     public private(set) var tuningLoaded = false
     public private(set) var restartPending = false
     public let saving = SaveTracker()
+    public let skills: SkillsViewModel
 
     let client: any BackendClient
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient) {
         self.client = client
+        skills = SkillsViewModel(client: client)
     }
 
     public func load() async {
@@ -35,6 +37,7 @@ public final class PersonalizationViewModel {
             self.memories = (try? await memories) ?? self.memories
         }
         await refreshUser()
+        await skills.load()
     }
 
     private func refresh() async {
@@ -150,8 +153,6 @@ enum PersonalizationWords {
         case .spellingHasComma: String(localized: "A spelling to remember can’t have a comma in it.")
         case .tooManyTerms(let max): String(localized: "Your vocabulary holds at most \(max) terms.")
         case .duplicateTerm(let term): String(localized: "“\(term)” is already in your vocabulary.")
-        case .promptNeedsNameAndText: String(localized: "A saved prompt needs a name and a prompt.")
-        case .tooManyPrompts(let max): String(localized: "You can save at most \(max) prompts.")
         }
     }
 

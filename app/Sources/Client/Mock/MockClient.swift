@@ -3,7 +3,7 @@ import Synchronization
 
 /// `BackendClient` in memory, for tests, previews and the app's `--mock` mode.
 public final class MockClient: BackendClient {
-    private let store: Mutex<MockState>
+    let store: Mutex<MockState>
     private let subscribers = Mutex<[UUID: AsyncStream<AppEvent>.Continuation]>([:])
     private let levelReaders = Mutex<[UUID: AsyncStream<DictationLevels>.Continuation]>([:])
     /// Where a held `startDictation` waits (`MockState.dictationHoldsStart`).
@@ -29,7 +29,7 @@ public final class MockClient: BackendClient {
     }
 
     /// Records the call and throws when a failure was queued for it.
-    private func enter(_ name: String = #function) throws {
+    func enter(_ name: String = #function) throws {
         let method = String(name.prefix { $0 != "(" })
         let failure = store.withLock { state -> ClientError? in
             state.calls.append(method)
@@ -43,7 +43,7 @@ public final class MockClient: BackendClient {
         store.withLock { $0.calls.append(method) }
     }
 
-    private func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
+    func notFound(_ what: String) -> ClientError { ClientError(code: .notFound, detail: "\(what) not found") }
 
     /// The demo's reply, in the uneven chunks a model streams.
     static let demoReply: [String] = {
@@ -253,7 +253,7 @@ public final class MockClient: BackendClient {
         return proposal
     }
 
-    private func findProposal(messageId: String, callId: String) throws -> Proposal {
+    func findProposal(messageId: String, callId: String) throws -> Proposal {
         let parts = store.withLock { $0.chatMessages.values.joined().first { $0.id == messageId }?.parts ?? [] }
         let proposed = parts.lazy.compactMap { part -> Proposal? in
             if case .tool(let call) = part, call.id == callId { call.output?.meta?.proposal } else { nil }
@@ -268,7 +268,7 @@ public final class MockClient: BackendClient {
         try enter()
         let all = store.withLock { state -> [SessionItem] in
             let meetings = state.meetings.values.map { SessionItem.meeting($0.row) }
-            let chats = state.chats.values.map { SessionItem.chat(Self.summary($0, in: state)) }
+            let chats = state.listedChats.map { SessionItem.chat(Self.summary($0, in: state)) }
             return meetings + chats
         }
         let words = filter.words?.map { $0.lowercased() } ?? []
@@ -302,7 +302,7 @@ public final class MockClient: BackendClient {
 
     public func countItems() async throws -> ItemCounts {
         try enter()
-        return store.withLock { ItemCounts(meetings: $0.meetings.count, chats: $0.chats.count) }
+        return store.withLock { ItemCounts(meetings: $0.meetings.count, chats: $0.listedChats.count) }
     }
 
     public func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage {
@@ -931,11 +931,13 @@ public final class MockClient: BackendClient {
                 if case .failed = $0.phase { true } else { false }
             }
             let late = mine.filter { $0.section == .overdue }
+            let results = state.routineRuns.filter { $0.chatId != nil && (!$0.seen || $0.waiting > 0) }
             return Overview(
-                late: late, dueToday: mine.filter { $0.section == .today }, failed: failed,
+                results: results, late: late, dueToday: mine.filter { $0.section == .today }, failed: failed,
                 waiting: theirs.keys.sorted().map { WaitingOn(owner: $0, todos: theirs[$0] ?? []) },
                 discussed: Array(state.entities.values.map(\.entity).sorted { $0.meetings > $1.meetings }.prefix(6)),
-                needsYou: late.count + failed.count, calendar: week.enabled ? .shown : .off,
+                needsYou: late.count + failed.count + results.count { $0.waiting > 0 },
+                calendar: week.enabled ? .shown : .off,
                 next: next.map { NextUp(meeting: $0, briefs: briefs) },
                 laterToday: meetings.filter { $0.event.startMs < tomorrow },
                 thisWeek: meetings.filter { $0.event.startMs >= tomorrow })
@@ -1461,7 +1463,63 @@ public final class MockClient: BackendClient {
 
     public func getAppleIntelligenceStatus() async -> OnDeviceAvailability { store.withLock { $0.appleIntelligence } }
 
-    // MARK: MCP
+    // MARK: Skills
+
+    public func listSkills() async throws -> [Skill] {
+        try enter()
+        return store.withLock { $0.skills }
+    }
+
+    /// Keeps the list in step; no rules (the canned problem, when set, comes back instead).
+    public func saveSkill(_ draft: SkillDraft) async throws -> SkillProblem? {
+        try enter()
+        let problem = store.withLock { state -> SkillProblem? in
+            if let problem = state.skillProblem { return problem }
+            var skill = Skill(
+                id: draft.id ?? UUID().uuidString, name: draft.name, description: draft.description, body: draft.body)
+            if let i = state.skills.firstIndex(where: { $0.id == skill.id }) {
+                skill.enabled = state.skills[i].enabled
+                state.skills[i] = skill
+            } else {
+                state.skills.insert(skill, at: 0)
+            }
+            return nil
+        }
+        if problem == nil { send(.skillsChanged) }
+        return problem
+    }
+
+    public func setSkillEnabled(id: String, enabled: Bool) async throws {
+        try enter()
+        store.withLock { state in
+            if let i = state.skills.firstIndex(where: { $0.id == id }) { state.skills[i].enabled = enabled }
+        }
+        send(.skillsChanged)
+    }
+
+    public func deleteSkill(id: String) async throws {
+        try enter()
+        store.withLock { $0.skills.removeAll { $0.id == id } }
+        send(.skillsChanged)
+    }
+
+    public func duplicateSkill(id: String) async throws -> SkillProblem? {
+        try enter()
+        guard let skill = store.withLock({ $0.skills.first { $0.id == id } }) else { throw notFound("skill") }
+        return try await saveSkill(
+            SkillDraft(name: skill.name + " 2", description: skill.description, body: skill.body))
+    }
+
+    public func readSkillFile(path: String) async throws -> SkillFile? {
+        try enter()
+        return store.withLock { $0.skillFile }
+    }
+
+    public func exportSkill(id: String) async throws -> SkillExport {
+        try enter()
+        guard let skill = store.withLock({ $0.skills.first { $0.id == id } }) else { throw notFound("skill") }
+        return SkillExport(fileName: skill.name, text: skill.body)
+    }
 
     public func getPersonalization() async throws -> Personalization {
         try enter()
@@ -1489,14 +1547,6 @@ public final class MockClient: BackendClient {
                     state.personalization.languages[i].spoken = spoken
                 }
             case .setSpeechScript(let v): state.personalization.speech?.script = v
-            case .savePrompt(let id, let name, let prompt):
-                if let id, let i = state.personalization.savedPrompts.firstIndex(where: { $0.id == id }) {
-                    state.personalization.savedPrompts[i] = SavedPrompt(id: id, name: name, prompt: prompt)
-                } else {
-                    state.personalization.savedPrompts.append(
-                        SavedPrompt(id: UUID().uuidString, name: name, prompt: prompt))
-                }
-            case .deletePrompt(let id): state.personalization.savedPrompts.removeAll { $0.id == id }
             case .saveTerm(let previous, let term, let soundsLike):
                 let entry = VocabularyTerm(
                     term: term,

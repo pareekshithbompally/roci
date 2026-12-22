@@ -70,6 +70,7 @@ public final class NotificationsSettingsViewModel {
         case .chatReplies: String(localized: "Chat replies")
         case .todoReminders: String(localized: "To-do reminders")
         case .dictations: String(localized: "Dictations that couldn’t be pasted")
+        case .routineResults: String(localized: "Routine results")
         }
     }
 }

@@ -93,6 +93,15 @@ impl Backend {
                 }
             };
         }
+        if let Event::RunChanged { run_id, .. } = event {
+            return match self.get_run(run_id.clone()).await {
+                Ok(run) => self.inner.activity.lock().apply_run(&run),
+                Err(error) => {
+                    tracing::warn!("activity: run {run_id} not read: {}", error.message);
+                    false
+                }
+            };
+        }
         let untitled = self.inner.activity.lock().untitled(event);
         let title = match untitled {
             Some(subject) => self.find_activity_title(&subject).await,
@@ -117,7 +126,8 @@ impl Backend {
     async fn find_activity_title(&self, subject: &Subject) -> String {
         let (kind, id) = match subject {
             Subject::Model(id) => return find_model(id).map(|model| model.name.to_string()).unwrap_or_default(),
-            Subject::Index => return String::new(),
+            // A run's row is named from the run itself (`apply_run`).
+            Subject::Index | Subject::Run(_) => return String::new(),
             Subject::Meeting(id) => (ItemKind::Meeting, id.clone()),
             Subject::File(id) => (ItemKind::File, id.clone()),
         };

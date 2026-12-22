@@ -4,7 +4,8 @@ import Foundation
 extension Overview {
     init(_ value: Bindings.Overview) {
         self.init(
-            late: value.late.map(TodoItem.init), dueToday: value.dueToday.map(TodoItem.init),
+            results: value.results.map(RoutineRun.init), late: value.late.map(TodoItem.init),
+            dueToday: value.dueToday.map(TodoItem.init),
             failed: value.failed.map(Meeting.init), waiting: value.waiting.map(WaitingOn.init),
             discussed: value.discussed.map(Entity.init), needsYou: Int(value.needsYou),
             calendar: CalendarReach(value.calendar), next: value.next.map(NextUp.init),

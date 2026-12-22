@@ -71,15 +71,6 @@ pub struct PromptTemplates {
     pub summary_rules: Option<String>,
 }
 
-/// A prompt the user reuses from the chat box's "/" menu.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SavedPrompt {
-    pub id: String,
-    pub name: String,
-    pub prompt: String,
-}
-
 /// Memory's switch: on unless turned off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -105,7 +96,6 @@ pub struct Personalization {
     pub custom_instructions: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub templates: Option<PromptTemplates>,
-    pub saved_prompts: Vec<SavedPrompt>,
     pub memory: MemorySwitch,
     /// In priority order (engines that cap the list read the first terms).
     pub vocabulary: Vec<VocabularyEntry>,

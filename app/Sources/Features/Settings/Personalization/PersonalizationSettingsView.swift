@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Settings › Personalization: Prompts, Saved Prompts, Memory, Speech & Vocabulary, Model Tuning.
+/// Settings › Personalization: Prompts, Skills, Memory, Speech & Vocabulary, Model Tuning.
 struct PersonalizationSettingsView: View {
     @Bindable var model: PersonalizationViewModel
     let defaultModels: DefaultModelsViewModel
@@ -18,8 +18,12 @@ struct PersonalizationSettingsView: View {
                     String(localized: "Prompts"), glyph: .symbol("text.bubble"),
                     value: PersonalizationViewModel.Route.prompts)
                 SettingsLink(
-                    String(localized: "Saved Prompts"), glyph: .symbol("bookmark"),
-                    value: PersonalizationViewModel.Route.savedPrompts)
+                    SkillsCopy.title, glyph: .symbol(SkillsCopy.symbol),
+                    value: PersonalizationViewModel.Route.skills
+                ) {
+                    let count = model.skills.skills.count
+                    if count > 0 { SettingsValue(SkillsCopy.count(count)) }
+                }
                 SettingsLink(
                     String(localized: "Memory"), glyph: .symbol("brain"),
                     value: PersonalizationViewModel.Route.memory)
@@ -40,7 +44,7 @@ struct PersonalizationSettingsView: View {
         .navigationDestination(for: PersonalizationViewModel.Route.self) { route in
             switch route {
             case .prompts: PromptsView(model: model)
-            case .savedPrompts: SavedPromptsView(model: model)
+            case .skills: SkillsView(model: model.skills)
             case .memory: MemoryView(model: model)
             case .speech: SpeechVocabularyView(model: model, defaultModels: defaultModels, onDevice: onDevice)
             case .languages: SpokenLanguagesView(model: model)
@@ -193,103 +197,9 @@ struct SystemPromptSheet: View {
             )
             .font(Typography.callout)
             .foregroundStyle(Palette.secondaryText)
-            ScrollView {
-                Text(text)
-                    .font(Typography.code)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(Spacing.small)
-            .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
-            .frame(height: Layout.sheetListHeight)
+            SourceText(text).frame(height: Layout.sheetListHeight)
         }
         .task { text = await model.systemPrompt() }
-    }
-}
-
-// MARK: Saved Prompts
-
-struct SavedPromptsView: View {
-    let model: PersonalizationViewModel
-    @State private var editing: SavedPromptSheet.Target?
-
-    var body: some View {
-        SettingsPage(String(localized: "Saved Prompts"), failure: model.saving.failure) {
-            EditableList(
-                footer: String(
-                    localized: "Type / in the chat box to use one. It fills the chat box, ready to edit or send."),
-                items: model.settings.savedPrompts, searchPrompt: String(localized: "Search Prompts"),
-                addHelp: String(localized: "Add Prompt"), removeHelp: String(localized: "Delete Prompt"),
-                matches: { p, q in
-                    p.name.localizedCaseInsensitiveContains(q) || p.prompt.localizedCaseInsensitiveContains(q)
-                },
-                onAdd: { editing = .new },
-                onRemove: { p in Task { await model.change(.deletePrompt(p.id)) } },
-                onOpen: { editing = .edit($0) }
-            ) {
-                TableColumn(String(localized: "Name"), value: \.name).width(
-                    min: Layout.nameColumn.min, ideal: Layout.nameColumn.ideal)
-                TableColumn(String(localized: "Prompt")) { Text($0.prompt).lineLimit(1) }
-            }
-        }
-        .sheet(item: $editing) { target in
-            SavedPromptSheet(model: model, target: target) { editing = nil }
-        }
-    }
-}
-
-struct SavedPromptSheet: View {
-    enum Target: Identifiable {
-        case new
-        case edit(SavedPrompt)
-        var id: String {
-            switch self {
-            case .new: "+new"
-            case .edit(let p): p.id
-            }
-        }
-    }
-
-    let model: PersonalizationViewModel
-    let target: Target
-    let done: () -> Void
-    @State private var name = ""
-    @State private var prompt = ""
-    @State private var failure: String?
-
-    private var existing: SavedPrompt? {
-        if case .edit(let p) = target { return p }
-        return nil
-    }
-
-    var body: some View {
-        FormSheet(
-            existing == nil ? String(localized: "Add Prompt") : String(localized: "Edit Prompt"),
-            action: String(localized: "Save"),
-            canSubmit: !name.trimmingCharacters(in: .whitespaces).isEmpty
-                && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            isDirty: name != (existing?.name ?? "") || prompt != (existing?.prompt ?? ""), failure: failure,
-            onCancel: done, onSubmit: save
-        ) {
-            TextField(String(localized: "Weekly status update"), text: $name).textFieldStyle(.roundedBorder)
-            TextField(
-                String(localized: "Write my weekly status update from this week’s meetings and to-dos."),
-                text: $prompt, axis: .vertical
-            )
-            .lineLimit(6, reservesSpace: true)
-            .textFieldStyle(.roundedBorder)
-        }
-        .onAppear {
-            name = existing?.name ?? ""
-            prompt = existing?.prompt ?? ""
-        }
-    }
-
-    private func save() {
-        Task {
-            failure = await model.change(.savePrompt(id: existing?.id, name: name, prompt: prompt))
-            if failure == nil { done() }
-        }
     }
 }
 
@@ -300,6 +210,7 @@ struct MemoryView: View {
     @State private var editing: MemorySheet.Target?
     @Environment(\.openDestination) private var openDestination
     @State private var confirmingDeleteAll = false
+    @State private var deleting: Memory?
 
     var body: some View {
         SettingsPage(String(localized: "Memory"), failure: model.saving.failure) {
@@ -320,6 +231,10 @@ struct MemoryView: View {
             list
         }
         .sheet(item: $editing) { target in MemorySheet(model: model, target: target) { editing = nil } }
+        .deleteConfirmation(
+            $deleting, title: { _ in String(localized: "Delete this memory?") },
+            message: { String(localized: "Roci forgets “\($0.text)”. This can’t be undone.") }
+        ) { memory in Task { await model.deleteMemory(memory.id) } }
         .confirmationDialog(
             String(localized: "Delete All Memories?"), isPresented: $confirmingDeleteAll, titleVisibility: .visible
         ) {
@@ -342,7 +257,7 @@ struct MemoryView: View {
                 addHelp: String(localized: "Add Memory"), removeHelp: String(localized: "Delete Memory"),
                 matches: { m, q in m.text.localizedCaseInsensitiveContains(q) },
                 onAdd: { editing = .new },
-                onRemove: { m in Task { await model.deleteMemory(m.id) } },
+                onRemove: { deleting = $0 },
                 onOpen: { editing = .edit($0) }
             ) {
                 TableColumn(String(localized: "Memory")) { memory in

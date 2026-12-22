@@ -27,6 +27,14 @@ pub enum Event {
     TodosChanged { todo_ids: Vec<String> },
     /// People, organizations, projects or what is remembered about them changed other than with a meeting; read them again.
     EntitiesChanged,
+    /// Skills were added, changed or deleted; read them again.
+    SkillsChanged,
+    /// Routines were added, changed or deleted; read them again.
+    RoutinesChanged,
+    /// A run was queued, took a step, ended, was opened or had a proposal answered; read it and its routine again.
+    RunChanged { run_id: String, routine_id: String },
+    /// A meeting has its first summary.
+    SummaryReady { meeting_id: String },
 
     // sessions
     /// A chat's messages were saved.

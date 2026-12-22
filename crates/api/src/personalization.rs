@@ -25,7 +25,7 @@ use roci_core::models::tuning::{
 use roci_core::settings::default_models::read_default_models;
 use roci_core::settings::patch::Patch;
 use roci_core::settings::personalization::{
-    Personalization, RecognitionBoost, SavedPrompt, SpeechScript, VocabularyEntry, read_personalization,
+    Personalization, RecognitionBoost, SpeechScript, VocabularyEntry, read_personalization,
 };
 use roci_core::settings::{SettingKey, read_settings, update_settings};
 use roci_core::store::Store;
@@ -39,9 +39,6 @@ const NAME_MAX: usize = 60;
 const ABOUT_MAX: usize = 1_000;
 const INSTRUCTIONS_MAX: usize = 1_500;
 const TEMPLATE_MAX: usize = 3_000;
-const PROMPT_NAME_MAX: usize = 60;
-const PROMPT_TEXT_MAX: usize = 4_000;
-const PROMPTS_MAX: usize = 200;
 const TERM_MAX: usize = 64;
 const SPELLINGS_MAX: usize = 16;
 const TERMS_MAX: usize = 500;
@@ -56,7 +53,6 @@ pub struct PersonalizationView {
     pub format: ResponseFormat,
     pub custom_instructions: String,
     pub templates: Vec<TemplateView>,
-    pub saved_prompts: Vec<SavedPrompt>,
     pub memory_enabled: bool,
     pub vocabulary: Vec<VocabularyEntry>,
     pub recognition_boost: RecognitionBoost,
@@ -121,13 +117,6 @@ pub enum PersonalizationChange {
         id: PromptTemplateId,
         text: Option<String>,
     },
-    /// None id: a new prompt.
-    SavePrompt {
-        id: Option<String>,
-        name: String,
-        prompt: String,
-    },
-    DeletePrompt(String),
     SetMemoryEnabled(bool),
     /// `previous`: the term being edited; `sounds_like` as typed (commas between).
     SaveTerm {
@@ -188,10 +177,6 @@ pub enum PersonalizationProblem {
     },
     DuplicateTerm {
         term: String,
-    },
-    PromptNeedsNameAndText,
-    TooManyPrompts {
-        max: u32,
     },
 }
 
@@ -409,7 +394,6 @@ fn make_view(saved: &Personalization) -> PersonalizationView {
             template(PromptTemplateId::ChatTitles, &templates.chat_titles),
             template(PromptTemplateId::SummaryRules, &templates.summary_rules),
         ],
-        saved_prompts: saved.saved_prompts.clone(),
         memory_enabled: saved.memory.enabled,
         vocabulary: saved.vocabulary.clone(),
         recognition_boost: saved.recognition_boost.unwrap_or(RecognitionBoost::Normal),
@@ -509,35 +493,6 @@ fn make_patches(saved: &Personalization, change: PersonalizationChange) -> Resul
                 text
             };
             vec![set_or_remove(&["templates", template_key(id)], text)]
-        }
-        C::SavePrompt { id, name, prompt } => {
-            let name = check_text(&name, PROMPT_NAME_MAX)?;
-            let prompt = check_text(&prompt, PROMPT_TEXT_MAX)?;
-            if name.is_empty() || prompt.is_empty() {
-                return Err(PersonalizationProblem::PromptNeedsNameAndText);
-            }
-            let mut prompts = saved.saved_prompts.clone();
-            match id.and_then(|id| prompts.iter().position(|p| p.id == id)) {
-                Some(i) => {
-                    prompts[i].name = name;
-                    prompts[i].prompt = prompt;
-                }
-                None if prompts.len() >= PROMPTS_MAX => {
-                    return Err(PersonalizationProblem::TooManyPrompts {
-                        max: PROMPTS_MAX as u32,
-                    });
-                }
-                None => prompts.push(SavedPrompt {
-                    id: roci_core::new_id(),
-                    name,
-                    prompt,
-                }),
-            }
-            vec![Patch::set_at(key, &["savedPrompts"], prompts)]
-        }
-        C::DeletePrompt(id) => {
-            let prompts: Vec<SavedPrompt> = saved.saved_prompts.iter().filter(|p| p.id != id).cloned().collect();
-            vec![Patch::set_at(key, &["savedPrompts"], prompts)]
         }
         C::SetMemoryEnabled(on) => vec![Patch::set_at(key, &["memory", "enabled"], on)],
         C::SaveTerm {
@@ -807,11 +762,6 @@ mod tests {
     #[test]
     fn each_change_patches_only_its_path() {
         let saved = Personalization {
-            saved_prompts: vec![SavedPrompt {
-                id: "p1".into(),
-                name: "Recap".into(),
-                prompt: "Recap this.".into(),
-            }],
             vocabulary: vec![VocabularyEntry {
                 term: "Roci".into(),
                 sounds_like: vec!["rocky".into()],
@@ -831,15 +781,6 @@ mod tests {
                 },
                 "templates.chatStyle",
             ),
-            (
-                C::SavePrompt {
-                    id: None,
-                    name: "Todo".into(),
-                    prompt: "List todos.".into(),
-                },
-                "savedPrompts",
-            ),
-            (C::DeletePrompt("p1".into()), "savedPrompts"),
             (C::SetMemoryEnabled(false), "memory.enabled"),
             (
                 C::SaveTerm {

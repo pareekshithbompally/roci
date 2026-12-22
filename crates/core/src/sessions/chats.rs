@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::assets::sync_chat_assets;
 use crate::meetings::MeetingId;
+use crate::routines::RunId;
 use crate::sessions::SessionId;
 use crate::store::schema::FILL_TOOL_CALLS;
 use crate::{Error, Result, now_ms};
@@ -55,6 +56,8 @@ pub struct ChatsUpsertInput {
     pub last_message_at: i64,
     pub messages: Vec<ChatMessageInput>,
     pub created_at: Option<i64>,
+    /// The routine's run a new chat is the result of; a saved chat keeps its own.
+    pub run_id: Option<RunId>,
     /// Every app-data file the messages reference: the chat owns exactly these.
     pub asset_paths: Vec<String>,
 }
@@ -78,6 +81,10 @@ pub struct ChatMessagePage {
     pub messages: Vec<ChatMessageRow>,
     pub has_older: bool,
 }
+
+/// Whether the user wrote in chat `c` beyond its first message: in a routine's result, that one is what the run was told.
+pub(crate) const REPLIED: &str =
+    "(SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id AND m.role = 'user') > 1";
 
 /// The columns a message is read from, in `read_message_row`'s order.
 const MESSAGE_COLUMNS: &str = "id, seq, role, text, provider, model, data, created_at";
@@ -209,8 +216,8 @@ pub fn save_chat(conn: &Connection, input: &ChatsUpsertInput) -> Result<()> {
     let created_at = input.created_at.unwrap_or(now);
 
     tx.execute(
-        "INSERT INTO chats (id, title, meeting_id, created_at, last_message_at)
-         VALUES (?1, ?2, (SELECT id FROM meetings WHERE id = ?3), ?4, ?5)
+        "INSERT INTO chats (id, title, meeting_id, created_at, last_message_at, run_id)
+         VALUES (?1, ?2, (SELECT id FROM meetings WHERE id = ?3), ?4, ?5, ?6)
          ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             meeting_id = excluded.meeting_id,
@@ -220,7 +227,8 @@ pub fn save_chat(conn: &Connection, input: &ChatsUpsertInput) -> Result<()> {
             input.title,
             input.meeting_id,
             created_at,
-            input.last_message_at
+            input.last_message_at,
+            input.run_id
         ],
     )?;
 
@@ -323,6 +331,7 @@ pub(crate) mod tests {
             last_message_at: 1,
             messages,
             created_at: Some(1),
+            run_id: None,
         }
     }
 
@@ -348,6 +357,7 @@ pub(crate) mod tests {
             last_message_at: 1,
             messages: vec![],
             created_at: None,
+            run_id: None,
         };
         save_chat(&conn, &input).expect("saves without its meeting");
         let meeting: Option<String> = conn
@@ -386,6 +396,7 @@ pub(crate) mod tests {
                 },
             ],
             created_at: Some(100),
+            run_id: None,
         };
         save_chat(&conn, &input).expect("upsert ok");
 
@@ -431,6 +442,7 @@ pub(crate) mod tests {
                 created_at: 5,
             }],
             created_at: None,
+            run_id: None,
         };
         save_chat(&conn, &input).expect("upsert ok");
 

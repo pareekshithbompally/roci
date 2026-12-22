@@ -8,6 +8,7 @@ struct SpeechVocabularyView: View {
     let defaultModels: DefaultModelsViewModel
     let onDevice: OnDeviceViewModel
     @State private var editing: TermSheet.Target?
+    @State private var deleting: VocabularyTerm?
 
     var body: some View {
         let s = model.settings
@@ -32,7 +33,7 @@ struct SpeechVocabularyView: View {
                 addHelp: String(localized: "Add Term"), removeHelp: String(localized: "Remove Term"),
                 matches: { t, q in t.term.localizedCaseInsensitiveContains(q) },
                 onAdd: { editing = .new },
-                onRemove: { t in Task { await model.change(.deleteTerm(t.term)) } },
+                onRemove: { deleting = $0 },
                 onOpen: { editing = .edit($0) }
             ) {
                 TableColumn(String(localized: "Term"), value: \.term).width(
@@ -43,6 +44,10 @@ struct SpeechVocabularyView: View {
             }
         }
         .sheet(item: $editing) { target in TermSheet(model: model, target: target) { editing = nil } }
+        .deleteConfirmation(
+            $deleting, title: { String(localized: "Delete “\($0.term)”?") },
+            message: { _ in String(localized: "Its spellings go too.") }
+        ) { term in Task { await model.change(.deleteTerm(term.term)) } }
     }
 
     /// The languages spoken; a model with one language shows it, with nothing to choose.

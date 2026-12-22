@@ -95,6 +95,7 @@ pub struct ChatTools {
     pub apple_notes: bool,
     pub apple_calendar: bool,
     pub settings: bool,
+    pub skills: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
     pub disabled_mcp_tools: Vec<String>,
 }
@@ -112,6 +113,7 @@ impl Default for ChatTools {
             apple_notes: true,
             apple_calendar: true,
             settings: true,
+            skills: true,
             disabled_mcp_tools: Vec::new(),
         }
     }
@@ -130,6 +132,7 @@ pub enum ChatTool {
     AppleNotes,
     AppleCalendar,
     Settings,
+    Skills,
 }
 
 impl ChatTool {
@@ -146,6 +149,7 @@ impl ChatTool {
             ChatTool::AppleNotes => "appleNotes",
             ChatTool::AppleCalendar => "appleCalendar",
             ChatTool::Settings => "settings",
+            ChatTool::Skills => "skills",
         }
     }
 }

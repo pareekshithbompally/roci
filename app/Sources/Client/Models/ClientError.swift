@@ -68,6 +68,14 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .cancelled: String(localized: "Stopped.")
         case .micBusyMeeting: String(localized: "A recording is using the microphone.")
         case .micBusyDictation: String(localized: "A dictation is using the microphone.")
+        case .inUse: String(localized: "A routine uses it.")
+        case .missing: String(localized: "Something this routine needs is missing.")
+        case .tooLate: String(localized: "The meeting had already started.")
+        case .timeLimit: String(localized: "It took longer than the limit in Settings › General.")
+        case .dailyLimit: String(localized: "Routines reached today's spending limit in Settings › General.")
+        case .noTools: String(localized: "This routine's model can't use tools. Pick another model.")
+        case .noWebSearch: String(localized: "This routine's model can't search the web. Pick another model.")
+        case .interrupted: String(localized: "It was cut off twice before it could finish.")
         case .conflict, .constraint, .invalidInput, .database, .io, .internal, .unknown:
             String(localized: "Something went wrong.")
         }
@@ -94,7 +102,8 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .keychain: return .allowKeychain
         case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
             .artifactChanged, .constraint, .invalidInput, .database, .newerData,
-            .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation:
+            .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation,
+            .inUse, .missing, .tooLate, .timeLimit, .dailyLimit, .noTools, .noWebSearch, .interrupted:
             return .none
         }
     }

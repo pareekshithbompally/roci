@@ -143,8 +143,8 @@ pub(crate) fn start_mcp(start: McpStart<'_>) -> ApiResult<McpParts> {
     })
 }
 
-/// The meeting being recorded now, for the server's tools.
-struct LiveTail(MeetingLive);
+/// The meeting being recorded now, for the tools and @-mentions: its transcript so far.
+pub(crate) struct LiveTail(pub(crate) MeetingLive);
 
 impl LiveTranscript for LiveTail {
     fn running_transcript(&self, meeting_id: &str) -> Option<String> {

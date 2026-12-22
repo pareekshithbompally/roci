@@ -7,7 +7,9 @@ use roci_ai::tools::artifact::ARTIFACT_TOOL;
 use roci_ai::tools::chart::CHART_TOOL;
 use roci_ai::tools::knowledge::KNOWLEDGE_TOOL;
 use roci_ai::tools::memory::MEMORY_TOOL;
+use roci_ai::tools::routine::ROUTINE_TOOL;
 use roci_ai::tools::settings::SETTINGS_TOOL;
+use roci_ai::tools::skill::SKILL_TOOL;
 use roci_ai::tools::todo::TODO_TOOL;
 use serde::Serialize;
 use serde_json::Value;
@@ -16,7 +18,7 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 7] = [
+const MODE_ARGUMENTS: [(&str, &str); 9] = [
     (ARTIFACT_TOOL, "action"),
     (TODO_TOOL, "action"),
     (MEMORY_TOOL, "action"),
@@ -24,6 +26,8 @@ const MODE_ARGUMENTS: [(&str, &str); 7] = [
     (APPLE_NOTES_TOOL, "action"),
     (APPLE_CALENDAR_TOOL, "action"),
     (SETTINGS_TOOL, "action"),
+    (SKILL_TOOL, "action"),
+    (ROUTINE_TOOL, "action"),
 ];
 
 /// What a call did (`key`, such as `roci_knowledge.find.meetings`, `roci_todo.create`, `web_search` or `mcp`) and what it worked on.
@@ -103,6 +107,8 @@ pub(crate) fn read_activity(
         CHART_TOOL => text("title"),
         // An update names no title: its result carries the artifact's. A read has none.
         ARTIFACT_TOOL => text("title").or_else(|| meta.and_then(|m| m.media.first()).map(|media| media.alt.clone())),
+        ROUTINE_TOOL => text("routine").or_else(|| text("name")).or_else(|| text("query")),
+        SKILL_TOOL => text("skill").or_else(|| text("name")).or_else(|| text("query")),
         _ => text("text").or_else(|| text("title")).or_else(|| text("query")),
     };
     ToolActivity {
@@ -168,7 +174,7 @@ fn read_host(url: &str) -> Option<&str> {
 }
 
 /// Each argument by name: text as it is, a list joined, anything nested as JSON; none empty.
-pub(crate) fn list_arguments(input: &Value) -> Vec<ToolArgument> {
+pub fn list_arguments(input: &Value) -> Vec<ToolArgument> {
     let Some(fields) = input.as_object() else {
         return Vec::new();
     };

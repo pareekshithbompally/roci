@@ -1,4 +1,4 @@
-//! Writes a chat tool proposes (a to-do, memory, calendar or settings change), each kept in its tool call's result in the reply.
+//! Writes a chat tool proposes (a to-do, memory, calendar, settings or skill change), each kept in its tool call's result in the reply.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -6,8 +6,14 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use roci_ai::mcp::pasted::HeldKeys;
+use roci_ai::tools::held::HeldCall;
 use roci_ai::tools::memory::{MemoryAction, is_same_memory};
-use roci_ai::tools::{Approval, Decision, Proposal, ProposedWrite, commit_proposal};
+use roci_ai::tools::routine::RoutineChange;
+use roci_ai::tools::skill::commit_skill_change;
+use roci_ai::tools::{
+    AgentTool as _, Approval, Decision, Proposal, ProposedWrite, ToolContext, commit_proposal, run_tool,
+};
+use roci_core::routines::{RoutineDraft, RoutineId, get_routine};
 use serde_json::{Value, json};
 
 use crate::{ApiError, ApiResult, Backend};
@@ -146,7 +152,7 @@ impl Backend {
             .await?;
         let carried_out = self.carry_out(settled.clone(), keys).await;
         let kept = match &carried_out {
-            Ok(done) if *done == settled => return carried_out,
+            Ok(done) if *done == settled => None,
             Ok(done) => Some(done.clone()),
             Err(_) => was,
         };
@@ -157,6 +163,7 @@ impl Backend {
             })
             .await?;
         }
+        self.announce_message_run(message_id).await;
         carried_out
     }
 
@@ -168,6 +175,18 @@ impl Backend {
             }
             (Proposal::Settings(change), Decision::Undone) => {
                 self.undo_settings_change(change).await?;
+            }
+            (Proposal::Routine(change), Decision::Committed) => {
+                let id = self.commit_routine(change).await?;
+                change.routine.id = Some(id);
+            }
+            (Proposal::Call(call), Decision::Committed) => {
+                call.result = Some(self.make_held_call(call).await?);
+            }
+            (Proposal::Skill(change), Decision::Committed) => {
+                if let Some(problem) = commit_skill_change(self.store(), change).await? {
+                    return Err(ApiError::new("invalid_input", problem));
+                }
             }
             (proposal, Decision::Committed) => {
                 commit_proposal(
@@ -187,6 +206,71 @@ impl Backend {
             _ => {}
         }
         Ok(write)
+    }
+
+    /// The routine change that call `call_id` of reply `message_id` proposed, while it is open.
+    pub(crate) async fn read_proposed_routine(&self, message_id: &str, call_id: &str) -> ApiResult<RoutineChange> {
+        self.change_message_parts(message_id, |parts| {
+            let write = read_proposed(find_output(parts, call_id)?)?;
+            match write.proposal {
+                Proposal::Routine(change) if write.decision == Decision::Proposed => Ok(*change),
+                _ => Err(ApiError::new("invalid_input", "this was answered already")),
+            }
+        })
+        .await
+    }
+
+    /// Notes on its card that the drafted routine is saved as `id`: approving it then turns that one on.
+    pub(crate) async fn keep_tried_routine(&self, message_id: &str, call_id: &str, id: &RoutineId) -> ApiResult<()> {
+        let id = id.clone();
+        let store = self.store();
+        let saved = store.read_blocking(move |conn| get_routine(conn, &id)).await?;
+        self.change_message_parts(message_id, |parts| {
+            let output = find_output(parts, call_id)?;
+            let mut write = read_proposed(output)?;
+            if let Proposal::Routine(change) = &mut write.proposal {
+                let enabled = change.routine.enabled;
+                if let Some(draft) = saved.to_draft() {
+                    change.original = Some(draft.clone());
+                    change.routine = RoutineDraft { enabled, ..draft };
+                }
+                // Saved with it: it is a skill like any other now.
+                change.new_skill = None;
+            }
+            write_proposed(output, &write);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Makes a call a run held, exactly as its card showed it; what it returned.
+    async fn make_held_call(&self, call: &HeldCall) -> ApiResult<String> {
+        let failed = |words: String| ApiError::new("held_call", words);
+        let Some(server) = &call.server else {
+            let notes = self
+                .notes_tool()
+                .filter(|tool| tool.name() == call.tool)
+                .ok_or_else(|| ApiError::unavailable(format!("{} isn't available here", call.tool)))?;
+            let context = ToolContext {
+                approval: Arc::new(ReplyApproval::new(self.inner.declined_memories.clone())),
+                session_id: None,
+                context_tokens: None,
+            };
+            let result = run_tool(&notes, call.arguments.clone(), &context, "").await;
+            return if result.is_error {
+                Err(failed(result.content))
+            } else {
+                Ok(result.content)
+            };
+        };
+        let token = roci_core::new_id();
+        let arguments = call.arguments.as_object().cloned();
+        let client = &self.inner.mcp.client;
+        let output = client.call_mcp_tool(server, &call.tool, arguments, &token).await?;
+        if output.is_error {
+            return Err(failed(output.text));
+        }
+        Ok(output.text)
     }
 }
 

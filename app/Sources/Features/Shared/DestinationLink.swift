@@ -28,7 +28,7 @@ struct DestinationLink<Fact: View>: View {
             openDestination(destination)
         } label: {
             Row(title, detail: detail.map { HighlightedText(text: $0) }, systemImage: systemImage, tint: tint) {
-                fact.font(Typography.figure).foregroundStyle(Palette.secondaryText)
+                fact.font(Typography.figure).fontWeight(Typography.regularWeight).foregroundStyle(Palette.secondaryText)
             }
         }
         .buttonStyle(.plain)

@@ -13,6 +13,8 @@ public struct ColumnList<Rows: View>: View {
     private let place: PagePlace?
     private let rows: Rows
     @State private var widthClass = WidthClass.regular
+    /// The columns a list this narrow leaves out.
+    @State private var hidden: Set<String> = []
 
     /// `width`: the whole page (list screen) or the page column (item page); `failure` over the rows; `paging` pages.
     public init(
@@ -53,6 +55,12 @@ public struct ColumnList<Rows: View>: View {
                     }
                 }
                 .measuresWidthClass($widthClass)
+                .onGeometryChange(for: Set<String>.self) { [columns, widthClass] in
+                    columns?.hidden(in: $0.size.width - 2 * widthClass.gutter) ?? []
+                } action: {
+                    hidden = $0
+                }
+                .environment(\.hiddenColumns, hidden)
                 .transition(.opacity)
             }
         }

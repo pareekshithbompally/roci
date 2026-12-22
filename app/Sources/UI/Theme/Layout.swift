@@ -51,6 +51,11 @@ public enum Layout {
     public static let listColumnRegular: CGFloat = 96
     public static let listColumnWide: CGFloat = 128
     public static let listColumnBadge: CGFloat = 160
+    /// The least room for a column that shares the name's, and for the name itself.
+    public static let listColumnFlexible: CGFloat = 160
+    public static let listNameMin: CGFloat = 140
+    /// The label column of a card's facts (`CardFact`).
+    public static let cardLabel: CGFloat = 84
     /// A graph (`GraphCanvas`): its margin, a node's radius from least to most central, and how far round it a click lands.
     public static let graphInset: CGFloat = 56
     public static let graphNodeRadius: ClosedRange<CGFloat> = 4...14
@@ -97,6 +102,8 @@ public enum Layout {
     public static let modelCardLogoOverlap: CGFloat = 20
     /// A searchable list inside a sheet (Add Model).
     public static let sheetListHeight: CGFloat = 320
+    /// A document edited in a sheet under its other fields (a skill's instructions).
+    public static let sheetEditorHeight: CGFloat = 220
     /// A settings table, as macOS draws it: its headers, the space above and below the rows, a row.
     public static let tableHeader: CGFloat = 28
     public static let tableInset: CGFloat = 5
@@ -108,6 +115,9 @@ public enum Layout {
     public static let nameColumn: (min: CGFloat, ideal: CGFloat) = (100, 150)
     public static let labelColumn: (min: CGFloat, ideal: CGFloat) = (80, 110)
     public static let dateColumn: (min: CGFloat, ideal: CGFloat) = (70, 90)
+    /// One short word (From), and a checkbox (On).
+    public static let shortColumn: CGFloat = 44
+    public static let checkColumn: CGFloat = 28
     /// A small chart (Analytics' requests card, a model's or use case's page); full ones use `chartHeight`.
     public static let smallChartHeight: CGFloat = 96
     /// A Most Used meter's width, and a chart legend's colour dot.

@@ -878,6 +878,7 @@ pub(crate) mod tests {
                 last_message_at: 10,
                 messages: vec![],
                 created_at: None,
+                run_id: None,
             },
         )
         .unwrap();

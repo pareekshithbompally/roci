@@ -17,6 +17,8 @@ public enum Typography {
         public static let largeTitle: CGFloat = 26
     }
 
+    /// Text beside a heavier title that stays as it is (a row's second line).
+    public static let regularWeight = Font.Weight.regular
     /// A small label that must hold its own at its size (a badge, a code block's language).
     public static let mediumWeight = Font.Weight.medium
     /// Emphasis, headings and titles: semibold, macOS's emphasized weight at body sizes and Title 3.

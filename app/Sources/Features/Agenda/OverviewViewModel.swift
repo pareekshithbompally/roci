@@ -30,7 +30,7 @@ public final class OverviewViewModel {
 
     /// Read now, then once for each burst of changes (the day turning is a calendar change).
     public func follow() async {
-        let changes = client.changes { $0.changesEntities || $0.changesCalendar }
+        let changes = client.changes { $0.changesEntities || $0.changesCalendar || $0.changesRoutines }
         await reload()
         for await _ in changes {
             await reload()
@@ -68,7 +68,7 @@ public final class OverviewViewModel {
     /// Nothing to show at all.
     var isClear: Bool {
         guard let overview, calendarNote == nil else { return false }
-        return overview.needsYou == 0 && overview.next == nil && overview.dueToday.isEmpty
+        return overview.needsYou == 0 && overview.results.isEmpty && overview.next == nil && overview.dueToday.isEmpty
             && overview.laterToday.isEmpty && overview.thisWeek.isEmpty && overview.waiting.isEmpty
             && overview.discussed.isEmpty
     }

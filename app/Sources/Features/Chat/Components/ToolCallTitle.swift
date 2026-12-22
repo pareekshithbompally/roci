@@ -36,6 +36,16 @@ enum ToolCallTitle {
         "apple_calendar.update": ("Drafting event change", "Drafted event change"),
         "roci_settings.read": ("Reading settings", "Read settings"),
         "roci_settings.update": ("Drafting settings change", "Drafted settings change"),
+        "roci_skill.find": ("Searching skills", "Searched skills"),
+        "roci_skill.read": ("Reading skill", "Read skill"),
+        "roci_skill.create": ("Drafting skill", "Drafted skill"),
+        "roci_skill.update": ("Drafting skill change", "Drafted skill change"),
+        "roci_skill.delete": ("Drafting skill removal", "Drafted skill removal"),
+        "roci_routine.find": ("Searching routines", "Searched routines"),
+        "roci_routine.read": ("Reading routine", "Read routine"),
+        "roci_routine.create": ("Drafting routine", "Drafted routine"),
+        "roci_routine.update": ("Drafting routine change", "Drafted routine change"),
+        "roci_routine.delete": ("Drafting routine removal", "Drafted routine removal"),
         "roci_chart.chart": ("Drawing chart", "Drew chart"),
         "roci_chart.stats": ("Laying out figures", "Showed figures"),
         "roci_chart.table": ("Building table", "Showed table"),
@@ -77,6 +87,8 @@ enum ToolCallTitle {
         "apple_notes": String(localized: "Opening Notes…"),
         "apple_calendar": String(localized: "Opening Calendar…"),
         "roci_settings": String(localized: "Opening settings…"),
+        "roci_skill": String(localized: "Opening skills…"),
+        "roci_routine": String(localized: "Opening routines…"),
         "roci_chart": String(localized: "Preparing a view…"),
         "roci_artifact": String(localized: "Building an artifact…"),
         "roci_image": String(localized: "Making an image…"),
@@ -130,7 +142,8 @@ enum ToolCallTitle {
     private static let symbols = [
         "roci_knowledge": "magnifyingglass", "roci_todo": "checklist", "roci_memory": "brain",
         "roci_chart": "chart.bar", "roci_image": "photo", "roci_audio": "waveform", "roci_artifact": "macwindow",
-        "roci_settings": "gearshape", "tool_search": "wrench.and.screwdriver",
+        "roci_settings": "gearshape", "roci_skill": SkillsCopy.symbol, "roci_routine": RoutinesCopy.symbol,
+        "tool_search": "wrench.and.screwdriver",
         "apple_notes": AppleApp.notes.symbol, "apple_calendar": AppleApp.calendar.symbol,
     ]
 
@@ -142,7 +155,7 @@ enum ToolCallTitle {
 
     private static let titleSubjectLimit = 60
 
-    private static func readable(_ name: String) -> String {
+    static func readable(_ name: String) -> String {
         name.replacingOccurrences(of: "_", with: " ")
     }
 }

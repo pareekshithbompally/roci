@@ -131,6 +131,11 @@ pub async fn save_summary(store: &Store, input: SummarySaveInput) -> Result<Summ
     let id = input.meeting_id.clone();
     let saved = write_meeting(store, &id, move |conn| transcripts::save_summary(conn, &input)).await?;
     announce_summary_todos(store, &saved);
+    if saved.is_first {
+        store.events().send_event(Event::SummaryReady {
+            meeting_id: id.to_string(),
+        });
+    }
     Ok(saved)
 }
 

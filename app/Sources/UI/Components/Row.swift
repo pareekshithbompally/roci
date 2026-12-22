@@ -48,6 +48,8 @@ public struct Row<Trailing: View>: View {
                 HighlightedText(text: title, ranges: ranges).lineLimit(lines).truncationMode(.tail)
                 detail?
                     .font(Typography.callout)
+                    // A heavier row is heavier in its title alone.
+                    .fontWeight(Typography.regularWeight)
                     .foregroundStyle(Palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)

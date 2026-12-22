@@ -5,17 +5,23 @@ use std::collections::BTreeSet;
 use roci_ai::agent::r#loop::estimate_sent_tool_tokens;
 use roci_ai::mcp::{McpToolInfo, estimate_mcp_tool_tokens, make_mcp_tool_key};
 use roci_ai::providers::get_web_search_tools;
-use roci_ai::tools::artifact::ArtifactTool;
-use roci_ai::tools::chart::ChartTool;
-use roci_ai::tools::knowledge::KnowledgeTool;
-use roci_ai::tools::memory::MemoryTool;
-use roci_ai::tools::todo::TodoTool;
+use roci_ai::tools::apple_calendar::APPLE_CALENDAR_TOOL;
+use roci_ai::tools::apple_notes::APPLE_NOTES_TOOL;
+use roci_ai::tools::artifact::{ARTIFACT_TOOL, ArtifactTool};
+use roci_ai::tools::audio::AUDIO_TOOL;
+use roci_ai::tools::chart::{CHART_TOOL, ChartTool};
+use roci_ai::tools::image::IMAGE_TOOL;
+use roci_ai::tools::knowledge::{KNOWLEDGE_TOOL, KnowledgeTool};
+use roci_ai::tools::memory::{MEMORY_TOOL, MemoryTool};
+use roci_ai::tools::skill::SkillTool;
+use roci_ai::tools::todo::{TODO_TOOL, TodoTool};
 use roci_ai::tools::{AgentTool, estimate_tool_tokens};
 use roci_core::models::registry::images::read_image_choice;
 use roci_core::models::registry::profile::ModelProfile;
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::sources::get_provider_title;
 use roci_core::models::registry::{ModelProvider, SettingValues};
+use roci_core::routines::ToolGrants;
 use roci_core::settings::default_models::read_default_models;
 
 use crate::chat::is_memory_on;
@@ -26,6 +32,7 @@ pub(crate) struct ToolChoices {
     pub(crate) meetings: bool,
     pub(crate) todos: bool,
     pub(crate) settings: bool,
+    pub(crate) skills: bool,
     pub(crate) image: bool,
     pub(crate) audio: bool,
     pub(crate) views: bool,
@@ -33,6 +40,8 @@ pub(crate) struct ToolChoices {
     pub(crate) web_search: bool,
     pub(crate) apple_notes: bool,
     pub(crate) apple_calendar: bool,
+    /// Whether a reply may get roci_memory; Personalization's Memory must be on too.
+    pub(crate) memory: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
     pub(crate) disabled_mcp_tools: BTreeSet<String>,
 }
@@ -43,6 +52,7 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
         meetings: saved.meeting_tools,
         todos: saved.todos,
         settings: saved.settings,
+        skills: saved.skills,
         image: saved.image_generation,
         audio: saved.audio_generation,
         views: saved.result_views,
@@ -50,7 +60,52 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
         web_search: saved.web_search,
         apple_notes: saved.apple_notes,
         apple_calendar: saved.apple_calendar,
+        // Its switch is Personalization's Memory.
+        memory: true,
         disabled_mcp_tools: saved.disabled_mcp_tools.into_iter().collect(),
+    }
+}
+
+/// The provider's own web search, as a routine names it: it is no tool of the app's.
+pub(crate) const WEB_SEARCH_TOOL: &str = "web_search";
+
+/// The built-in tools a routine may use, in the order its form lists them: never the app's settings, skills or routines.
+pub(crate) const ROUTINE_TOOLS: [&str; 10] = [
+    KNOWLEDGE_TOOL,
+    TODO_TOOL,
+    MEMORY_TOOL,
+    APPLE_CALENDAR_TOOL,
+    APPLE_NOTES_TOOL,
+    WEB_SEARCH_TOOL,
+    ARTIFACT_TOOL,
+    CHART_TOOL,
+    IMAGE_TOOL,
+    AUDIO_TOOL,
+];
+
+/// Those whose changes always wait for the user, however a routine was granted them.
+pub(crate) const ASKING_TOOLS: [&str; 4] = [TODO_TOOL, MEMORY_TOOL, APPLE_CALENDAR_TOOL, APPLE_NOTES_TOOL];
+
+/// What a reply's tools are chosen by: the Tools menu, or for a routine's run the tools it names.
+pub(crate) fn choose_tools(settings: &SettingValues, granted: Option<&ToolGrants>) -> ToolChoices {
+    let Some(grants) = granted else {
+        return read_tool_choices(settings);
+    };
+    let has = |tool: &str| grants.contains_key(tool);
+    ToolChoices {
+        meetings: has(KNOWLEDGE_TOOL),
+        todos: has(TODO_TOOL),
+        settings: false,
+        skills: false,
+        image: has(IMAGE_TOOL),
+        audio: has(AUDIO_TOOL),
+        views: has(CHART_TOOL),
+        artifacts: has(ARTIFACT_TOOL),
+        web_search: has(WEB_SEARCH_TOOL),
+        apple_notes: has(APPLE_NOTES_TOOL),
+        apple_calendar: has(APPLE_CALENDAR_TOOL),
+        memory: has(MEMORY_TOOL),
+        disabled_mcp_tools: BTreeSet::new(),
     }
 }
 
@@ -106,6 +161,7 @@ pub struct ChatToolsMenu {
     /// Its switch is Personalization's Memory.
     pub memory: BuiltInTool,
     pub settings: BuiltInTool,
+    pub skills: BuiltInTool,
     pub apple_notes: BuiltInTool,
     pub apple_calendar: BuiltInTool,
     pub servers: Vec<McpServerTools>,
@@ -176,6 +232,11 @@ impl Backend {
             available: takes_tools,
             ..one_tool(&self.settings_tool())
         };
+        let skills = BuiltInTool {
+            on: choices.skills,
+            available: takes_tools,
+            ..one_tool(&SkillTool::new(self.tool_data()))
+        };
         let image_model = read_image_choice(settings).map(|(_, model)| model.to_owned());
         let image_generation = BuiltInTool {
             on: choices.image,
@@ -223,30 +284,14 @@ impl Backend {
             tokens: 0,
         };
 
-        let mcp = self.get_mcp_settings().await?;
-        let listed = self.list_mcp_tools().await;
-        let servers: Vec<McpServerTools> = mcp
-            .servers
-            .into_iter()
-            .map(|server| McpServerTools {
-                tools: listed
-                    .iter()
-                    .filter(|tool| tool.server == server.row.name && !tool.app_only)
-                    .map(|tool| make_switch(tool, &choices.disabled_mcp_tools))
-                    .collect(),
-                name: server.row.name,
-                status: server.status,
-                icon: server.icon,
-                icon_dark: server.icon_dark,
-            })
-            .collect();
+        let servers = self.list_server_tools(&choices.disabled_mcp_tools).await?;
 
         // The totals are the reply's own: the tools it would be sent, as `start_run` sends them.
         let searches = web_search.on && web_search.available;
         // The menu only counts the tools: none runs, so nothing reads its approvals.
         let (unread, _) = tokio::sync::mpsc::channel(1);
         let (sent, _, _) = self
-            .build_chat_tools(takes_tools, searches, settings, is_memory_on(settings), unread)
+            .build_chat_tools(takes_tools, searches, settings, is_memory_on(settings), None, unread)
             .await?;
         let tools_on = sent.list_tools().len() + usize::from(searches);
         Ok(ChatToolsMenu {
@@ -266,10 +311,32 @@ impl Backend {
             todos,
             memory,
             settings: settings_tool,
+            skills,
             apple_notes,
             apple_calendar,
             servers,
         })
+    }
+}
+
+impl Backend {
+    /// Every MCP server with its tools, those in `disabled` switched off.
+    pub(crate) async fn list_server_tools(&self, disabled: &BTreeSet<String>) -> ApiResult<Vec<McpServerTools>> {
+        let listed = self.list_mcp_tools().await;
+        let servers = self.get_mcp_settings().await?.servers.into_iter();
+        Ok(servers
+            .map(|server| McpServerTools {
+                tools: listed
+                    .iter()
+                    .filter(|tool| tool.server == server.row.name && !tool.app_only)
+                    .map(|tool| make_switch(tool, disabled))
+                    .collect(),
+                name: server.row.name,
+                status: server.status,
+                icon: server.icon,
+                icon_dark: server.icon_dark,
+            })
+            .collect())
     }
 }
 

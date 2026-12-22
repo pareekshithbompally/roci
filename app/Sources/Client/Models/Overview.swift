@@ -2,6 +2,8 @@ import Foundation
 
 /// The Agenda's Overview, every section as Rust decided and ordered it.
 public struct Overview: Sendable, Hashable {
+    /// Routines' new results, and those that wait for the user, newest first.
+    public var results: [RoutineRun]
     /// The user's open to-dos past their day, the oldest first.
     public var late: [TodoItem]
     /// The user's open to-dos due today, those with a time first.
@@ -12,7 +14,7 @@ public struct Overview: Sendable, Hashable {
     public var waiting: [WaitingOn]
     /// What the last week's meetings discussed most.
     public var discussed: [Entity]
-    /// Late to-dos and meetings that failed: the sidebar's count.
+    /// Late to-dos, meetings that failed and routines that wait: the sidebar's count.
     public var needsYou: Int
     public var calendar: CalendarReach
     /// The next meeting that hasn't ended, and who it is with.
@@ -25,10 +27,12 @@ public struct Overview: Sendable, Hashable {
     public var nextChangeAt: Date?
 
     public init(
-        late: [TodoItem] = [], dueToday: [TodoItem] = [], failed: [Meeting] = [], waiting: [WaitingOn] = [],
-        discussed: [Entity] = [], needsYou: Int = 0, calendar: CalendarReach = .shown, next: NextUp? = nil,
+        results: [RoutineRun] = [], late: [TodoItem] = [], dueToday: [TodoItem] = [], failed: [Meeting] = [],
+        waiting: [WaitingOn] = [], discussed: [Entity] = [], needsYou: Int = 0, calendar: CalendarReach = .shown,
+        next: NextUp? = nil,
         laterToday: [UpcomingEvent] = [], thisWeek: [UpcomingEvent] = [], nextChangeAt: Date? = nil
     ) {
+        self.results = results
         self.late = late
         self.dueToday = dueToday
         self.failed = failed

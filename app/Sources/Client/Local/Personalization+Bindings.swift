@@ -13,7 +13,6 @@ extension Personalization {
         templates = v.templates.map {
             PromptTemplate(id: PromptTemplateId($0.id), edited: $0.edited, text: $0.text, defaultText: $0.defaultText)
         }
-        savedPrompts = v.savedPrompts.map { SavedPrompt(id: $0.id, name: $0.name, prompt: $0.prompt) }
         memoryEnabled = v.memoryEnabled
         vocabulary = v.vocabulary.map { VocabularyTerm(term: $0.term, soundsLike: $0.soundsLike) }
         recognitionBoost = RecognitionBoost(v.recognitionBoost)
@@ -269,8 +268,6 @@ extension PersonalizationChange {
         case .setFormat(let v): .setFormat(format: v.bindings)
         case .setCustomInstructions(let v): .setCustomInstructions(text: v)
         case .setTemplate(let id, let text): .setTemplate(id: id.bindings, text: text)
-        case .savePrompt(let id, let name, let prompt): .savePrompt(id: id, name: name, prompt: prompt)
-        case .deletePrompt(let id): .deletePrompt(id: id)
         case .setMemoryEnabled(let on): .setMemoryEnabled(on: on)
         case .saveTerm(let previous, let term, let soundsLike):
             .saveTerm(previous: previous, term: term, soundsLike: soundsLike)
@@ -294,8 +291,6 @@ extension PersonalizationProblem {
             case .spellingHasComma: .spellingHasComma
             case .tooManyTerms(let max): .tooManyTerms(max: Int(max))
             case .duplicateTerm(let term): .duplicateTerm(term)
-            case .promptNeedsNameAndText: .promptNeedsNameAndText
-            case .tooManyPrompts(let max): .tooManyPrompts(max: Int(max))
             }
     }
 }

@@ -52,7 +52,48 @@ struct GeneralSettingsView: View {
                     .disabled(!onDevice.hasSearchModels)
                 }
             }
+            routines
         }
         .task { await model.load() }
+    }
+
+    private var routines: some View {
+        let limits = model.routines
+        return SettingsSection(
+            RoutinesCopy.title,
+            footer: String(
+                localized:
+                    "Routines run while Roci is open and your Mac is awake. Models without a known price don’t count toward the spending limit."
+            )
+        ) {
+            SettingsRow(String(localized: "Open at login")) {
+                Toggle("Open at login", isOn: .saving(model.opensAtLogin, model.setOpensAtLogin)).settingsSwitch()
+            }
+            limit(
+                String(localized: "Max cloud spending a day"), limits.dailyCost, of: limits.dailyCostOptions,
+                change: { .setDailyCost($0) }
+            ) { $0.formatted(.currency(code: "USD").precision(.fractionLength(0))) }
+            limit(
+                String(localized: "Max time per run"), limits.maxMinutes, of: limits.minuteOptions,
+                change: { .setMaxMinutes($0) }
+            ) { String(localized: "\($0) minutes") }
+            limit(
+                String(localized: "Max tool calls per run"), limits.maxToolCalls, of: limits.toolCallOptions,
+                change: { .setMaxToolCalls($0) }
+            ) { $0.formatted() }
+        }
+    }
+
+    /// One limit's row: Rust's choices, worded by `words`.
+    private func limit(
+        _ title: String, _ value: Int, of options: [Int], change: @escaping (Int) -> RoutineSettingsChange,
+        words: @escaping (Int) -> String
+    ) -> some View {
+        SettingsRow(title) {
+            Picker(title, selection: .saving(value) { await model.setRoutineLimit(change($0)) }) {
+                ForEach(options, id: \.self) { Text(words($0)).tag($0) }
+            }
+            .settingsMenu()
+        }
     }
 }

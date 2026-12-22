@@ -177,7 +177,6 @@ fn make_words(value: &str) -> String {
 /// The lists a section holds: how an entry is added, changed and removed.
 fn describe_lists(section: &str) -> &'static str {
     match section {
-        "saved_prompts" => "saved_prompt: item is the prompt's name, value its text. A new name adds one.",
         "vocabulary" => {
             "vocabulary_term: item is the term exactly as it should be spelled, value its mishearings separated by commas (may be empty). A new term adds one.\nspoken_language: item is a language code such as en or hi, value on or off."
         }
@@ -197,7 +196,6 @@ const TEMPLATES: [(&str, &str, PromptTemplateId); 3] = [
 /// The section a setting is listed in.
 fn find_section(setting: &str) -> &'static str {
     match setting {
-        "saved_prompt" => "saved_prompts",
         "vocabulary_term" | "spoken_language" | "recognition_boost" => "vocabulary",
         "chat_model" | "summary_model" | "transcription_model" | "image_model" | "chat_titles" | "follow_ups" => {
             "default_models"
@@ -223,7 +221,7 @@ impl Backend {
     async fn list_setting_rows(&self, section: &str) -> ApiResult<Vec<SettingRow>> {
         match section {
             "personalization" => self.list_personalization_rows().await,
-            "saved_prompts" | "vocabulary" => self.list_entry_rows(section).await,
+            "vocabulary" => self.list_vocabulary_rows().await,
             "default_models" => self.list_model_rows().await,
             "chat_tools" => self.list_tool_rows().await,
             "notifications" => self.list_notification_rows().await,
@@ -302,18 +300,11 @@ impl Backend {
         Ok(rows)
     }
 
-    /// The settings that are lists, a row an entry.
-    async fn list_entry_rows(&self, section: &str) -> ApiResult<Vec<SettingRow>> {
+    /// Speech vocabulary and languages, a row an entry.
+    async fn list_vocabulary_rows(&self) -> ApiResult<Vec<SettingRow>> {
         use SettingUpdate::Personalization as P;
         use roci_core::settings::personalization::RecognitionBoost as Boost;
         let view = self.get_personalization().await?;
-        if section == "saved_prompts" {
-            return Ok(view
-                .saved_prompts
-                .into_iter()
-                .map(|prompt| make_prompt_row(prompt.name, Some((prompt.id, prompt.prompt))))
-                .collect());
-        }
         let mut rows = vec![SettingRow::choice(
             "recognition_boost",
             "Recognition Boost",
@@ -402,6 +393,7 @@ impl Backend {
                 on.meeting_tools,
             ),
             ("tool_todos", "To-dos", ChatTool::Todos, on.todos),
+            ("tool_skills", "Skills", ChatTool::Skills, on.skills),
             ("tool_charts", "Charts & Tables", ChatTool::ResultViews, on.result_views),
             ("tool_artifacts", "Artifacts", ChatTool::Artifacts, on.artifacts),
             ("tool_web_search", "Web Search", ChatTool::WebSearch, on.web_search),
@@ -627,7 +619,6 @@ impl Backend {
             )));
         };
         Ok(match edit.setting.as_str() {
-            "saved_prompt" => Ok(make_prompt_row(item, None)),
             "vocabulary_term" => Ok(make_term_row(item, None)),
             "spoken_language" => Ok(make_language_row(item, false)),
             _ => Err(format!("there is no “{item}”; read {section} for what there is")),
@@ -861,23 +852,6 @@ impl Backend {
     }
 }
 
-fn make_prompt_row(name: String, saved: Option<(String, String)>) -> SettingRow {
-    let (id, prompt) = saved.unzip();
-    let label = format!("Saved Prompt “{name}”");
-    let item = name.clone();
-    SettingRow::new("saved_prompt", label, prompt, move |value| {
-        Some(SettingUpdate::Personalization(match (value, &id) {
-            (Some(prompt), _) => PersonalizationChange::SavePrompt {
-                id: id.clone(),
-                name: name.clone(),
-                prompt: prompt.to_owned(),
-            },
-            (None, id) => PersonalizationChange::DeletePrompt(id.clone()?),
-        }))
-    })
-    .with_item(item)
-}
-
 /// `sounds_like`: its spellings while it is saved, even none.
 fn make_term_row(term: String, sounds_like: Option<String>) -> SettingRow {
     let saved = sounds_like.is_some();
@@ -922,6 +896,7 @@ fn name_notification(kind: NotificationKind) -> (&'static str, &'static str) {
         NotificationKind::ChatReplies => ("notify_replies", "Chat Replies"),
         NotificationKind::TodoReminders => ("notify_todos", "To-do Reminders"),
         NotificationKind::Dictations => ("notify_dictations", "Dictations"),
+        NotificationKind::RoutineResults => ("notify_routine_results", "Routine results"),
     }
 }
 
@@ -1016,8 +991,6 @@ fn describe_problem(problem: PersonalizationProblem) -> String {
         P::SpellingHasComma => "a spelling can't hold a comma".into(),
         P::TooManyTerms { max } => format!("the vocabulary takes at most {max} terms"),
         P::DuplicateTerm { term } => format!("“{term}” is there already"),
-        P::PromptNeedsNameAndText => "a prompt needs a name and text".into(),
-        P::TooManyPrompts { max } => format!("at most {max} prompts are kept"),
     }
 }
 
@@ -1106,7 +1079,6 @@ mod tests {
             vec![
                 edit("reply_tone", None, Some("friendly")),
                 edit("vocabulary_term", Some("Gemma"), Some("Jamma, JAMA")),
-                edit("saved_prompt", Some("Recap"), Some("Sum up the week")),
                 edit("memory", None, Some("off")),
             ],
         )
@@ -1115,19 +1087,18 @@ mod tests {
             (change.changes[0].before.as_deref(), change.changes[0].after.as_deref()),
             (Some("Default"), Some("Friendly"))
         );
-        change.changes[3].left_out = true;
+        change.changes[2].left_out = true;
         let done = backend.apply_settings(change, BTreeMap::new()).await.unwrap();
         assert_eq!(done.problem, None);
         let now = backend.get_personalization().await.unwrap();
         assert_eq!(json!(now.tone), "friendly");
         assert_eq!(now.vocabulary[0].sounds_like, ["Jamma", "JAMA"]);
-        assert_eq!(now.saved_prompts[0].prompt, "Sum up the week");
         assert!(now.memory_enabled);
 
         backend.undo_settings_change(&done).await.unwrap();
         let now = backend.get_personalization().await.unwrap();
         assert_eq!(json!(now.tone), "default");
-        assert!(now.vocabulary.is_empty() && now.saved_prompts.is_empty());
+        assert!(now.vocabulary.is_empty());
     }
 
     #[tokio::test]

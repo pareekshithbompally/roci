@@ -44,6 +44,8 @@ public final class PreviewSystemServices: SystemServices {
 
     public func isRunning(bundleId: String) -> Bool { running.contains(bundleId) }
     public func icon(bundleId: String) -> Image? { nil }
+    public private(set) var opensAtLogin = false
+    public func setOpensAtLogin(_ on: Bool) { opensAtLogin = on }
     public var canCheckForUpdates = true
     public func checkForUpdates() {}
     public func reminderLists() async -> [ReminderList] { lists }

@@ -109,7 +109,7 @@ public struct WordTimings: Sendable, Hashable {
 }
 
 public enum ChatTool: Sendable, Hashable {
-    case meetingTools, todos, settings, imageGeneration, audioGeneration, resultViews, artifacts, webSearch,
+    case meetingTools, todos, settings, skills, imageGeneration, audioGeneration, resultViews, artifacts, webSearch,
         appleNotes, appleCalendar
 }
 
@@ -117,6 +117,7 @@ public struct ChatTools: Sendable, Hashable {
     public var meetingTools = true
     public var todos = true
     public var settings = true
+    public var skills = true
     public var imageGeneration = true
     public var audioGeneration = true
     public var resultViews = true
@@ -166,7 +167,7 @@ public enum DefaultModelsChange: Sendable, Hashable {
 
 public enum NotificationKind: Sendable, Hashable, CaseIterable {
     case meetingReminders, detectedCalls, recordingReady, hexImports, modelDownloads, chatReplies, todoReminders
-    case dictations
+    case dictations, routineResults
 }
 
 public struct NotificationPrefs: Sendable, Hashable {

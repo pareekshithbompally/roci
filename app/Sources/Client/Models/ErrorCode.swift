@@ -35,6 +35,21 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case micBusyMeeting = "mic_busy_meeting"
     /// A dictation has the microphone.
     case micBusyDictation = "mic_busy_dictation"
+    /// A skill can't be deleted while a routine uses it; the detail names them.
+    case inUse = "in_use"
+    /// A routine lacks something it needs; the routine says what.
+    case missing
+    /// A run's meeting had started before it could.
+    case tooLate = "too_late"
+    /// A run took longer than Settings allows.
+    case timeLimit = "time_limit"
+    /// Today's runs cost what Settings allows.
+    case dailyLimit = "daily_limit"
+    /// The model a run uses can't use tools, or can't search the web.
+    case noTools = "no_tools"
+    case noWebSearch = "no_web_search"
+    /// The app quit during a run, twice.
+    case interrupted
     /// A code this app doesn't know yet: treated as `internal`.
     case unknown
 }

@@ -18,6 +18,14 @@ extension Proposal {
             aboutKind: value.aboutKind,
             event: value.event.map(EventDraft.init),
             settings: value.settings.map(SettingChange.init),
+            skill: value.skill.map(SkillText.init),
+            originalSkill: value.originalSkill.map(SkillText.init),
+            routine: value.routine.map(RoutineChange.init),
+            call: value.call.map { call in
+                HeldCall(
+                    server: call.server, arguments: call.arguments.map { .init(name: $0.name, value: $0.value) },
+                    result: call.result)
+            },
             problem: value.problem
         )
     }
@@ -56,6 +64,9 @@ extension Proposal.Kind {
         case .memory: self = .memory
         case .event: self = .event
         case .settings: self = .settings
+        case .skill: self = .skill
+        case .routine: self = .routine
+        case .call: self = .call
         }
     }
 }

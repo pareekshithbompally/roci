@@ -9,6 +9,8 @@ use roci_core::events::Event;
 use roci_core::integrations::notifications::{Notice, Notifications};
 use roci_core::meetings::{MeetingId, TodoId};
 use roci_core::models::catalog;
+use roci_core::routines::Notify;
+use roci_core::routines::runs::{Run, RunStatus};
 use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::store::Store;
 
@@ -34,6 +36,31 @@ pub(crate) fn make_notice(
         // The old app kept these quiet while it was in front (the work shows on screen).
         quiet_in_front: true,
     }
+}
+
+/// A run's end, when its routine tells of it: its headline, and how much waits for the user; its click opens the result.
+pub(crate) fn make_run_notice(run: &Run, notify: Notify) -> Option<Notice> {
+    let has_failed = run.status == RunStatus::Failed;
+    let told = match notify {
+        Notify::Never => false,
+        Notify::NeedsYou => has_failed || run.waiting > 0,
+        Notify::Result => has_failed || run.waiting > 0 || run.headline.is_some(),
+    };
+    let chat = run.chat_id.as_ref().filter(|_| told)?;
+    let waiting = (run.waiting > 0).then(|| format!("{} to approve", run.waiting));
+    let words = if has_failed {
+        Some("It couldn’t finish. Open it to see why.".to_owned())
+    } else {
+        run.headline.clone()
+    };
+    let body: Vec<String> = words.into_iter().chain(waiting).collect();
+    Some(make_notice(
+        NotificationKind::RoutineResults,
+        format!("run:{}", run.id),
+        run.routine_name.clone(),
+        make_excerpt(&body.join(" · "), NOTICE_CHARS),
+        Some(format!("result:{chat}")),
+    ))
 }
 
 /// Meetings that arrived from Hex, one notice however many came at once.

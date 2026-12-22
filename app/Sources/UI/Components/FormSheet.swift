@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// A form sheet's other button, at the start of its row: Delete…, Duplicate.
+public struct FormSheetButton {
+    let title: String
+    let role: ButtonRole?
+    let action: () -> Void
+
+    public init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.role = role
+        self.action = action
+    }
+}
+
 /// A sheet that adds or edits one thing: its title, its fields, the failure of the last submit.
 public struct FormSheet<Content: View>: View {
     private let title: String
@@ -9,27 +22,18 @@ public struct FormSheet<Content: View>: View {
     private let canSubmit: Bool
     private let isDirty: Bool
     private let failure: String?
-    private let delete: Delete?
+    private let showsCancel: Bool
+    private let leading: FormSheetButton?
     private let onCancel: () -> Void
     private let onSubmit: () -> Void
     private let content: Content
     @State private var confirmingDiscard = false
 
-    /// Deleting what the sheet edits, at the start of its buttons.
-    public struct Delete {
-        let title: String
-        let action: () -> Void
-
-        public init(_ title: String, action: @escaping () -> Void) {
-            self.title = title
-            self.action = action
-        }
-    }
-
+    /// `showsCancel`: false for a sheet that only shows something; Esc still closes it.
     public init(
         _ title: String, action: String, busyAction: String? = nil, isBusy: Bool = false, canSubmit: Bool = true,
-        isDirty: Bool = false, failure: String? = nil, delete: Delete? = nil, onCancel: @escaping () -> Void,
-        onSubmit: @escaping () -> Void, @ViewBuilder content: () -> Content
+        isDirty: Bool = false, failure: String? = nil, showsCancel: Bool = true, leading: FormSheetButton? = nil,
+        onCancel: @escaping () -> Void, onSubmit: @escaping () -> Void, @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.action = action
@@ -38,7 +42,8 @@ public struct FormSheet<Content: View>: View {
         self.canSubmit = canSubmit
         self.isDirty = isDirty
         self.failure = failure
-        self.delete = delete
+        self.showsCancel = showsCancel
+        self.leading = leading
         self.onCancel = onCancel
         self.onSubmit = onSubmit
         self.content = content()
@@ -50,13 +55,15 @@ public struct FormSheet<Content: View>: View {
             content
             if let failure { FailureNote(failure) }
             HStack(spacing: Spacing.small) {
-                if let delete {
-                    Button(delete.title, role: .destructive, action: delete.action).disabled(isBusy)
+                if let leading {
+                    Button(leading.title, role: leading.role, action: leading.action).disabled(isBusy)
                 }
                 Spacer()
                 if isBusy { ProgressView().controlSize(.small) }
-                Button(String(localized: "Cancel"), role: .cancel, action: cancel)
-                    .keyboardShortcut(.cancelAction)
+                if showsCancel {
+                    Button(String(localized: "Cancel"), role: .cancel, action: cancel)
+                        .keyboardShortcut(.cancelAction)
+                }
                 Button(isBusy ? busyAction ?? action : action, action: onSubmit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit || isBusy)
@@ -68,6 +75,7 @@ public struct FormSheet<Content: View>: View {
         // A sheet is its own window: it takes the app's accent itself.
         .tint(Palette.accent)
         .interactiveDismissDisabled(isDirty)
+        .onExitCommand(perform: cancel)
         .confirmationDialog(
             String(localized: "Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible
         ) {

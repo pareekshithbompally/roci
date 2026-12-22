@@ -2,11 +2,13 @@
 
 use roci_core::knowledge;
 
-use super::{EntityHit, MeetingRow, PersonBrief, TodoWithReminder, UpcomingEvent, convert_all};
+use super::{EntityHit, MeetingRow, PersonBrief, RoutineRun, TodoWithReminder, UpcomingEvent, convert_all};
 
 /// What the Overview shows.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Overview {
+    /// Routines' new results, and those that wait for the user, newest first.
+    pub results: Vec<RoutineRun>,
     /// The user's open to-dos past their day, the oldest first.
     pub late: Vec<TodoWithReminder>,
     /// The user's open to-dos due today, those with a time first.
@@ -17,7 +19,7 @@ pub struct Overview {
     pub waiting: Vec<WaitingOn>,
     /// What the last week's meetings discussed most.
     pub discussed: Vec<EntityHit>,
-    /// Late to-dos and meetings that failed: the sidebar's count.
+    /// Late to-dos, meetings that failed and routines that wait: the sidebar's count.
     pub needs_you: u32,
     pub calendar: CalendarReach,
     /// The next meeting that hasn't ended, and who it is with.
@@ -34,6 +36,7 @@ impl From<roci_api::Overview> for Overview {
     fn from(overview: roci_api::Overview) -> Self {
         let lists = overview.lists;
         Self {
+            results: convert_all(overview.results),
             late: convert_all(lists.late),
             due_today: convert_all(lists.due_today),
             failed: convert_all(lists.failed),

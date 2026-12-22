@@ -9,7 +9,6 @@ public struct Personalization: Sendable, Hashable {
     public var format: ResponseFormat = .auto
     public var customInstructions = ""
     public var templates: [PromptTemplate] = []
-    public var savedPrompts: [SavedPrompt] = []
     public var memoryEnabled = true
     public var vocabulary: [VocabularyTerm] = []
     public var recognitionBoost: RecognitionBoost = .normal
@@ -79,18 +78,6 @@ public struct PromptTemplate: Sendable, Hashable, Identifiable {
     }
 }
 
-public struct SavedPrompt: Sendable, Hashable, Identifiable {
-    public var id: String
-    public var name: String
-    public var prompt: String
-
-    public init(id: String, name: String, prompt: String) {
-        self.id = id
-        self.name = name
-        self.prompt = prompt
-    }
-}
-
 public struct VocabularyTerm: Sendable, Hashable, Identifiable {
     public var id: String { term }
     public var term: String
@@ -112,9 +99,6 @@ public enum PersonalizationChange: Sendable, Hashable {
     case setCustomInstructions(String)
     /// nil or Roci's text: back to the default.
     case setTemplate(PromptTemplateId, text: String?)
-    /// nil id: a new prompt.
-    case savePrompt(id: String?, name: String, prompt: String)
-    case deletePrompt(String)
     case setMemoryEnabled(Bool)
     /// `previous`: the term being edited; `soundsLike` as typed (commas between).
     case saveTerm(previous: String?, term: String, soundsLike: String)
@@ -135,8 +119,6 @@ public enum PersonalizationProblem: Sendable, Hashable, Error {
     case spellingHasComma
     case tooManyTerms(max: Int)
     case duplicateTerm(String)
-    case promptNeedsNameAndText
-    case tooManyPrompts(max: Int)
 }
 
 // MARK: Model Tuning

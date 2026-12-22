@@ -61,6 +61,7 @@ public struct ChatToolsMenu: Sendable, Hashable {
     /// Its switch is Personalization's Memory.
     public var memory: BuiltIn
     public var settings: BuiltIn
+    public var skills: BuiltIn
     public var appleNotes: BuiltIn
     public var appleCalendar: BuiltIn
     public var servers: [Server]
@@ -70,8 +71,8 @@ public struct ChatToolsMenu: Sendable, Hashable {
     public init(
         model: String?, takesTools: Bool, webSearch: BuiltIn, imageGeneration: BuiltIn, audioGeneration: BuiltIn,
         resultViews: BuiltIn, artifacts: BuiltIn, meetings: BuiltIn, todos: BuiltIn, memory: BuiltIn,
-        settings: BuiltIn, appleNotes: BuiltIn, appleCalendar: BuiltIn, servers: [Server], askBeforeRunning: Bool,
-        tokensEachMessage: Int
+        settings: BuiltIn, skills: BuiltIn, appleNotes: BuiltIn, appleCalendar: BuiltIn, servers: [Server],
+        askBeforeRunning: Bool, tokensEachMessage: Int
     ) {
         self.model = model
         self.takesTools = takesTools
@@ -84,6 +85,7 @@ public struct ChatToolsMenu: Sendable, Hashable {
         self.todos = todos
         self.memory = memory
         self.settings = settings
+        self.skills = skills
         self.appleNotes = appleNotes
         self.appleCalendar = appleCalendar
         self.servers = servers

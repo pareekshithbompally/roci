@@ -26,6 +26,11 @@ pub(super) const PERMISSION_TIMEOUT: Duration = Duration::from_secs(120);
 
 const DESCRIPTION: &str = "Apple Notes on the user's Mac. create: when the user asks to write, save or send something to Notes; give `title` and the whole note as Markdown in `markdown` (headings, lists, tables, bold, links), or only `meeting_id` for a meeting's full note (summary and transcript). update: replace a note you created, with its full new content. find: search their notes by words. read: one note in full. It is saved at once, and the chat shows the saved note: confirm in a few words, don't repeat it. Not for notes taken in a meeting: those are read with the meeting.";
 
+/// Whether a call would change a note.
+pub fn is_note_write(args: &Value) -> bool {
+    !matches!(args["action"].as_str(), Some("find" | "read"))
+}
+
 /// The tool for one chat.
 pub struct AppleNotesTool {
     notes: NotesWriter,

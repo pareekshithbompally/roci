@@ -228,6 +228,7 @@ pub(crate) fn describe_error(error: &Error) -> String {
     match error {
         Error::NotFound(m)
         | Error::Conflict(m)
+        | Error::InUse(m)
         | Error::InvalidInput(m)
         | Error::Constraint(m)
         | Error::Database(m)

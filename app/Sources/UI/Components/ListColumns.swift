@@ -1,18 +1,26 @@
 import SwiftUI
 
-/// A list page's columns: the name column takes the room left, then fact columns at their `Layout` widths.
+/// A list page's columns: the name column takes the room left, then fact columns at their `Layout` widths; where the
+/// name would get too narrow, the columns that may go do, in their turn.
 public struct ListColumns: Sendable {
-    /// A fact column: its title in the header, its width, and where its facts sit (figures and times trail).
+    /// A fact column: its title in the header, its width (nil shares the name's room), and where its facts sit
+    /// (figures and times trail).
     public struct Column: Sendable, Identifiable {
         public let title: String
-        public let width: CGFloat
+        public let width: CGFloat?
         public let alignment: Alignment
+        /// Its turn to go in a narrow list, 1 first; nil always shows.
+        let leaves: Int?
 
-        public init(_ title: String, width: CGFloat, alignment: Alignment = .leading) {
+        public init(_ title: String, width: CGFloat?, alignment: Alignment = .leading, leaves: Int? = nil) {
             self.title = title
             self.width = width
             self.alignment = alignment
+            self.leaves = leaves
         }
+
+        /// The least room it needs.
+        fileprivate var minWidth: CGFloat { width ?? Layout.listColumnFlexible }
 
         public var id: String { title }
     }
@@ -26,11 +34,45 @@ public struct ListColumns: Sendable {
         self.hasGlyph = hasGlyph
         self.columns = columns
     }
+
+    /// The columns that go, by title, in a list `width` wide.
+    func hidden(in width: CGFloat) -> Set<String> {
+        var shown = columns
+        for next in columns.filter({ $0.leaves != nil }).sorted(by: { ($0.leaves ?? 0) < ($1.leaves ?? 0) }) {
+            guard width > 0, room(for: shown) > width else { break }
+            shown.removeAll { $0.id == next.id }
+        }
+        return Set(columns.map(\.id)).subtracting(shown.map(\.id))
+    }
+
+    /// What a row with `shown` needs, its name still readable.
+    private func room(for shown: [Column]) -> CGFloat {
+        let glyph = hasGlyph ? IconSize.rowGlyph + Spacing.medium : 0
+        let facts = shown.reduce(0) { $0 + $1.minWidth + Spacing.medium }
+        return 2 * Spacing.snug + glyph + Layout.listNameMin + facts
+    }
+}
+
+extension EnvironmentValues {
+    /// The columns a narrow list leaves out, by title; `ColumnList` measures them for its header and rows.
+    @Entry var hiddenColumns: Set<String> = []
+}
+
+extension View {
+    /// One column's cell: its own width, or its share of the name's room.
+    @ViewBuilder fileprivate func columnFrame(_ column: ListColumns.Column) -> some View {
+        if let width = column.width {
+            frame(width: width, alignment: column.alignment)
+        } else {
+            frame(maxWidth: .infinity, alignment: column.alignment)
+        }
+    }
 }
 
 /// The columns' titles over a list page's rows, a hairline under them.
 public struct ListColumnHeader: View {
     private let columns: ListColumns
+    @Environment(\.hiddenColumns) private var hidden
 
     public init(_ columns: ListColumns) {
         self.columns = columns
@@ -40,8 +82,8 @@ public struct ListColumnHeader: View {
         HStack(spacing: Spacing.medium) {
             if columns.hasGlyph { Color.clear.frame(width: IconSize.rowGlyph, height: .zero) }
             Text(columns.name).frame(maxWidth: .infinity, alignment: .leading)
-            ForEach(columns.columns) { column in
-                Text(column.title).frame(width: column.width, alignment: column.alignment)
+            ForEach(columns.columns.filter { !hidden.contains($0.id) }) { column in
+                Text(column.title).columnFrame(column)
             }
         }
         .font(Typography.caption)
@@ -64,6 +106,7 @@ public struct ColumnRow<Leading: View, Cells: View>: View {
     private let leading: Leading
     private let cells: Cells
     @State private var isHovered = false
+    @Environment(\.hiddenColumns) private var hidden
 
     /// `details`: what the row's ⓘ shows; nil for a row whose item opens elsewhere.
     public init(
@@ -91,10 +134,12 @@ public struct ColumnRow<Leading: View, Cells: View>: View {
             Group(subviews: cells) { subviews in
                 ForEach(columns.columns.indices, id: \.self) { index in
                     let column = columns.columns[index]
-                    Group {
-                        if index < subviews.count { subviews[index] } else { Color.clear.frame(height: .zero) }
+                    if !hidden.contains(column.id) {
+                        Group {
+                            if index < subviews.count { subviews[index] } else { Color.clear.frame(height: .zero) }
+                        }
+                        .columnFrame(column)
                     }
-                    .frame(width: column.width, alignment: column.alignment)
                 }
             }
             .font(Typography.figure)

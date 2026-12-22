@@ -8,18 +8,22 @@ public struct Chat: Sendable, Hashable, Identifiable {
     public var lastMessageAt: Date
     /// The model the chat keeps, as Rust decides it; nil until a reply has gone through.
     public var model: ModelRef?
+    /// The routine's run whose result this chat is.
+    public var run: RoutineRun?
 
     public init(
         id: String,
         title: String,
         meetingId: String? = nil,
         lastMessageAt: Date,
-        model: ModelRef? = nil
+        model: ModelRef? = nil,
+        run: RoutineRun? = nil
     ) {
         self.id = id
         self.title = title
         self.meetingId = meetingId
         self.lastMessageAt = lastMessageAt
         self.model = model
+        self.run = run
     }
 }

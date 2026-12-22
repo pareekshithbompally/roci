@@ -51,11 +51,16 @@ pub fn format_chat_time_context(tz: &TimeZone) -> String {
 
 /// When a chat message was sent, as it leads that message for the model; fixed once sent.
 pub fn format_sent_at(timestamp_ms: i64, tz: &TimeZone) -> String {
+    format!("[Sent {}]", format_moment(timestamp_ms, tz))
+}
+
+/// A moment as the model reads one: its weekday, date and local time.
+pub fn format_moment(timestamp_ms: i64, tz: &TimeZone) -> String {
     let at = jiff::Timestamp::from_millisecond(timestamp_ms)
         .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
         .to_zoned_datetime(tz.clone());
     format!(
-        "[Sent {} {} {}]",
+        "{} {} {}",
         read_weekday(at.weekday()),
         format_date(&at),
         format_time(&at)

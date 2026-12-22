@@ -33,7 +33,9 @@ struct TermSheet: View {
             action: existing == nil ? String(localized: "Add") : String(localized: "Save"),
             isDirty: term != (existing?.term ?? "")
                 || soundsLike != (existing?.soundsLike.joined(separator: ", ") ?? ""), failure: failure,
-            delete: existing.map { term in .init(String(localized: "Delete Term")) { delete(term) } },
+            leading: existing.map { term in
+                .init(String(localized: "Delete Term"), role: .destructive) { delete(term) }
+            },
             onCancel: done, onSubmit: save
         ) {
             SettingsSection(

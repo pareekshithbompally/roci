@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use futures::StreamExt;
 use jiff::tz::TimeZone;
@@ -11,11 +11,12 @@ use roci_ai::agent::r#loop::{
     ATTACHMENT_SEND_KEY, ChatMessage, ChatRequest, HistoryFiles, read_message_text, stream_chat,
 };
 use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
-use roci_ai::mcp::McpSettings;
 use roci_ai::mcp::pasted::hold_back_keys;
+use roci_ai::mcp::{McpSettings, register_granted_tools};
 use roci_ai::prompts::chat_ending::ChatEnding;
 use roci_ai::prompts::meetings::{load_mentioned_entities, load_mentioned_meetings};
 use roci_ai::prompts::personalization::MemoryLine;
+use roci_ai::prompts::routines::read_headline;
 use roci_ai::prompts::{
     ChatModalities, ChatPromptOptions, ChatToolset, format_chat_time_context, make_chat_system_prompt,
 };
@@ -26,16 +27,19 @@ use roci_ai::providers::{
 };
 use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::apple_calendar::AppleCalendarTool;
-use roci_ai::tools::apple_notes::AppleNotesTool;
+use roci_ai::tools::apple_notes::{APPLE_NOTES_TOOL, AppleNotesTool, is_note_write};
 use roci_ai::tools::artifact::ArtifactTool;
 use roci_ai::tools::audio::{AUDIO_TOOL, AudioGenerator, AudioTool, RenderedSpeech};
 use roci_ai::tools::chart::ChartTool;
+use roci_ai::tools::held::HeldTool;
 use roci_ai::tools::image::{DrawnImage, ImageGenerator, ImageTool};
 use roci_ai::tools::memory::{MemoryTool, list_memory_lines};
+use roci_ai::tools::routine::RoutineTool;
 use roci_ai::tools::settings::SettingsTool;
+use roci_ai::tools::skill::SkillTool;
 use roci_ai::tools::todo::TodoTool;
 use roci_ai::tools::{
-    Approval, LiveTranscript, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
+    AgentTool, Approval, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
 };
 use roci_core::knowledge::EntityId;
 use roci_core::meetings::MeetingId;
@@ -45,26 +49,28 @@ use roci_core::models::registry::images::has_image_model;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::profile::{ModelProfile, read_profile};
 use roci_core::models::registry::sources::get_provider_title;
-use roci_core::models::registry::sources::{ON_DEVICE_PROVIDER, ResolvedModel};
+use roci_core::models::registry::sources::{ON_DEVICE_PROVIDER, ResolvedModel, is_local_provider};
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::usage::{UsageCall, log_usage};
+use roci_core::routines::{RunId, ToolGrants};
 use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
 use roci_core::sessions::items::count_items;
 use roci_core::sessions::{self, SessionId};
 use roci_core::settings::default_models::read_default_models;
 use roci_core::settings::personalization::read_personalization;
-use roci_core::transcription::meeting_live::MeetingLive;
 use roci_core::transcription::pipeline::CancelToken;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use crate::chat_attachments::MAX_ATTACHMENTS;
-use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
-use crate::chat_tools::read_tool_choices;
+use crate::chat_parts::{
+    ChatMessageView, RUN_TASK_KEY, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data,
+};
+use crate::chat_tools::{WEB_SEARCH_TOOL, choose_tools, read_tool_choices};
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
-use crate::mcp::ReplyApprover;
+use crate::mcp::{LiveTail, ReplyApprover};
 use crate::personalization::make_prompt_personalization;
 use crate::proposals::ReplyApproval;
 use crate::settings_catalog::SettingsCatalog;
@@ -301,6 +307,8 @@ struct Chat {
     /// The model it runs on (`Backend::get_chat`).
     model: Option<ModelRef>,
     messages: Vec<Message>,
+    /// The routine's run a new chat is made for.
+    run_id: Option<RunId>,
 }
 
 impl Chat {
@@ -334,6 +342,7 @@ impl Chat {
             last_message_at: self.messages.last().map_or_else(roci_core::now_ms, |m| m.created_at),
             messages: self.messages.iter().map(Message::to_input).collect(),
             created_at: None,
+            run_id: self.run_id.clone(),
             asset_paths: self.list_asset_paths(),
         }
     }
@@ -364,6 +373,7 @@ impl Backend {
         &self,
         settings: &SettingValues,
         model: PromptModel,
+        run: Option<&RunReply>,
         sender: mpsc::Sender<ChatEvent>,
     ) -> ApiResult<ReplyPrompt> {
         let saved = read_personalization(settings);
@@ -376,17 +386,27 @@ impl Backend {
             None
         };
         let (tools, toolset, mcp_settings) = self
-            .build_chat_tools(model.takes_tools, model.web_search, settings, memory_on, sender)
+            .build_chat_tools(
+                model.takes_tools,
+                model.web_search,
+                settings,
+                memory_on,
+                run.map(|run| &run.tools),
+                sender,
+            )
             .await?;
         let meetings = self.store().read_blocking(count_items).await?.meetings;
+        let skills = self.list_skill_lines().await?;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
             modalities: &model.modalities,
             has_meetings: meetings > 0,
             time_context: &format_chat_time_context(&TimeZone::system()),
+            skills: &skills,
             personalization: Some(&make_prompt_personalization(&saved, memories)),
             app_name: &self.inner.app_name,
             ending: read_chat_ending(settings),
+            is_run: run.is_some(),
         });
         Ok(ReplyPrompt {
             system_prompt,
@@ -419,7 +439,7 @@ impl Backend {
         // Nothing runs here, so nothing reads the tools' approvals.
         let (unread, _) = mpsc::channel(1);
         Ok(self
-            .build_reply_prompt(&next.settings, model, unread)
+            .build_reply_prompt(&next.settings, model, None, unread)
             .await?
             .system_prompt)
     }
@@ -436,15 +456,6 @@ fn read_chat_ending(settings: &SettingValues) -> ChatEnding {
 
 pub(crate) fn is_memory_on(settings: &SettingValues) -> bool {
     read_personalization(settings).memory.enabled
-}
-
-/// The meeting being recorded now, for the tools and @-mentions: its transcript so far.
-struct LiveTail(MeetingLive);
-
-impl LiveTranscript for LiveTail {
-    fn running_transcript(&self, meeting_id: &str) -> Option<String> {
-        self.0.get_running_transcript(meeting_id, None)
-    }
 }
 
 /// roci_image's generator: the chosen image model, through the providers.
@@ -505,6 +516,39 @@ struct ChatModel {
     web_search: bool,
 }
 
+/// A routine's run, for the one reply that carries it out.
+#[derive(Clone)]
+pub(crate) struct RunReply {
+    pub(crate) id: RunId,
+    /// The routine's name, its chat's title.
+    pub(crate) name: String,
+    pub(crate) model: Option<ModelRef>,
+    pub(crate) tools: ToolGrants,
+    pub(crate) max_tool_calls: usize,
+    /// Why it can't start: it fails with this, before any model is asked.
+    pub(crate) refusal: Option<ApiError>,
+    /// Today's runs reached the daily limit: only a model on this Mac may go on.
+    pub(crate) is_over_cost: bool,
+    /// Where the reply leaves its headline; empty: nothing to report.
+    pub(crate) headline: Arc<OnceLock<String>>,
+}
+
+impl RunReply {
+    /// The model it runs on, or why it can't run.
+    fn check_model(&self, chosen: ChatModel) -> ApiResult<ChatModel> {
+        if self.is_over_cost && !is_local_provider(&chosen.provider) {
+            return Err(ApiError::new("daily_limit", "Today's runs reached the daily limit."));
+        }
+        if !self.tools.is_empty() && !chosen.takes_tools {
+            return Err(ApiError::new("no_tools", "This model can't use tools."));
+        }
+        if self.tools.contains_key(WEB_SEARCH_TOOL) && !chosen.web_search {
+            return Err(ApiError::new("no_web_search", "This model can't search the web."));
+        }
+        Ok(chosen)
+    }
+}
+
 /// The question, saved in its chat, and what the reply needs from that step.
 struct PostedQuestion {
     chat: Chat,
@@ -513,11 +557,14 @@ struct PostedQuestion {
     is_new: bool,
     question_id: String,
     reply_id: String,
+    run: Option<RunReply>,
 }
 
 /// A reply under way, or just ended.
 pub(crate) struct RunningReply {
     id: String,
+    /// The chat it is in, when it is a routine's run: nobody streams it, so its steps are read from here.
+    run_chat: Option<String>,
     /// Emptied once the reply is saved: the saved message has them from there.
     parts: Arc<Mutex<PartsBuilder>>,
     pub(crate) cancel: CancelToken,
@@ -537,6 +584,7 @@ struct Reply {
     reply_id: String,
     /// The chat starts with this question: the reply names it.
     is_new: bool,
+    run: Option<RunReply>,
     sender: mpsc::Sender<ChatEvent>,
     cancel: CancelToken,
 }
@@ -544,10 +592,34 @@ struct Reply {
 impl Backend {
     /// Sends a question and streams its reply.
     pub async fn stream_chat(&self, input: ChatInput) -> ApiResult<ChatStream> {
-        let question = self.post_question(&input).await?;
+        let question = self.post_question(&input, None).await?;
         let chosen = self
-            .choose_chat_model(&input, &question.chat, &question.settings, &question.providers)
+            .choose_chat_model(&input, &question.chat, &question.settings, &question.providers, None)
             .await;
+        self.start_reply(question, chosen).await
+    }
+
+    /// Carries out a routine's run: a new chat asks `input`; a run tried again answers the question its chat has.
+    pub(crate) async fn stream_run(&self, input: ChatInput, run: RunReply) -> ApiResult<ChatStream> {
+        let mut question = match input.session_id.clone() {
+            Some(chat) => self.repost_question(chat, input.reasoning_effort).await?,
+            None => self.post_question(&input, Some(&run)).await?,
+        };
+        question.chat.model = run.model.clone();
+        let chosen = match run.refusal.clone() {
+            Some(refusal) => Err(refusal),
+            None => self
+                .choose_chat_model(
+                    &input,
+                    &question.chat,
+                    &question.settings,
+                    &question.providers,
+                    Some(&run.tools),
+                )
+                .await
+                .and_then(|chosen| run.check_model(chosen)),
+        };
+        question.run = Some(run);
         self.start_reply(question, chosen).await
     }
 
@@ -559,7 +631,7 @@ impl Backend {
             ..ChatInput::default()
         };
         let chosen = self
-            .choose_chat_model(&input, &question.chat, &question.settings, &question.providers)
+            .choose_chat_model(&input, &question.chat, &question.settings, &question.providers, None)
             .await;
         self.start_reply(question, chosen).await
     }
@@ -595,18 +667,19 @@ impl Backend {
             is_new: false,
             question_id,
             reply_id: roci_core::now_ms().to_string(),
+            run: None,
         })
     }
 
     /// `stream_chat` on a model the caller gives (a test's mock).
     #[cfg(test)]
     async fn stream_chat_on(&self, input: ChatInput, chosen: ChatModel) -> ApiResult<ChatStream> {
-        let question = self.post_question(&input).await?;
+        let question = self.post_question(&input, None).await?;
         self.start_reply(question, Ok(chosen)).await
     }
 
-    /// The question in its chat (a new one for none), saved.
-    async fn post_question(&self, input: &ChatInput) -> ApiResult<PostedQuestion> {
+    /// The question in its chat (a new one for none, the run's when it is asked for one), saved.
+    async fn post_question(&self, input: &ChatInput, run: Option<&RunReply>) -> ApiResult<PostedQuestion> {
         // Keys in a pasted MCP configuration stop here: neither the saved chat nor the model gets them.
         let (text, keys) = hold_back_keys(input.text.trim());
         if text.is_empty() {
@@ -621,6 +694,10 @@ impl Backend {
         let (settings, providers) = self.read_settings_and_providers().await?;
         let writing = self.inner.chat_writes.lock().await;
         let mut chat = self.load_chat(input, &text).await?;
+        if let Some(run) = run {
+            chat.title.clone_from(&run.name);
+            chat.run_id = Some(run.id.clone());
+        }
         let now = roci_core::now_ms();
         let mut question = Message {
             id: now.to_string(),
@@ -629,7 +706,10 @@ impl Backend {
                 json!({ "type": "data-sentAt", "data": { "at": now } }),
                 json!({ "type": "text", "text": text }),
             ],
-            metadata: json!({ "createdAt": now }),
+            metadata: match run {
+                Some(_) => json!({ "createdAt": now, RUN_TASK_KEY: true }),
+                None => json!({ "createdAt": now }),
+            },
             created_at: now,
         };
         question.parts.extend(self.save_attachments(&input.attachments).await?);
@@ -657,6 +737,7 @@ impl Backend {
             is_new: input.session_id.is_none(),
             question_id,
             reply_id: (now + 1).to_string(),
+            run: None,
         })
     }
 
@@ -668,6 +749,7 @@ impl Backend {
             is_new,
             question_id,
             reply_id,
+            run,
             ..
         } = posted;
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
@@ -716,7 +798,9 @@ impl Backend {
             system_prompt,
             tools,
             mcp_settings,
-        } = self.build_reply_prompt(&settings, model, sender.clone()).await?;
+        } = self
+            .build_reply_prompt(&settings, model, run.as_ref(), sender.clone())
+            .await?;
         let parts = Arc::new(Mutex::new(PartsBuilder::new(&tools)));
         let approval: Arc<dyn Approval> = Arc::new(ReplyApproval::new(self.inner.declined_memories.clone()));
         let context = ToolContext {
@@ -733,7 +817,9 @@ impl Backend {
         }
         let mut request = ChatRequest::new(chosen.model.model.clone(), system_prompt, messages, context);
         request.tools = tools;
-        request.max_tool_calls = mcp_settings.max_tool_calls();
+        request.max_tool_calls = run
+            .as_ref()
+            .map_or_else(|| mcp_settings.max_tool_calls(), |run| run.max_tool_calls);
         request.context_tokens = chosen.context_tokens;
         request.input = chosen.input.clone();
         request.files = HistoryFiles {
@@ -743,9 +829,11 @@ impl Backend {
         request.web_search = chosen.web_search;
         request.settings = chosen.model.settings.clone();
 
+        let run_chat = run.as_ref().map(|_| chat.id.clone());
         let reply = Reply {
             backend: self.clone(),
             is_new,
+            run,
             chat,
             parts: parts.clone(),
             request,
@@ -762,6 +850,7 @@ impl Backend {
         replies.retain(|reply| !reply.task.is_finished());
         replies.push(RunningReply {
             id: reply_id,
+            run_chat,
             parts,
             cancel,
             task,
@@ -779,6 +868,7 @@ impl Backend {
                 meeting_id: input.meeting_id.clone(),
                 model: None,
                 messages: Vec::new(),
+                run_id: None,
             });
         };
         self.load_saved_chat(id).await
@@ -796,7 +886,19 @@ impl Backend {
             meeting_id: saved.meeting_id.map(|m| m.0),
             model,
             messages: saved.messages.iter().map(Message::from_row).collect(),
+            // Its row keeps the run it has.
+            run_id: None,
         })
+    }
+
+    /// What the run at work in chat `chat_id` has done so far; None when none is.
+    pub(crate) fn read_running_run(&self, chat_id: &str) -> Option<ChatMessageView> {
+        let replies = self.inner.replies.lock();
+        let reply = replies.iter().find(|r| r.run_chat.as_deref() == Some(chat_id))?;
+        let parts = reply.parts.lock();
+        // Emptied: the reply is saved, and the chat has it.
+        (!parts.parts.is_empty())
+            .then(|| read_message(&reply.id, "model", roci_core::now_ms(), &parts.parts, &json!({})))
     }
 
     /// Adds a reply to its chat as it is saved now: what was renamed or answered while the reply ran stays.
@@ -915,6 +1017,7 @@ impl Backend {
         chat: &Chat,
         settings: &SettingValues,
         providers: &[roci_core::models::registry::ModelProvider],
+        granted: Option<&ToolGrants>,
     ) -> ApiResult<ChatModel> {
         let effort = input.reasoning_effort;
         if let Some(path) = &input.model_file {
@@ -956,7 +1059,7 @@ impl Backend {
             return Err(ApiError::new("setup_required", message));
         };
         let catalog = self.inner.models_dev.get_catalog();
-        let web_tools = if read_tool_choices(settings).web_search {
+        let web_tools = if choose_tools(settings, granted).web_search {
             get_web_search_tools(&resolved)
         } else {
             None
@@ -1034,6 +1137,12 @@ impl Backend {
         SettingsTool::new(Arc::new(SettingsCatalog(self.clone())), self.inner.app_name.clone())
     }
 
+    /// roci_routine, knowing the tools and connected apps there are now.
+    async fn routine_tool(&self) -> ApiResult<RoutineTool> {
+        let choices = self.list_routine_tools().await?.list_choices();
+        Ok(RoutineTool::new(self.tool_data(), choices))
+    }
+
     /// apple_notes, while the app can use Notes.
     pub(crate) fn notes_tool(&self) -> Option<AppleNotesTool> {
         let notes = self.inner.notes.clone()?;
@@ -1063,6 +1172,7 @@ impl Backend {
         web_search: bool,
         settings: &SettingValues,
         memory_on: bool,
+        granted: Option<&ToolGrants>,
         sender: mpsc::Sender<ChatEvent>,
     ) -> ApiResult<(ToolRegistry, ChatToolset, McpSettings)> {
         let mut toolset = ChatToolset {
@@ -1074,7 +1184,7 @@ impl Backend {
         if !takes_tools {
             return Ok((tools, toolset, mcp_settings));
         }
-        let choices = read_tool_choices(settings);
+        let choices = choose_tools(settings, granted);
         let data = self.tool_data();
         if choices.meetings {
             tools = build_lookup_registry(&data)?;
@@ -1087,6 +1197,12 @@ impl Backend {
         if choices.settings {
             tools.register_tool(Arc::new(self.settings_tool()))?;
             toolset.settings = true;
+        }
+        if choices.skills {
+            tools.register_tool(Arc::new(SkillTool::new(data.clone())))?;
+            toolset.skills = true;
+            tools.register_tool(Arc::new(self.routine_tool().await?))?;
+            toolset.routines = true;
         }
         if choices.image && has_image_model(settings) {
             tools.register_tool(Arc::new(self.image_tool()))?;
@@ -1107,7 +1223,12 @@ impl Backend {
         if choices.apple_notes
             && let Some(tool) = self.notes_tool()
         {
-            tools.register_tool(Arc::new(tool))?;
+            let tool: Arc<dyn AgentTool> = Arc::new(tool);
+            tools.register_tool(match granted {
+                // Notes saves at once: with nobody there, a change to one waits.
+                Some(_) => Arc::new(HeldTool::new(tool, None, APPLE_NOTES_TOOL.into(), is_note_write)),
+                None => tool,
+            })?;
             toolset.notes = true;
         }
         if choices.apple_calendar
@@ -1116,9 +1237,14 @@ impl Backend {
             tools.register_tool(Arc::new(tool))?;
             toolset.calendar = true;
         }
-        if memory_on {
+        if memory_on && choices.memory {
             tools.register_tool(Arc::new(MemoryTool::new(data)))?;
             toolset.memory = true;
+        }
+        if let Some(grants) = granted {
+            register_granted_tools(&mut tools, &self.inner.mcp.client, grants, self.store()).await?;
+            toolset.apps = list_tool_apps(&tools);
+            return Ok((tools, toolset, mcp_settings));
         }
         // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
         let approver = Arc::new(ReplyApprover {
@@ -1136,10 +1262,15 @@ impl Backend {
         )
         .await;
         // The apps the prompt names are those whose tools are sent, in name order.
-        let apps: BTreeSet<&str> = tools.list_tools().iter().filter_map(|tool| tool.source()).collect();
-        toolset.apps = apps.into_iter().map(str::to_owned).collect();
+        toolset.apps = list_tool_apps(&tools);
         Ok((tools, toolset, mcp_settings))
     }
+}
+
+/// The connected apps whose tools are in `tools`, in name order.
+fn list_tool_apps(tools: &ToolRegistry) -> Vec<String> {
+    let apps: BTreeSet<&str> = tools.list_tools().iter().filter_map(|tool| tool.source()).collect();
+    apps.into_iter().map(str::to_owned).collect()
 }
 
 /// Builds the reply's parts as the AI SDK kept them: steps, thinking, text, tool calls with their results, sources.
@@ -1294,6 +1425,7 @@ async fn run_reply(reply: Reply) {
         load,
         reply_id,
         is_new,
+        run,
         sender,
         cancel,
     } = reply;
@@ -1473,6 +1605,14 @@ async fn run_reply(reply: Reply) {
         let _ = sender.send(ChatEvent::Stopped { message }).await;
         return;
     };
+    if let Some(run) = run {
+        // The routine tells the user, in its own notice.
+        if let Some(headline) = read_headline(title.as_deref(), &answer) {
+            let _ = run.headline.set(headline);
+        }
+        let _ = sender.send(ChatEvent::Finished { message }).await;
+        return;
+    }
     if let Some(title) = title.filter(|_| is_new) {
         name_chat(&store, &chat.id, &chat.title, title).await;
     }
@@ -1803,7 +1943,7 @@ mod tests {
             }],
             ..ChatInput::default()
         };
-        let posted = backend.post_question(&input).await.unwrap();
+        let posted = backend.post_question(&input, None).await.unwrap();
         let file = posted
             .chat
             .messages
@@ -1836,7 +1976,7 @@ mod tests {
             }],
             ..ChatInput::default()
         };
-        let posted = backend.post_question(&input).await.unwrap();
+        let posted = backend.post_question(&input, None).await.unwrap();
         let question = posted.chat.messages.last().unwrap();
         let file = question.parts.iter().find(|p| p["type"] == "file").unwrap();
         let url = file["url"].as_str().unwrap();

@@ -149,6 +149,53 @@ public protocol BackendClient: AnyObject, Sendable {
     func deleteMemory(id: String) async throws
     func deleteAllMemories() async throws
 
+    // MARK: Skills
+
+    /// Every skill, the user's own first; `skillsChanged` says when to read them again.
+    func listSkills() async throws -> [Skill]
+    /// One the rules refuse comes back as its problem, and nothing is saved.
+    func saveSkill(_ draft: SkillDraft) async throws -> SkillProblem?
+    func setSkillEnabled(id: String, enabled: Bool) async throws
+    func deleteSkill(id: String) async throws
+    /// Copies a skill as one of the user's own.
+    func duplicateSkill(id: String) async throws -> SkillProblem?
+    /// Reads a skill's file or folder to show before it is saved; nil: it isn't a skill.
+    func readSkillFile(path: String) async throws -> SkillFile?
+    func exportSkill(id: String) async throws -> SkillExport
+
+    // MARK: Routines
+
+    /// One page of the routines `show` picks, the one that ran last first, `limit` after the id `after`.
+    func listRoutines(show: RoutinesShow, after: String?, limit: Int) async throws -> RoutinePage
+    /// `listRoutines`, only those that hold every word of `query`.
+    func searchRoutines(query: String, show: RoutinesShow, after: String?, limit: Int) async throws -> RoutinePage
+    func countRoutines(show: RoutinesShow) async throws -> Int
+    /// The next routine due, by its schedule or before a coming meeting; nil while all are paused.
+    func getNextRoutineRun() async throws -> NextRoutineRun?
+    func getRoutine(id: String) async throws -> Routine
+    /// Saves a new routine or a routine's changes; returns its id.
+    func saveRoutine(_ draft: RoutineDraft) async throws -> String
+    func setRoutineEnabled(id: String, enabled: Bool) async throws
+    /// What goes with a routine, for its confirmation.
+    func countRoutineContents(id: String) async throws -> RoutineContents
+    /// Deletes a routine with its runs and results.
+    func deleteRoutine(id: String) async throws
+    /// Runs a routine now, even one that is off; returns its run.
+    func runRoutine(id: String) async throws -> String
+    /// Try It on a drafted routine's card: saves it turned off and runs it once; returns its run.
+    func tryRoutine(messageId: String, callId: String) async throws -> String
+    func listRuns(routineId: String, before: ItemCursor?, limit: Int) async throws -> RunPage
+    func getRun(id: String) async throws -> RoutineRun
+    func stopRun(id: String) async throws
+    /// Runs a failed or stopped run again.
+    func retryRun(id: String) async throws
+    /// The user opened a run's result.
+    func markRunSeen(id: String) async throws
+    /// The tools a routine can use now.
+    func listRoutineTools() async throws -> RoutineTools
+    func getRoutineSettings() async throws -> RoutineSettings
+    func updateRoutineSettings(_ change: RoutineSettingsChange) async throws
+
     // MARK: Library
 
     /// One page of a Gallery folder, newest first, `limit` after `before`; only `tag`'s when given.

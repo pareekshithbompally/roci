@@ -9,7 +9,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 31;
+pub const SCHEMA_VERSION: u32 = 33;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +47,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v30 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v32 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=30 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=32 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -178,7 +178,99 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 29 {
         upgrade_to_v30(conn)?;
     }
-    upgrade_to_v31(conn)
+    if version <= 30 {
+        upgrade_to_v31(conn)?;
+    }
+    if version <= 31 {
+        upgrade_to_v32(conn)?;
+    }
+    upgrade_to_v33(conn)
+}
+
+/// v32 → v33: routines and their runs, a run's chat, and the routines the app starts with.
+fn upgrade_to_v33(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    if !has_column(&tx, "chats", "run_id")? {
+        tx.execute_batch("ALTER TABLE chats ADD COLUMN run_id TEXT REFERENCES runs(id) ON DELETE CASCADE;")?;
+    }
+    create_routines(&tx)?;
+    write_schema_version(&tx, 33)?;
+    tx.commit()?;
+    tracing::info!("Schema v32→v33 (routines and their runs)");
+    Ok(())
+}
+
+/// The routines' tables, then the app's skills and the routines that use them.
+fn create_routines(conn: &Connection) -> Result<()> {
+    conn.execute_batch(ROUTINES_DDL)?;
+    let now = crate::now_ms();
+    crate::skills::write_app_skill_rows(conn, now)?;
+    crate::routines::add_app_routines(conn, now)
+}
+
+/// v31 → v32: skills, and the prompts saved in Personalization become the user's first ones.
+fn upgrade_to_v32(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(SKILLS_DDL)?;
+    move_saved_prompts(&tx)?;
+    write_schema_version(&tx, 32)?;
+    tx.commit()?;
+    tracing::info!("Schema v31→v32 (skills, with the saved prompts)");
+    Ok(())
+}
+
+/// Moves `personalization.savedPrompts` into `skills`; prompts that can't be read stay where they are.
+fn move_saved_prompts(conn: &Connection) -> Result<()> {
+    let stored: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = 'personalization'", [], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    let Some(mut personalization) = stored.and_then(|text| serde_json::from_str::<Value>(&text).ok()) else {
+        return Ok(());
+    };
+    let Some(prompts) = personalization.get("savedPrompts") else {
+        return Ok(());
+    };
+    let Some(prompts) = read_saved_prompts(prompts) else {
+        tracing::error!("The saved prompts can't be read: they stay in personalization");
+        return Ok(());
+    };
+    let now = crate::now_ms();
+    let mut taken = std::collections::HashSet::new();
+    for (name, prompt) in prompts {
+        let mut free = name.clone();
+        let mut number = 2;
+        while !taken.insert(free.to_lowercase()) {
+            free = format!("{name} {number}");
+            number += 1;
+        }
+        conn.execute(
+            "INSERT INTO skills (id, name, body, source, created_at, updated_at) VALUES (?1, ?2, ?3, 'user', ?4, ?4)",
+            rusqlite::params![crate::new_id(), free, prompt, now],
+        )?;
+    }
+    if let Some(fields) = personalization.as_object_mut() {
+        fields.remove("savedPrompts");
+    }
+    conn.execute(
+        "UPDATE settings SET value = ?1 WHERE key = 'personalization'",
+        [personalization.to_string()],
+    )?;
+    Ok(())
+}
+
+/// Each saved prompt's name and text; None when any can't be read.
+fn read_saved_prompts(prompts: &Value) -> Option<Vec<(String, String)>> {
+    prompts
+        .as_array()?
+        .iter()
+        .map(|prompt| {
+            let name = crate::collapse_spaces(prompt.get("name")?.as_str()?);
+            let text = prompt.get("prompt")?.as_str()?.to_owned();
+            Some((if name.is_empty() { "Prompt".to_owned() } else { name }, text))
+        })
+        .collect()
 }
 
 /// v30 → v31: a meeting keeps its previous version, the names it is told, who spoke when, and that it is being redone.
@@ -969,6 +1061,56 @@ const MEETING_VERSIONS_DDL: &str = "
         created_at INTEGER NOT NULL
     );";
 
+/// Documents that say how to do a job; `meta` is an imported one's other header fields as written.
+const SKILLS_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS skills (
+        id          TEXT    PRIMARY KEY,
+        name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+        description TEXT    NOT NULL DEFAULT '',
+        body        TEXT    NOT NULL,
+        source      TEXT    NOT NULL CHECK (source IN ('app', 'user')),
+        enabled     INTEGER NOT NULL DEFAULT 1,
+        meta        TEXT,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    );";
+
+/// When to run a skill (`starts_on`: one trigger as JSON), and each time it ran, once per occasion.
+const ROUTINES_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS routines (
+        id          TEXT    PRIMARY KEY,
+        name        TEXT    NOT NULL,
+        skill_id    TEXT    NOT NULL REFERENCES skills(id) ON DELETE RESTRICT,
+        request     TEXT,
+        starts_on   TEXT    NOT NULL,
+        model       TEXT,
+        tools       TEXT    NOT NULL,
+        notify      TEXT    NOT NULL DEFAULT 'result' CHECK (notify IN ('result', 'needs_you', 'never')),
+        enabled     INTEGER NOT NULL DEFAULT 1,
+        next_run_at INTEGER,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_routines_skill ON routines(skill_id);
+    CREATE TABLE IF NOT EXISTS runs (
+        id          TEXT    PRIMARY KEY,
+        routine_id  TEXT    NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+        occasion    TEXT    NOT NULL,
+        meeting_id  TEXT    REFERENCES meetings(id) ON DELETE SET NULL,
+        status      TEXT    NOT NULL CHECK (status IN ('queued', 'running', 'done', 'failed', 'stopped')),
+        attempts    INTEGER NOT NULL DEFAULT 0,
+        headline    TEXT,
+        error       TEXT,
+        created_at  INTEGER NOT NULL,
+        started_at  INTEGER,
+        finished_at INTEGER,
+        seen_at     INTEGER,
+        UNIQUE (routine_id, occasion)
+    );
+    CREATE INDEX IF NOT EXISTS idx_runs_meeting ON runs(meeting_id);
+    CREATE INDEX IF NOT EXISTS idx_runs_routine ON runs(routine_id, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_chats_run ON chats(run_id) WHERE run_id IS NOT NULL;";
+
 /// Dictations made in the app, newest first.
 const DICTATIONS_DDL: &str = "
     CREATE TABLE IF NOT EXISTS dictations (
@@ -1110,7 +1252,9 @@ fn create_tables(conn: &Connection) -> Result<()> {
             created_at      INTEGER NOT NULL,
             last_message_at INTEGER NOT NULL,
             -- The model picked since its first reply (`provider::model`); none: that reply's.
-            model           TEXT
+            model           TEXT,
+            -- The routine's run it is the result of; none: the user's own chat.
+            run_id          TEXT REFERENCES runs(id) ON DELETE CASCADE
         );
         CREATE INDEX idx_chats_last_message ON chats(last_message_at DESC);
         CREATE INDEX idx_chats_meeting ON chats(meeting_id);
@@ -1171,6 +1315,9 @@ fn create_tables(conn: &Connection) -> Result<()> {
         .map_err(|e| Error::Database(format!("create artifact versions: {}", e)))?;
     conn.execute_batch(MEETING_VERSIONS_DDL)
         .map_err(|e| Error::Database(format!("create meeting versions: {}", e)))?;
+    conn.execute_batch(SKILLS_DDL)
+        .map_err(|e| Error::Database(format!("create skills: {}", e)))?;
+    create_routines(conn)?;
     conn.execute_batch(DICTATIONS_DDL)
         .map_err(|e| Error::Database(format!("create dictations table: {}", e)))?;
     conn.execute_batch(TOOL_CALLS_DDL)
@@ -1503,6 +1650,56 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, ("Standup".into(), None, 0));
+    }
+
+    /// A v31 database whose personalization is `value`, upgraded: the user's skills by name, and personalization as kept.
+    fn upgrade_v31_personalization(value: &str) -> (Vec<(String, String, String)>, String) {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "DROP INDEX idx_chats_run;
+             ALTER TABLE chats DROP COLUMN run_id;
+             DROP TABLE runs;
+             DROP TABLE routines;
+             DROP TABLE skills;
+             UPDATE meta SET value = '31' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('personalization', ?1, 1)",
+            [value],
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let mut stmt = conn
+            .prepare("SELECT name, body, description FROM skills WHERE source = 'user' ORDER BY name")
+            .unwrap();
+        let skills = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let kept = conn
+            .query_row("SELECT value FROM settings WHERE key = 'personalization'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        (skills, kept)
+    }
+
+    // The upgrade to v32 loses a saved prompt, or what is beside it in personalization.
+    #[test]
+    fn a_v31_databases_saved_prompts_become_skills() {
+        let (skills, kept) = upgrade_v31_personalization(
+            r#"{"customInstructions":"Be short.","savedPrompts":[{"id":"a","name":"Recap","prompt":"Recap this."},{"id":"b","name":"recap","prompt":"Again."}]}"#,
+        );
+        let skill = |name: &str, body: &str| (name.to_owned(), body.to_owned(), String::new());
+        assert_eq!(skills, [skill("Recap", "Recap this."), skill("recap 2", "Again.")]);
+        assert_eq!(kept, r#"{"customInstructions":"Be short."}"#);
+
+        let unreadable = r#"{"savedPrompts":[{"name":"Recap","prompt":"Recap this."},{"name":7}]}"#;
+        assert_eq!(upgrade_v31_personalization(unreadable), (vec![], unreadable.to_owned()));
     }
 
     #[test]
@@ -1871,6 +2068,7 @@ mod tests {
             "tool_calls",
             "entity_names",
             "merged_entities",
+            "skills",
             // GraphQLite's own (it creates and owns them; an update that renames them fails here).
             "nodes",
             "edges",

@@ -3,6 +3,7 @@
 use roci_core::library::assets;
 use roci_core::meetings::records::MeetingRow;
 use roci_core::models::registry::keys::{make_model_key, parse_model_key};
+use roci_core::routines::runs::find_chat_run;
 use roci_core::sessions::chats::{self, ChatsUpsertInput};
 use roci_core::sessions::items::{self, ChatIndexRow, Item, ItemCounts, ItemCursor, ItemFilter, ItemKind};
 use roci_core::sessions::{self, SessionId};
@@ -80,7 +81,8 @@ impl Backend {
                     Some(picked) => Some(picked),
                     None => chats::find_chat_reply(conn, &id, read_answering_model)?,
                 };
-                Ok(ChatThread::new(row, model))
+                let run = find_chat_run(conn, &id)?;
+                Ok(ChatThread::new(row, model, run))
             })
             .await?)
     }
@@ -120,6 +122,8 @@ impl Backend {
         before_seq: Option<i64>,
         limit: u32,
     ) -> ApiResult<ChatMessagePage> {
+        // The run at work there writes nothing until it ends: what it did so far comes from it.
+        let running = self.read_running_run(&id).filter(|_| before_seq.is_none());
         let id = SessionId(id);
         Ok(self
             .store()
@@ -127,6 +131,7 @@ impl Backend {
                 let mut page = ChatMessagePage::from(chats::get_chat_messages(conn, &id, before_seq, limit)?);
                 let present = assets::list_present_paths(conn, &page.list_media_paths())?;
                 page.mark_removed_media(&present);
+                page.messages.extend(running);
                 Ok(page)
             })
             .await?)

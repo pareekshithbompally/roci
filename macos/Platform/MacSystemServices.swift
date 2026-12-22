@@ -3,6 +3,7 @@ import AppKit
 import Client
 import Features
 import Foundation
+import ServiceManagement
 import SwiftUI
 import UI
 
@@ -33,6 +34,12 @@ final class MacSystemServices: SystemServices {
 
     func checkForUpdates() {
         updates.check()
+    }
+
+    var opensAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+
+    func setOpensAtLogin(_ on: Bool) throws {
+        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
     }
 
     func access(_ permission: SystemPermission) async -> PermissionAction.State {

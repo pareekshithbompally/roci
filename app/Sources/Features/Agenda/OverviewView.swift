@@ -31,8 +31,11 @@ struct OverviewView: View {
     }
 
     @ViewBuilder private func sections(_ overview: Overview) -> some View {
+        section(AgendaCopy.newResults, RoutinesCopy.symbol, count: overview.results.count) {
+            ForEach(overview.results) { RunRow(run: $0, namesRoutine: true) }
+        }
         section(
-            AgendaCopy.needsYou, "exclamationmark.circle", count: model.needsYou,
+            AgendaCopy.needsYou, "exclamationmark.circle", count: overview.late.count + overview.failed.count,
             more: overflow(overview.late.count, to: .agenda(.todos))
         ) {
             todoRows(overview.late)

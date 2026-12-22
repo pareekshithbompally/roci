@@ -276,6 +276,7 @@ impl From<ChatsUpsertInput> for core_chats::ChatsUpsertInput {
             last_message_at: input.last_message_at,
             messages: convert_all(input.messages),
             created_at: input.created_at,
+            run_id: None,
             asset_paths: input.asset_paths,
         }
     }

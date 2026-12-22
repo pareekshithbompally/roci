@@ -5,10 +5,13 @@ pub mod apple_notes;
 pub mod artifact;
 pub mod audio;
 pub mod chart;
+pub mod held;
 pub mod image;
 pub mod knowledge;
 pub mod memory;
+pub mod routine;
 pub mod settings;
+pub mod skill;
 pub mod todo;
 pub mod tool_search;
 
@@ -334,6 +337,10 @@ pub enum Proposal {
     Memory(memory::MemoryChange),
     Event(EventDraft),
     Settings(settings::SettingsChange),
+    Skill(skill::SkillChange),
+    Routine(Box<routine::RoutineChange>),
+    /// A call a routine's run may not make by itself.
+    Call(held::HeldCall),
 }
 
 impl Proposal {
@@ -344,6 +351,9 @@ impl Proposal {
             Self::Memory(change) => format!("{} memory \"{}\"", change.action.as_str(), change.text),
             Self::Event(draft) => apple_calendar::describe_event_draft(draft),
             Self::Settings(change) => settings::describe_settings_change(change),
+            Self::Skill(change) => skill::describe_skill_change(change),
+            Self::Routine(change) => routine::describe_routine_change(change),
+            Self::Call(call) => held::describe_held_call(call),
         }
     }
 
@@ -354,7 +364,7 @@ impl Proposal {
             Self::Todo(change) => change.text = words,
             Self::Memory(change) => change.text = words,
             Self::Event(draft) => draft.title = words,
-            Self::Settings(_) => {}
+            Self::Settings(_) | Self::Skill(_) | Self::Routine(_) | Self::Call(_) => {}
         }
         self
     }
@@ -444,7 +454,13 @@ pub async fn commit_proposal(
             let calendar = calendar.ok_or_else(|| roci_core::Error::Unavailable("no calendar here".into()))?;
             apple_calendar::commit_event(calendar, draft).await
         }
-        Proposal::Settings(_) => Err(roci_core::Error::Unavailable("settings are changed in the app".into()).into()),
+        Proposal::Skill(change) => match skill::commit_skill_change(store, change).await? {
+            Some(problem) => Err(roci_core::Error::InvalidInput(problem).into()),
+            None => Ok(()),
+        },
+        Proposal::Settings(_) | Proposal::Routine(_) | Proposal::Call(_) => {
+            Err(roci_core::Error::Unavailable("this is carried out in the app".into()).into())
+        }
     }
 }
 

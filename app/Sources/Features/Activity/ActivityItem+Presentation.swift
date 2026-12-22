@@ -60,6 +60,7 @@ extension ActivityItem {
         case .importing: ActivityMark("square.and.arrow.down", tint: Palette.primaryText, activity: .pulse)
         case .downloading: ActivityMark("arrow.down.circle", tint: Palette.primaryText, activity: .pulse)
         case .indexing: ActivityMark("doc.text.magnifyingglass", tint: Palette.primaryText, activity: .pulse)
+        case .running: ActivityMark(RoutinesCopy.symbol, tint: Palette.primaryText, activity: .pulse)
         }
     }
 
@@ -88,6 +89,7 @@ extension ActivityItem {
         case .importing: String(localized: "Importing")
         case .downloading: String(localized: "Downloading")
         case .indexing: String(localized: "Indexing")
+        case .running: String(localized: "Running")
         }
     }
 
@@ -107,6 +109,7 @@ extension ActivityItem {
         case .import: String(localized: "Couldn't import")
         case .download: String(localized: "Couldn't download")
         case .indexing: String(localized: "Couldn't index")
+        case .routine: String(localized: "Couldn't finish")
         }
     }
 }

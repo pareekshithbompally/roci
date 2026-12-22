@@ -2,19 +2,23 @@ import Client
 import Foundation
 import Observation
 
-/// Settings › General: tool activity, model icons, recording, transcription, imports; Rust owns each value and default.
+/// Settings › General: tool activity, model icons, recording, transcription, imports, routines' limits; Rust owns each value and default.
 @Observable @MainActor
 public final class GeneralSettingsViewModel {
     public typealias Transcribe = Client.Transcribe
 
     public private(set) var settings = GeneralSettings()
+    public private(set) var routines = RoutineSettings()
+    public private(set) var opensAtLogin = false
     /// The last failed save, shown under the pane's header.
     public let saving = SaveTracker()
 
     private let client: any BackendClient
+    private let system: any SystemServices
 
-    public init(client: any BackendClient) {
+    public init(client: any BackendClient, system: any SystemServices) {
         self.client = client
+        self.system = system
     }
 
     public var showToolActivity: Bool { !settings.hideToolCalls }
@@ -33,7 +37,11 @@ public final class GeneralSettingsViewModel {
     public var silenceAnswerMinutes: Int { settings.silenceAnswerMinutes }
 
     public func load() async {
-        await saving.load { settings = try await client.getGeneral() }
+        opensAtLogin = system.opensAtLogin
+        await saving.load {
+            settings = try await client.getGeneral()
+            routines = try await client.getRoutineSettings()
+        }
     }
 
     public func setShowToolActivity(_ on: Bool) async {
@@ -76,6 +84,17 @@ public final class GeneralSettingsViewModel {
     public func setRefineSearch(_ on: Bool) async {
         settings.refineSearch = on
         await save(.setRefineSearch(on))
+    }
+
+    public func setOpensAtLogin(_ on: Bool) async {
+        await saving.run { try system.setOpensAtLogin(on) }
+        opensAtLogin = system.opensAtLogin
+    }
+
+    /// Changes one of the limits every routine keeps to.
+    public func setRoutineLimit(_ change: RoutineSettingsChange) async {
+        await saving.run { try await client.updateRoutineSettings(change) }
+        if let saved = try? await client.getRoutineSettings() { routines = saved }
     }
 
     /// A failed save shows its failure and puts the saved values back (the control never shows what wasn't saved).

@@ -5,6 +5,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var id: String
     /// `user` or `model`.
     public var role: String
+    /// What a routine's run was asked, not words of the user's.
+    public var isRunTask: Bool
     /// The words, without thinking or tool calls.
     public var text: String
     public var parts: [ChatPart]
@@ -34,6 +36,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         id: String,
         role: String,
         text: String,
+        isRunTask: Bool = false,
         parts: [ChatPart]? = nil,
         provider: String? = nil,
         model: String? = nil,
@@ -51,6 +54,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.id = id
         self.role = role
         self.text = text
+        self.isRunTask = isRunTask
         self.parts = parts ?? (text.isEmpty ? [] : [.text(text)])
         self.provider = provider
         self.model = model

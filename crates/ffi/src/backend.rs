@@ -674,6 +674,153 @@ impl Backend {
         Ok(self.inner.delete_all_memories().await?)
     }
 
+    // ── Skills ──
+
+    /// Every skill, the user's own first; `SkillsChanged` says when to read them again.
+    pub async fn list_skills(&self) -> Result<Vec<Skill>, ApiError> {
+        Ok(convert_all(self.inner.list_skills().await?))
+    }
+
+    /// Saves a new skill or a skill's changes; one the rules refuse comes back as its problem, and nothing is saved.
+    pub async fn save_skill(&self, draft: SkillDraft) -> Result<Option<SkillProblem>, ApiError> {
+        Ok(self.inner.save_skill(draft.into()).await?.map(Into::into))
+    }
+
+    pub async fn set_skill_enabled(&self, id: String, enabled: bool) -> Result<(), ApiError> {
+        Ok(self.inner.set_skill_enabled(id, enabled).await?)
+    }
+
+    pub async fn delete_skill(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_skill(id).await?)
+    }
+
+    /// Copies a skill as one of the user's own.
+    pub async fn duplicate_skill(&self, id: String) -> Result<Option<SkillProblem>, ApiError> {
+        Ok(self.inner.duplicate_skill(id).await?.map(Into::into))
+    }
+
+    /// Reads a skill's file or folder to show before it is saved; nil: it isn't a skill.
+    pub async fn read_skill_file(&self, path: String) -> Result<Option<SkillFile>, ApiError> {
+        Ok(self.inner.read_skill_file(path).await?.map(Into::into))
+    }
+
+    pub async fn export_skill(&self, id: String) -> Result<SkillExport, ApiError> {
+        Ok(self.inner.export_skill(id).await?.into())
+    }
+
+    // ── Routines ──
+
+    /// One page of the routines `show` picks, the one that ran last first, after the id `after`.
+    pub async fn list_routines(
+        &self,
+        show: RoutinesShow,
+        after: Option<String>,
+        limit: u32,
+    ) -> Result<RoutinePage, ApiError> {
+        Ok(self.inner.list_routines(show.into(), after, limit).await?.into())
+    }
+
+    /// `list_routines`, only those that hold every word of `query`.
+    pub async fn search_routines(
+        &self,
+        query: String,
+        show: RoutinesShow,
+        after: Option<String>,
+        limit: u32,
+    ) -> Result<RoutinePage, ApiError> {
+        Ok(self
+            .inner
+            .search_routines(query, show.into(), after, limit)
+            .await?
+            .into())
+    }
+
+    pub async fn count_routines(&self, show: RoutinesShow) -> Result<u32, ApiError> {
+        Ok(self.inner.count_routines(show.into()).await?)
+    }
+
+    /// The next routine due, by its schedule or before a coming meeting; nil while all are paused.
+    pub async fn get_next_routine_run(&self) -> Result<Option<NextRoutineRun>, ApiError> {
+        Ok(self.inner.get_next_routine_run().await?.map(Into::into))
+    }
+
+    pub async fn get_routine(&self, id: String) -> Result<RoutineRow, ApiError> {
+        Ok(self.inner.get_routine(id).await?.into())
+    }
+
+    /// Saves a new routine or a routine's changes; returns its id.
+    pub async fn save_routine(&self, draft: RoutineDraft) -> Result<String, ApiError> {
+        Ok(self.inner.save_routine(draft.into()).await?)
+    }
+
+    pub async fn set_routine_enabled(&self, id: String, enabled: bool) -> Result<(), ApiError> {
+        Ok(self.inner.set_routine_enabled(id, enabled).await?)
+    }
+
+    /// What goes with a routine, for its confirmation.
+    pub async fn count_routine_contents(&self, id: String) -> Result<RoutineContents, ApiError> {
+        Ok(self.inner.count_routine_contents(id).await?.into())
+    }
+
+    /// Deletes a routine with its runs and results.
+    pub async fn delete_routine(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.delete_routine(id).await?)
+    }
+
+    /// Runs a routine now, even one that is off; returns its run.
+    pub async fn run_routine(&self, id: String) -> Result<String, ApiError> {
+        Ok(self.inner.run_routine(id).await?)
+    }
+
+    /// Try It on a drafted routine's card: saves it turned off and runs it once; returns its run.
+    pub async fn try_routine(&self, message_id: String, call_id: String) -> Result<String, ApiError> {
+        Ok(self.inner.try_routine(message_id, call_id).await?)
+    }
+
+    pub async fn list_runs(
+        &self,
+        routine: String,
+        cursor: Option<ItemCursor>,
+        limit: u32,
+    ) -> Result<RunPage, ApiError> {
+        Ok(self
+            .inner
+            .list_runs(routine, cursor.map(Into::into), limit)
+            .await?
+            .into())
+    }
+
+    pub async fn get_run(&self, id: String) -> Result<RoutineRun, ApiError> {
+        Ok(self.inner.get_run(id).await?.into())
+    }
+
+    pub async fn stop_run(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.stop_run(id).await?)
+    }
+
+    /// Runs a failed or stopped run again.
+    pub async fn retry_run(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.retry_run(id).await?)
+    }
+
+    /// The user opened a run's result.
+    pub async fn mark_run_seen(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.mark_run_seen(id).await?)
+    }
+
+    /// The tools a routine can use now.
+    pub async fn list_routine_tools(&self) -> Result<RoutineTools, ApiError> {
+        Ok(self.inner.list_routine_tools().await?.into())
+    }
+
+    pub async fn get_routine_settings(&self) -> Result<RoutineSettings, ApiError> {
+        Ok(self.inner.get_routine_settings().await?.into())
+    }
+
+    pub async fn update_routine_settings(&self, change: RoutineSettingsChange) -> Result<(), ApiError> {
+        Ok(self.inner.update_routine_settings(change.into()).await?)
+    }
+
     // ── Activity and the menu bar ──
 
     /// The live work in the order the app shows it, with its summary; `ActivityChanged` says when to read it again.

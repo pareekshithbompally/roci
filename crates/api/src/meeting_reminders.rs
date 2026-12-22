@@ -71,6 +71,8 @@ pub(crate) struct MeetingReminders {
     calendar: Arc<dyn CalendarSource>,
     notifications: Arc<Notifications>,
     own_events: OwnEvents,
+    /// Told after each read: routines start before meetings too.
+    readers: Arc<Notify>,
 }
 
 impl MeetingReminders {
@@ -80,6 +82,7 @@ impl MeetingReminders {
         calendar: Option<Arc<dyn CalendarSource>>,
         notifications: &Arc<Notifications>,
         own_events: &OwnEvents,
+        readers: Arc<Notify>,
     ) -> Option<Arc<Self>> {
         let reminders = Arc::new(Self {
             state: Mutex::default(),
@@ -88,6 +91,7 @@ impl MeetingReminders {
             calendar: calendar?,
             notifications: notifications.clone(),
             own_events: own_events.clone(),
+            readers,
         });
         notifications.add_categories(&categories());
         // macOS keeps reminders queued by an earlier run; this run's first pass queues what still applies.
@@ -146,6 +150,7 @@ impl MeetingReminders {
         for update in updates {
             self.apply(update);
         }
+        self.readers.notify_one();
     }
 
     async fn read_events(&self) -> Vec<CalendarEvent> {
@@ -248,6 +253,17 @@ impl MeetingReminders {
                 provider: meeting.link.as_ref().map(|link| link.provider.label().to_string()),
                 attendees: u32::try_from(meeting.attendees.len()).unwrap_or(u32::MAX),
             })
+            .collect()
+    }
+
+    /// The meetings that haven't started, from the calendar already read.
+    pub(crate) fn list_coming_meetings(&self, now: i64) -> Vec<CalendarMeeting> {
+        let state = self.state.lock();
+        state
+            .meetings
+            .iter()
+            .filter(|meeting| meeting.start_at > now)
+            .cloned()
             .collect()
     }
 

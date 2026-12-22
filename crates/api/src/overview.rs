@@ -3,6 +3,7 @@
 use roci_core::integrations::calendar::read_local_days;
 use roci_core::knowledge::{self, PersonBrief};
 use roci_core::meetings::reminder_schedule::is_meeting;
+use roci_core::routines::runs::{Run, list_new_results};
 
 use crate::{ApiResult, Backend, UpcomingEvent};
 
@@ -16,7 +17,9 @@ const DAY_MS: i64 = 86_400_000;
 #[derive(Debug)]
 pub struct Overview {
     pub lists: knowledge::Overview,
-    /// Late to-dos and meetings that failed: the sidebar's count.
+    /// The routines' results not opened yet, or with something to approve, newest first.
+    pub results: Vec<Run>,
+    /// Late to-dos, meetings that failed and results with something to approve: the sidebar's count.
     pub needs_you: u32,
     pub calendar: CalendarReach,
     /// The next meeting that hasn't ended, and who it is with.
@@ -51,11 +54,12 @@ impl Backend {
     pub async fn get_overview(&self) -> ApiResult<Overview> {
         let days = read_local_days(WEEK_DAYS)?;
         let since = roci_core::now_ms() - DISCUSSED_DAYS * DAY_MS;
-        let lists = self
+        let (lists, results) = self
             .store()
-            .read_blocking(move |conn| knowledge::read_overview(conn, since))
+            .read_blocking(move |conn| Ok((knowledge::read_overview(conn, since)?, list_new_results(conn)?)))
             .await?;
-        let needs_you = u32::try_from(lists.late.len() + lists.failed.len()).unwrap_or(u32::MAX);
+        let waiting = results.iter().filter(|run| run.waiting > 0).count();
+        let needs_you = u32::try_from(lists.late.len() + lists.failed.len() + waiting).unwrap_or(u32::MAX);
         let (calendar, week) = match self.list_upcoming(days.today, days.end).await {
             Ok(week) if week.enabled => (CalendarReach::Shown, week),
             Ok(week) => (CalendarReach::Off, week),
@@ -81,6 +85,7 @@ impl Backend {
         };
         Ok(Overview {
             lists,
+            results,
             needs_you,
             calendar,
             next,

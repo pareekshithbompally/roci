@@ -38,6 +38,7 @@ extension ActivityKind {
         case .import: self = .import
         case .download: self = .download
         case .indexing: self = .indexing
+        case .routine: self = .routine
         }
     }
 }
@@ -64,6 +65,7 @@ extension ActivityStage {
         case .importing: self = .importing
         case .downloading: self = .downloading
         case .indexing: self = .indexing
+        case .running: self = .running
         }
     }
 }

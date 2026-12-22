@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::meetings::records::{MeetingRow, select_meeting_rows};
 use crate::sessions::SessionId;
+use crate::sessions::chats::REPLIED;
 use crate::{Error, Result};
 
 /// Where a page ends: its last item's time and id (newest first; equal times ordered by id).
@@ -168,6 +169,11 @@ fn escape_like(word: &str) -> String {
     word.replace('!', "!!").replace('%', "!%").replace('_', "!_")
 }
 
+/// The chats lists show: with messages, and a routine's result only once the user replied in it.
+fn listed_chat() -> String {
+    format!("EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id) AND (c.run_id IS NULL OR {REPLIED})")
+}
+
 /// Chat list rows (no messages) for a query tail over `chats c`; a row that can't be read fails the read.
 fn select_chat_rows(conn: &Connection, tail: &str, params: impl rusqlite::Params) -> Result<Vec<ChatIndexRow>> {
     Ok(conn
@@ -215,9 +221,10 @@ pub fn list_items(
     if filter.wants(ItemKind::Chat) {
         let (extra, values) = filter.build_conditions("c.last_message_at", "c.title");
         let tail = format!(
-            "WHERE EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id)
+            "WHERE {}
                AND (?1 IS NULL OR c.last_message_at < ?1 OR (c.last_message_at = ?1 AND c.id < ?2)){extra}
-             ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?3"
+             ORDER BY c.last_message_at DESC, c.id DESC LIMIT ?3",
+            listed_chat()
         );
         let params: Vec<Value> = base.iter().cloned().chain(values).collect();
         items.extend(
@@ -257,8 +264,10 @@ pub struct ItemCounts {
 
 pub fn count_items(conn: &Connection) -> Result<ItemCounts> {
     Ok(conn.query_row(
-        "SELECT (SELECT COUNT(*) FROM meetings),
-                (SELECT COUNT(*) FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id))",
+        &format!(
+            "SELECT (SELECT COUNT(*) FROM meetings), (SELECT COUNT(*) FROM chats c WHERE {})",
+            listed_chat()
+        ),
         [],
         |row| {
             Ok(ItemCounts {

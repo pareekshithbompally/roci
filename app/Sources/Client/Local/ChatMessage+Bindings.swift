@@ -7,6 +7,7 @@ extension ChatMessage {
             id: value.id,
             role: value.role,
             text: value.text,
+            isRunTask: value.isRunTask,
             parts: value.parts.map(ChatPart.init),
             provider: value.provider,
             model: value.model,

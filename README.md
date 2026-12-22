@@ -31,6 +31,10 @@
 - **Dictation.** Speak, and Roci types in any app.
 - **Agenda.** See what needs you today: late to-dos, your next meeting and who is in it, and what others owe you.
   Its tabs hold your to-dos, your calendar, and the people and projects your meetings are about.
+- **Routines.** Roci can do a job by itself: plan your morning, brief you before a meeting, follow up after one, or
+  review your week. Ask chat to make one, or set it up yourself. You choose what each one may use, and it asks before it
+  changes anything. Routines run while Roci is open and your Mac is awake.
+- **Skills.** Tell Roci how you like a job done, once. Chat and your routines follow it.
 - **Knowledge.** Add your own files, and chat can read them.
 - **Search.** Press ⌘K to find any meeting, chat or dictation.
 

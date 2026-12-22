@@ -40,6 +40,16 @@ public struct MockState: Sendable {
     public var engine = EngineSettings()
     public var defaultSets: [DefaultSetRow] = []
     public var storage = StorageSettings()
+    public var skills: [Skill] = []
+    /// The problem every skill save answers (canned); nil: saved.
+    public var skillProblem: SkillProblem?
+    /// What a chosen skill file reads as; nil: it isn't a skill.
+    public var skillFile: SkillFile?
+    /// The list's order, each run newest first.
+    public var routines: [Routine] = []
+    public var routineRuns: [RoutineRun] = []
+    public var routineTools = RoutineTools()
+    public var routineSettings = RoutineSettings()
     public var personalization = Personalization()
     /// The problem every Personalization change answers (canned); nil: saved.
     public var personalizationProblem: PersonalizationProblem?
@@ -77,6 +87,7 @@ public struct MockState: Sendable {
         resultViews: .init(on: true, available: true), artifacts: .init(on: true, available: true),
         meetings: .init(on: true, available: true), todos: .init(on: true, available: true),
         memory: .init(on: true, available: true), settings: .init(on: true, available: true),
+        skills: .init(on: true, available: true),
         appleNotes: .init(on: true, available: true),
         appleCalendar: .init(on: true, available: true), servers: [], askBeforeRunning: true,
         tokensEachMessage: 0)

@@ -46,6 +46,8 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `sessions` | Chats, and the sidebar list of meetings and chats. |
 | `meetings` | Meetings, transcripts, summaries, notes, categories, to-dos, reminders, pipeline steps, call links, reminder timing, call detection. |
 | `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. `knowledge::overview` reads the Agenda's lists in one pass: late and due-today to-dos that are the user's, meetings whose steps failed, others' open to-dos grouped by person, the week's most discussed. `api`'s `get_overview` takes today and the week on this Mac's clock (`read_local_days`), keeps the calendar's meetings (`is_meeting`, as reminders do), and splits them into Next Up (with its people's briefs), Later Today and This Week; the app only lays them out. |
+| `skills` | Documents that say how to do a job (ADR 0037): the app's own, rewritten at launch, and the user's; the rules for saving one, and `skills::document`, which reads and writes `SKILL.md`. |
+| `routines` | What runs a skill by itself (ADR 0038): each routine's trigger, tools and next time, `routines::triggers` (when each is due, missed times), and `routines::runs` (the queue, the history, how a run ended). Its limits are in `settings::routines`. |
 | `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. `library::artifacts` is the one place an artifact (a web page a chat made) is written: its file is the page, a change keeps the page it replaces in `artifact_versions` and then swaps the new one in, and `artifacts::runtime` is the one list of bundled files a page may load (three libraries and the app's stylesheet), and frames a page written as a body with the app's head (`frame_page`); `ArtifactPage` carries both, `content` as written and `shown` as it runs. The Gallery (`library::gallery`) lists images, audio and artifacts, artifacts by tag too. |
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. At launch it indexes what changed since, failed, or waits for the model. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
@@ -60,7 +62,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 |---|---|
 | `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, ollama, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). |
 | `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
-| `tools` | roci_knowledge (find and read), roci_todo, roci_memory, roci_chart, roci_artifact, roci_image, roci_audio, roci_settings, apple_notes, apple_calendar, tool_search, named by one rule (ADR 0033); each calls core directly. Writes go through the `Approval` trait. |
+| `tools` | roci_knowledge (find and read), roci_todo, roci_memory, roci_chart, roci_artifact, roci_image, roci_audio, roci_settings, roci_skill, roci_routine, apple_notes, apple_calendar, tool_search, named by one rule (ADR 0033); each calls core directly. Writes go through the `Approval` trait; `tools::held` keeps a call for the user instead of making it. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |
 | `structured` | Schema-checked output with one shorter retry; the meeting analysis. |
 | `prompts` | Every prompt text the model reads, one file per prompt. The app's name comes from the identity values. |
@@ -77,6 +79,8 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 5. Start meeting reminders, call detection (macOS, when a notifier is given; it gets its Notifications switch once it
    runs), to-do reminders (the saved ones queued with macOS afresh), the Apple Notes writer and MCP: connect the active
    servers and start the app's own server. Coding agents' configs are not touched.
+
+6. Put back the runs the last quit cut off, and start the routines' worker.
 
 `shutdown()` stops running meeting steps and chat replies, stops speech, frees in-process models (Metal's teardown
 aborts otherwise), stops llama-server and MCP children, and finishes a running recording's tracks.
@@ -105,6 +109,17 @@ changes the Settings panes make: every value is checked when it is proposed and 
 `undo_proposal` puts it back. Keys in a pasted MCP configuration are held back before the question is saved
 (`mcp::pasted`): the chat and the model see `{{NAME}}`, and the key goes from memory, or the card, into the server's
 saved entry alone.
+
+## A routine's run
+
+`routines::worker` is one task: it queues what is due (`queue_due_schedules`, meetings coming up, a first summary), takes
+the oldest queued run when nothing records, and sleeps until the next deadline or an event. `answer_run` waits for the
+connected apps the routine needs, then `stream_run` asks the question as any chat does, with a `RunReply`: only the
+granted tools, the ones set to Ask Me wrapped in `HeldTool`, the tool-call limit, and the day's cost. The reply's first
+line gives the run's headline; none means nothing to report. The run's end is saved, sent as `RunChanged`, and told in a
+notification as the routine says (`notices::make_run_notice`), which opens the result.
+A result is its chat (`Chat.run`): the chat list shows it only once the user replies. `list_routines` pages and filters in
+`api::routines`, which gives each routine its one status.
 
 ## A meeting
 
@@ -163,7 +178,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v31; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v33; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors

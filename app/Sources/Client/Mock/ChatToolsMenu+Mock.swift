@@ -6,6 +6,7 @@ extension ChatToolsMenu {
             case .meetingTools: \.meetings
             case .todos: \.todos
             case .settings: \.settings
+            case .skills: \.skills
             case .imageGeneration: \.imageGeneration
             case .audioGeneration: \.audioGeneration
             case .resultViews: \.resultViews

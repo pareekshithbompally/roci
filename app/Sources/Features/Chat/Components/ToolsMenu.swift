@@ -81,12 +81,12 @@ private struct ToolRow {
     }
 
     init(webSearch: ChatToolsMenu.BuiltIn) {
-        self.init(String(localized: "Web Search"), .builtIn(.webSearch), webSearch)
+        self.init(ToolWords.name("web_search"), .builtIn(.webSearch), webSearch)
     }
 
     /// Images, which need an image model chosen first.
     init(images: ChatToolsMenu.BuiltIn) {
-        self.init(String(localized: "Images"), .builtIn(.imageGeneration), images)
+        self.init(ToolWords.name("roci_image"), .builtIn(.imageGeneration), images)
         guard images.source == nil else { return }
         isUsable = false
         detail = String(localized: "Choose an image model")
@@ -122,24 +122,25 @@ private struct ToolGroup {
             ToolGroup(
                 name: "Roci", symbol: "square.grid.2x2",
                 tools: [
-                    ToolRow(String(localized: "Meetings & Chats"), .builtIn(.meetingTools), menu.meetings),
-                    ToolRow(String(localized: "To-dos"), .builtIn(.todos), menu.todos),
-                    ToolRow(String(localized: "Memory"), .memory, menu.memory),
-                    ToolRow(String(localized: "Settings"), .builtIn(.settings), menu.settings),
+                    ToolRow(ToolWords.name("roci_knowledge"), .builtIn(.meetingTools), menu.meetings),
+                    ToolRow(ToolWords.name("roci_todo"), .builtIn(.todos), menu.todos),
+                    ToolRow(ToolWords.name("roci_memory"), .memory, menu.memory),
+                    ToolRow(ToolWords.name("roci_settings"), .builtIn(.settings), menu.settings),
+                    ToolRow(ToolWords.name("roci_skill"), .builtIn(.skills), menu.skills),
                 ]),
             ToolGroup(
                 name: String(localized: "Create"), symbol: "wand.and.stars",
                 tools: [
                     ToolRow(images: menu.imageGeneration),
-                    ToolRow(String(localized: "Audio"), .builtIn(.audioGeneration), menu.audioGeneration),
-                    ToolRow(String(localized: "Charts & Tables"), .builtIn(.resultViews), menu.resultViews),
-                    ToolRow(String(localized: "Artifacts"), .builtIn(.artifacts), menu.artifacts),
+                    ToolRow(ToolWords.name("roci_audio"), .builtIn(.audioGeneration), menu.audioGeneration),
+                    ToolRow(ToolWords.name("roci_chart"), .builtIn(.resultViews), menu.resultViews),
+                    ToolRow(ToolWords.name("roci_artifact"), .builtIn(.artifacts), menu.artifacts),
                 ]),
             ToolGroup(
                 name: String(localized: "Apple Apps"), symbol: "apple.logo",
                 tools: [
-                    ToolRow(String(localized: "Notes"), .builtIn(.appleNotes), menu.appleNotes),
-                    ToolRow(String(localized: "Calendar"), .builtIn(.appleCalendar), menu.appleCalendar),
+                    ToolRow(ToolWords.name("apple_notes"), .builtIn(.appleNotes), menu.appleNotes),
+                    ToolRow(ToolWords.name("apple_calendar"), .builtIn(.appleCalendar), menu.appleCalendar),
                 ]),
         ]
     }

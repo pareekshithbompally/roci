@@ -9,7 +9,7 @@ import Testing
     // T1: "Show tool activity" is the inverse of the stored hideToolCalls.
     @Test func toolActivitySwitchSendsItsInverse() async {
         let client = MockClient()
-        let model = GeneralSettingsViewModel(client: client)
+        let model = GeneralSettingsViewModel(client: client, system: PreviewSystemServices())
         await model.setShowToolActivity(false)
         #expect(client.state.general.hideToolCalls)
         await model.load()

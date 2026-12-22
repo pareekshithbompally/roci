@@ -154,6 +154,7 @@ struct RecordingSettingsView: View {
     "Recording & Dictation", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)
 ) {
     RecordingSettingsView(
-        model: GeneralSettingsViewModel(client: MockClient()), appName: "App", system: PreviewSystemServices(),
+        model: GeneralSettingsViewModel(client: MockClient(), system: PreviewSystemServices()), appName: "App",
+        system: PreviewSystemServices(),
         header: SettingsPane.recording.header(appName: "App"))
 }

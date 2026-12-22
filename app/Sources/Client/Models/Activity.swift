@@ -2,7 +2,7 @@ import Foundation
 
 /// What a live task is about, in the old tray's order (Rust sorts).
 public enum ActivityKind: Sendable, Hashable {
-    case recording, processing, `import`, download, indexing
+    case recording, processing, `import`, download, indexing, routine
 }
 
 /// Where a task's work is.
@@ -15,7 +15,7 @@ public enum ActivityStatus: Sendable, Hashable {
 
 /// The step a task is at, which the row words.
 public enum ActivityStage: Sendable, Hashable {
-    case recording, paused, transcribing, summarizing, importing, downloading, indexing
+    case recording, paused, transcribing, summarizing, importing, downloading, indexing, running
 }
 
 /// What a task's buttons do, Stop last.
@@ -37,7 +37,7 @@ public struct ActivityCount: Sendable, Hashable {
 /// One live task (Rust keeps the list).
 public struct ActivityItem: Sendable, Hashable, Identifiable {
     public var id: String
-    /// The meeting, model or file id the actions act on; empty for the index.
+    /// The meeting, model, file or run id the actions act on; empty for the index.
     public var subjectId: String
     public var kind: ActivityKind
     public var status: ActivityStatus

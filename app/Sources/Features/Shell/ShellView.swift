@@ -46,6 +46,8 @@ public struct ShellView: View {
                 .navigationDestination(for: ImageRoute.self) { image($0) }
                 .navigationDestination(for: ArtifactRoute.self) { artifact($0) }
                 .navigationDestination(for: EntityRoute.self) { entity($0) }
+                .navigationDestination(for: RoutineRoute.self) { routine($0) }
+                .navigationDestination(for: ResultRoute.self) { result($0) }
             }
             .id(model.settings?.pane)
             .inert(model.search != nil)
@@ -56,6 +58,7 @@ public struct ShellView: View {
         // The shell's actions every screen may ask for: open a screen, save an answer to Knowledge.
         .environment(\.openDestination) { model.open($0) }
         .environment(\.appleApps, model.appleApps)
+        .environment(\.loginOffer, model.loginOffer)
         .environment(\.saveToKnowledge) { title, text in await model.knowledge.saveToKnowledge(title: title, text: text)
         }
         .environment(\.saveSpeech) { text in await model.gallery.saveSpeech(text) }
@@ -152,6 +155,8 @@ public struct ShellView: View {
             TodoFormContent(model: model.agendaTodos)
         case (.entity?, .form):
             if let entity = model.shownEntity { TodoFormContent(model: entity.todos) }
+        case (.routines?, .form), (.routine?, .form):
+            RoutineFormContent(model: model.routines)
         default:
             EmptyView()
         }
@@ -160,7 +165,7 @@ public struct ShellView: View {
     /// The artifacts of the chat on screen; nil on any other page.
     private func shownArtifacts(on page: Destination?) -> ArtifactViewModel? {
         switch page {
-        case .newChat, .chat, nil: model.chatModel(for: page ?? .newChat).artifacts
+        case .newChat, .chat, .result, nil: model.chatModel(for: page ?? .newChat).artifacts
         default: nil
         }
     }
@@ -183,6 +188,8 @@ public struct ShellView: View {
             return PaneBar(title: .text(formTitle(model.agendaTodos)))
         case (.entity?, .form):
             return PaneBar(title: model.shownEntity.map { .text(formTitle($0.todos)) })
+        case (.routines?, .form), (.routine?, .form):
+            return PaneBar(title: .text(model.routines.draft.isNew ? RoutinesCopy.new : RoutinesCopy.edit))
         default:
             return PaneBar()
         }
@@ -227,10 +234,7 @@ public struct ShellView: View {
         // One branch for both: a new chat that gets its id stays the same view, so its first send glides like the rest.
         case .newChat, .chat, nil:
             let chatModel = model.chatModel(for: destination ?? .newChat)
-            let actions = model.session(of: chatModel).map {
-                SessionActions(item: $0, onRename: rename, onDelete: { deleting = $0 })
-            }
-            chat(chatModel, actions: actions).id(ObjectIdentifier(chatModel))
+            chat(chatModel, actions: actions(of: chatModel)).id(ObjectIdentifier(chatModel))
         case .meeting(let id):
             MeetingView(
                 model: model.meetingModel(id: id), openSettings: model.openSettings, onRename: rename,
@@ -243,6 +247,10 @@ public struct ShellView: View {
                 todos: model.todos, calendar: model.upcoming, people: model.people, record: record,
                 openSettings: { model.openSettings(.integrations) })
         case .entity:
+            EmptyView()
+        case .routines:
+            RoutinesView(model: model.routines)
+        case .routine, .result:
             EmptyView()
         case .knowledge:
             KnowledgeView(model: model.knowledge)
@@ -274,6 +282,8 @@ public struct ShellView: View {
                     case .image(let file): path.append(ImageRoute(path: file))
                     case .artifact(let file): path.append(ArtifactRoute(path: file))
                     case .entity(let id): path.append(EntityRoute(id: id))
+                    case .routine(let id): path.append(RoutineRoute(id: id))
+                    case .result(let chat): path.append(ResultRoute(chatId: chat))
                     default: break
                     }
                 }
@@ -325,6 +335,27 @@ public struct ShellView: View {
         .id(route.id)
     }
 
+    /// An open routine, as a page pushed on the detail's stack.
+    private func routine(_ route: RoutineRoute) -> some View {
+        let routine = model.routineModel(id: route.id)
+        return Page(title: routine.title) {
+            RoutineView(model: routine, routines: model.routines, onBack: model.closePage)
+        }
+        .id(route.id)
+    }
+
+    /// A run's result, its chat as a page pushed on the detail's stack.
+    private func result(_ route: ResultRoute) -> some View {
+        let result = model.chatModel(for: .result(chatId: route.chatId))
+        return Page(title: result.title) { chat(result, actions: actions(of: result)) }
+            .id(ObjectIdentifier(result))
+    }
+
+    /// A saved chat's Rename and Delete.
+    private func actions(of chat: ChatViewModel) -> SessionActions? {
+        model.session(of: chat).map { SessionActions(item: $0, onRename: rename, onDelete: { deleting = $0 }) }
+    }
+
     /// The detail's title: the settings pane, the chat's name (none on the landing), else the screen's name.
     private var pageTitle: String {
         if let settings = model.settings { return settings.pane.title }
@@ -333,6 +364,7 @@ public struct ShellView: View {
         case .chat(let id): return model.chatModel(for: .chat(id: id)).title
         case .meeting(let id): return model.meetingModel(id: id).title
         case .agenda, .entity: return AgendaCopy.title
+        case .routines, .routine, .result: return RoutinesCopy.title
         case .knowledge: return KnowledgeCopy.title
         case .document: return KnowledgeCopy.title
         case .library, .image, .artifact: return GalleryCopy.title
@@ -428,4 +460,14 @@ private struct ArtifactRoute: Hashable {
 /// A person, organization or project opened on the detail's stack.
 private struct EntityRoute: Hashable {
     let id: String
+}
+
+/// A routine opened on the detail's stack.
+private struct RoutineRoute: Hashable {
+    let id: String
+}
+
+/// A run's result opened on the detail's stack, by its chat.
+private struct ResultRoute: Hashable {
+    let chatId: String
 }

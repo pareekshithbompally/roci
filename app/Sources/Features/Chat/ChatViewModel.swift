@@ -40,8 +40,8 @@ public final class ChatViewModel {
     @ObservationIgnored private var completionsDismissed = false
     /// The search for the completions, replaced by each change to the draft so an older answer never lands last.
     @ObservationIgnored private var completionTask: Task<Void, Never>?
-    /// The user's saved prompts, for "/".
-    private var savedPrompts: [SavedPrompt] = []
+    /// The skills turned on, for "/".
+    private var skills: [Skill] = []
     /// Meetings, people and projects to send with the next question.
     public var mentions: [ChatMention] = []
     /// Files to send with the next question.
@@ -60,6 +60,10 @@ public final class ChatViewModel {
     private var defaultModel: String?
     /// The choices were read, so a model missing from them is gone.
     private var hasReadModels = false
+    /// The routine's run whose result this chat is; nil for the user's own chats.
+    public private(set) var run: RoutineRun?
+    /// The run Try It started, by its proposal's `stepKey(turn:step:)`.
+    public private(set) var triedRuns: [String: RoutineRun] = [:]
     /// The question sent last from this view: the conversation puts it at the top once, its reply writing below.
     public private(set) var sentQuestion: String?
     /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
@@ -199,7 +203,56 @@ public final class ChatViewModel {
             }
         }
         await prepare()
-        savedPrompts = (try? await client.getPersonalization())?.savedPrompts ?? []
+        await loadSkills()
+    }
+
+    // MARK: A routine's run
+
+    /// The user wrote here: the run is over, and the chat is their own.
+    var isRunReplied: Bool { turns.contains { $0.isUser && !$0.isRunTask } }
+
+    /// Its result is on screen: it leaves New Results once nothing in it waits.
+    func noteRunSeen() async {
+        guard let run, !run.seen, !run.status.isLive else { return }
+        try? await client.markRunSeen(id: run.id)
+    }
+
+    func stopRun() async {
+        guard let run else { return }
+        await attempt { try await client.stopRun(id: run.id) }
+    }
+
+    /// Runs the same run again, in this chat.
+    func retryRun() async {
+        guard let run else { return }
+        await attempt { try await client.retryRun(id: run.id) }
+    }
+
+    /// Try It: saves the drafted routine turned off and runs it once.
+    func tryRoutine(_ asked: WaitingProposal) async {
+        guard let messageId = asked.turn.messageId else { return }
+        await attempt {
+            let id = try await client.tryRoutine(messageId: messageId, callId: asked.callId)
+            triedRuns[asked.id] = try await client.getRun(id: id)
+        }
+    }
+
+    private func readTriedRun(_ id: String) async {
+        guard let key = triedRuns.first(where: { $0.value.id == id })?.key else { return }
+        if let run = try? await client.getRun(id: id) { triedRuns[key] = run }
+    }
+
+    private func attempt(_ work: () async throws -> Void) async {
+        do { try await work() } catch { failure = error as? ClientError }
+    }
+
+    /// A skill's words, for a card that names it.
+    func skillText(id: String) -> SkillText? {
+        skills.first { $0.id == id }.map { SkillText(name: $0.name, description: $0.description, body: $0.body) }
+    }
+
+    private func loadSkills() async {
+        if let read = try? await client.listSkills() { skills = read.filter(\.enabled) }
     }
 
     /// Reads what the page shows, the messages and the menus side by side: for the shell before it shows.
@@ -242,6 +295,11 @@ public final class ChatViewModel {
             let asked = failed.isUser ? index : turns[..<index].lastIndex(where: \.isUser)
         else { return }
         let question = turns[asked]
+        // A run is asked by its routine, not from here.
+        guard !question.isRunTask else {
+            Task { await retryRun() }
+            return
+        }
         failure = nil
         guard let sessionId, question.messageId != nil, asked == turns.lastIndex(where: \.isUser) else {
             // Never saved (it failed before reaching the chat): it goes again as itself, not as a second copy.
@@ -398,17 +456,17 @@ public final class ChatViewModel {
 
     // MARK: Completions
 
-    /// A meeting or Knowledge file to add to the message's context, or a saved prompt to write in.
+    /// A meeting or Knowledge file to add to the message's context, or a skill to write in.
     public enum Completion: Hashable, Identifiable, Sendable {
         case meeting(Meeting)
         case file(KnowledgeFile)
-        case prompt(SavedPrompt)
+        case skill(Skill)
 
         public var id: String {
             switch self {
             case .meeting(let meeting): "meeting:" + meeting.id
             case .file(let file): "file:" + file.path
-            case .prompt(let prompt): "prompt:" + prompt.id
+            case .skill(let skill): "skill:" + skill.id
             }
         }
     }
@@ -416,11 +474,11 @@ public final class ChatViewModel {
     /// What the draft's last word asks to complete: the words after an "@", or after a leading "/".
     enum CompletionQuery: Equatable {
         case mention(String)
-        case prompt(String)
+        case skill(String)
 
         var words: String {
             switch self {
-            case .mention(let words), .prompt(let words): words
+            case .mention(let words), .skill(let words): words
             }
         }
     }
@@ -449,8 +507,8 @@ public final class ChatViewModel {
             if !attachments.contains(where: { $0.path == file.path }) {
                 attachments.append(ChatAttachment(path: file.path, mediaType: file.mediaType, filename: file.name))
             }
-        case .prompt(let prompt):
-            draft = prompt.prompt
+        case .skill(let skill):
+            draft = skill.body
         }
         closeCompletions()
     }
@@ -490,8 +548,8 @@ public final class ChatViewModel {
             if !opening { try? await Task.sleep(for: Motion.searchDebounce) }
             guard !Task.isCancelled else { return }
             groups = await mentionGroups(words)
-        case .prompt(let words):
-            groups = promptGroups(words)
+        case .skill(let words):
+            groups = skillGroups(words)
         }
         guard !Task.isCancelled else { return }
         completionGroups = groups
@@ -525,20 +583,20 @@ public final class ChatViewModel {
         return (page?.hits ?? []).map { .file($0.file) }
     }
 
-    private func promptGroups(_ words: String) -> [ResultGroup<Completion>] {
+    private func skillGroups(_ words: String) -> [ResultGroup<Completion>] {
         let query = words.lowercased()
-        let prompts = savedPrompts.filter {
-            query.isEmpty || $0.name.lowercased().contains(query) || $0.prompt.lowercased().contains(query)
+        let matching = skills.filter {
+            query.isEmpty || $0.name.lowercased().contains(query) || $0.description.lowercased().contains(query)
         }
-        let group = ResultGroup(title: String(localized: "Saved Prompts"), items: prompts.map(Completion.prompt))
+        let group = ResultGroup(title: SkillsCopy.title, items: matching.map(Completion.skill))
         return group.items.isEmpty ? [] : [group]
     }
 
-    /// The draft's completion query; a leading "/" asks only once there are saved prompts.
+    /// The draft's completion query; a leading "/" asks only while there are skills.
     private var completionQuery: CompletionQuery? {
         if let at = Self.mentionStart(in: draft) { return .mention(String(draft[draft.index(after: at)...])) }
-        guard draft.hasPrefix("/"), !draft.contains("\n"), !savedPrompts.isEmpty else { return nil }
-        return .prompt(String(draft.dropFirst()))
+        guard draft.hasPrefix("/"), !draft.contains("\n"), !skills.isEmpty else { return nil }
+        return .skill(String(draft.dropFirst()))
     }
 
     /// Where the "@" word being typed starts: at the line's start or after a space, the draft ending in that one word.
@@ -712,6 +770,7 @@ public final class ChatViewModel {
             let page = try await client.getChatMessages(id: id, beforeSeq: nil, limit: shown)
             title = chat.title
             chatModel = chat.model
+            run = chat.run
             let loaded = await makeTurns(page.messages)
             let saved = Set(loaded.compactMap(\.messageId))
             // Older pages read while this one was on its way stay above it, with their own (older) cursor.
@@ -1001,8 +1060,15 @@ public final class ChatViewModel {
     private func receive(_ event: AppEvent) {
         artifacts.receive(event)
         switch event {
+        case .skillsChanged:
+            Task { await loadSkills() }
         case .chatSaved(let id) where id == sessionId && !isStreaming:
             Task { await load(id) }
+        case .runChanged(let id, _):
+            if let sessionId, id == run?.id, !isStreaming {
+                Task { await load(sessionId) }
+            }
+            Task { await readTriedRun(id) }
         case .speechChunkStarted(let request, _, _) where request == speechRequest:
             preparingSpeech = false
         case .speechMarkStarted(let request, _, let mark) where request == speechRequest:

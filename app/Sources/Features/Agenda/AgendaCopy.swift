@@ -32,7 +32,8 @@ enum AgendaCopy {
     static let loadFailed = String(localized: "Couldn’t load the overview")
     static let clearTitle = String(localized: "Nothing Needs You")
     static let clearMessage = String(
-        localized: "Late to-dos, your next meeting and what others owe you appear here.")
+        localized: "Routine results, late to-dos, your next meeting and what others owe you appear here.")
+    static let newResults = String(localized: "New Results")
     static let needsYou = String(localized: "Needs You")
     static let nextUp = String(localized: "Next Up")
     static let laterToday = String(localized: "Later Today")

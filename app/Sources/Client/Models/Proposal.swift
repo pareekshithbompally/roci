@@ -1,9 +1,26 @@
 import Foundation
 
-/// A to-do, memory, calendar or settings change a chat tool proposed, and what the person made of it.
+/// A call held for the user, with every value it would send.
+public struct HeldCall: Sendable, Hashable {
+    /// The connected app; nil for a tool of this Mac's own.
+    public var server: String?
+    public var arguments: [ToolCall.Argument]
+    /// What it returned, once made.
+    public var result: String?
+
+    public init(server: String? = nil, arguments: [ToolCall.Argument] = [], result: String? = nil) {
+        self.server = server
+        self.arguments = arguments
+        self.result = result
+    }
+}
+
+/// A to-do, memory, calendar, settings, skill or routine change a chat tool proposed, and what the person made of it.
 public struct Proposal: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
-        case todo, memory, event, settings
+        case todo, memory, event, settings, skill, routine
+        /// A call a routine's run held for the user; its tool's name is `text`.
+        case call
     }
 
     public enum Action: Sendable, Hashable {
@@ -33,6 +50,11 @@ public struct Proposal: Sendable, Hashable {
     public var event: EventDraft?
     /// The settings it changes.
     public var settings: [SettingChange]
+    /// The skill as it will be (its name is `text`), and as it was before an update or a delete.
+    public var skill: SkillText?
+    public var originalSkill: SkillText?
+    public var routine: RoutineChange?
+    public var call: HeldCall?
     /// What couldn't be applied once approved.
     public var problem: String?
 
@@ -51,6 +73,10 @@ public struct Proposal: Sendable, Hashable {
         aboutKind: String? = nil,
         event: EventDraft? = nil,
         settings: [SettingChange] = [],
+        skill: SkillText? = nil,
+        originalSkill: SkillText? = nil,
+        routine: RoutineChange? = nil,
+        call: HeldCall? = nil,
         problem: String? = nil
     ) {
         self.kind = kind
@@ -67,6 +93,10 @@ public struct Proposal: Sendable, Hashable {
         self.aboutKind = aboutKind
         self.event = event
         self.settings = settings
+        self.skill = skill
+        self.originalSkill = originalSkill
+        self.routine = routine
+        self.call = call
         self.problem = problem
     }
 }

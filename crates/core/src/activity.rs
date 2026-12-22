@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::events::Event;
 use crate::meetings::records::MeetingPhase;
+use crate::routines::runs::{Run, RunStatus};
 use crate::search::SourceState;
 
 /// Most rows kept; past it the oldest finished row goes first.
@@ -21,6 +22,7 @@ pub enum ActivityKind {
     Import,
     Download,
     Indexing,
+    Routine,
 }
 
 /// Where a row's work is, in the old tray's order (lower first).
@@ -52,6 +54,7 @@ pub enum ActivityStage {
     Importing,
     Downloading,
     Indexing,
+    Running,
 }
 
 /// What a row's buttons do, Stop last.
@@ -82,9 +85,9 @@ impl Count {
 /// One row: its work, where it is, how far, and what its buttons do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ActivityItem {
-    /// `meeting:<id>`, `model:<id>`, `file:<id>` or `index`.
+    /// `meeting:<id>`, `model:<id>`, `file:<id>`, `run:<id>` or `index`.
     pub id: String,
-    /// The meeting, model or file id the actions act on; empty for the index.
+    /// The meeting, model, file or run id the actions act on; empty for the index.
     pub subject_id: String,
     pub kind: ActivityKind,
     pub status: ActivityStatus,
@@ -125,6 +128,7 @@ pub enum Subject {
     Meeting(String),
     Model(String),
     File(String),
+    Run(String),
     Index,
 }
 
@@ -134,13 +138,14 @@ impl Subject {
             Self::Meeting(id) => format!("meeting:{id}"),
             Self::Model(id) => format!("model:{id}"),
             Self::File(id) => format!("file:{id}"),
+            Self::Run(id) => format!("run:{id}"),
             Self::Index => INDEX_ID.into(),
         }
     }
 
     fn id(&self) -> &str {
         match self {
-            Self::Meeting(id) | Self::Model(id) | Self::File(id) => id,
+            Self::Meeting(id) | Self::Model(id) | Self::File(id) | Self::Run(id) => id,
             Self::Index => "",
         }
     }
@@ -356,6 +361,21 @@ impl ActivityList {
         }
     }
 
+    /// A run shows only while it works: its end is the Agenda's to tell.
+    pub fn apply_run(&mut self, run: &Run) -> bool {
+        let subject = Subject::Run(run.id.to_string());
+        if run.status != RunStatus::Running {
+            return self.remove_if(&subject, |_| true);
+        }
+        self.put(
+            &subject,
+            &run.routine_name,
+            ActivityKind::Routine,
+            ActivityStatus::Active,
+            ActivityStage::Running,
+        )
+    }
+
     /// Takes away every finished row. Whether any went.
     pub fn clear_finished(&mut self) -> bool {
         let before = self.items.len();
@@ -481,6 +501,7 @@ fn refresh(item: &mut ActivityItem) {
         }
         (ActivityKind::Recording, _) => vec![ActivityAction::Pause, ActivityAction::Stop],
         (ActivityKind::Processing, _) => vec![ActivityAction::Open],
+        (ActivityKind::Routine, _) => vec![ActivityAction::Stop],
         (ActivityKind::Download, ActivityStatus::Active | ActivityStatus::Waiting) => vec![ActivityAction::Cancel],
         (ActivityKind::Download, ActivityStatus::Failed | ActivityStatus::Cancelled) => vec![ActivityAction::Retry],
         (ActivityKind::Import, ActivityStatus::Complete) => vec![ActivityAction::Open],

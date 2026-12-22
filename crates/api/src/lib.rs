@@ -32,10 +32,12 @@ mod proposals;
 mod providers;
 mod recording;
 mod recording_check;
+mod routines;
 mod search;
 mod sessions;
 mod settings;
 mod settings_catalog;
+mod skills;
 mod storage;
 mod tool_activity;
 mod transcription;
@@ -103,13 +105,16 @@ pub use providers::{
 };
 pub use recording::RecordInput;
 pub use recording_check::RecordingNotices;
+pub use routines::needs::{Missing, RoutineBuiltIn, RoutineTools};
+pub use routines::{NextRoutineRun, RoutinePage, RoutineRow, RoutineStatus, RoutinesShow, RunPage};
 pub use sessions::SessionItem;
 pub use settings::{
     DefaultSetReview, DefaultSetRow, JobChoice, JobOption, JobReview, NotificationKindOffer, NotificationSettings,
     SetGroup,
 };
+pub use skills::SkillExport;
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
-pub use tool_activity::{ToolActivity, ToolArgument};
+pub use tool_activity::{ToolActivity, ToolArgument, list_arguments};
 pub use transcription::{DictationItem, DictationLevelsStream, DictationPage};
 pub use usage::{
     PriceRow, PriceSource, UsageMeasure, UsageModelName, UsagePart, UsagePartPage, UsagePeriod, UsageReport,
@@ -126,6 +131,9 @@ pub mod types {
     pub use roci_core::library::assets::NewAsset;
     pub use roci_core::library::gallery::{GalleryItem, GalleryKind, ImageFacts};
     pub use roci_core::memories::MemoryInput;
+    pub use roci_core::routines::runs::{Run, RunStatus};
+    pub use roci_core::routines::triggers::Trigger;
+    pub use roci_core::routines::{Notify, Routine, RoutineContents, RoutineDraft, RoutineId, ToolGrant, ToolGrants};
     pub use roci_core::search::{
         DEFAULT_MODEL, KnowledgeShow, MatchReport, MatchStrength, SearchHit, SourceState, assess_match,
     };
@@ -133,6 +141,7 @@ pub mod types {
     pub use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
     pub use roci_core::settings::general::GeneralChange;
     pub use roci_core::settings::providers::ProviderUpsertInput;
+    pub use roci_core::settings::routines::{RoutineSettings, RoutineSettingsChange};
     pub use roci_core::transcription::dictation_session::{
         DictationEnding, DictationFailure, DictationIntent, DictationLevels, DictationSnapshot, DictationStart,
         DictationState,
@@ -240,6 +249,7 @@ pub(crate) struct Inner {
     pub(crate) activity: activity::ActivityState,
     /// Calendar meeting reminders, while there is a calendar to read: held so they run as long as the backend.
     pub(crate) meeting_reminders: Option<Arc<meeting_reminders::MeetingReminders>>,
+    pub(crate) routines: routines::worker::RoutineWorker,
 }
 
 impl std::fmt::Debug for Backend {
@@ -276,6 +286,9 @@ impl Backend {
         // Before anything lists, loads or indexes a model.
         store
             .write_blocking(|conn| roci_core::models::apply_saved_model_directory(conn))
+            .await?;
+        store
+            .write_blocking(|conn| roci_core::skills::write_app_skills(conn, roci_core::now_ms()))
             .await?;
         let models = Models::new(paths.clone(), events.clone());
         let indexer = roci_core::search::start_search(store.clone(), indexer_events, &models, document_reader.clone());
@@ -331,8 +344,14 @@ impl Backend {
         imports.follow_settings(&store);
 
         let own_events = OwnEvents::new();
-        let meeting_reminders =
-            meeting_reminders::MeetingReminders::start(&store, calendar.clone(), &notifications, &own_events);
+        let routines = routines::worker::RoutineWorker::default();
+        let meeting_reminders = meeting_reminders::MeetingReminders::start(
+            &store,
+            calendar.clone(),
+            &notifications,
+            &own_events,
+            routines.wake.clone(),
+        );
         if call_detection {
             call_offers::follow_call_offers(
                 &store,
@@ -398,6 +417,7 @@ impl Backend {
                 mcp,
                 imports,
                 meeting_reminders,
+                routines,
                 recording_notices: recording_check::NoticeState::default(),
                 activity: activity::ActivityState::default(),
             }),
@@ -405,6 +425,7 @@ impl Backend {
         hex::follow_hex(&backend);
         recording_check::follow_recording_check(&backend);
         activity::follow_activity(&backend);
+        routines::worker::start_routines(&backend).await?;
         Ok(backend)
     }
 
@@ -415,6 +436,8 @@ impl Backend {
 
     /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end.
     pub async fn shutdown(&self) {
+        // The run at work goes on at the next launch.
+        self.inner.routines.close();
         // A dictation in progress releases the microphone and keeps nothing.
         if let Some(id) = self.inner.dictation.get_current_dictation_id() {
             self.inner.dictation.cancel_dictation(&id);

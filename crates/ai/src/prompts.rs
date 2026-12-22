@@ -5,6 +5,7 @@ pub mod chat_ending;
 pub mod mcp_server;
 pub mod meetings;
 pub mod personalization;
+pub mod routines;
 pub mod schema_in_prompt;
 pub mod templates;
 pub mod temporal;
@@ -13,8 +14,9 @@ pub mod transcript;
 pub mod transcription;
 
 pub use chat::{
-    ChatModalities, ChatPromptOptions, ChatToolset, FINAL_ANSWER_PROMPT, NO_TOOLS, make_attached_context_text,
-    make_attached_file_text, make_chat_system_prompt, make_searchable_file_text, make_unreadable_file_text,
+    ChatModalities, ChatPromptOptions, ChatToolset, FINAL_ANSWER_PROMPT, NO_TOOLS, SkillLine,
+    make_attached_context_text, make_attached_file_text, make_chat_system_prompt, make_searchable_file_text,
+    make_unreadable_file_text,
 };
 pub use chat_ending::{ChatEnding, make_chat_ending};
 pub use mcp_server::make_mcp_server_instructions;
@@ -24,7 +26,7 @@ pub use personalization::{
 };
 pub use schema_in_prompt::build_schema_in_prompt;
 pub use templates::get_prompt_template_default;
-pub use temporal::{format_chat_time_context, format_sent_at, format_temporal_context};
+pub use temporal::{format_chat_time_context, format_moment, format_sent_at, format_temporal_context};
 pub use transcript::{SPEAKER_NAMING, SPEAKERS, TRANSCRIPT_GUIDE};
 pub use transcription::{
     MeetingContext, TranscriptionPromptOptions, UserNote, make_transcript_input, make_transcription_prompt,
@@ -136,11 +138,14 @@ mod tests {
             notes: true,
             calendar: false,
             settings: true,
+            skills: false,
+            routines: false,
         };
         let personalization = full();
         let prompt = make_chat_system_prompt(&ChatPromptOptions {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
+            is_run: false,
             tools: &all,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Image, Modality::Pdf],
@@ -148,12 +153,14 @@ mod tests {
             },
             has_meetings: true,
             time_context: &time,
+            skills: &[],
             personalization: Some(&personalization),
         });
         assert_eq!(prompt, expected("chat_all"));
         let none = make_chat_system_prompt(&ChatPromptOptions {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
+            is_run: false,
             tools: &NO_TOOLS,
             modalities: &ChatModalities {
                 input: vec![Modality::Text],
@@ -161,6 +168,7 @@ mod tests {
             },
             has_meetings: false,
             time_context: &time,
+            skills: &[],
             personalization: None,
         });
         assert_eq!(none, expected("chat_none"));
@@ -178,6 +186,7 @@ mod tests {
         let one = make_chat_system_prompt(&ChatPromptOptions {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
+            is_run: false,
             tools: &web,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Audio, Modality::Video],
@@ -185,6 +194,7 @@ mod tests {
             },
             has_meetings: true,
             time_context: &time,
+            skills: &[],
             personalization: Some(&styled),
         });
         assert_eq!(one, expected("chat_one"));

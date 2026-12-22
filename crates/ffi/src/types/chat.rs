@@ -6,11 +6,16 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::memory::MemoryAction;
+use roci_ai::tools::routine as ai_routine;
 use roci_ai::tools::settings as ai_settings;
+use roci_ai::tools::skill as ai_skill;
 use roci_ai::tools::todo::TodoAction;
 use roci_core::events as core_events;
 
-use super::{ChatMessageView, EventDraft, McpApprovalRequest, SettingKey, ToolActivity, ToolCallPart, convert_all};
+use super::{
+    ChatMessageView, EventDraft, McpApprovalRequest, RoutineDraft, SettingKey, ToolActivity, ToolArgument,
+    ToolCallPart, convert_all,
+};
 use crate::ApiError;
 
 /// A question to send.
@@ -276,6 +281,10 @@ pub enum ProposalKind {
     Memory,
     Event,
     Settings,
+    Skill,
+    Routine,
+    /// A call a routine's run held for the user.
+    Call,
 }
 
 /// What a proposal does to it.
@@ -353,6 +362,46 @@ impl From<ai_settings::SettingChange> for SettingChange {
     }
 }
 
+/// A proposed skill's words.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SkillText {
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+impl From<ai_skill::SkillText> for SkillText {
+    fn from(text: ai_skill::SkillText) -> Self {
+        Self {
+            name: text.name,
+            description: text.description,
+            body: text.body,
+        }
+    }
+}
+
+/// A proposed routine, as it will be (for a delete, as it is).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RoutineChange {
+    /// Its id is set on a new one once Try It saved it, turned off.
+    pub routine: RoutineDraft,
+    /// It before an update or a delete.
+    pub original: Option<RoutineDraft>,
+    pub skill_name: String,
+    /// The skill saved with it; none when it uses one there already.
+    pub new_skill: Option<SkillText>,
+}
+
+/// A call a routine's run held for the user, with every value it would send.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HeldCall {
+    /// The connected app; None for a tool of this Mac's own.
+    pub server: Option<String>,
+    pub arguments: Vec<ToolArgument>,
+    /// What it returned, once made.
+    pub result: Option<String>,
+}
+
 /// What the user changed on a proposal's card before approving it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProposalEdits {
@@ -396,6 +445,12 @@ pub struct ProposedWrite {
     pub event: Option<EventDraft>,
     /// The settings it changes.
     pub settings: Vec<SettingChange>,
+    /// The skill as it will be (its name is `text`), and as it was before an update or a delete.
+    pub skill: Option<SkillText>,
+    pub original_skill: Option<SkillText>,
+    pub routine: Option<RoutineChange>,
+    /// The held call (its tool's name is `text`).
+    pub call: Option<HeldCall>,
     /// What couldn't be applied once approved.
     pub problem: Option<String>,
 }
@@ -418,6 +473,10 @@ impl ProposedWrite {
             about_kind: None,
             event: None,
             settings: Vec::new(),
+            skill: None,
+            original_skill: None,
+            routine: None,
+            call: None,
             problem: None,
         }
     }
@@ -475,6 +534,44 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                 settings: convert_all(change.changes),
                 problem: change.problem,
                 ..Self::new(ProposalKind::Settings, ProposalAction::Update, decision, String::new())
+            },
+            ai_tools::Proposal::Skill(change) => {
+                let action = match change.action {
+                    ai_skill::SkillAction::Create => ProposalAction::Create,
+                    ai_skill::SkillAction::Update => ProposalAction::Update,
+                    ai_skill::SkillAction::Delete => ProposalAction::Delete,
+                };
+                let name = change.skill.name.clone();
+                Self {
+                    skill: Some(change.skill.into()),
+                    original_skill: change.original.map(Into::into),
+                    ..Self::new(ProposalKind::Skill, action, decision, name)
+                }
+            }
+            ai_tools::Proposal::Routine(change) => {
+                let action = match change.action {
+                    ai_routine::RoutineAction::Create => ProposalAction::Create,
+                    ai_routine::RoutineAction::Update => ProposalAction::Update,
+                    ai_routine::RoutineAction::Delete => ProposalAction::Delete,
+                };
+                let name = change.routine.name.clone();
+                Self {
+                    routine: Some(RoutineChange {
+                        routine: change.routine.into(),
+                        original: change.original.map(Into::into),
+                        skill_name: change.skill_name,
+                        new_skill: change.new_skill.map(Into::into),
+                    }),
+                    ..Self::new(ProposalKind::Routine, action, decision, name)
+                }
+            }
+            ai_tools::Proposal::Call(call) => Self {
+                call: Some(HeldCall {
+                    server: call.server,
+                    arguments: convert_all(roci_api::list_arguments(&call.arguments)),
+                    result: call.result,
+                }),
+                ..Self::new(ProposalKind::Call, ProposalAction::Create, decision, call.tool)
             },
         }
     }
@@ -553,6 +650,19 @@ pub enum Event {
     },
     /// People, organizations, projects or the memories about them changed other than with a meeting; read them again.
     EntitiesChanged,
+    /// Skills were added, changed or deleted; read them again.
+    SkillsChanged,
+    /// Routines were added, changed or deleted; read them again.
+    RoutinesChanged,
+    /// A routine's run was queued, moved on or ended; read it again.
+    RunChanged {
+        run_id: String,
+        routine_id: String,
+    },
+    /// A meeting's first summary is ready.
+    SummaryReady {
+        meeting_id: String,
+    },
 
     // sessions
     ChatSaved {
@@ -757,6 +867,10 @@ impl From<core_events::Event> for Event {
             Core::CallDetected { app_name, bundle_id } => Self::CallDetected { app_name, bundle_id },
             Core::TodosChanged { todo_ids } => Self::TodosChanged { todo_ids },
             Core::EntitiesChanged => Self::EntitiesChanged,
+            Core::SkillsChanged => Self::SkillsChanged,
+            Core::RoutinesChanged => Self::RoutinesChanged,
+            Core::RunChanged { run_id, routine_id } => Self::RunChanged { run_id, routine_id },
+            Core::SummaryReady { meeting_id } => Self::SummaryReady { meeting_id },
             Core::ChatSaved { session_id } => Self::ChatSaved { session_id },
             Core::ChatDeleted { session_id } => Self::ChatDeleted { session_id },
             Core::DictationSaved { id } => Self::DictationSaved { id },

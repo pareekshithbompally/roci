@@ -9,6 +9,7 @@ enum SharedCopy {
     static func askAbout(_ subject: String) -> String { String(localized: "Ask · \(subject)") }
     static let newChat = String(localized: "New Chat")
     static let tryAgain = String(localized: "Try Again")
+    static let notNow = String(localized: "Not Now")
     static let delete = String(localized: "Delete")
     static let renameEllipsis = String(localized: "Rename…")
     static let chatActions = String(localized: "Chat Actions")

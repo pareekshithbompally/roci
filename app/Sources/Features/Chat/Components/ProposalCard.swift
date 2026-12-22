@@ -10,6 +10,11 @@ struct ProposalCard: View {
     private let answer: ProposalAnswer?
     private let place: ActionCardPlace
     private let openSettings: (SettingsPane) -> Void
+    /// The skill a drafted routine uses, when it is one already saved.
+    private let skill: SkillText?
+    /// Try It's run, once started.
+    private let tried: RoutineRun?
+    private let onTry: (() -> Void)?
     private let onAnswer: (_ approved: Bool, _ edits: ProposalEdits) -> Void
     private let onUndo: () -> Void
     @Environment(\.appleApps) private var apps
@@ -17,16 +22,22 @@ struct ProposalCard: View {
     @Environment(\.calendar) private var calendar
     @State private var editing = false
     @State private var text = ""
+    /// The skill's whole text, being read.
+    @State private var isReading = false
 
     init(
         proposal: Proposal, answer: ProposalAnswer?, place: ActionCardPlace = .reply,
-        openSettings: @escaping (SettingsPane) -> Void = { _ in },
+        openSettings: @escaping (SettingsPane) -> Void = { _ in }, skill: SkillText? = nil, tried: RoutineRun? = nil,
+        onTry: (() -> Void)? = nil,
         onAnswer: @escaping (_ approved: Bool, _ edits: ProposalEdits) -> Void, onUndo: @escaping () -> Void = {}
     ) {
         self.proposal = if case .settled(let settled) = answer { settled } else { proposal }
         self.answer = answer
         self.place = place
         self.openSettings = openSettings
+        self.skill = skill
+        self.tried = tried
+        self.onTry = onTry
         self.onAnswer = onAnswer
         self.onUndo = onUndo
     }
@@ -34,12 +45,24 @@ struct ProposalCard: View {
     private var isWaiting: Bool { proposal.decision == .proposed }
 
     var body: some View {
-        if proposal.kind == .settings {
+        switch proposal.kind {
+        case .settings:
             SettingsProposalCard(
                 proposal: proposal, answer: answer, place: place, openSettings: openSettings, onAnswer: onAnswer,
                 onUndo: onUndo)
-        } else {
-            card
+        case .routine:
+            if let change = proposal.routine {
+                RoutineProposalCard(
+                    proposal: proposal, change: change, answer: answer, place: place, skill: change.newSkill ?? skill,
+                    tried: tried, onTry: onTry, onAnswer: { onAnswer($0, ProposalEdits()) })
+            }
+        case .call:
+            if let call = proposal.call {
+                HeldCallCard(
+                    proposal: proposal, call: call, answer: answer, place: place,
+                    onAnswer: { onAnswer($0, ProposalEdits()) })
+            }
+        case .todo, .memory, .event, .skill: card
         }
     }
 
@@ -55,20 +78,30 @@ struct ProposalCard: View {
             if editing, isWaiting {
                 TextField("Text", text: $text, axis: .vertical).textFieldStyle(.roundedBorder)
             }
+            if let skill = proposal.skill, proposal.action != .delete {
+                Text(skill.description).font(Typography.callout).foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } choices: {
             answers
+        }
+        .sheet(isPresented: $isReading) {
+            if let skill = proposal.skill { SkillReader(text: skill) { isReading = false } }
         }
     }
 
     @ViewBuilder private var answers: some View {
-        if proposal.action != .delete {
+        if proposal.kind == .skill {
+            Button(String(localized: "Show Instructions")) { isReading = true }
+            Spacer()
+        } else if proposal.action != .delete {
             Button(editing ? "Done Editing" : "Edit") {
                 if !editing { text = proposal.text }
                 editing.toggle()
             }
             Spacer()
         }
-        Button("Not Now") { onAnswer(false, ProposalEdits()) }
+        Button(SharedCopy.notNow) { onAnswer(false, ProposalEdits()) }
         Button(words.confirm) { onAnswer(true, ProposalEdits(text: editing && text != proposal.text ? text : nil)) }
             .buttonStyle(.borderedProminent)
     }
@@ -78,16 +111,14 @@ struct ProposalCard: View {
         case .todo: .symbol("checklist")
         case .memory: .symbol("brain")
         case .event: apps.glyph(.calendar)
-        case .settings: .symbol("gearshape")
+        case .skill: .symbol(SkillsCopy.symbol)
+        // Each has a card of its own.
+        case .settings, .routine, .call: .symbol("gearshape")
         }
     }
 
     private var outcome: ActionOutcome? {
-        switch proposal.decision {
-        case .committed: .done(words.done)
-        case .declined, .undone: .declined(words.declined)
-        case .proposed: answer?.failure.map { .failed($0) }
-        }
+        proposal.outcome(answer, done: words.done, declined: words.declined)
     }
 
     /// Opens where it was saved, once it is; a memory or something deleted has nowhere to open.
@@ -96,6 +127,7 @@ struct ProposalCard: View {
         switch (proposal.kind, proposal.action) {
         case (.event, _): return { openDestination(.agenda(.calendar)) }
         case (.todo, .create), (.todo, .update): return { openDestination(.agenda(.todos)) }
+        case (.skill, .create), (.skill, .update): return { openSettings(.personalization) }
         default: return nil
         }
     }
@@ -114,6 +146,12 @@ struct ProposalCard: View {
             (String(localized: "Forget"), String(localized: "Forgotten"), String(localized: "Kept"))
         case (.memory, _):
             (String(localized: "Remember"), String(localized: "Remembered"), String(localized: "Not remembered"))
+        case (.skill, .delete):
+            (String(localized: "Delete Skill"), String(localized: "Deleted"), String(localized: "Not deleted"))
+        case (.skill, .update):
+            (String(localized: "Change Skill"), String(localized: "Changed"), String(localized: "Not changed"))
+        case (.skill, _):
+            (String(localized: "Add Skill"), String(localized: "Added to Skills"), String(localized: "Not added"))
         case (.todo, .delete):
             (String(localized: "Delete To-do"), String(localized: "Deleted"), String(localized: "Not deleted"))
         case (.todo, .update):
@@ -121,7 +159,7 @@ struct ProposalCard: View {
                 String(localized: "Change To-do"), String(localized: "Changed in To-dos"),
                 String(localized: "Not changed")
             )
-        case (.todo, _), (.settings, _):
+        case (.todo, _), (.settings, _), (.routine, _), (.call, _):
             (String(localized: "Add To-do"), String(localized: "Added to To-dos"), String(localized: "Not added"))
         }
     }
@@ -134,6 +172,7 @@ struct ProposalCard: View {
 
     private var facts: Text? {
         if let event = proposal.event { return facts(of: event) }
+        if let skill = proposal.skill { return Text(facts(of: skill)) }
         let facts = [
             proposal.dueDate.map { String(localized: "Due \(Self.day($0))") },
             proposal.reminderAt.map { at in
@@ -144,6 +183,18 @@ struct ProposalCard: View {
             proposal.aboutName.map { String(localized: "About \($0)") },
         ].compactMap { $0 }
         return facts.isEmpty ? nil : Text(facts.joined(separator: MenuOption.factSeparator))
+    }
+
+    /// What the card does to a skill: which of its words change.
+    private func facts(of skill: SkillText) -> String {
+        guard let original = proposal.originalSkill else { return String(localized: "New skill") }
+        if proposal.action == .delete { return String(localized: "Skill") }
+        let changed = [
+            original.name == skill.name ? nil : String(localized: "Was “\(original.name)”"),
+            original.description == skill.description ? nil : String(localized: "New “when to use it”"),
+            original.body == skill.body ? nil : String(localized: "New instructions"),
+        ].compactMap { $0 }
+        return changed.joined(separator: MenuOption.factSeparator)
     }
 
     /// When it is (the old time struck through when it moves), where, and in which calendar.
@@ -159,6 +210,17 @@ struct ProposalCard: View {
     }
 }
 
+extension Proposal {
+    /// How it went, in its card's words: `done` once saved, `declined` once not.
+    func outcome(_ answer: ProposalAnswer?, done: String, declined: String) -> ActionOutcome? {
+        switch decision {
+        case .committed: .done(done)
+        case .declined, .undone: .declined(declined)
+        case .proposed: answer?.failure.map { .failed($0) }
+        }
+    }
+}
+
 #Preview("Proposal cards", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewWindowHeight)) {
     let start = Date(timeIntervalSince1970: 1_797_586_200)
     let hour: TimeInterval = 3600
@@ -171,6 +233,11 @@ struct ProposalCard: View {
                 Proposal(kind: .event, action: .update, text: "Pricing review", event: event),
                 Proposal(kind: .todo, action: .create, text: "Email Ana", dueDate: "2026-12-18"),
                 Proposal(kind: .memory, action: .create, text: "Ana leads pricing", aboutName: "Ana"),
+                Proposal(
+                    kind: .skill, action: .create, text: "Customer Digest",
+                    skill: SkillText(
+                        name: "Customer Digest", description: "Sums up customer calls. Use for customer updates.",
+                        body: "Goal")),
                 Proposal(kind: .todo, action: .create, decision: .committed, text: "Book the room"),
                 Proposal(kind: .todo, action: .create, decision: .declined, text: "Buy a boat"),
             ], id: \.self

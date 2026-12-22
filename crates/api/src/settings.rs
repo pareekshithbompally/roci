@@ -170,7 +170,8 @@ fn is_kind_available(kind: NotificationKind, capabilities: &Capabilities) -> boo
         | NotificationKind::HexImports
         | NotificationKind::ChatReplies
         | NotificationKind::TodoReminders
-        | NotificationKind::Dictations => true,
+        | NotificationKind::Dictations
+        | NotificationKind::RoutineResults => true,
     }
 }
 

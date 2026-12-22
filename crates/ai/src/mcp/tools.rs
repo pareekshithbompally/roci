@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use roci_core::library::gallery::{AudioFacts, ImageFacts};
+use roci_core::routines::{ToolGrant, ToolGrants};
 use roci_core::store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -13,6 +14,7 @@ use serde_json::{Map, Value};
 use super::client::{McpClient, McpMedia, McpToolInfo};
 use super::config::McpSettings;
 use crate::providers::{NewMedia, save_image_media, save_media_asset};
+use crate::tools::held::HeldTool;
 use crate::tools::{AgentTool, MediaKind, ToolContext, ToolMedia, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
 use crate::{Error, Result};
 
@@ -89,11 +91,19 @@ impl ApprovalGate {
     }
 }
 
+/// Who allows a tool's calls.
+enum CallGate {
+    /// The user, asked on the reply.
+    Ask(Arc<ApprovalGate>),
+    /// Settled before the call: the routine allows the tool, or `HeldTool` keeps its calls for the user.
+    Settled,
+}
+
 /// One connected MCP tool as the agent calls it.
 struct McpAgentTool {
     info: McpToolInfo,
     client: McpClient,
-    gate: Arc<ApprovalGate>,
+    gate: CallGate,
     /// Where an image it returns is saved, to be shown where it ran.
     store: Store,
 }
@@ -153,7 +163,9 @@ impl AgentTool for McpAgentTool {
 
     fn execute<'a>(&'a self, args: Value, _context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
         Box::pin(async move {
-            if !self.gate.allow_call(&self.info, &args).await {
+            if let CallGate::Ask(gate) = &self.gate
+                && !gate.allow_call(&self.info, &args).await
+            {
                 return Ok(fail(DECLINED));
             }
             let arguments = match args {
@@ -244,7 +256,20 @@ pub fn estimate_mcp_tool_tokens(tool: &McpToolInfo) -> usize {
     )
 }
 
-/// Connected MCP tools minus those switched off and those only a screen may call; `reserved_names` win any name clash.
+/// The connected tools a model may be offered; `reserved_names` win any name clash.
+async fn list_offered_tools(client: &McpClient, reserved_names: &BTreeSet<String>) -> Vec<McpToolInfo> {
+    let mut tools = client.list_mcp_tools().await;
+    tools.retain(|tool| {
+        let clashes = reserved_names.contains(&tool.offered_as);
+        if clashes {
+            tracing::warn!("Skipping tool that shadows a built-in: {}/{}", tool.server, tool.name);
+        }
+        !tool.app_only && !clashes
+    });
+    tools
+}
+
+/// Connected MCP tools minus those switched off, each call behind the approval gate.
 pub async fn load_mcp_tools(
     client: &McpClient,
     reserved_names: &BTreeSet<String>,
@@ -260,28 +285,46 @@ pub async fn load_mcp_tools(
         approver,
         client: client.clone(),
     });
-    client
-        .list_mcp_tools()
+    list_offered_tools(client, reserved_names)
         .await
         .into_iter()
         .filter(|tool| !disabled_keys.contains(&make_mcp_tool_key(&tool.server, &tool.name)))
-        .filter(|tool| !tool.app_only)
-        .filter(|tool| {
-            let clashes = reserved_names.contains(&tool.offered_as);
-            if clashes {
-                tracing::warn!("Skipping tool that shadows a built-in: {}/{}", tool.server, tool.name);
-            }
-            !clashes
-        })
         .map(|info| {
             Arc::new(McpAgentTool {
                 info,
                 client: client.clone(),
-                gate: Arc::clone(&gate),
+                gate: CallGate::Ask(Arc::clone(&gate)),
                 store: store.clone(),
             }) as Arc<dyn AgentTool>
         })
         .collect()
+}
+
+/// Adds the connected tools a routine names: Allow runs by itself, Ask is held for the user; the rest aren't offered.
+pub async fn register_granted_tools(
+    registry: &mut ToolRegistry,
+    client: &McpClient,
+    grants: &ToolGrants,
+    store: &Store,
+) -> Result<()> {
+    let reserved: BTreeSet<String> = registry.list_tool_names().into_iter().collect();
+    for info in list_offered_tools(client, &reserved).await {
+        let Some(grant) = grants.get(&make_mcp_tool_key(&info.server, &info.name)) else {
+            continue;
+        };
+        let (server, name) = (info.server.clone(), info.name.clone());
+        let tool: Arc<dyn AgentTool> = Arc::new(McpAgentTool {
+            info,
+            client: client.clone(),
+            gate: CallGate::Settled,
+            store: store.clone(),
+        });
+        registry.register_tool(match grant {
+            ToolGrant::Allow => tool,
+            ToolGrant::Ask => Arc::new(HeldTool::new(tool, Some(server), name, |_| true)),
+        })?;
+    }
+    Ok(())
 }
 
 /// Adds the connected MCP tools to a turn's `registry`, as deferred tools; the registry's own tools win any name clash.

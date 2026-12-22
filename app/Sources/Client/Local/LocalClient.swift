@@ -781,7 +781,128 @@ public final class LocalClient: BackendClient {
         OnDeviceAvailability(backend.getAppleIntelligenceStatus())
     }
 
-    // MARK: MCP
+    // MARK: Skills
+
+    @concurrent public func listSkills() async throws -> [Skill] {
+        try await ClientError.mapping { try await backend.listSkills().map(Skill.init) }
+    }
+
+    @concurrent public func saveSkill(_ draft: SkillDraft) async throws -> SkillProblem? {
+        try await ClientError.mapping { try await backend.saveSkill(draft: draft.bindings).map(SkillProblem.init) }
+    }
+
+    @concurrent public func setSkillEnabled(id: String, enabled: Bool) async throws {
+        try await ClientError.mapping { try await backend.setSkillEnabled(id: id, enabled: enabled) }
+    }
+
+    @concurrent public func deleteSkill(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteSkill(id: id) }
+    }
+
+    @concurrent public func duplicateSkill(id: String) async throws -> SkillProblem? {
+        try await ClientError.mapping { try await backend.duplicateSkill(id: id).map(SkillProblem.init) }
+    }
+
+    @concurrent public func readSkillFile(path: String) async throws -> SkillFile? {
+        try await ClientError.mapping { try await backend.readSkillFile(path: path).map(SkillFile.init) }
+    }
+
+    @concurrent public func exportSkill(id: String) async throws -> SkillExport {
+        try await ClientError.mapping { SkillExport(try await backend.exportSkill(id: id)) }
+    }
+
+    // MARK: Routines
+
+    @concurrent public func listRoutines(show: RoutinesShow, after: String?, limit: Int) async throws -> RoutinePage {
+        try await ClientError.mapping {
+            RoutinePage(
+                try await backend.listRoutines(show: show.bindings, after: after, limit: UInt32(clamping: limit)))
+        }
+    }
+
+    @concurrent public func searchRoutines(
+        query: String, show: RoutinesShow, after: String?, limit: Int
+    ) async throws -> RoutinePage {
+        try await ClientError.mapping {
+            RoutinePage(
+                try await backend.searchRoutines(
+                    query: query, show: show.bindings, after: after, limit: UInt32(clamping: limit)))
+        }
+    }
+
+    @concurrent public func countRoutines(show: RoutinesShow) async throws -> Int {
+        try await ClientError.mapping { Int(try await backend.countRoutines(show: show.bindings)) }
+    }
+
+    @concurrent public func getNextRoutineRun() async throws -> NextRoutineRun? {
+        try await ClientError.mapping { try await backend.getNextRoutineRun().map(NextRoutineRun.init) }
+    }
+
+    @concurrent public func getRoutine(id: String) async throws -> Routine {
+        try await ClientError.mapping { Routine(try await backend.getRoutine(id: id)) }
+    }
+
+    @concurrent public func saveRoutine(_ draft: RoutineDraft) async throws -> String {
+        try await ClientError.mapping { try await backend.saveRoutine(draft: draft.bindings) }
+    }
+
+    @concurrent public func setRoutineEnabled(id: String, enabled: Bool) async throws {
+        try await ClientError.mapping { try await backend.setRoutineEnabled(id: id, enabled: enabled) }
+    }
+
+    @concurrent public func countRoutineContents(id: String) async throws -> RoutineContents {
+        try await ClientError.mapping { RoutineContents(try await backend.countRoutineContents(id: id)) }
+    }
+
+    @concurrent public func deleteRoutine(id: String) async throws {
+        try await ClientError.mapping { try await backend.deleteRoutine(id: id) }
+    }
+
+    @concurrent public func runRoutine(id: String) async throws -> String {
+        try await ClientError.mapping { try await backend.runRoutine(id: id) }
+    }
+
+    @concurrent public func tryRoutine(messageId: String, callId: String) async throws -> String {
+        try await ClientError.mapping { try await backend.tryRoutine(messageId: messageId, callId: callId) }
+    }
+
+    @concurrent public func listRuns(routineId: String, before: ItemCursor?, limit: Int) async throws -> RunPage {
+        try await ClientError.mapping {
+            RunPage(
+                try await backend.listRuns(
+                    routine: routineId, cursor: before?.bindings, limit: UInt32(clamping: limit)))
+        }
+    }
+
+    @concurrent public func getRun(id: String) async throws -> RoutineRun {
+        try await ClientError.mapping { RoutineRun(try await backend.getRun(id: id)) }
+    }
+
+    @concurrent public func stopRun(id: String) async throws {
+        try await ClientError.mapping { try await backend.stopRun(id: id) }
+    }
+
+    @concurrent public func retryRun(id: String) async throws {
+        try await ClientError.mapping { try await backend.retryRun(id: id) }
+    }
+
+    @concurrent public func markRunSeen(id: String) async throws {
+        try await ClientError.mapping { try await backend.markRunSeen(id: id) }
+    }
+
+    @concurrent public func listRoutineTools() async throws -> RoutineTools {
+        try await ClientError.mapping { RoutineTools(try await backend.listRoutineTools()) }
+    }
+
+    @concurrent public func getRoutineSettings() async throws -> RoutineSettings {
+        try await ClientError.mapping { RoutineSettings(try await backend.getRoutineSettings()) }
+    }
+
+    @concurrent public func updateRoutineSettings(_ change: RoutineSettingsChange) async throws {
+        try await ClientError.mapping { try await backend.updateRoutineSettings(change: change.bindings) }
+    }
+
+    // MARK: Personalization
 
     @concurrent public func getPersonalization() async throws -> Personalization {
         try await ClientError.mapping { Personalization(try await backend.getPersonalization()) }

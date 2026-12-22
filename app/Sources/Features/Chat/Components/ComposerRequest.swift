@@ -5,6 +5,7 @@ import SwiftUI
 struct ComposerRequest: View {
     let model: ChatViewModel
     let openSettings: (SettingsPane) -> Void
+    @Environment(\.loginOffer) private var loginOffer
 
     var body: some View {
         let proposals = model.waitingProposals
@@ -18,12 +19,26 @@ struct ComposerRequest: View {
             ProposalCard(
                 proposal: asked.proposal, answer: model.proposalAnswers[asked.id], place: .composer(waiting: waiting),
                 openSettings: openSettings,
+                skill: asked.proposal.routine.flatMap { model.skillText(id: $0.routine.skillId) },
+                tried: model.triedRuns[asked.id],
+                onTry: { Task { await model.tryRoutine(asked) } },
                 onAnswer: { approved, edits in
-                    Task { await model.answer(asked.callId, of: asked.turn, approved: approved, edits: edits) }
+                    Task {
+                        await model.answer(asked.callId, of: asked.turn, approved: approved, edits: edits)
+                        if turnsRoutineOn(asked) { loginOffer?.offer() }
+                    }
                 },
                 onUndo: {}
             )
             .id(asked.id)
         }
+    }
+
+    /// Its answer saved a routine that is on.
+    private func turnsRoutineOn(_ asked: ChatViewModel.WaitingProposal) -> Bool {
+        guard case .settled(let settled) = model.proposalAnswers[asked.id], settled.decision == .committed else {
+            return false
+        }
+        return settled.action != .delete && settled.routine?.routine.enabled == true
     }
 }
