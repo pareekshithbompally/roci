@@ -63,19 +63,19 @@ public enum Layout {
     /// How far a graph zooms, and the most characters of a node's name it draws.
     public static let graphZoom: ClosedRange<CGFloat> = 0.5...5
     public static let graphLabelCharacters = 28
-    /// The side pane (`sidePane`), whatever it shows: its narrowest, first and widest widths.
-    public static let paneMinWidth: CGFloat = 320
-    public static let paneWidth: CGFloat = 400
-    public static let paneMaxWidth: CGFloat = 960
-    /// The narrowest a page beside the side pane can be: a meeting's, its dock whole (measured).
-    public static let pageMinWidth: CGFloat = 568
+    /// The side pane (`sidePane`): its share of the window, held between these; a chat's artifact drags up to the larger share.
+    public static let paneShare: CGFloat = 1 / 3
+    public static let paneWidths: ClosedRange<CGFloat> = 320...480
+    public static let artifactPaneMaxShare: CGFloat = 0.75
+    /// The side pane in a window as it first opens, for previews.
+    public static let paneWidth: CGFloat = windowWidth * paneShare
     /// The main window as it first opens, and its smallest; it grows as the side pane opens where there is no room.
     public static let windowWidth: CGFloat = 1200
     public static let windowHeight: CGFloat = 780
     public static let windowMinWidth: CGFloat = 900
     public static let windowMinHeight: CGFloat = 600
     /// The side pane's title at its widest, leaving its control room at the narrowest pane.
-    public static let paneTitleWidth: CGFloat = paneMinWidth - 2 * Layout.sectionGap - Control.small
+    public static let paneTitleWidth: CGFloat = paneWidths.lowerBound - 2 * Layout.sectionGap - Control.small
     /// Preview canvases (#Preview traits) for whole columns and panes.
     public static let previewTall: CGFloat = 640
     public static let previewShort: CGFloat = 200

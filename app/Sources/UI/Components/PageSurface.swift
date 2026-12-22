@@ -112,7 +112,7 @@ public struct SurfaceTabs: Equatable {
 
 /// How a page is searched: a list filtered as you type, or a document's matches stepped through.
 public enum SurfaceSearch: Equatable {
-    /// The system search field at the toolbar's end.
+    /// The system search field at the toolbar's end; on a page with a side pane, a button opening the find bar.
     case field(prompt: String)
     /// A find button in the page's group opening the find bar under the toolbar; `position` "3 of 12".
     case find(prompt: String, position: String?)

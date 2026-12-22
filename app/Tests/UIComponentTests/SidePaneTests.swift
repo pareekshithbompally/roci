@@ -5,28 +5,39 @@ import Testing
 
 @MainActor
 struct SidePaneTests {
-    /// A dragged width is every pane's from then on, after a relaunch too, and never wider than the screen has room for.
-    @Test func aDraggedWidthIsRemembered() throws {
+    /// Every pane is one width for its window; only an artifact has a range, up to three quarters less the sidebar.
+    @Test(
+        arguments: [(900, 320, 675), (1200, 400, 900), (1440, 480, 1080), (2560, 480, 1920)]
+            as [(CGFloat, CGFloat, CGFloat)])
+    func aWindowGivesThePaneItsWidth(window: CGFloat, fixed: CGFloat, widest: CGFloat) {
+        let pane = PaneWidth(window: window)
+        #expect(pane.min == fixed && pane.ideal == fixed && pane.max == fixed)
+        let artifact = PaneWidth(window: window, sidebar: 0, dragged: nil)
+        #expect(artifact.ideal == fixed && artifact.max == widest)
+        #expect(PaneWidth(window: window, sidebar: 260, dragged: 5000).ideal == widest - 260)
+    }
+
+    /// Where an artifact was dragged is kept after a relaunch; a smaller window only holds it, and no other pane sets it.
+    @Test func anArtifactsDraggedWidthIsRemembered() throws {
         let suite = "SidePaneTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let pane = SidePane(defaults: defaults, screenWidth: { 3000 })
-        #expect(pane.width == Layout.paneWidth)
+        let pane = SidePane(defaults: defaults)
+        pane.windowResized(to: 1440)
         pane.offer([.ask, .artifacts])
-        pane.show(.ask)
-        pane.resized(to: 480)
-        pane.show(nil)
         pane.show(.artifacts)
-        #expect(pane.width == 480)
-        #expect(SidePane(defaults: defaults, screenWidth: { 3000 }).width == 480)
-        pane.resized(to: 600)
-        pane.pageChanged()
-        pane.offer([.artifacts])
-        #expect(pane.width == 600)
         pane.resized(to: 900)
-        #expect(SidePane(defaults: defaults, screenWidth: { 3000 }).width == 900)
-        let small = SidePane(defaults: defaults, screenWidth: { 1440 })
-        #expect(small.width == 1440 - Layout.sidebarMax - Layout.pageMinWidth)
+        pane.show(.ask)
+        pane.resized(to: 400)
+        #expect(pane.width.max == 480)
+        let relaunched = SidePane(defaults: defaults)
+        relaunched.windowResized(to: 1000)
+        relaunched.offer([.artifacts])
+        relaunched.show(.artifacts)
+        #expect(relaunched.width.ideal == 750)
+        relaunched.resized(to: 750)
+        relaunched.windowResized(to: 1440)
+        #expect(relaunched.width.ideal == 900)
     }
 
     /// Dragged open from the window's edge, the page's pane shows; a page with none refuses, so no empty pane stays.

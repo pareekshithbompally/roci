@@ -44,7 +44,12 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             .modifier(DockLayer(dock: surface.dock, sidePane: sidePane, perform: perform))
             .navigationSubtitle(surface.subtitle ?? "")
             .toolbar { toolbar(isPaneShowing: isPaneShowing) }
-            .modifier(SearchFieldLayer(search: surface.search, query: query))
+            .modifier(SearchFieldLayer(prompt: fieldPrompt, query: query))
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).minX
+            } action: {
+                sidePane?.sidebarResized(to: $0)
+            }
             .onChange(of: surface.pane, initial: true) { sidePane?.offer(surface.pane) }
     }
 
@@ -75,15 +80,35 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     }
 
     @ViewBuilder private var findBar: some View {
-        if isFinding, case .find(let prompt, let position) = surface.search, let query {
-            FindBar(prompt, query: query, position: position, onStep: { perform(.find(step: $0)) }, onClose: closeFind)
+        if isFinding, let findPrompt, let query {
+            FindBar(findPrompt, query: query, position: position, onStep: step, onClose: closeFind)
                 .transition(.opacity)
         }
     }
 
-    private var findPrompt: String? {
-        guard case .find(let prompt, _) = surface.search else { return nil }
+    /// The toolbar's own field, only where no side pane can open: macOS keeps the field at the window's edge, over the pane.
+    private var fieldPrompt: String? {
+        guard case .field(let prompt) = surface.search, surface.pane.isEmpty else { return nil }
         return prompt
+    }
+
+    /// The find bar's prompt: a document's, or a list's on a page with a side pane.
+    private var findPrompt: String? {
+        switch surface.search {
+        case .find(let prompt, _): prompt
+        case .field(let prompt): surface.pane.isEmpty ? nil : prompt
+        case nil: nil
+        }
+    }
+
+    private var position: String? {
+        if case .find(_, let position) = surface.search { position } else { nil }
+    }
+
+    /// Steps through a document's matches; a list has none to step through.
+    private var step: ((Int) -> Void)? {
+        guard case .find = surface.search else { return nil }
+        return { perform(.find(step: $0)) }
     }
 
     /// Puts the find bar away, its words with it.
@@ -129,11 +154,11 @@ private struct DockLayer: ViewModifier {
 
 /// A list's system search field at the toolbar's end.
 private struct SearchFieldLayer: ViewModifier {
-    let search: SurfaceSearch?
+    let prompt: String?
     let query: Binding<String>?
 
     func body(content: Content) -> some View {
-        if case .field(let prompt) = search, let query {
+        if let prompt, let query {
             content.searchable(text: query, placement: .toolbar, prompt: prompt)
         } else {
             content

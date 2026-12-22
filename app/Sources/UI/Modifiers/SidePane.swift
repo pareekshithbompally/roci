@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The side pane's top row, as data: its title, its tabs and its actions. The kit draws it; no feature draws a toolbar.
@@ -20,6 +19,28 @@ public struct PaneBar: Equatable {
     }
 }
 
+/// The side pane's width, the one rule: a fixed share of the window, or for an artifact a range to drag in.
+struct PaneWidth: Equatable {
+    let min: CGFloat
+    let ideal: CGFloat
+    let max: CGFloat
+
+    /// Every pane but an artifact's: one width for its window.
+    init(window: CGFloat) {
+        let share = (window * Layout.paneShare).rounded()
+        ideal = Swift.min(Swift.max(share, Layout.paneWidths.lowerBound), Layout.paneWidths.upperBound)
+        (min, max) = (ideal, ideal)
+    }
+
+    /// An artifact's: up to its share of the window less the sidebar, so the chat keeps the rest; opens where it was `dragged`.
+    init(window: CGFloat, sidebar: CGFloat, dragged: CGFloat?) {
+        let fixed = PaneWidth(window: window).ideal
+        min = Layout.paneWidths.lowerBound
+        max = Swift.max((window * Layout.artifactPaneMaxShare - sidebar).rounded(.down), min)
+        ideal = Swift.min(Swift.max(dragged ?? fixed, min), max)
+    }
+}
+
 /// The window's side pane: what it holds and what the page on screen offers. The shell owns it; pages ask it.
 @Observable @MainActor
 public final class SidePane {
@@ -27,37 +48,32 @@ public final class SidePane {
     public private(set) var offered: Set<SurfacePane> = []
     /// What is drawn: what is shown, and what was while the pane slides shut.
     private(set) var drawn: SurfacePane?
-    /// The width the pane opens at, one for all it shows: where the person last dragged it, kept on this Mac.
-    private(set) var width = Layout.paneWidth
-    /// The widest it goes: what the screen leaves beside the widest sidebar and a page.
-    private(set) var maxWidth = Layout.paneMaxWidth
+    /// How wide it is: one width for the window, or for an artifact a range the person drags in.
+    private(set) var width = PaneWidth(window: Layout.windowWidth)
     /// Counts drags refused on a page with no pane; the host reads it, as only a redraw makes macOS shut the pane again.
     private(set) var refusals = 0
     private static let widthKey = "sidePaneWidth"
     private let defaults: UserDefaults
-    private let screenWidth: @MainActor () -> CGFloat?
+    @ObservationIgnored private var windowWidth = Layout.windowWidth
+    @ObservationIgnored private var sidebarWidth: CGFloat = 0
 
-    public init(
-        defaults: UserDefaults = .standard,
-        screenWidth: @escaping @MainActor () -> CGFloat? = { SidePane.windowScreenWidth() }
-    ) {
+    public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.screenWidth = screenWidth
-        fitWidth()
     }
 
     /// Opens `pane` if the page offers it; nil closes the pane.
     public func show(_ pane: SurfacePane?) {
         let next = pane.flatMap { offered.contains($0) ? $0 : nil }
-        if shown == nil { fitWidth() }
         if let next { drawn = next }
         shown = next
+        fitWidth()
     }
 
-    /// The pane now stands at `width`: every pane opens there from now on. The width it opened at is no news.
-    func resized(to width: CGFloat) {
-        guard isShowing, width != self.width else { return }
-        defaults.set(Double(width), forKey: Self.widthKey)
+    /// The pane now stands at `newWidth`: an artifact's is kept, unless it is only held there by a smaller window.
+    func resized(to newWidth: CGFloat) {
+        guard isShowing, shown == .artifacts, newWidth != width.ideal else { return }
+        if let draggedWidth, draggedWidth > width.max, newWidth >= width.max { return }
+        defaults.set(Double(newWidth), forKey: Self.widthKey)
     }
 
     /// macOS opened or shut the pane, as when the person drags its divider from or to the window's edge.
@@ -72,25 +88,33 @@ public final class SidePane {
         if shown == nil { drawn = nil }
     }
 
-    /// Takes the saved width, held to what the screen has room for; the saved one stays for a wider screen.
+    /// The window is `window` wide: the pane follows it.
+    func windowResized(to window: CGFloat) {
+        windowWidth = window
+        fitWidth()
+    }
+
+    /// The sidebar takes `sidebar` of the window, zero when hidden.
+    func sidebarResized(to sidebar: CGFloat) {
+        sidebarWidth = sidebar
+        fitWidth()
+    }
+
+    private var draggedWidth: CGFloat? {
+        (defaults.object(forKey: Self.widthKey) as? Double).map { CGFloat($0) }
+    }
+
     private func fitWidth() {
-        let room = (screenWidth() ?? .infinity) - Layout.sidebarMax - Layout.pageMinWidth
-        maxWidth = min(max(room, Layout.paneMinWidth), Layout.paneMaxWidth)
-        let saved = defaults.object(forKey: Self.widthKey) as? Double ?? Double(Layout.paneWidth)
-        width = min(max(CGFloat(saved), Layout.paneMinWidth), maxWidth)
+        let fitted =
+            drawn == .artifacts
+            ? PaneWidth(window: windowWidth, sidebar: sidebarWidth, dragged: draggedWidth)
+            : PaneWidth(window: windowWidth)
+        if fitted != width { width = fitted }
     }
 
-    /// The screen the app's window is on, which may not be the one being worked on.
-    public static func windowScreenWidth() -> CGFloat? {
-        let app = NSApplication.shared
-        let window = app.mainWindow ?? app.windows.first { $0.isVisible && $0.canBecomeMain }
-        return (window?.screen ?? NSScreen.main)?.visibleFrame.width
-    }
-
-    /// Another page is coming on screen: nothing is offered until it offers, and its pane opens at the saved width.
+    /// Another page is coming on screen: nothing is offered until it offers, then its pane shows.
     public func pageChanged() {
         offered = []
-        fitWidth()
         if shown == nil { drawn = nil }
         if shown == .form { (shown, drawn) = (nil, nil) }
     }
@@ -143,13 +167,14 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { pane.resized(to: $0) }
-                .inspectorColumnWidth(min: Layout.paneMinWidth, ideal: pane.width, max: pane.maxWidth)
+                .inspectorColumnWidth(min: pane.width.min, ideal: pane.width.ideal, max: pane.width.max)
                 .onDisappear { pane.slidShut() }
                 .onExitCommand { pane.show(nil) }
                 .toolbar {
                     if pane.isShowing, let shown = pane.shown { topRow(bar(shown)) { perform(shown, $0) } }
                 }
             }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { pane.windowResized(to: $0) }
             // A page change swaps the pane at once, as the page itself swaps.
             .transaction(value: pane.offered) { $0.disablesAnimations = true }
     }
