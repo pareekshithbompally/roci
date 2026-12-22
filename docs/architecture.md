@@ -50,7 +50,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. At launch it indexes what changed since, failed, or waits for the model. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
 | `recording` | Microphone and system audio (Core Audio tap, ScreenCaptureKit fallback), tracks, mixdown, recovery, pause and echo, the wake lock, permission reads (ADR 0003). |
-| `transcription` | transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait, and a provider's model through the `CloudTranscriber` trait (ADR 0016). Silero VAD, vocabulary, chunked pipeline with speaker labels (a window whose decode stops early, repeating or at its output cap, keeps what it heard), live streams, live meeting transcription, dictations. Speaker turns (`turns`): one speaker's lines under 3 s apart join, never across a chapter's start, each turn knowing its chapter and where each of its lines sits and starts (the player marks the line being heard); the page, ⌘F and export read the same turns, and Copy Section is one chapter's lines (`ExportPart::Chapter`). |
+| `transcription` | transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait, and a provider's model through the `CloudTranscriber` trait (ADR 0016). Silero VAD, vocabulary, and one pipeline for every engine: speech is cut by the model's traits (`SpeechTraits`, or a provider's `CloudProfile`), each part's words are checked (`output_check`: the vocabulary read back, a loop, far too few words, a script none of the spoken languages uses) and a faulty part is heard again (`parts`), with speaker labels after, live streams, live meeting transcription, dictations. Speaker turns (`turns`): one speaker's lines under 3 s apart join, never across a chapter's start, each turn knowing its chapter and where each of its lines sits and starts (the player marks the line being heard); the page, ⌘F and export read the same turns, and Copy Section is one chapter's lines (`ExportPart::Chapter`). |
 | `speech` | Read aloud: system voices, on-device voice models, and a provider's model through the `CloudVoice` trait. |
 | `integrations` | Hex, and the `CalendarSource` and `Notifier` traits. |
 
@@ -109,7 +109,10 @@ saved entry alone.
 ## A meeting
 
 `start_recording` opens capture and a live-audio channel; live transcription turns the chunks into a draft
-(`LiveTextUpdated`). On stop, `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
+(`LiveTextUpdated`). A provider's refusal (`Error::is_lasting`) ends the chunks, and a model whose profile says it doesn't
+go live gets none. Where a chunk has no words, the speech detector notes who spoke (`LiveDraft::spoken`, in memory only),
+so the transcript made at Stop still has its speaker labels, with live text off too.
+On stop, a whole draft that passes the output check is the transcript; else `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
 then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.
 Each step is recorded so an interrupted meeting resumes.
 

@@ -3,7 +3,7 @@
 use rig_core::DynModel;
 use rig_core::audio_generation::{AudioGenerationRequest, AudioGenerationRequestBuilder};
 use rig_core::image_generation::{ImageGenerationRequest, ImageGenerationRequestBuilder};
-use rig_core::operation::{AudioGeneration, ImageGeneration, Transcription};
+use rig_core::operation::{AudioGeneration, ImageGeneration};
 use rig_core::providers::gemini::Gemini;
 use rig_core::providers::gemini::image_generation::ImageOptions;
 use rig_core::providers::openai::OpenAI;
@@ -13,7 +13,7 @@ use serde_json::json;
 use super::{ImageRequest, ProviderType, gemini, get_provider_type, groq, mistral, openai, openai_compatible};
 use crate::{Error, Result};
 
-/// A provider's Rig client for images, speech and transcription: Gemini's own, or the OpenAI wire in Rig's dialect.
+/// A provider's Rig client for images and speech, and the OpenAI wire's transcription: Gemini's own, or the OpenAI wire in Rig's dialect.
 pub(crate) enum MediaClient {
     Gemini(Box<Gemini>),
     Wire(Box<OpenAI>),
@@ -41,13 +41,6 @@ impl MediaClient {
         match self {
             MediaClient::Gemini(client) => client.audio_generation(model).into(),
             MediaClient::Wire(client) => client.audio_generation(model).into(),
-        }
-    }
-
-    pub(crate) fn transcription(&self, model: &str) -> DynModel<Transcription> {
-        match self {
-            MediaClient::Gemini(client) => client.transcription(model).into(),
-            MediaClient::Wire(client) => client.transcription(model).into(),
         }
     }
 

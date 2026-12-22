@@ -30,6 +30,14 @@ impl SpeechLanguage {
     pub fn is_mixed(&self) -> bool {
         self.candidates.len() > 1
     }
+
+    /// Every language the audio may be in; empty: not known.
+    pub(super) fn list_expected(&self) -> Vec<String> {
+        match &self.language {
+            Some(language) => vec![language.clone()],
+            None => self.candidates.clone(),
+        }
+    }
 }
 
 /// `language` as a model advertises it: itself, else its base language or that language's first locale (`en-IN` → `en` or `en-US`).
@@ -98,11 +106,21 @@ pub fn choose_on_device_language(
     })
 }
 
-/// What a provider's model is told: one language, else nothing, since it tells languages apart itself.
+/// What a provider's model is told: the one language spoken, else each of them to tell apart.
 pub(super) fn choose_cloud_language(spoken: &[String]) -> SpeechLanguage {
-    find_only_language(spoken)
-        .map(|language| SpeechLanguage::told(get_base_language(language)))
-        .unwrap_or_default()
+    if let Some(language) = find_only_language(spoken) {
+        return SpeechLanguage::told(get_base_language(language));
+    }
+    let mut candidates: Vec<String> = Vec::new();
+    for code in spoken.iter().map(|code| get_base_language(code)) {
+        if !candidates.iter().any(|known| known == code) {
+            candidates.push(code.to_string());
+        }
+    }
+    SpeechLanguage {
+        candidates,
+        ..SpeechLanguage::default()
+    }
 }
 
 /// What Hex is told: the first language spoken (its API takes one), else its own default.
@@ -194,10 +212,12 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_is_told_a_language_only_when_one_is_spoken() {
+    fn a_provider_is_told_every_language_spoken_once() {
         let spoken = ["en-IN".to_string(), "te".to_string()];
         assert_eq!(choose_cloud_language(&spoken[..1]), SpeechLanguage::told("en"));
-        assert_eq!(choose_cloud_language(&spoken), SpeechLanguage::default());
+        let mixed = choose_cloud_language(&["en-IN", "te", "en-US"].map(String::from));
+        assert_eq!(mixed.list_expected(), ["en", "te"]);
+        assert_eq!(choose_cloud_language(&[]), SpeechLanguage::default());
         let two_regions = ["en-US".to_string(), "en-GB".to_string()];
         assert_eq!(choose_cloud_language(&two_regions), SpeechLanguage::told("en"));
         assert_eq!(choose_hex_language(&spoken), SpeechLanguage::told("en"));

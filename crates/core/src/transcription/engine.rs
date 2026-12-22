@@ -12,7 +12,7 @@ use transcribe_cpp::{DeviceType, Feature, Itn, Model, RunOptions, Session, Sessi
 
 use super::audio::{self, read_wav};
 use super::language::SpeechLanguage;
-use super::vocabulary::{VocabularySlot, drop_prompt_echo};
+use super::vocabulary::{Hints, VocabularySlot};
 use crate::models::catalog;
 use crate::models::gpu::{self, Priority};
 use crate::models::readings::log_memory;
@@ -57,8 +57,8 @@ pub(super) struct Loaded {
 }
 
 impl Loaded {
-    /// Run options for `language` (spelled as the model lists it), with the vocabulary as of now; no engine takes terms in a stream.
-    pub(super) fn build_run_options(&self, language: &SpeechLanguage, stream: bool) -> RunOptions {
+    /// Run options for `language` (spelled as the model lists it), with the vocabulary as of now when `hints` are given.
+    pub(super) fn build_run_options(&self, language: &SpeechLanguage, hints: Hints) -> RunOptions {
         let options = RunOptions {
             language: language.language.clone(),
             candidate_languages: if self.detects_among {
@@ -72,10 +72,10 @@ impl Loaded {
             },
             ..RunOptions::default()
         };
-        if stream {
-            return options;
+        match hints {
+            Hints::Given => self.vocabulary.add_vocabulary(options),
+            Hints::Withheld => options,
         }
-        self.vocabulary.add_vocabulary(options)
     }
 }
 
@@ -151,21 +151,18 @@ impl Engine {
         path: &Path,
         pcm: &[f32],
         language: &SpeechLanguage,
+        hints: Hints,
     ) -> Result<Timed> {
         let max_samples = self.with_loaded(id, path, |loaded| Ok(loaded.max_samples))?;
         let mut out = Timed::default();
         for window in cut_windows(pcm, max_samples) {
             let span = (to_seconds(window.start), to_seconds(window.end));
             let transcript = self.with_loaded(id, path, |loaded| {
-                let options = loaded.build_run_options(language, false);
-                let mut transcript = keep_heard(
+                let options = loaded.build_run_options(language, hints);
+                keep_heard(
                     gpu::run_in_turn(Priority::Realtime, || loaded.session.run(&pcm[window], &options)),
                     span,
-                )?;
-                if let Some(prompt) = &options.prompt {
-                    drop_prompt_echo(&mut transcript, prompt);
-                }
-                Ok(transcript)
+                )
             })?;
             let heard = to_timed(transcript, span);
             out.segments.extend(heard.segments);
@@ -420,7 +417,7 @@ mod tests {
         let id = catalog::find_model(&std::env::var("ROCI_STT_ID").unwrap()).unwrap().id;
         let path = std::env::var("ROCI_STT_GGUF").unwrap();
         let heard = Engine::default()
-            .transcribe(id, Path::new(&path), &pcm, &SpeechLanguage::told("en"))
+            .transcribe(id, Path::new(&path), &pcm, &SpeechLanguage::told("en"), Hints::Given)
             .unwrap();
         println!("{heard:?}");
         assert!(!heard.segments.is_empty());

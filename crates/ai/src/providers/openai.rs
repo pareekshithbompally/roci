@@ -5,9 +5,15 @@ use rig_core::completion::ProviderOptions;
 use rig_core::operation::Completion;
 use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::extension::{OpenAiOptions, ReasoningSummary};
+use rig_core::transcription::{TranscriptionRequest, TranscriptionRequestBuilder};
+use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::sources::ResolvedModel;
+use roci_core::transcription::adapters::{CloudProfile, PartRequest};
+use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
+use serde_json::{Map, Value, json};
 
 use super::ImageAspectRatio;
+use super::audio::{PART_FILE_NAME, Transcriber, make_upload};
 
 /// The voices OpenAI's speech models take, its default first.
 pub const VOICES: &[&str] = &[
@@ -52,12 +58,58 @@ pub fn get_image_size(aspect: ImageAspectRatio) -> (u32, u32) {
     }
 }
 
+/// The GPT speech models answer longer audio with a fraction of its words.
+const GPT_PART_SECONDS: usize = 30;
+
+/// OpenAI's speech-to-text models.
+pub(crate) struct Speech;
+
+impl Transcriber for Speech {
+    fn describe(&self, model_id: &str) -> CloudProfile {
+        // Whisper cuts long audio into windows itself; the speaker-labelling model rejects a prompt.
+        let windows_itself = model_id.starts_with("whisper");
+        let refuses_terms = model_id.contains("diarize");
+        CloudProfile {
+            terms: if refuses_terms {
+                TermsUse::Corrected
+            } else {
+                TermsUse::Prompted
+            },
+            part_seconds: if windows_itself {
+                CLOUD_PART_SECONDS
+            } else {
+                GPT_PART_SECONDS
+            },
+            goes_live: true,
+        }
+    }
+    /// GPT Transcribe takes every language and term as a list; the older models take one language and a prompt.
+    fn make_request(&self, model_id: &str, part: PartRequest) -> TranscriptionRequest {
+        if !model_id.starts_with("gpt-transcribe") {
+            return make_upload(self.describe(model_id), part);
+        }
+        let mut lists = Map::new();
+        // One term with these characters makes OpenAI refuse the whole part.
+        let is_sendable = |term: &String| !term.contains(['<', '>', '\r', '\n']);
+        let keywords: Vec<String> = part.terms.into_iter().filter(is_sendable).collect();
+        if !keywords.is_empty() {
+            lists.insert("keywords".into(), json!(keywords));
+        }
+        if !part.languages.is_empty() {
+            lists.insert("languages".into(), json!(part.languages));
+        }
+        TranscriptionRequestBuilder::new(part.wav)
+            .filename(PART_FILE_NAME.to_owned())
+            .additional_params(Value::Object(lists))
+            .build()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::providers::test_server::{Reply, serve};
     use roci_core::models::registry::{ModelProvider, SavedModel};
-    use serde_json::json;
 
     fn resolved() -> ResolvedModel {
         ResolvedModel {
@@ -87,5 +139,24 @@ mod tests {
             system["content"][0]["prompt_cache_breakpoint"],
             json!({ "mode": "explicit" })
         );
+    }
+
+    // The terms and languages are left out of the upload, or sent under names OpenAI doesn't read.
+    #[tokio::test]
+    async fn gpt_transcribe_hears_every_term_and_language() {
+        let server = serve(vec![Reply::json(200, json!({ "text": "नमस्ते Roci" }))]).await;
+        let part = PartRequest {
+            wav: b"RIFF".to_vec(),
+            languages: vec!["hi".into(), "en".into()],
+            terms: vec!["Roci".into()],
+        };
+        let client = config(&resolved(), Some(&server.base_url())).client();
+        let model: DynModel<rig_core::operation::Transcription> = client.transcription("gpt-transcribe").into();
+        let reply = model.call(Speech.make_request("gpt-transcribe", part)).await.unwrap();
+        assert_eq!(reply.text, "नमस्ते Roci");
+        let sent = server.requests().remove(0).body;
+        assert_eq!(sent.matches("name=\"languages[]\"").count(), 2);
+        assert_eq!(sent.matches("name=\"keywords[]\"").count(), 1);
+        assert!(!sent.contains("name=\"language\"") && !sent.contains("name=\"prompt\""));
     }
 }

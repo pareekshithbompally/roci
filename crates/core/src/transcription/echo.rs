@@ -42,7 +42,7 @@ fn measure_edit_distance<T: PartialEq>(left: &[T], right: &[T]) -> usize {
 }
 
 /// Two words are one when equal, or (three letters or more) nearly so.
-fn tokens_match(left: &str, right: &str) -> bool {
+pub(super) fn tokens_match(left: &str, right: &str) -> bool {
     if left == right {
         return true;
     }

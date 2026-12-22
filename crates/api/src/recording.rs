@@ -12,6 +12,7 @@ use roci_core::recording::permissions::{
 use roci_core::recording::{self, CaptureSource, MeetingSource, RecorderState, RecordingOptions, RecordingStart};
 use roci_core::settings::general::{Transcribe, read_general};
 use roci_core::settings::read_settings;
+use roci_core::transcription::adapters::SpeechJob;
 use roci_core::transcription::meeting::TranscribeFrom;
 use roci_core::transcription::meeting_live::{ChunkTranscriber, JobTranscriber, LiveDraft};
 use serde::Deserialize;
@@ -71,26 +72,25 @@ impl Backend {
             return Ok(RecordingStart::MissingPermission { kind, state });
         }
         let live = &self.inner.meeting_live;
-        let job = if plan.transcribe.is_live() {
-            self.prepare_speech_job()
-                .await
-                .inspect_err(|error| tracing::info!("recording without an in-call transcript: {error}"))
-                .ok()
-        } else {
-            None
-        };
+        let job = self
+            .prepare_speech_job()
+            .await
+            .inspect_err(|error| tracing::info!("recording without an in-call transcript: {error}"))
+            .ok();
+        let goes_live = plan.transcribe.is_live() && job.as_ref().is_some_and(SpeechJob::goes_live);
         let transcriber: Option<Arc<dyn ChunkTranscriber>> = job.clone().map(|job| {
             Arc::new(JobTranscriber {
                 job,
+                goes_live,
                 store: self.store().clone(),
             }) as Arc<dyn ChunkTranscriber>
         });
         let streaming = match &transcriber {
-            Some(transcriber) => {
+            Some(transcriber) if goes_live => {
                 live.prepare_live_streams(transcriber.as_ref(), list_sides(plan.source))
                     .await
             }
-            None => false,
+            _ => false,
         };
         let (sender, receiver) = match transcriber {
             Some(_) => {
@@ -114,7 +114,7 @@ impl Backend {
             (Ok(meeting_id), Some(transcriber), Some(receiver)) => {
                 live.start_live_transcript(meeting_id.as_str(), transcriber, receiver, streaming);
                 // Chunks: the model loads in the background so the first finds it warm (streams opened it already).
-                if let Some(job) = job.filter(|_| !streaming) {
+                if let Some(job) = job.filter(|_| goes_live && !streaming) {
                     tokio::spawn(async move {
                         if let Err(error) = job.warm_model().await {
                             tracing::info!("the speech model didn't load ahead: {error}");

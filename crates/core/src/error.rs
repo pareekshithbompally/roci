@@ -66,6 +66,9 @@ pub enum Error {
     Keychain(String),
     #[error("unavailable: {0}")]
     Unavailable(String),
+    /// A model's provider said no (the key, a limit, the request itself): asking again now gets the same answer.
+    #[error("{0}")]
+    Refused(String),
     /// A server address that can't be used (Add Server, a server's base URL): its code says why.
     #[error("invalid address: {0:?}")]
     InvalidAddress(AddressProblem),
@@ -99,6 +102,7 @@ impl Error {
             Error::ChecksumMismatch(_) => "checksum_mismatch",
             Error::Keychain(_) => "keychain",
             Error::Unavailable(_) => "unavailable",
+            Error::Refused(_) => "provider",
             Error::InvalidAddress(AddressProblem::Invalid) => "invalid_address",
             Error::InvalidAddress(AddressProblem::NeedsHttps) => "needs_https",
             Error::SetupRequired { .. } => "setup_required",
@@ -116,6 +120,11 @@ impl Error {
             message: message.into(),
             recovery,
         }
+    }
+
+    /// Whether the same call would fail the same way until something changes: a provider's refusal, or setup to do.
+    pub fn is_lasting(&self) -> bool {
+        matches!(self, Error::Refused(_) | Error::SetupRequired { .. })
     }
 
     /// What the user can do about it, when there is something.

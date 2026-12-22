@@ -17,6 +17,8 @@ mod live;
 pub mod live_streams;
 pub mod meeting;
 pub mod meeting_live;
+mod output_check;
+mod parts;
 pub mod pipeline;
 pub mod speakers;
 pub mod streaming;
@@ -38,7 +40,7 @@ pub use apple::AppleSpeech;
 pub use engine::{Timed, TimedText, decode_wav};
 pub use live::LiveText;
 pub use vad::SpeechSpan;
-pub use vocabulary::{RecognitionBoost, VocabularyEntry};
+pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry};
 
 use engine::Engine;
 use language::SpeechLanguage;
@@ -79,13 +81,14 @@ impl Default for Transcription {
 }
 
 impl Transcription {
-    /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, told `language`.
+    /// Transcribes one WAV (16 kHz mono 16-bit) with the downloaded speech model `model`, told `language`, and the vocabulary when `hints` are given.
     pub async fn transcribe_audio(
         &self,
         paths: &Paths,
         model: &ModelId,
         language: &SpeechLanguage,
         wav: &[u8],
+        hints: Hints,
     ) -> Result<Timed> {
         let model = find_model_of_kind(model.as_str(), Kind::Speech)?;
         let language = language.clone();
@@ -95,7 +98,7 @@ impl Transcription {
         let engine = Arc::clone(&self.inner.engine);
         let segments = tokio::task::spawn_blocking(move || {
             engine.touch(); // a pending idle unload must not fire mid-run
-            engine.transcribe(model.id, &path, &pcm, &language)
+            engine.transcribe(model.id, &path, &pcm, &language, hints)
         })
         .await
         .map_err(Error::from)
@@ -232,6 +235,7 @@ pub(crate) fn describe_error(error: &Error) -> String {
         | Error::ChecksumMismatch(m)
         | Error::Keychain(m)
         | Error::Unavailable(m)
+        | Error::Refused(m)
         | Error::SetupRequired { message: m, .. }
         | Error::Internal(m) => m.clone(),
         Error::Io(_)

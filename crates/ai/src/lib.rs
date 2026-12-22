@@ -70,6 +70,11 @@ impl From<Error> for roci_core::Error {
             Error::Core(error) => error,
             Error::Cancelled => roci_core::Error::Cancelled,
             Error::InvalidInput(message) => roci_core::Error::InvalidInput(message),
+            Error::Network(message) => roci_core::Error::Network(message),
+            refused @ (Error::Provider(_)
+            | Error::Unauthorized { .. }
+            | Error::Refused { .. }
+            | Error::RateLimited(_)) => roci_core::Error::Refused(refused.to_string()),
             other => roci_core::Error::Internal(other.to_string()),
         }
     }

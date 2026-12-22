@@ -14,6 +14,7 @@ pub fn samples_of(wav: &[u8]) -> Result<(Vec<f32>, u32)> {
 mod tests {
     use super::*;
     use crate::models::LocalEngine;
+    use crate::transcription::Hints;
     use crate::transcription::audio::{SAMPLE_RATE, resample};
     use crate::transcription::engine::Engine;
     use crate::transcription::language::SpeechLanguage;
@@ -59,7 +60,13 @@ mod tests {
             assert!(pcm.len() > rate as usize, "{dir}: under a second of audio");
             let pcm = resample(&pcm, rate, SAMPLE_RATE).unwrap();
             let heard: String = stt
-                .transcribe("parakeet-unified-en", &parakeet, &pcm, &SpeechLanguage::told("en"))
+                .transcribe(
+                    "parakeet-unified-en",
+                    &parakeet,
+                    &pcm,
+                    &SpeechLanguage::told("en"),
+                    Hints::Given,
+                )
                 .unwrap()
                 .segments
                 .into_iter()

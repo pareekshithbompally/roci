@@ -1,8 +1,10 @@
 //! Cloud audio through Rig: core's `CloudVoice` and `CloudTranscriber` on each provider's own Rig client.
 
 use futures::future::BoxFuture;
-use rig_core::transcription::{TranscriptionRequest, TranscriptionRequestBuilder};
+use rig_core::error::ProviderError;
+use rig_core::transcription::{TranscriptionRequest, TranscriptionRequestBuilder, TranscriptionResponse};
 use roci_core::models::ModelsDev;
+use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::credentials::resolve_media_model;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::sources::ResolvedModel;
@@ -10,50 +12,117 @@ use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::settings::default_models::ModelChoiceJob;
 use roci_core::speech::{CloudVoice, VoiceOption, measure_wav_seconds};
 use roci_core::store::Store;
-use roci_core::transcription::adapters::CloudTranscriber;
+use roci_core::transcription::adapters::{CloudProfile, CloudTranscriber, PartRequest};
+use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
+use roci_core::transcription::{Timed, TimedText, types::TranscriptResult};
 
-use super::{MediaClient, ProviderType, gemini, get_provider_type, openai, read_settings_and_providers, to_ai_error};
-use crate::Result;
+use super::{
+    MediaClient, ProviderType, gemini, get_provider_type, groq, openai, read_settings_and_providers, to_ai_error,
+};
+use crate::{Error, Result};
 
 /// The name a part is sent under: its extension tells the provider it is WAV.
-const PART_FILE_NAME: &str = "part.wav";
+pub(crate) const PART_FILE_NAME: &str = "part.wav";
 /// The usage category of what a cloud voice speaks.
 const READ_ALOUD_USAGE: &str = "readAloud";
 
-/// A transcription request for one WAV part: its language when told, and the prompt the model reads first.
-fn make_transcription_request(wav: Vec<u8>, language: Option<&str>, prompt: Option<String>) -> TranscriptionRequest {
-    let mut request = TranscriptionRequestBuilder::new(wav).filename(PART_FILE_NAME.to_owned());
-    if let Some(language) = language {
-        request = request.language(language.to_owned());
+/// How one provider's speech models are used. Each provider's file says only where its own differ from this.
+pub(crate) trait Transcriber: Sync {
+    /// How `model_id` is best used: one that isn't documented to read terms isn't given them.
+    fn describe(&self, _model_id: &str) -> CloudProfile {
+        CloudProfile {
+            terms: TermsUse::Corrected,
+            part_seconds: CLOUD_PART_SECONDS,
+            goes_live: true,
+        }
     }
-    if let Some(prompt) = prompt {
-        request = request.prompt(prompt);
+
+    /// The part as the provider's upload takes it.
+    fn make_request(&self, model_id: &str, part: PartRequest) -> TranscriptionRequest {
+        make_upload(self.describe(model_id), part)
+    }
+
+    /// What the model heard in one part.
+    fn transcribe<'a>(
+        &'a self,
+        resolved: &'a ResolvedModel,
+        part: PartRequest,
+    ) -> BoxFuture<'a, Result<TranscriptResult>> {
+        Box::pin(async move {
+            let MediaClient::Wire(client) = MediaClient::of(resolved)? else {
+                return Err(Error::InvalidInput(format!("{} takes no upload.", resolved.provider)));
+            };
+            let reply = client
+                .transcription(&resolved.model_id)
+                .call(self.make_request(&resolved.model_id, part))
+                .await
+                .map_err(to_part_error)?;
+            Ok(read_reply(reply))
+        })
+    }
+}
+
+/// The upload most providers take: the language when only one is spoken, and the terms as a prompt when they are read.
+pub(crate) fn make_upload(profile: CloudProfile, part: PartRequest) -> TranscriptionRequest {
+    let mut request = TranscriptionRequestBuilder::new(part.wav).filename(PART_FILE_NAME.to_owned());
+    if let [only] = part.languages.as_slice() {
+        request = request.language(only.clone());
+    }
+    if profile.terms == TermsUse::Prompted && !part.terms.is_empty() {
+        request = request.prompt(part.terms.join(", "));
     }
     request.build()
 }
 
-/// Whether a provider's speech model reads the vocabulary's terms as a prompt; the others refuse or ignore one.
-pub fn takes_terms(model: &ModelRef) -> bool {
-    let documented = matches!(
-        get_provider_type(&model.provider),
-        ProviderType::Openai | ProviderType::Groq | ProviderType::Gemini
-    );
-    // OpenAI's speaker-labelling model rejects a prompt.
-    documented && !model.model.contains("diarize")
+/// A provider with nothing of its own to say.
+struct PlainTranscriber;
+
+impl Transcriber for PlainTranscriber {}
+
+fn get_transcriber(provider: &str) -> &'static dyn Transcriber {
+    match get_provider_type(provider) {
+        ProviderType::Openai => &openai::Speech,
+        ProviderType::Groq => &groq::Speech,
+        ProviderType::Gemini => &gemini::Speech,
+        _ => &PlainTranscriber,
+    }
 }
 
-/// Rig's own instruction to Gemini says "translate", so every request says not to.
-const GEMINI_INSTRUCTION: &str =
-    "Write down the words exactly as spoken, each in the language it is said in. Do not translate.";
+/// How a provider's speech model is best used.
+pub fn get_speech_profile(model: &ModelRef) -> CloudProfile {
+    get_transcriber(&model.provider).describe(&model.model)
+}
 
-/// What `model` reads before the audio: an instruction and the terms for Gemini; the bare terms for Whisper-style prompts.
-fn make_transcription_prompt(model: &ModelRef, terms: Option<&str>) -> Option<String> {
-    let terms = terms.filter(|_| takes_terms(model));
-    if get_provider_type(&model.provider) != ProviderType::Gemini {
-        return terms.map(str::to_owned);
+/// A part's failure: a provider that is down is unavailable for now, not refusing.
+pub(crate) fn to_part_error(error: ProviderError) -> Error {
+    let is_down = error
+        .provider_response_status()
+        .is_some_and(|status| status.is_server_error());
+    match to_ai_error(error) {
+        Error::Provider(reason) if is_down => Error::Core(roci_core::Error::Unavailable(reason)),
+        other => other,
     }
-    let spelled = terms.map(|terms| format!(" Names and terms that may be said, spelled this way: {terms}"));
-    Some(format!("{GEMINI_INSTRUCTION}{}", spelled.unwrap_or_default()))
+}
+
+/// What Rig read from the provider's reply; one without times is its text alone.
+fn read_reply(reply: TranscriptionResponse) -> TranscriptResult {
+    if reply.segments.is_empty() {
+        return TranscriptResult::from_text(&reply.text);
+    }
+    let segments = reply.segments.into_iter().map(|segment| TimedText {
+        text: segment.text.trim().to_owned(),
+        start: segment.start,
+        end: segment.end,
+    });
+    let words = reply.words.into_iter().map(|word| TimedText {
+        text: word.word.trim().to_owned(),
+        start: word.start,
+        end: word.end,
+    });
+    TranscriptResult::from_timed(Timed {
+        segments: segments.collect(),
+        words: words.collect(),
+    })
 }
 
 /// Cloud voices and transcription over the saved providers. Cheap to clone.
@@ -88,24 +157,9 @@ impl CloudAudio {
         Ok(wav)
     }
 
-    async fn transcribe_wav(
-        &self,
-        model: &ModelRef,
-        wav: Vec<u8>,
-        language: Option<&str>,
-        terms: Option<&str>,
-    ) -> Result<String> {
+    async fn transcribe_part(&self, model: &ModelRef, part: PartRequest) -> Result<TranscriptResult> {
         let resolved = self.resolve(model, ModelChoiceJob::Transcription).await?;
-        let reply = MediaClient::of(&resolved)?
-            .transcription(&resolved.model_id)
-            .call(make_transcription_request(
-                wav,
-                language,
-                make_transcription_prompt(model, terms),
-            ))
-            .await
-            .map_err(to_ai_error)?;
-        Ok(reply.text)
+        get_transcriber(&model.provider).transcribe(&resolved, part).await
     }
 
     /// Records how long the spoken audio plays; audio that can't be measured is logged and the read goes on.
@@ -152,34 +206,61 @@ impl CloudVoice for CloudAudio {
 }
 
 impl CloudTranscriber for CloudAudio {
+    fn describe(&self, model: &ModelRef) -> CloudProfile {
+        get_speech_profile(model)
+    }
+
     fn transcribe<'a>(
         &'a self,
         model: &'a ModelRef,
-        wav: Vec<u8>,
-        language: Option<&'a str>,
-        terms: Option<&'a str>,
-    ) -> BoxFuture<'a, roci_core::Result<String>> {
-        Box::pin(async move {
-            self.transcribe_wav(model, wav, language, terms)
-                .await
-                .map_err(Into::into)
-        })
+        request: PartRequest,
+    ) -> BoxFuture<'a, roci_core::Result<TranscriptResult>> {
+        Box::pin(async move { self.transcribe_part(model, request).await.map_err(Into::into) })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
+    // A provider's model is sent a field it refuses, or never hears the terms and languages it takes.
     #[test]
-    fn terms_reach_only_models_that_read_a_prompt() {
-        let prompt =
-            |provider, model| make_transcription_prompt(&ModelRef::new(provider, model), Some("Roci, Ottobit"));
-        assert_eq!(prompt("openai", "whisper-1").as_deref(), Some("Roci, Ottobit"));
-        assert!(prompt("gemini", "gemini-flash").unwrap().ends_with(": Roci, Ottobit"));
-        let gemini = make_transcription_prompt(&ModelRef::new("gemini", "gemini-flash"), None);
-        assert_eq!(gemini.as_deref(), Some(GEMINI_INSTRUCTION));
-        assert_eq!(prompt("openai", "gpt-4o-transcribe-diarize"), None);
-        assert_eq!(prompt("mistral", "voxtral-mini"), None);
+    fn each_model_is_sent_only_the_fields_it_takes() {
+        let send = |provider, model, languages: &[&str]| {
+            let part = PartRequest {
+                wav: vec![],
+                languages: languages.iter().map(|code| (*code).to_owned()).collect(),
+                terms: vec!["Roci".into(), "a <b>".into()],
+            };
+            let request = get_transcriber(provider).make_request(model, part);
+            (request.prompt, request.language, request.additional_params)
+        };
+        let terms = || Some("Roci, a <b>".to_owned());
+        assert_eq!(
+            send("groq", "whisper-large-v3", &["hi"]),
+            (terms(), Some("hi".into()), None)
+        );
+        assert_eq!(send("openai", "whisper-1", &["hi", "en"]), (terms(), None, None));
+        assert_eq!(send("openai", "gpt-4o-transcribe-diarize", &[]), (None, None, None));
+        assert_eq!(send("mistral", "voxtral-mini", &[]), (None, None, None));
+        let listed = json!({ "keywords": ["Roci"], "languages": ["hi", "en"] });
+        assert_eq!(
+            send("openai", "gpt-transcribe", &["hi", "en"]),
+            (None, None, Some(listed))
+        );
+        assert_eq!(
+            send("openai", "gpt-transcribe", &[]),
+            (None, None, Some(json!({ "keywords": ["Roci"] })))
+        );
+    }
+
+    // A model that drops most of a long part gets minutes at a time.
+    #[test]
+    fn each_provider_says_how_long_a_part_its_models_hear() {
+        let seconds = |provider, model| get_speech_profile(&ModelRef::new(provider, model)).part_seconds;
+        assert_eq!(seconds("openai", "gpt-4o-transcribe"), 30);
+        assert_eq!(seconds("openai", "whisper-1"), CLOUD_PART_SECONDS);
+        assert_eq!(seconds("gemini", "gemini-transcribe-1"), CLOUD_PART_SECONDS);
     }
 }

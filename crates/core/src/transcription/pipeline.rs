@@ -1,4 +1,4 @@
-//! The one transcription pipeline.
+//! The one transcription pipeline: find speech, cut it, transcribe and check each part, join them.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -6,9 +6,11 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use super::adapters::SpeechRunner;
-use super::audio::{SAMPLE_RATE, encode_wav, read_mono_samples};
+use super::audio::{SAMPLE_RATE, read_mono_samples};
 use super::engine::cut_windows;
-use super::types::{TranscriptResult, TranscriptSegment, TranscriptionProgress};
+use super::output_check::MIN_JUDGED_SECONDS;
+use super::parts::{PartSender, clean_text, place_segments, shift_segments, to_seconds};
+use super::types::{TranscriptResult, TranscriptionProgress};
 use super::vad::SpeechSpan;
 use crate::store::Store;
 use crate::{Error, Result};
@@ -27,6 +29,8 @@ const WAV_HEADER_BYTES: usize = 44;
 const MIN_AUDIO_BYTES: usize = WAV_HEADER_BYTES + RATE * 2;
 /// A whole recording with no speech: nothing to summarize.
 pub const NO_SPEECH: &str = "No speech detected in this recording — transcription skipped.";
+/// Speech no engine could make out, in a transcript; a dictation drops it like other `[TAGS]`.
+const UNCLEAR: &str = "[UNCLEAR]";
 
 /// How speech is cut into parts for an engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,32 +139,20 @@ pub struct Transcribed {
 struct Chunk<'a> {
     samples: &'a [f32],
     start_second: f64,
+    /// How long the speech in it lasts; 0 when no detector measured it.
+    speech_seconds: f64,
     /// The speech in it follows a long pause.
     starts_paragraph: bool,
 }
 
-fn shift_segments(spans: &[TranscriptSegment], by: f64) -> Vec<TranscriptSegment> {
-    spans
+/// How much of `start..end` the detector heard speech in, in seconds.
+fn measure_speech(spans: &[SpeechSpan], start: usize, end: usize) -> f64 {
+    let (start, end) = (start as i64, end as i64);
+    let samples: i64 = spans
         .iter()
-        .map(|s| TranscriptSegment {
-            start_second: s.start_second + by,
-            end_second: s.end_second + by,
-            ..s.clone()
-        })
-        .collect()
-}
-
-/// A part's segments shifted to the recording's clock; a part without segments becomes one.
-fn place_segments(result: &TranscriptResult, text: &str, start_second: f64, end_second: f64) -> Vec<TranscriptSegment> {
-    if result.segments.is_empty() {
-        return vec![TranscriptSegment::new(text, start_second, end_second)];
-    }
-    shift_segments(&result.segments, start_second)
-}
-
-/// Strips the leading "." Whisper-style engines emit for pre-roll silence.
-fn clean_text(text: &str) -> String {
-    text.trim().trim_start_matches('.').trim().to_string()
+        .map(|span| (span.end_sample.min(end) - span.start_sample.max(start)).max(0))
+        .sum();
+    samples as f64 / RATE as f64
 }
 
 /// Speech spans → chunks: merge short pauses, extend stubs to a minimum length, split what the engine can't take.
@@ -200,7 +192,8 @@ fn split_into_chunks<'a>(spans: &[SpeechSpan], samples: &'a [f32], rule: PartRul
         for window in cut_windows(&samples[start..end], rule.max_samples()) {
             chunks.push(Chunk {
                 samples: &samples[start + window.start..start + window.end],
-                start_second: (start + window.start) as f64 / RATE as f64,
+                start_second: to_seconds(start + window.start),
+                speech_seconds: measure_speech(spans, start + window.start, start + window.end),
                 starts_paragraph: paused && window.start == 0,
             });
         }
@@ -223,6 +216,7 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
                 vec![Chunk {
                     samples,
                     start_second: 0.0,
+                    speech_seconds: measure_speech(&spans, 0, samples.len()),
                     starts_paragraph: false,
                 }]
             }
@@ -233,8 +227,9 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
             cut_windows(samples, rule.max_samples())
                 .into_iter()
                 .map(|window| Chunk {
-                    start_second: window.start as f64 / RATE as f64,
+                    start_second: to_seconds(window.start),
                     samples: &samples[window],
+                    speech_seconds: 0.0,
                     starts_paragraph: false,
                 })
                 .collect()
@@ -242,20 +237,22 @@ async fn find_speech_chunks<'a, R: SpeechRunner>(
     }
 }
 
+/// What one part gave: its words, where it sits, and whether a long pause came before it.
+struct HeardPart {
+    result: TranscriptResult,
+    text: String,
+    start_second: f64,
+    end_second: f64,
+    starts_paragraph: bool,
+}
+
 /// Sends the parts in order and joins them into one result.
 async fn transcribe_chunks<R: SpeechRunner>(
-    runner: &R,
+    sender: &mut PartSender<'_, R>,
     chunks: &[Chunk<'_>],
     options: &TranscribeOptions<'_>,
-    audio_seconds: &mut f64,
 ) -> Result<TranscriptResult> {
-    let mut text = String::new();
-    let mut spoken_parts = 0;
-    let mut starts_paragraph = false;
-    let mut segments: Vec<TranscriptSegment> = Vec::new();
-    let mut words: Vec<TranscriptSegment> = Vec::new();
-    let mut engine_timed = false;
-
+    let mut parts = Vec::with_capacity(chunks.len());
     for (index, chunk) in chunks.iter().enumerate() {
         if options.cancel.is_some_and(CancelToken::is_cancelled) {
             return Err(Error::Cancelled);
@@ -266,43 +263,60 @@ async fn transcribe_chunks<R: SpeechRunner>(
                 total: chunks.len(),
             });
         }
-        let wav = encode_wav(chunk.samples)?;
-        let part = runner.transcribe_part(wav);
-        let result = match options.cancel {
-            Some(cancel) => cancel.run(part).await?,
-            None => part.await?,
-        };
-        let seconds = chunk.samples.len() as f64 / RATE as f64;
-        *audio_seconds += seconds;
+        let result = sender.transcribe(chunk.samples, chunk.speech_seconds).await?;
+        parts.push(HeardPart {
+            text: clean_text(&result.text),
+            result,
+            start_second: chunk.start_second,
+            end_second: chunk.start_second + to_seconds(chunk.samples.len()),
+            starts_paragraph: chunk.starts_paragraph,
+        });
+        mark_unclear(&mut parts, chunk.speech_seconds);
+    }
+    Ok(join_parts(parts))
+}
+
+/// The last part held real speech and no words came back, even heard twice: the transcript says so.
+fn mark_unclear(parts: &mut [HeardPart], speech_seconds: f64) {
+    if let Some(part) = parts.last_mut()
+        && part.text.is_empty()
+        && speech_seconds >= MIN_JUDGED_SECONDS
+    {
+        part.text = UNCLEAR.into();
+        part.result = TranscriptResult::default();
+    }
+}
+
+fn join_parts(parts: Vec<HeardPart>) -> TranscriptResult {
+    // Nothing but unclear sound is no speech, so a summary can't be made from it.
+    if parts.iter().all(|part| part.text.is_empty() || part.text == UNCLEAR) {
+        return TranscriptResult::default();
+    }
+    // Timestamps when the engine gave them or the audio was split; one untimed part stays plain text.
+    let timed = parts.iter().any(|part| !part.result.segments.is_empty())
+        || parts.iter().filter(|part| !part.text.is_empty()).count() > 1;
+    let mut joined = TranscriptResult::default();
+    let mut starts_paragraph = false;
+    for part in parts {
         // A part with no words passes its pause on to the next.
-        starts_paragraph |= chunk.starts_paragraph;
-        let cleaned = clean_text(&result.text);
-        if cleaned.is_empty() {
+        starts_paragraph |= part.starts_paragraph;
+        if part.text.is_empty() {
             continue;
         }
-        engine_timed |= !result.segments.is_empty();
-        segments.extend(place_segments(
-            &result,
-            &cleaned,
-            chunk.start_second,
-            chunk.start_second + seconds,
-        ));
-        words.extend(shift_segments(&result.words, chunk.start_second));
-        if !text.is_empty() {
-            text.push_str(if starts_paragraph { "\n\n" } else { " " });
+        if timed {
+            let placed = place_segments(&part.result, &part.text, part.start_second, part.end_second);
+            joined.segments.extend(placed);
         }
-        text.push_str(&cleaned);
+        joined
+            .words
+            .extend(shift_segments(&part.result.words, part.start_second));
+        if !joined.text.is_empty() {
+            joined.text.push_str(if starts_paragraph { "\n\n" } else { " " });
+        }
+        joined.text.push_str(&part.text);
         starts_paragraph = false;
-        spoken_parts += 1;
     }
-
-    // Timestamps when the engine gave them or the audio was split; one untimed part stays plain text.
-    let timed = engine_timed || spoken_parts > 1;
-    Ok(TranscriptResult {
-        text,
-        segments: if timed { segments } else { Vec::new() },
-        words,
-    })
+    joined
 }
 
 /// 16 kHz mono samples → one result on their clock, through `runner`'s engine.
@@ -312,15 +326,12 @@ pub async fn transcribe_samples<R: SpeechRunner>(
     options: &TranscribeOptions<'_>,
 ) -> Transcribed {
     let chunks = find_speech_chunks(runner, samples, runner.part_rule(), options.whole).await;
-    let mut audio_seconds = 0.0;
-    if chunks.is_empty() {
-        return Transcribed {
-            result: Ok(TranscriptResult::default()),
-            audio_seconds,
-        };
+    let mut sender = PartSender::new(runner, options.cancel);
+    let result = transcribe_chunks(&mut sender, &chunks, options).await;
+    Transcribed {
+        result,
+        audio_seconds: sender.audio_seconds,
     }
-    let result = transcribe_chunks(runner, &chunks, options, &mut audio_seconds).await;
-    Transcribed { result, audio_seconds }
 }
 
 /// A whole recording must hold real audio; a live chunk may be short (the tail at Stop): only the size limit applies.
@@ -408,7 +419,8 @@ pub(crate) mod tests {
     use parking_lot::Mutex;
 
     use super::*;
-    use crate::transcription::types::SpeechSelection;
+    use crate::transcription::types::{SpeechSelection, TranscriptSegment};
+    use crate::transcription::vocabulary::Hints;
 
     /// A stand-in engine: the spans it detects, and each part's answer in turn (the last repeats).
     pub(crate) struct FakeRunner {
@@ -418,6 +430,10 @@ pub(crate) mod tests {
         pub parts: Mutex<Vec<usize>>,
         pub usage: Mutex<Vec<(Option<String>, f64)>>,
         pub detects: AtomicUsize,
+        /// The vocabulary it reads as text, and whether each part was given it.
+        pub terms: Vec<String>,
+        pub hints: Mutex<Vec<Hints>>,
+        pub spoken: Vec<String>,
     }
 
     impl FakeRunner {
@@ -432,6 +448,9 @@ pub(crate) mod tests {
                 parts: Mutex::new(Vec::new()),
                 usage: Mutex::new(Vec::new()),
                 detects: AtomicUsize::new(0),
+                terms: Vec::new(),
+                hints: Mutex::new(Vec::new()),
+                spoken: Vec::new(),
             }
         }
     }
@@ -461,8 +480,17 @@ pub(crate) mod tests {
                 .map_err(|e| Error::Internal(e.clone()))
         }
 
-        async fn transcribe_part(&self, wav: Vec<u8>) -> Result<TranscriptResult> {
+        fn list_spoken_languages(&self) -> &[String] {
+            &self.spoken
+        }
+
+        fn list_prompted_terms(&self) -> Vec<String> {
+            self.terms.clone()
+        }
+
+        async fn transcribe_part(&self, wav: Vec<u8>, hints: Hints) -> Result<TranscriptResult> {
             self.parts.lock().push(wav.len());
+            self.hints.lock().push(hints);
             let mut answers = self.answers.lock();
             let answer = if answers.len() > 1 {
                 answers.remove(0)
@@ -608,6 +636,23 @@ pub(crate) mod tests {
         let out = transcribe_samples(&runner, &mixed_audio(8), &options).await;
         assert!(matches!(out.result, Err(Error::Cancelled)));
         assert!(runner.parts.lock().is_empty());
+    }
+
+    // A long stretch no engine could make out vanishes without a trace, or alone passes for a meeting.
+    #[tokio::test]
+    async fn speech_nobody_could_make_out_is_marked_only_beside_real_words() {
+        let ranges = || vec![span(0, RATE * 4), span(RATE * 8, RATE * 24)];
+        let transcribe = async |answers| {
+            let runner = FakeRunner::new(Ok(ranges()), answers);
+            transcribe_samples(&runner, &mixed_audio(24), &TranscribeOptions::default())
+                .await
+                .result
+                .unwrap()
+        };
+        let marked = transcribe(vec![text("Let's begin."), text("")]).await;
+        assert_eq!(marked.text, "Let's begin.\n\n[UNCLEAR]");
+        assert_eq!(marked.segments[1].start_second, 8.0);
+        assert_eq!(transcribe(vec![text("")]).await, TranscriptResult::default());
     }
 
     #[test]

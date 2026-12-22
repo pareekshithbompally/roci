@@ -77,7 +77,7 @@ pub fn get_provider_defaults(provider: &str) -> Option<ProviderDefaultModels> {
         "anthropic" => of("claude-haiku-5-5", None, None, None),
         "gemini" => of(
             "gemini-4-hydrogen",
-            Some("gemini-3.5-transcribe"),
+            Some("gemini-transcribe-1"),
             Some("gemini-3.8-flash-lite-tts"),
             Some("gemini-3.1-flash-lite-image"),
         ),
@@ -463,10 +463,10 @@ mod tests {
             mistral.transcription,
             Some(ModelRef::new("mistral", "voxtral-mini-transcribe-3"))
         );
-        let gemini = defaults_for("gemini", &["gemini-4-hydrogen", "gemini-3.5-transcribe"], true);
+        let gemini = defaults_for("gemini", &["gemini-4-hydrogen", "gemini-transcribe-1"], true);
         assert_eq!(
             gemini.transcription,
-            Some(ModelRef::new("gemini", "gemini-3.5-transcribe"))
+            Some(ModelRef::new("gemini", "gemini-transcribe-1"))
         );
     }
 

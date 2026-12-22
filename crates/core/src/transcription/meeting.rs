@@ -9,6 +9,7 @@ use super::describe_error;
 use super::echo::make_live_transcript_result;
 use super::format::make_stored_transcript;
 use super::meeting_live::MeetingLive;
+use super::output_check::{cut_loops, find_fault};
 use super::pipeline::{CancelToken, NO_SPEECH, Silence, TranscribeOptions, run_transcription};
 use super::speakers::label_speakers;
 use super::types::{StoredSegment, TranscriptResult, TranscriptSegment, TranscriptionProgress};
@@ -122,7 +123,7 @@ pub(crate) fn read_row_segments(transcript: &TranscriptRow) -> Vec<TranscriptSeg
         .unwrap_or_default()
 }
 
-/// Who spoke when, for labelling a new transcript: the in-call draft, else the meeting's own labelled transcript.
+/// Who spoke when, for labelling a new transcript: what the recording's live audio showed, else the meeting's own labelled transcript.
 fn find_speaker_reference(live: &MeetingLive, meeting: &MeetingDetail) -> Vec<TranscriptSegment> {
     let draft = make_live_transcript_result(&live.list_draft_entries(meeting.id.as_str())).segments;
     if draft.is_empty() {
@@ -196,7 +197,11 @@ async fn run_work<R: SpeechRunner>(
     cancel: &CancelToken,
 ) -> Result<()> {
     match from {
-        TranscribeFrom::Recording => transcribe_recording(store, runner, live, id, cancel).await,
+        TranscribeFrom::Recording => {
+            // A recording without live text just stopped: who spoke is noted to its end.
+            live.finish_live_transcript(id.as_str(), Some(cancel)).await;
+            transcribe_recording(store, runner, live, id, cancel).await
+        }
         TranscribeFrom::AfterRecording => {
             let draft = live.finish_live_transcript(id.as_str(), Some(cancel)).await;
             if cancel.is_cancelled() {
@@ -208,6 +213,10 @@ async fn run_work<R: SpeechRunner>(
                         return Err(Error::InvalidInput(NO_SPEECH.into()));
                     }
                     let result = make_live_transcript_result(&draft.entries);
+                    // A stream's words are checked only now: faulty ones are heard again from the recording.
+                    if find_fault(&result, 0.0, runner.list_spoken_languages()).is_some() {
+                        return transcribe_recording(store, runner, live, id, cancel).await;
+                    }
                     save_meeting_transcript(store, runner, id, &result).await
                 }
                 _ => transcribe_recording(store, runner, live, id, cancel).await,
@@ -217,7 +226,7 @@ async fn run_work<R: SpeechRunner>(
             let draft = live.finish_live_transcript(id.as_str(), Some(cancel)).await;
             match draft {
                 Some(draft) if draft.complete && !draft.entries.is_empty() => {
-                    let result = make_live_transcript_result(&draft.entries);
+                    let result = cut_loops(make_live_transcript_result(&draft.entries));
                     save_meeting_transcript(store, runner, id, &result).await
                 }
                 // no whole transcript to keep: the step ends as cancelled, and the meeting waits for Transcribe
@@ -481,6 +490,14 @@ mod tests {
     struct DraftTranscriber(parking_lot::Mutex<std::collections::VecDeque<String>>);
 
     impl crate::transcription::meeting_live::ChunkTranscriber for DraftTranscriber {
+        fn goes_live(&self) -> bool {
+            true
+        }
+
+        fn find_speech(&self, _samples: Vec<f32>) -> futures::future::BoxFuture<'static, Result<Vec<SpeechSpan>>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
         fn transcribe_chunk(
             &self,
             _samples: Vec<f32>,
@@ -539,6 +556,20 @@ mod tests {
             stored(&fixture).transcript.unwrap().text,
             "[00:00] You: We ship Friday?\n[00:03] Others: Friday works."
         );
+    }
+
+    // A stream stuck in a loop becomes the meeting's transcript, though the recording is there to hear again.
+    #[tokio::test]
+    async fn after_stop_a_looping_draft_is_heard_again_from_the_recording() {
+        let fixture = captured_meeting().await;
+        let runner = FakeRunner::new(speech_everywhere(), vec![text("We ship Friday.")]);
+        let stuck = "it is good it is good it is good it is good";
+        let live = live_with_draft(vec![(MeetingSource::System, 0.0, 3_000.0, stuck)], fixture.id.as_str());
+        let from = TranscribeFrom::AfterRecording;
+        transcribe_meeting(&fixture.store, &runner, &live, &fixture.id, from, &CancelToken::new())
+            .await
+            .unwrap();
+        assert!(stored(&fixture).transcript.unwrap().text.contains("We ship Friday."));
     }
 
     #[tokio::test]

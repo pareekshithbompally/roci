@@ -1,15 +1,25 @@
 //! Gemini through Rig's own client: chat with its thoughts, its model list, and the aspect ratios its images take.
 
-use rig_core::completion::ProviderOptions;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use futures::future::BoxFuture;
+use rig_core::completion::{CompletionRequest, Message, ProviderOptions};
 use rig_core::driver::Model;
+use rig_core::message::{Audio, AudioMediaType, DocumentSourceKind, UserContent};
 use rig_core::providers::gemini::GeminiConfig;
 use rig_core::providers::gemini::completion::GenerateContent;
 use rig_core::providers::gemini::extension::GeminiOptions;
+use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::{ListedModel, ModelReport};
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
-use serde_json::Value;
+use roci_core::transcription::adapters::{CloudProfile, PartRequest};
+use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
+use roci_core::transcription::language::find_language_hint;
+use roci_core::transcription::types::TranscriptResult;
+use serde_json::{Map, Value, json};
 
+use super::audio::{Transcriber, to_part_error};
 use super::{ImageAspectRatio, ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
@@ -108,11 +118,174 @@ pub(crate) fn aspect_parts(aspect: ImageAspectRatio) -> (u32, u32) {
     }
 }
 
+/// The languages Gemini's transcribe models document, as they take them; a language's first locale stands for it.
+const SPEECH_LOCALES: &[&str] = &[
+    "en-US",
+    "en-GB",
+    "en-IN",
+    "es-US",
+    "es-419",
+    "es-ES",
+    "pt-BR",
+    "pt-PT",
+    "af-ZA",
+    "am-ET",
+    "ar-EG",
+    "as-IN",
+    "az-AZ",
+    "be-BY",
+    "bg-BG",
+    "bn-IN",
+    "bn-BD",
+    "bs-BA",
+    "ca-ES",
+    "cs-CZ",
+    "da-DK",
+    "de-DE",
+    "el-GR",
+    "et-EE",
+    "fa-IR",
+    "fi-FI",
+    "fil-PH",
+    "fr-FR",
+    "gl-ES",
+    "gu-IN",
+    "ha-NG",
+    "he-IL",
+    "hi-IN",
+    "hr-HR",
+    "hu-HU",
+    "hy-AM",
+    "id-ID",
+    "is-IS",
+    "it-IT",
+    "ja-JP",
+    "jv-ID",
+    "ka-GE",
+    "kea-CV",
+    "kk-KZ",
+    "km-KH",
+    "kn-IN",
+    "ko-KR",
+    "ky-KG",
+    "ln-CD",
+    "lt-LT",
+    "lv-LV",
+    "mk-MK",
+    "ml-IN",
+    "mn-MN",
+    "mr-IN",
+    "ms-MY",
+    "mt-MT",
+    "my-MM",
+    "nb-NO",
+    "ne-NP",
+    "nl-NL",
+    "or-IN",
+    "pa-Guru-IN",
+    "pl-PL",
+    "ro-RO",
+    "ru-RU",
+    "sd-Arab-IN",
+    "sk-SK",
+    "sl-SI",
+    "sr-RS",
+    "sv-SE",
+    "sw-KE",
+    "te-IN",
+    "tg-TJ",
+    "th-TH",
+    "tr-TR",
+    "uk-UA",
+    "uz-UZ",
+    "vi-VN",
+];
+
+/// What a Gemini model that isn't made for transcription is asked, beside the audio.
+const SPEECH_INSTRUCTION: &str = "Write down the words exactly as spoken, each in the language it is said in. \
+                                  Do not translate or add anything. If nobody speaks, answer with nothing.";
+
+/// Gemini's speech-to-text, on its Interactions API: the one that takes terms and languages as fields.
+pub(crate) struct Speech;
+
+impl Transcriber for Speech {
+    fn describe(&self, _model_id: &str) -> CloudProfile {
+        CloudProfile {
+            terms: TermsUse::Prompted,
+            part_seconds: CLOUD_PART_SECONDS,
+            // Google limits requests a day: live's many short parts would use up what the whole recording needs.
+            goes_live: false,
+        }
+    }
+
+    fn transcribe<'a>(
+        &'a self,
+        resolved: &'a ResolvedModel,
+        part: PartRequest,
+    ) -> BoxFuture<'a, Result<TranscriptResult>> {
+        Box::pin(transcribe_part(resolved, part, None))
+    }
+}
+
+async fn transcribe_part(
+    resolved: &ResolvedModel,
+    part: PartRequest,
+    base_url: Option<&str>,
+) -> Result<TranscriptResult> {
+    let reply = config(resolved, base_url)
+        .connect(super::http())
+        .interactions(resolved.model_id.clone())
+        .call(make_speech_request(&resolved.model_id, part))
+        .await
+        .map_err(to_part_error)?;
+    Ok(TranscriptResult::from_text(&reply.text()))
+}
+
+/// One part to write down. A transcribe model refuses any instruction, so it gets fields; the others get words.
+fn make_speech_request(model_id: &str, part: PartRequest) -> CompletionRequest {
+    let mut content = vec![UserContent::Audio(Audio {
+        data: DocumentSourceKind::Base64(BASE64_STANDARD.encode(&part.wav)),
+        media_type: Some(AudioMediaType::WAV),
+    })];
+    // Google keeps every interaction for weeks unless told not to.
+    let mut params = json!({ "store": false });
+    if model_id.contains("transcribe") {
+        params["generation_config"] = json!({ "transcription_config": make_transcription_config(&part) });
+    } else {
+        content.push(UserContent::text(make_speech_prompt(&part.terms)));
+    }
+    CompletionRequest::new(Message::User { content }).additional_params(params)
+}
+
+fn make_transcription_config(part: &PartRequest) -> Value {
+    let mut fields = Map::new();
+    if !part.terms.is_empty() {
+        fields.insert("custom_vocabulary".into(), json!(part.terms));
+    }
+    // Every language or none: a list that leaves one out would tell the model nobody speaks it.
+    let locales: Option<Vec<String>> = part
+        .languages
+        .iter()
+        .map(|language| find_language_hint(SPEECH_LOCALES, language))
+        .collect();
+    if let Some(locales) = locales.filter(|locales| !locales.is_empty()) {
+        fields.insert("language_codes".into(), json!(locales));
+    }
+    Value::Object(fields)
+}
+
+fn make_speech_prompt(terms: &[String]) -> String {
+    if terms.is_empty() {
+        return SPEECH_INSTRUCTION.to_owned();
+    }
+    let terms = terms.join(", ");
+    format!("{SPEECH_INSTRUCTION} Names and terms that may be said, spelled this way: {terms}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::providers::test_server::{Reply, serve};
-    use serde_json::json;
 
     #[test]
     fn keeps_the_context_window_and_reads_embedding_and_image_models_from_their_methods() {
@@ -157,5 +330,65 @@ mod tests {
         let sent = server.requests().remove(0);
         assert_eq!(sent.path(), "/v1beta/models?pageSize=1000&key=k%261");
         assert!(sent.header("authorization").is_none());
+    }
+
+    fn speech_part(languages: &[&str]) -> PartRequest {
+        PartRequest {
+            wav: b"RIFF".to_vec(),
+            languages: languages.iter().map(|code| (*code).to_owned()).collect(),
+            terms: vec!["Roci".into()],
+        }
+    }
+
+    async fn send_part(model_id: &str, languages: &[&str], said: &str) -> (TranscriptResult, Value) {
+        let output = json!({ "type": "model_output", "content": [{ "type": "text", "text": said }] });
+        let reply = json!({ "id": "i1", "status": "completed", "model": model_id, "steps": [output] });
+        let server = serve(vec![Reply::json(200, reply)]).await;
+        let resolved = ResolvedModel {
+            model_id: model_id.into(),
+            provider: "gemini".into(),
+            api_key: "k".into(),
+            base_url: String::new(),
+            model: roci_core::models::registry::SavedModel::new(model_id),
+            provider_config: roci_core::models::registry::ModelProvider::default(),
+        };
+        let heard = transcribe_part(&resolved, speech_part(languages), Some(&server.root())).await;
+        let sent = server.requests().remove(0);
+        assert_eq!(sent.path(), "/v1beta/interactions");
+        (heard.unwrap(), sent.json())
+    }
+
+    // A transcribe model is sent an instruction, which it refuses, or the audio stays with Google.
+    #[tokio::test]
+    async fn a_transcribe_model_gets_fields_and_no_instruction() {
+        let (heard, sent) = send_part("gemini-transcribe-1", &["hi", "en"], "नमस्ते Roci").await;
+        assert_eq!(heard, TranscriptResult::from_text("नमस्ते Roci"));
+        assert_eq!(sent["store"], false);
+        assert!(sent.get("system_instruction").is_none());
+        let content = sent["input"][0]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 1, "the audio alone");
+        assert_eq!(content[0]["mime_type"], "audio/wav");
+        assert_eq!(
+            sent["generation_config"]["transcription_config"],
+            json!({ "custom_vocabulary": ["Roci"], "language_codes": ["hi-IN", "en-US"] })
+        );
+        let (silence, _) = send_part("gemini-transcribe-1", &[], "").await;
+        assert_eq!(silence.text, "");
+    }
+
+    // A spoken language Gemini doesn't list is ruled out by naming the others.
+    #[test]
+    fn languages_are_named_only_when_gemini_lists_them_all() {
+        let config = make_transcription_config(&speech_part(&["ta", "en"]));
+        assert_eq!(config, json!({ "custom_vocabulary": ["Roci"] }));
+    }
+
+    // A chat model that hears audio isn't told what to do with it.
+    #[tokio::test]
+    async fn a_chat_model_is_asked_in_words() {
+        let (_, sent) = send_part("gemini-4-hydrogen", &["hi"], "नमस्ते").await;
+        assert!(sent.get("generation_config").is_none());
+        let asked = sent["input"][0]["content"][1]["text"].as_str().unwrap();
+        assert!(asked.contains("Do not translate") && asked.ends_with(": Roci"));
     }
 }

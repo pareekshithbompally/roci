@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use parking_lot::Mutex;
-use transcribe_cpp::{Feature, Model, RunOptions, Transcript};
+use transcribe_cpp::{Feature, Model, RunOptions};
 
 use super::types::TranscriptResult;
 
@@ -53,9 +53,26 @@ pub fn apply_vocabulary(entries: Vec<VocabularyEntry>, boost: RecognitionBoost) 
 /// Most characters of terms a provider's transcription prompt carries (Whisper's holds 223 tokens).
 const CLOUD_PROMPT_CHARS: usize = 500;
 
-/// The terms as a provider's transcription prompt, comma-separated; None while the list is empty.
-pub fn build_cloud_prompt() -> Option<String> {
-    build_prompt(&SAVED.lock(), CLOUD_PROMPT_CHARS)
+/// Whether a run is given the vocabulary: a part that only read it back is heard again without.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hints {
+    Given,
+    Withheld,
+}
+
+/// Every term, in list order.
+pub(super) fn list_terms() -> Vec<String> {
+    copy_terms(&SAVED.lock())
+}
+
+/// The first terms, in list order, that a provider's model is given.
+pub(super) fn list_cloud_terms() -> Vec<String> {
+    let entries = SAVED.lock();
+    copy_terms(&entries[..count_prompt_terms(&entries, CLOUD_PROMPT_CHARS)])
+}
+
+fn copy_terms(entries: &[VocabularyEntry]) -> Vec<String> {
+    entries.iter().map(|entry| entry.term.clone()).collect()
 }
 
 /// How a loaded model takes the vocabulary.
@@ -191,7 +208,7 @@ fn find_prompt_chars(architecture: &str) -> Option<usize> {
     }
 }
 
-/// The first terms in list order that fit `max_chars`, comma-separated so `drop_prompt_echo` can recognise the list.
+/// The first terms in list order that fit `max_chars`, comma-separated.
 fn build_prompt(entries: &[VocabularyEntry], max_chars: usize) -> Option<String> {
     let terms = &entries[..count_prompt_terms(entries, max_chars)];
     (!terms.is_empty()).then(|| {
@@ -216,78 +233,6 @@ fn count_prompt_terms(entries: &[VocabularyEntry], max_chars: usize) -> usize {
     entries.len()
 }
 
-/// Lowercased words without edge punctuation, digits spelled as numerals: how an echo of the prompt is recognised.
-fn normalize_spoken(text: &str) -> String {
-    const DIGITS: [&str; 10] = [
-        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-    ];
-    text.split_whitespace()
-        .filter_map(|word| {
-            let word = word
-                .trim_matches(|character: char| character.is_ascii_punctuation())
-                .to_ascii_lowercase();
-            if word.is_empty() {
-                return None;
-            }
-            Some(
-                DIGITS
-                    .iter()
-                    .position(|digit| *digit == word)
-                    .map_or(word, |n| n.to_string()),
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Whether `text` only reads a prompt of two or more terms back.
-pub(super) fn is_prompt_echo(text: &str, prompt: &str) -> bool {
-    let is_separator = |character: char| matches!(character, ',' | ';' | '\n');
-    let normalize = |text: &str| normalize_spoken(&text.replace(is_separator, " "));
-    let terms = prompt.split(is_separator).filter(|term| !term.trim().is_empty());
-    terms.count() >= 2 && normalize(text) == normalize(prompt)
-}
-
-/// Removes segments that only read the prompt's term list back, with their words.
-pub fn drop_prompt_echo(transcript: &mut Transcript, prompt: &str) {
-    let echoes = |text: &str| is_prompt_echo(text, prompt);
-    if transcript.segments.is_empty() {
-        if echoes(&transcript.text) {
-            transcript.text.clear();
-            transcript.words.clear();
-        }
-        return;
-    }
-    if !transcript.segments.iter().any(|segment| echoes(&segment.text)) {
-        return;
-    }
-    let words = std::mem::take(&mut transcript.words);
-    let mut segments = Vec::new();
-    for mut segment in std::mem::take(&mut transcript.segments) {
-        if echoes(&segment.text) {
-            continue;
-        }
-        let first = (segment.first_word.max(0) as usize).min(words.len());
-        let last = (first + segment.n_words.max(0) as usize).min(words.len());
-        segment.first_word = transcript.words.len() as i32;
-        let index = segments.len() as i32;
-        transcript
-            .words
-            .extend(words[first..last].iter().cloned().map(|mut word| {
-                word.seg_index = index;
-                word
-            }));
-        segments.push(segment);
-    }
-    transcript.text = segments
-        .iter()
-        .map(|segment| segment.text.trim())
-        .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    transcript.segments = segments;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,33 +242,6 @@ mod tests {
             term: term.into(),
             sounds_like: sounds_like.iter().map(|s| (*s).into()).collect(),
         }
-    }
-
-    fn transcript(segments: &[&str]) -> Transcript {
-        let mut transcript = Transcript::default();
-        let mut first_word = 0;
-        for text in segments {
-            let n_words = text.split_whitespace().count() as i32;
-            transcript.segments.push(transcribe_cpp::Segment {
-                text: (*text).into(),
-                first_word,
-                n_words,
-                ..Default::default()
-            });
-            for word in text.split_whitespace() {
-                transcript.words.push(transcribe_cpp::Word {
-                    text: word.into(),
-                    ..Default::default()
-                });
-            }
-            first_word += n_words;
-        }
-        transcript.text = segments.join(" ");
-        transcript
-    }
-
-    fn words(transcript: &Transcript) -> Vec<&str> {
-        transcript.words.iter().map(|word| word.text.as_str()).collect()
     }
 
     #[test]
@@ -398,42 +316,5 @@ mod tests {
         let many: Vec<_> = (0..100).map(|n| entry(&format!("T{n}"), &[])).collect();
         assert_eq!(build_prompt(&many, 10_000).unwrap().split(", ").count(), 100);
         assert!(build_prompt(&many, 1_000).unwrap().chars().count() <= 1_000);
-    }
-
-    #[test]
-    fn prompt_echo_is_dropped() {
-        let mut echo = transcript(&["T3 Code, Ottobit."]);
-        drop_prompt_echo(&mut echo, "t3 code, ottobit");
-        assert_eq!(echo.text, "");
-        assert!(echo.segments.is_empty() && echo.words.is_empty());
-
-        let mut unsegmented = Transcript {
-            text: " T3 Code, Ottobit. ".into(),
-            ..Default::default()
-        };
-        drop_prompt_echo(&mut unsegmented, "T3 Code, Ottobit");
-        assert_eq!(unsegmented.text, "");
-    }
-
-    #[test]
-    fn speech_containing_the_terms_is_kept() {
-        let mut speech = transcript(&["We shipped T3 Code today"]);
-        let before = speech.clone();
-        drop_prompt_echo(&mut speech, "T3 Code");
-        assert_eq!(speech, before);
-
-        let mut single = transcript(&["Ottobit."]);
-        let before = single.clone();
-        drop_prompt_echo(&mut single, "Ottobit");
-        assert_eq!(single, before);
-    }
-
-    #[test]
-    fn only_the_echo_segment_is_removed() {
-        let mut leading = transcript(&["T3 Code, Ottobit.", "Let's ship it."]);
-        drop_prompt_echo(&mut leading, "T3 Code,Ottobit");
-        assert_eq!(leading.text, "Let's ship it.");
-        assert_eq!(words(&leading), ["Let's", "ship", "it."]);
-        assert_eq!((leading.segments[0].first_word, leading.segments[0].n_words), (0, 3));
     }
 }

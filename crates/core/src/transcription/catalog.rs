@@ -52,19 +52,9 @@ pub enum SpeechAdapter {
 }
 
 /// Longest local part in seconds (32 kB/s): Hex takes up to 64 MiB; the on-device engines take the same.
-const LOCAL_PART_SECONDS: usize = 900;
+pub(super) const LOCAL_PART_SECONDS: usize = 900;
 /// Longest cloud part in seconds: 9.6 MB, 12.8 MB as base64, under Gemini's 20 MB inline and OpenAI's 25 MB uploads.
-pub(super) const CLOUD_PART_SECONDS: usize = 300;
-
-impl SpeechAdapter {
-    /// Longest part in seconds.
-    pub fn part_seconds(self) -> usize {
-        match self {
-            SpeechAdapter::Hex | SpeechAdapter::AppleSpeech | SpeechAdapter::OnDevice => LOCAL_PART_SECONDS,
-            SpeechAdapter::Cloud => CLOUD_PART_SECONDS,
-        }
-    }
-}
+pub const CLOUD_PART_SECONDS: usize = 300;
 
 /// The engine that runs `selection`; None when no provider is chosen.
 pub fn find_speech_adapter(selection: &SpeechSelection) -> Option<SpeechAdapter> {

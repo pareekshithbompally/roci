@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use super::marks::{SpeechMark, align_words};
 use crate::models::ModelId;
-use crate::transcription::Transcription;
 use crate::transcription::audio::{SAMPLE_RATE, encode_wav, resample};
 use crate::transcription::language::SpeechLanguage;
+use crate::transcription::{Hints, Transcription};
 use crate::{Paths, Result};
 
 /// Times words with one on-device speech model; api chooses it (Settings › Default Models › Speech).
@@ -37,11 +37,13 @@ impl WordTimer {
         rate: u32,
     ) -> Result<Vec<SpeechMark>> {
         let wav = encode_wav(&resample(samples, rate, SAMPLE_RATE)?)?;
-        let heard =
-            runtime.block_on(
-                self.transcription
-                    .transcribe_audio(&self.paths, &self.model, &self.language, &wav),
-            )?;
+        let heard = runtime.block_on(self.transcription.transcribe_audio(
+            &self.paths,
+            &self.model,
+            &self.language,
+            &wav,
+            Hints::Given,
+        ))?;
         Ok(if heard.words.is_empty() {
             Vec::new()
         } else {

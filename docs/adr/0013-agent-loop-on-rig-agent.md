@@ -49,3 +49,6 @@ rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a 
 - The in-process llama.cpp engine runs with thinking off; llama-server models keep their own thinking switch.
 - OpenAI citation cleaning stays in the loop's `CitationFilter`. Moving it into the provider adapter changes nothing the
   user sees, so it is not done.
+
+## Amendment, 2026-12-22: Rig 0.47.2
+The four Rig crates are pinned `=0.47.2`, a patch with no API change for us. 0.48 is a release candidate and waits until it is final.

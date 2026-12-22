@@ -27,3 +27,21 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
   transcribe it part by part.
 - On-device stays the default, and that part's audio leaves the Mac only for a model the user chose.
 - The start-up step that moved a saved cloud choice to the local engine is removed.
+
+## Amendment, 2026-12-22: one pipeline, models described by data
+- `CloudTranscriber` takes a `PartRequest` (audio, every language spoken, the terms as a list) and answers with timed
+  text when the model gives times. `describe` gives a model's `CloudProfile`: how it takes terms, and the longest part it hears in full
+  (30 s for OpenAI's GPT speech models, which drop most of a longer one; else 300 s).
+- Every engine's words pass one check (`output_check`), and a faulty part is heard again. A part that only read the
+  vocabulary back is heard again without it, which tells an echo from a name truly said.
+- The phases are in `docs/plans/transcription-pipeline.md`.
+- Gemini transcribes through Rig's Interactions API, for its `custom_vocabulary` and `language_codes`: Rig's own transcription
+  request adds a system instruction, which the transcribe models refuse. Every request says `store: false`, since Google otherwise keeps the
+  audio. The languages are named only when Gemini documents all of them.
+- OpenAI's `gpt-transcribe` gets `keywords` and `languages`; the models before it (shut down 2027-02-26) keep the prompt and one language.
+- Live and final follow the same rules. A provider's refusal (`Error::Refused`) or setup to do ends live after one part, and the recording is
+  transcribed at Stop; a lost connection or a provider that is down leaves a gap and live goes on. Gemini's profile says it doesn't go
+  live, since live's short parts would use up the day's requests. A finished stream that fails the output check is transcribed again from
+  the recording.
+- Who spoke doesn't depend on live text: chunks with no words go through the on-device speech detector, and its spans label the transcript
+  made at Stop. They are kept in memory until the next recording starts.

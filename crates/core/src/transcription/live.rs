@@ -10,6 +10,7 @@ use transcribe_cpp::{Stream, StreamOptions};
 
 use super::engine::{Engine, Loaded, to_engine_error};
 use super::language::SpeechLanguage;
+use super::vocabulary::Hints;
 use crate::models::gpu::{self, Priority};
 use crate::{Error, Result};
 
@@ -98,7 +99,8 @@ fn serve_stream(
     if !loaded.streams {
         return Err(Error::InvalidInput("this model can't transcribe live".into()));
     }
-    let options = loaded.build_run_options(language, true);
+    // No engine takes the vocabulary in a stream.
+    let options = loaded.build_run_options(language, Hints::Withheld);
     let mut stream = loaded
         .session
         .stream(&options, &StreamOptions::default())

@@ -149,6 +149,7 @@ mod tests {
                 Ai::Core(Core::setup_required(Recovery::Retry, "x")).into(),
                 "setup_required",
             ),
+            (Core::Refused("x".into()).into(), "provider"),
             (Ai::Core(core()).into(), "internal"),
             (Ai::Provider("x".into()).into(), "provider"),
             (Ai::Network("x".into()).into(), "network"),
@@ -203,6 +204,7 @@ mod tests {
             | Core::ChecksumMismatch(_)
             | Core::Keychain(_)
             | Core::Unavailable(_)
+            | Core::Refused(_)
             | Core::InvalidAddress(_)
             | Core::SetupRequired { .. }
             | Core::MicBusy(_)

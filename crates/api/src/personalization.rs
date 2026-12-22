@@ -10,7 +10,7 @@ use roci_ai::prompts::personalization::{
     MemoryLine, PromptPersonalization, PromptTemplateId, PromptTemplates, ResponseFormat, ResponseLength,
     ResponsePreferences, ResponseTone, UserProfile,
 };
-use roci_ai::providers::audio::takes_terms;
+use roci_ai::providers::audio::get_speech_profile;
 use roci_core::events::Event;
 use roci_core::models::catalog::{Kind, LocalModel, MODELS, TermsUse, find_model};
 use roci_core::models::registry::SavedModel;
@@ -236,11 +236,7 @@ impl Backend {
         {
             return (list_codes(local), describe_on_device_speech(local, script));
         }
-        let terms = if takes_terms(model) {
-            TermsUse::Prompted
-        } else {
-            TermsUse::Corrected
-        };
+        let terms = get_speech_profile(model).terms;
         (list_common_languages(), plain(LanguagesUse::Detects, terms))
     }
 
