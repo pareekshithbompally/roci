@@ -67,22 +67,9 @@ public final class PagePlace {
         return .row(row, anchor: UnitPoint(x: UnitPoint.top.x, y: frame.minY / (viewportHeight - frame.height)))
     }
 
-    /// What the scroll view shows now.
-    struct Geometry: Equatable {
-        let offset: CGFloat
-        let height: CGFloat
-        let isAtEnd: Bool
-
-        init(_ geometry: ScrollGeometry) {
-            offset = geometry.contentOffset.y + geometry.contentInsets.top
-            height = geometry.containerSize.height
-            isAtEnd = geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance
-        }
-    }
-
-    fileprivate func scrolled(_ geometry: Geometry) {
-        offset = max(geometry.offset, 0)
-        viewportHeight = geometry.height
+    fileprivate func scrolled(_ geometry: ScrollGeometry) {
+        offset = max(geometry.contentOffset.y + geometry.contentInsets.top, 0)
+        viewportHeight = geometry.containerSize.height
         isAtEnd = geometry.isAtEnd
     }
 
@@ -108,14 +95,10 @@ extension EnvironmentValues {
 extension View {
     /// On a scroll view: keeps `place` where the reader is, its rows marked `holdsPlace`.
     public func keepsPlace(_ place: PagePlace?, last: String? = nil) -> some View {
-        onScrollGeometryChange(for: PagePlace.Geometry.self) {
-            PagePlace.Geometry($0)
-        } action: { _, geometry in
-            place?.scrolled(geometry)
-        }
-        .onScrollTargetVisibilityChange(idType: String.self, threshold: .zero) { place?.shows($0) }
-        .onChange(of: last, initial: true) { place?.ends(last) }
-        .environment(\.pagePlace, place)
+        onScrollSettled { place?.scrolled($0) }
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: .zero) { place?.shows($0) }
+            .onChange(of: last, initial: true) { place?.ends(last) }
+            .environment(\.pagePlace, place)
     }
 
     /// On what stands over a page's rows.

@@ -14,11 +14,7 @@ private struct ScrollEdgeFade: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollEdgeEffectHidden(true, for: .vertical)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > Self.tolerance
-            } action: { _, scrolled in
-                isScrolled = scrolled
-            }
+            .onScrollSettled { isScrolled = $0.contentOffset.y + $0.contentInsets.top > Self.tolerance }
             // Edge to edge, through the safe areas.
             .mask {
                 GeometryReader { proxy in

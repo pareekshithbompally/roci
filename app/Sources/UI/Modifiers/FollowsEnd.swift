@@ -17,11 +17,7 @@ private struct FollowsEnd: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.visibleRect.maxY >= geometry.contentSize.height - Layout.atBottomTolerance
-            } action: { _, atEnd in
-                isAtEnd = atEnd
-            }
+            .onScrollSettled { isAtEnd = $0.isAtEnd }
             // Something newer: kept in view while the end shows; scrolled up, the reader stays where they are.
             .onChange(of: newest) {
                 if isAtEnd { position.scrollTo(edge: .bottom) }

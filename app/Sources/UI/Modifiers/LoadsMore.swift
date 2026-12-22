@@ -32,14 +32,13 @@ private struct LoadsMore: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
+            .onScrollSettled { geometry in
                 let screen = geometry.containerSize.height
                 switch edge {
-                case .top: return geometry.contentOffset.y < screen
-                case .bottom: return geometry.contentSize.height - (geometry.contentOffset.y + screen) < screen
+                case .top: nearEdge = geometry.contentOffset.y < screen
+                case .bottom:
+                    nearEdge = geometry.contentSize.height - (geometry.contentOffset.y + screen) < screen
                 }
-            } action: { _, now in
-                nearEdge = now
             }
             .onChange(of: nearEdge && paging.hasMore && !paging.isLoading, initial: true) { _, wants in
                 if wants { paging.loadMore() }
