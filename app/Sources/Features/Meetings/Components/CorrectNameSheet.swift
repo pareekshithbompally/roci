@@ -13,17 +13,15 @@ struct CorrectNameSheet: View {
             MeetingCopy.correctTitle, action: MeetingCopy.correct, isBusy: model.isBusy, canSubmit: model.canCorrect,
             isDirty: model.isDirty, failure: model.failure, onCancel: onCancel, onSubmit: correct
         ) {
-            SettingsSection(footer: model.count.map(MeetingCopy.found)) {
+            SettingsSection(footer: MeetingCopy.found(model.count)) {
                 SettingsRow(MeetingCopy.heard) {
                     TextField(MeetingCopy.heardPrompt, text: $model.heard)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: Layout.settingsField)
                 }
                 SettingsRow(MeetingCopy.shouldBe) {
-                    NameField(prompt: MeetingCopy.shouldBePrompt, search: model.name, taken: [model.name.typed]) {
-                        model.name.query = $0
-                    }
-                    .frame(width: Layout.settingsField)
+                    NameField(prompt: MeetingCopy.shouldBePrompt, search: model.name)
+                        .frame(width: Layout.settingsField)
                 }
             }
             SettingsSection(footer: MeetingCopy.rememberFooter) {

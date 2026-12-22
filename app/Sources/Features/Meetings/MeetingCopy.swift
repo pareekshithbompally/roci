@@ -52,11 +52,13 @@ enum MeetingCopy {
     static let heardPrompt = String(localized: "As the transcript has it")
     static let shouldBe = String(localized: "Should be")
     static let shouldBePrompt = String(localized: "The right name")
-    static func found(_ count: Int) -> String {
+    /// Always one line, so the sheet keeps its size; nil: not counted yet.
+    static func found(_ count: Int?) -> String {
         switch count {
+        case nil: String(localized: "Corrected everywhere in this meeting.")
         case 0: String(localized: "Not found in this meeting.")
         case 1: String(localized: "Found once in this meeting.")
-        default: String(localized: "Found \(count) times in this meeting. All are corrected.")
+        case let count?: String(localized: "Found \(count) times in this meeting. All are corrected.")
         }
     }
     static let remember = String(localized: "Remember for future meetings")
@@ -66,22 +68,27 @@ enum MeetingCopy {
     /// The Redo sheet.
     static let redoTitle = String(localized: "Redo Meeting")
     static let redo = String(localized: "Redo")
-    static let redoAll = String(localized: "Transcript & Summary")
-    static let redoSummary = String(localized: "Summary Only")
-    static let lastUsed = String(localized: "Last used")
-    static let transcription = String(localized: "Transcription")
+    static let redoTranscript = String(localized: "Redo Transcript")
+    static let model = String(localized: "Model")
+    static func lastUsed(_ model: String) -> String { String(localized: "Used last time: \(model)") }
     static let languages = String(localized: "Languages")
-    static let summaryModel = String(localized: "Summary model")
     static let chooseModel = String(localized: "Choose a Model")
-    static let transcriptStays = String(localized: "The transcript doesn’t change.")
-    static func audioGoes(_ model: SpeechModelOption) -> String {
-        model.sendsAudio
-            ? String(localized: "The recording is sent to \(model.providerTitle).")
-            : String(localized: "The audio stays on this Mac.")
+    /// Where the recording goes, always one line, so the sheet keeps its size.
+    static func redoNote(_ scope: RedoViewModel.Scope, model: SpeechModelOption?) -> String {
+        switch (scope, model) {
+        case (.summary, _): String(localized: "Only the summary is redone. The transcript doesn’t change.")
+        case (.transcript, nil): String(localized: "Choose a model to redo the transcript.")
+        case (.transcript, let model?):
+            model.sendsAudio
+                ? String(localized: "The recording is sent to \(model.providerTitle).")
+                : String(localized: "The audio stays on this Mac.")
+        }
     }
-    static let names = String(localized: "Names in this meeting")
+    static let names = String(localized: "Names")
     static let addName = String(localized: "Add a name…")
-    static func add(_ name: String) -> String { String(localized: "Add “\(name)”") }
+    static func nameList(_ names: [String]) -> String {
+        names.isEmpty ? String(localized: "None") : names.formatted(.list(type: .and, width: .narrow))
+    }
     static func namesUse(_ scope: RedoViewModel.Scope, model: SpeechModelOption?) -> String {
         switch (scope, model?.terms) {
         case (.summary, _): String(localized: "Spelled this way in the summary.")
@@ -90,15 +97,10 @@ enum MeetingCopy {
         case (.transcript, _): String(localized: "Listened for in the recording, and spelled this way in the summary.")
         }
     }
-    static let changeQuestion = String(localized: "What should change in the summary?")
+    static let changes = String(localized: "Changes")
     static let changeExample = String(localized: "Optional. For example: Shorter, and list each decision’s owner.")
-    static func replaces(_ scope: RedoViewModel.Scope) -> String {
-        scope == .transcript
-            ? String(
-                localized:
-                    "Replaces the transcript and summary; you can restore them. To-dos you ticked or edited stay.")
-            : String(localized: "Replaces the summary; you can restore it. To-dos you ticked or edited stay.")
-    }
+    static let replaces = String(
+        localized: "You can restore the version you have now. To-dos you ticked or edited stay.")
 
     /// The Summary tab.
     static let keyPoints = String(localized: "Key points")

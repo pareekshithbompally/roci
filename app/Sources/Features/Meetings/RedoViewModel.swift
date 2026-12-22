@@ -38,7 +38,7 @@ public final class RedoViewModel: Identifiable {
     }
 
     /// Reads the models and languages, each as Settings has it; opened again, the choices made stay.
-    public func load() async {
+    func load() async {
         guard !isLoaded else { return }
         async let speechModels = client.listSpeechModels()
         async let summaryModels = client.listModelChoices(.chat)
@@ -64,10 +64,26 @@ public final class RedoViewModel: Identifiable {
         speechModels.first { $0.provider == ref?.provider && $0.model == ref?.model }
     }
 
-    /// Ready to run: the step's model can, and no name is left half typed (Return adds it).
+    /// Whether the transcript is redone too, or only the summary.
+    public var redoesTranscript: Bool {
+        get { scope == .transcript }
+        set { scope = newValue ? .transcript : .summary }
+    }
+
+    /// The model of the step being redone.
+    public var model: ModelRef? {
+        get { redoesTranscript ? speech : summary }
+        set { if redoesTranscript { speech = newValue } else { summary = newValue } }
+    }
+
+    /// Its name; nil until one is chosen.
+    public var modelName: String? {
+        redoesTranscript ? speechModel?.label : summary.flatMap(summaryModels.choice)?.label
+    }
+
+    /// Ready to run: the step's model can.
     public var canRun: Bool {
-        guard search.typed.isEmpty else { return false }
-        return switch scope {
+        switch scope {
         case .transcript: speechModel?.ready == true
         case .summary: summary.flatMap(summaryModels.choice)?.ready == true
         }
@@ -99,9 +115,9 @@ public final class RedoViewModel: Identifiable {
         switch scope {
         case .transcript:
             RunChoices(
-                model: speech, languages: languages.isEmpty ? nil : languages.filter(\.spoken).map(\.code),
+                model: model, languages: languages.isEmpty ? nil : languages.filter(\.spoken).map(\.code),
                 note: note)
-        case .summary: RunChoices(model: summary, note: note)
+        case .summary: RunChoices(model: model, note: note)
         }
     }
 

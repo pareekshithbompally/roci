@@ -171,7 +171,7 @@ public struct MeetingView: View {
         switch action {
         case .rename: if let detail = model.detail { onRename(.meeting(detail.row)) }
         case .correctName: model.openCorrectName()
-        case .redo: model.openRedo()
+        case .redo: Task { await model.openRedo() }
         case .restore: Task { await model.restoreVersion() }
         case .findNext: model.stepMatch()
         case .findPrevious: model.stepMatch(-1)

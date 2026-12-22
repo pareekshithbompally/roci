@@ -2,7 +2,8 @@ import Client
 import SwiftUI
 import UI
 
-/// Redo Meeting: what to do again, on which model, told which names, and what to change in the summary.
+/// Redo Meeting: the transcript or only the summary, on which model, told which names, and what to change.
+/// Every row stays whatever is chosen, so the sheet keeps one size.
 struct RedoSheet: View {
     @Bindable var model: RedoViewModel
     let onCancel: () -> Void
@@ -13,42 +14,46 @@ struct RedoSheet: View {
             MeetingCopy.redoTitle, action: MeetingCopy.redo, canSubmit: model.canRun, isDirty: !model.note.isEmpty,
             onCancel: onCancel, onSubmit: onRedo
         ) {
-            if model.canRetranscribe {
-                SegmentedChoice(
-                    MeetingCopy.redoTitle, selection: $model.scope,
-                    options: [(.transcript, MeetingCopy.redoAll), (.summary, MeetingCopy.redoSummary)])
+            SettingsSection(footer: MeetingCopy.redoNote(model.scope, model: model.speechModel)) {
+                SettingsRow(MeetingCopy.redoTranscript) {
+                    Toggle(MeetingCopy.redoTranscript, isOn: $model.redoesTranscript)
+                        .settingsSwitch()
+                        .disabled(!model.canRetranscribe)
+                }
+                SettingsRow(MeetingCopy.model) { models }
+                SettingsRow(MeetingCopy.languages) { languages.disabled(!model.redoesTranscript) }
             }
-            switch model.scope {
-            case .transcript: speech
-            case .summary: summary
+            SettingsSection(footer: MeetingCopy.replaces) {
+                SettingsRow(MeetingCopy.names) { names }
+                SettingsRow(MeetingCopy.changes) {
+                    TextField(MeetingCopy.changeExample, text: $model.note, axis: .vertical)
+                        .lineLimit(3, reservesSpace: true)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: Layout.settingsField)
+                }
             }
-            names
-            note
-            Text(MeetingCopy.replaces(model.scope)).font(Typography.callout).foregroundStyle(Palette.secondaryText)
         }
-        .task { await model.load() }
     }
 
-    private var speech: some View {
-        SettingsSection(footer: model.speechModel.map(MeetingCopy.audioGoes)) {
-            if let last = model.lastModelName {
-                SettingsRow(MeetingCopy.lastUsed) { SettingsValue(last) }
+    /// The model of the step being redone.
+    private var models: some View {
+        let name = model.modelName ?? MeetingCopy.chooseModel
+        return ModelMenu(title: MeetingCopy.model, value: name) {
+            ModelMenuItems(selection: model.model, groups: groups, choose: { model.model = $0 })
+            if model.redoesTranscript, let last = model.lastModelName {
+                Divider()
+                Text(MeetingCopy.lastUsed(last))
             }
-            SettingsRow(MeetingCopy.transcription) {
-                let name = model.speechModel?.label ?? MeetingCopy.chooseModel
-                ModelMenu(title: MeetingCopy.transcription, value: name) {
-                    ModelMenuItems(
-                        selection: model.speech,
-                        groups: model.speechModels.menuGroups { ModelRef(provider: $0.provider, model: $0.model) },
-                        choose: { model.speech = $0 })
-                } label: {
-                    Text(name)
-                }
-                .settingsMenu()
-            }
-            if model.languages.count > 1 {
-                SettingsRow(MeetingCopy.languages) { languages }
-            }
+        } label: {
+            Text(name)
+        }
+        .settingsMenu()
+    }
+
+    private var groups: [ModelMenuGroup<ModelRef?>] {
+        switch model.scope {
+        case .transcript: model.speechModels.menuGroups { ModelRef(provider: $0.provider, model: $0.model) }
+        case .summary: model.summaryModels.menuGroups { ModelRef(provider: $0.provider, model: $0.modelId) }
         }
     }
 
@@ -67,49 +72,23 @@ struct RedoSheet: View {
         .accessibilityValue(chosen)
     }
 
-    private var summary: some View {
-        SettingsSection(footer: MeetingCopy.transcriptStays) {
-            SettingsRow(MeetingCopy.summaryModel) {
-                let name = model.summary.flatMap(model.summaryModels.choice)?.label ?? MeetingCopy.chooseModel
-                ModelMenu(title: MeetingCopy.summaryModel, value: name) {
-                    ModelMenuItems(
-                        selection: model.summary,
-                        groups: model.summaryModels.menuGroups { ModelRef(provider: $0.provider, model: $0.modelId) },
-                        choose: { model.summary = $0 })
-                } label: {
-                    Text(name)
-                }
-                .settingsMenu()
-            }
-        }
-    }
-
+    /// The names, edited in a popover; one left typed as it closes is added.
     private var names: some View {
-        SettingsSection(
-            MeetingCopy.names, footer: MeetingCopy.namesUse(model.scope, model: model.speechModel)
+        SettingsPopover(
+            MeetingCopy.names, value: MeetingCopy.nameList(model.names), onClose: { model.addName(model.search.typed) }
         ) {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                if !model.names.isEmpty {
-                    FlowLayout {
-                        ForEach(model.names, id: \.self) { name in
-                            ContextChip(name, systemImage: "character.cursor.ibeam") { model.removeName(name) }
-                        }
+            NameField(prompt: MeetingCopy.addName, search: model.search, taken: model.names)
+                .onSubmit { model.addName(model.search.typed) }
+            if !model.names.isEmpty {
+                FlowLayout {
+                    ForEach(model.names, id: \.self) { name in
+                        ContextChip(name, systemImage: "character.cursor.ibeam") { model.removeName(name) }
                     }
                 }
-                NameField(
-                    prompt: MeetingCopy.addName, search: model.search, taken: model.names, addsNew: true,
-                    choose: model.addName)
             }
-            .padding(Spacing.medium)
-        }
-    }
-
-    private var note: some View {
-        SettingsSection(MeetingCopy.changeQuestion) {
-            TextField(MeetingCopy.changeExample, text: $model.note, axis: .vertical)
-                .lineLimit(3, reservesSpace: true)
-                .textFieldStyle(.roundedBorder)
-                .padding(Spacing.medium)
+            Text(MeetingCopy.namesUse(model.scope, model: model.speechModel))
+                .font(Typography.callout).foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -117,6 +96,7 @@ struct RedoSheet: View {
 #Preview("Redo meeting", traits: .sizeThatFitsLayout) {
     let client = MockClient.demo()
     if let meeting = client.demoMeeting {
-        RedoSheet(model: RedoViewModel(client: client, meeting: meeting), onCancel: {}, onRedo: {})
+        let model = RedoViewModel(client: client, meeting: meeting)
+        RedoSheet(model: model, onCancel: {}, onRedo: {}).task { await model.load() }
     }
 }

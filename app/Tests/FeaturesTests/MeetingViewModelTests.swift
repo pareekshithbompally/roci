@@ -86,9 +86,8 @@ import Testing
         client.update { $0.redoOutcome = .failed("Offline") }
         let model = MeetingViewModel(client: client, id: "meeting-standup")
         await model.prepare()
-        model.openRedo()
+        await model.openRedo()
         let redo = try #require(model.redo)
-        await redo.load()
         let cloud = ModelRef(provider: "openai", model: "gpt-transcribe")
         redo.speech = cloud
         redo.toggleLanguage("hi")
@@ -147,7 +146,7 @@ import Testing
         client.update { $0.meetings["meeting-standup"]?.canRetranscribe = false }
         let model = MeetingViewModel(client: client, id: "meeting-standup")
         await model.prepare()
-        model.openRedo()
+        await model.openRedo()
         #expect(model.redo?.step == .summarize)
     }
 }

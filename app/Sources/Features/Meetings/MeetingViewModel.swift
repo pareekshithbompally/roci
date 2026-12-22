@@ -461,10 +461,12 @@ public final class MeetingViewModel {
     /// Whether anything can be done again: the recording transcribed, or the summary written.
     public var canRedo: Bool { detail.map { $0.canRetranscribe || $0.isTextSettled } ?? false }
 
-    /// Opens the Redo sheet, with the choices of a redo that didn't finish.
-    public func openRedo() {
+    /// Opens the Redo sheet once its models are read, so it opens whole, with the choices of a redo that didn't finish.
+    public func openRedo() async {
         guard let detail, canRedo else { return }
-        if redo == nil { redo = RedoViewModel(client: client, meeting: detail) }
+        let redo = redo ?? RedoViewModel(client: client, meeting: detail)
+        self.redo = redo
+        await redo.load()
         isRedoOpen = true
     }
 
