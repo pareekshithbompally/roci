@@ -1,6 +1,6 @@
 # 0016. Transcription is local only
 
-Status: accepted, 2026-12-02; amended 2026-12-10 (providers' models when chosen)
+Status: accepted, 2026-12-02; amended 2026-12-10 (providers' models when chosen), 2026-12-22 and 2026-12-23 (live sessions)
 
 ## Context
 The old app transcribed meetings and dictation with on-device engines (transcribe.cpp: Parakeet, Nemotron ASR, Whisper, Indic), Hex, Apple speech, and also with cloud engines: OpenAI-compatible speech-to-text endpoints (OpenAI, Groq, local servers), OpenAI's real-time stream, and a "multimodal" adapter that sent audio to a chat model. Deepgram and ElevenLabs were already removed by the Phase 1 brief.
@@ -45,3 +45,20 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
   the recording.
 - Who spoke doesn't depend on live text: chunks with no words go through the on-device speech detector, and its spans label the transcript
   made at Stop. They are kept in memory until the next recording starts.
+
+## Amendment, 2026-12-23: a provider's model may stream
+- `CloudProfile::session_limit` says how long one live session may last; None is a model that doesn't stream, and it goes live in chunks as
+  before. OpenAI, Gemini, Deepgram, AssemblyAI and ElevenLabs have models that stream; the last three are new providers, for speech to
+  text alone.
+- `CloudTranscriber::open_session` gives a `CloudSession`, and `transcription::cloud_live` makes a `LiveStream` of it, so meetings and
+  dictation use it as they use Apple speech. A meeting opens two sessions, one for each side.
+- Every provider's session is the one `ai::providers::live::LiveSession`: the socket, 100 ms audio messages, resampling, turns, the wait for the
+  final words, silence every 5 s while a recording is paused. A provider's file implements `LiveProtocol`, which holds only its messages, and
+  gives the session's address, settings and key. The socket and the uploads are Rig's (`rig-tungstenite`, `rig-reqwest`), which has no live
+  transcription of its own as of 0.47.2.
+- The on-device speech detector ends the turns, the same for every provider: at the first pause after 3 s of audio with speech in it.
+- A stream moves to a new session at the first pause after 50 minutes, or 8 for Gemini, which ends one after 10.
+- The live models take no uploads, except Deepgram's. A recorded part (the transcript made at Stop, a dictation whose stream was lost) goes to
+  the same provider's model for recordings: `gpt-transcribe`, `gemini-transcribe-1`, `universal-3-6-pro`, `scribe_v3` or `scribe_v2`.
+- AssemblyAI and ElevenLabs have no list of their speech models, so their files name the documented ones.
+- A session that fails isn't reopened: the recording is transcribed at Stop, as for any stream.

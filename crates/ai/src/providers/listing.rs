@@ -13,7 +13,7 @@ use roci_core::models::registry::sources::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{gemini, llama_server, openai_compatible};
+use super::{assemblyai, deepgram, elevenlabs, gemini, llama_server, openai_compatible};
 use crate::{Error, Result};
 
 /// A model-list format; each is read by one lister shared by every provider that speaks it.
@@ -25,15 +25,20 @@ pub enum ListStyle {
     Ollama,
     Lmstudio,
     LlamaServer,
+    Deepgram,
+    AssemblyAi,
+    ElevenLabs,
 }
 
 /// Providers whose list isn't OpenAI-style; any other provider, and any server not recognised, lists OpenAI-style.
 fn find_named_style(provider: &str) -> Option<ListStyle> {
-    if provider == "gemini" {
-        return Some(ListStyle::Gemini);
-    }
-    if provider == REMOTE_OLLAMA_PROVIDER {
-        return Some(ListStyle::Ollama);
+    match provider {
+        "gemini" => return Some(ListStyle::Gemini),
+        "deepgram" => return Some(ListStyle::Deepgram),
+        "assemblyai" => return Some(ListStyle::AssemblyAi),
+        "elevenlabs" => return Some(ListStyle::ElevenLabs),
+        REMOTE_OLLAMA_PROVIDER => return Some(ListStyle::Ollama),
+        _ => {}
     }
     match find_local_server(provider)?.server_app {
         "ollama" => Some(ListStyle::Ollama),
@@ -60,6 +65,15 @@ pub struct ListConnection {
 }
 
 impl ListConnection {
+    /// The same connection with `scheme` and its key as the one header, for a provider that takes its key its own way.
+    pub(crate) fn with_key_header(&self, name: &str, scheme: &str) -> ListConnection {
+        let key = self.api_key.as_deref().unwrap_or_default();
+        ListConnection {
+            headers: vec![(name.to_owned(), format!("{scheme}{key}"))],
+            ..self.clone()
+        }
+    }
+
     /// The same connection, given up after `timeout`.
     pub(crate) fn within(&self, timeout: Duration) -> ListConnection {
         ListConnection {
@@ -124,6 +138,9 @@ async fn list_in_style(style: ListStyle, connection: &ListConnection) -> Result<
         ListStyle::Ollama => openai_compatible::list_ollama_models(connection).await,
         ListStyle::Lmstudio => openai_compatible::list_lm_studio_models(connection).await,
         ListStyle::LlamaServer => llama_server::list_models(connection).await,
+        ListStyle::Deepgram => deepgram::list_models(connection).await,
+        ListStyle::AssemblyAi => assemblyai::list_models(connection).await,
+        ListStyle::ElevenLabs => elevenlabs::list_models(connection).await,
     }
 }
 
@@ -133,7 +150,7 @@ async fn recognises(style: ListStyle, connection: &ListConnection) -> bool {
         ListStyle::Ollama => openai_compatible::recognises_ollama(connection).await,
         ListStyle::Lmstudio => openai_compatible::recognises_lm_studio(connection).await,
         ListStyle::LlamaServer => llama_server::is_llama_server(&connection.base_url).await,
-        ListStyle::Openai | ListStyle::Gemini => false,
+        _ => false,
     }
 }
 

@@ -2670,6 +2670,7 @@ dependencies = [
  "rig-core",
  "rig-reqwest",
  "rig-rmcp",
+ "rig-tungstenite",
  "rmcp",
  "roci-core",
  "schemars",

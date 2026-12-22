@@ -1,5 +1,8 @@
 //! OpenAI through Rig's own client: chat (web search on the Responses API, thinking summaries) and image pixel sizes.
 
+mod live;
+
+use futures::future::BoxFuture;
 use rig_core::DynModel;
 use rig_core::completion::ProviderOptions;
 use rig_core::operation::Completion;
@@ -8,12 +11,15 @@ use rig_core::providers::openai::extension::{OpenAiOptions, ReasoningSummary};
 use rig_core::transcription::{TranscriptionRequest, TranscriptionRequestBuilder};
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::sources::ResolvedModel;
-use roci_core::transcription::adapters::{CloudProfile, PartRequest};
+use roci_core::transcription::adapters::{CloudProfile, PartRequest, SessionRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
+use roci_core::transcription::types::TranscriptResult;
 use serde_json::{Map, Value, json};
 
 use super::ImageAspectRatio;
-use super::audio::{PART_FILE_NAME, Transcriber, make_upload};
+use super::audio::{PART_FILE_NAME, Transcriber, make_upload, send_upload};
+use super::live::{LiveSetup, SESSION_LIMIT};
+use crate::Result;
 
 /// The voices OpenAI's speech models take, its default first.
 pub const VOICES: &[&str] = &[
@@ -60,6 +66,8 @@ pub fn get_image_size(aspect: ImageAspectRatio) -> (u32, u32) {
 
 /// The GPT speech models answer longer audio with a fraction of its words.
 const GPT_PART_SECONDS: usize = 30;
+/// The model that hears recorded audio for the live one.
+const RECORDED_MODEL: &str = "gpt-transcribe";
 
 /// OpenAI's speech-to-text models.
 pub(crate) struct Speech;
@@ -81,28 +89,53 @@ impl Transcriber for Speech {
                 GPT_PART_SECONDS
             },
             goes_live: true,
+            session_limit: live::is_live_model(model_id).then_some(SESSION_LIMIT),
         }
     }
+
     /// GPT Transcribe takes every language and term as a list; the older models take one language and a prompt.
     fn make_request(&self, model_id: &str, part: PartRequest) -> TranscriptionRequest {
         if !model_id.starts_with("gpt-transcribe") {
             return make_upload(self.describe(model_id), part);
         }
-        let mut lists = Map::new();
-        // One term with these characters makes OpenAI refuse the whole part.
-        let is_sendable = |term: &String| !term.contains(['<', '>', '\r', '\n']);
-        let keywords: Vec<String> = part.terms.into_iter().filter(is_sendable).collect();
-        if !keywords.is_empty() {
-            lists.insert("keywords".into(), json!(keywords));
-        }
-        if !part.languages.is_empty() {
-            lists.insert("languages".into(), json!(part.languages));
-        }
         TranscriptionRequestBuilder::new(part.wav)
             .filename(PART_FILE_NAME.to_owned())
-            .additional_params(Value::Object(lists))
+            .additional_params(Value::Object(make_hints(part.languages, part.terms)))
             .build()
     }
+
+    /// The live model takes no upload: a recorded part goes to its counterpart that does.
+    fn transcribe<'a>(
+        &'a self,
+        resolved: &'a ResolvedModel,
+        part: PartRequest,
+    ) -> BoxFuture<'a, Result<TranscriptResult>> {
+        let model_id = if live::is_live_model(&resolved.model_id) {
+            RECORDED_MODEL
+        } else {
+            &resolved.model_id
+        };
+        Box::pin(send_upload(resolved, model_id, self.make_request(model_id, part)))
+    }
+
+    fn make_live_setup(&self, resolved: &ResolvedModel, request: SessionRequest) -> Result<LiveSetup> {
+        live::make_live_setup(resolved, request)
+    }
+}
+
+/// The terms and languages as the lists GPT Transcribe and its live model read.
+fn make_hints(languages: Vec<String>, terms: Vec<String>) -> Map<String, Value> {
+    let mut hints = Map::new();
+    // One term with these characters makes OpenAI refuse the whole request.
+    let is_sendable = |term: &String| !term.contains(['<', '>', '\r', '\n']);
+    let keywords: Vec<String> = terms.into_iter().filter(is_sendable).collect();
+    if !keywords.is_empty() {
+        hints.insert("keywords".into(), json!(keywords));
+    }
+    if !languages.is_empty() {
+        hints.insert("languages".into(), json!(languages));
+    }
+    hints
 }
 
 #[cfg(test)]

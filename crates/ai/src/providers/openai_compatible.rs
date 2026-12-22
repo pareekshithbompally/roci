@@ -94,7 +94,7 @@ pub fn get_server_app_for_style(style: ListStyle) -> Option<&'static str> {
         ListStyle::Ollama => Some("ollama"),
         ListStyle::Lmstudio => Some("lmstudio"),
         ListStyle::LlamaServer => Some("llamacpp"),
-        ListStyle::Openai | ListStyle::Gemini => None,
+        _ => None,
     }
 }
 

@@ -128,6 +128,28 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "https://console.groq.com/docs/models",
         "https://console.groq.com/keys",
     ),
+    // Speech to text alone: their other APIs aren't used.
+    cloud(
+        "deepgram",
+        "Deepgram",
+        "https://api.deepgram.com/v1",
+        "https://developers.deepgram.com/docs/models-languages-overview",
+        "https://console.deepgram.com/",
+    ),
+    cloud(
+        "assemblyai",
+        "AssemblyAI",
+        "https://api.assemblyai.com/v2",
+        "https://www.assemblyai.com/docs/streaming/select-the-speech-model",
+        "https://www.assemblyai.com/dashboard/api-keys",
+    ),
+    cloud(
+        "elevenlabs",
+        "ElevenLabs",
+        "https://api.elevenlabs.io/v1",
+        "https://elevenlabs.io/docs/overview/models",
+        "https://elevenlabs.io/app/settings/api-keys",
+    ),
     // Ollama's hosted models through its OpenAI-compatible API (docs.ollama.com/api/openai-compatibility).
     ProviderEntry {
         logo: "ollama",
@@ -189,9 +211,6 @@ pub fn get_provider_kind(provider: &str) -> ProviderKind {
         _ => ProviderKind::Cloud,
     }
 }
-
-/// Speech services on hold (docs/adr/0016): their saved rows stay in the database, untouched, and are never shown.
-pub const HIDDEN_PROVIDERS: &[&str] = &["deepgram", "elevenlabs"];
 
 /// An app that serves models (Ollama, LM Studio, llama.cpp …).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -445,9 +464,6 @@ pub fn get_provider_title(provider: &str, providers: &[ModelProvider]) -> String
     match provider {
         ON_DEVICE_PROVIDER => ON_DEVICE_TITLE.into(),
         APPLE_INTELLIGENCE_PROVIDER => APPLE_INTELLIGENCE_NAME.into(),
-        // Hidden, but named where earlier use shows them.
-        "deepgram" => "Deepgram".into(),
-        "elevenlabs" => "ElevenLabs".into(),
         _ => {
             let mut chars = provider.chars();
             chars

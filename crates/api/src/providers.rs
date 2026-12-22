@@ -18,10 +18,10 @@ use roci_core::models::registry::records::{
     list_job_choices, list_media_records, list_pending_choices, list_voice_choices, make_choices, make_record_key,
 };
 use roci_core::models::registry::sources::{
-    APPLE_INTELLIGENCE_PROVIDER, AddressProblem, HIDDEN_PROVIDERS, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS,
-    ProviderEntry, ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry,
-    find_server_app, get_provider_kind, get_provider_logo, get_provider_title, get_server_host, is_local_provider,
-    is_loopback, list_model_sources, read_provider_credentials,
+    APPLE_INTELLIGENCE_PROVIDER, AddressProblem, LOCAL_SERVERS, ON_DEVICE_PROVIDER, PROVIDERS, ProviderEntry,
+    ProviderKind, SERVER_APPS, check_server_address, find_local_server, find_provider_entry, find_server_app,
+    get_provider_kind, get_provider_logo, get_provider_title, get_server_host, is_local_provider, is_loopback,
+    list_model_sources, read_provider_credentials,
 };
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::models::registry::{ModelProvider, SavedModel};
@@ -433,12 +433,11 @@ fn is_on_this_device(host: &str, port: u16) -> bool {
         .is_some_and(|(name, p)| is_loopback(name) && p == port.to_string())
 }
 
-/// A saved service the catalog doesn't list (the old app's), shown after it: not a server, not built in, not hidden.
+/// A saved service the catalog doesn't list (the old app's), shown after it: not a server, not built in.
 fn is_other_service(provider: &str) -> bool {
     find_provider_entry(provider).is_none()
         && get_provider_kind(provider) == ProviderKind::Cloud
         && ![ON_DEVICE_PROVIDER, APPLE_INTELLIGENCE_PROVIDER].contains(&provider)
-        && !HIDDEN_PROVIDERS.contains(&provider)
 }
 
 /// Why Test Connection failed, from the error listing the models.

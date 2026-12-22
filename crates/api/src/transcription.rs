@@ -186,7 +186,9 @@ impl Backend {
             cloud,
         });
         for option in options.iter_mut().filter(|option| option.sends_audio) {
-            option.terms = get_speech_profile(&ModelRef::new(&option.provider, &option.model)).terms;
+            let profile = get_speech_profile(&ModelRef::new(&option.provider, &option.model));
+            option.terms = profile.terms;
+            option.live = profile.session_limit.is_some();
         }
         if !read_general(&settings).show_model_avatars {
             options.iter_mut().for_each(|option| option.maker = None);

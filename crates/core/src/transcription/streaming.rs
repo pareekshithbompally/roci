@@ -14,6 +14,7 @@ use super::apple::{
 };
 use super::audio::SAMPLE_RATE;
 use super::catalog::SpeechAdapter;
+use super::cloud_live::CloudStream;
 use super::vocabulary::respell_text;
 use crate::models::ModelId;
 use crate::models::catalog::find_model;
@@ -39,12 +40,17 @@ fn count_concurrent_streams(adapter: SpeechAdapter, model: &str) -> Option<usize
         SpeechAdapter::OnDevice => find_model(model).is_ok_and(|m| m.streams).then_some(1),
         // Each stream is its own analyzer under its own id.
         SpeechAdapter::AppleSpeech => Some(2),
+        // A provider's model says in its profile whether it streams (`runs_live`).
         SpeechAdapter::Hex | SpeechAdapter::Cloud => None,
     }
 }
 
 /// Whether `job`'s model runs `count` streams at once: worth trying real-time.
 pub fn runs_live(job: &SpeechJob, count: usize) -> bool {
+    // Each stream with a provider's model is its own session, so any number run at once.
+    if job.read_session_limit().is_some() {
+        return true;
+    }
     count_concurrent_streams(job.adapter, &job.model).is_some_and(|concurrent| concurrent >= count)
 }
 
@@ -230,7 +236,8 @@ pub async fn open_live_stream(
     let inner: Box<dyn LiveStream> = match job.adapter {
         SpeechAdapter::OnDevice => Box::new(OnDeviceStream::open(job).await?),
         SpeechAdapter::AppleSpeech => Box::new(AppleStream::open(job).await?),
-        SpeechAdapter::Hex | SpeechAdapter::Cloud => {
+        SpeechAdapter::Cloud => Box::new(CloudStream::open(job).await?),
+        SpeechAdapter::Hex => {
             return Err(Error::InvalidInput(format!("{} doesn't stream.", job.model)));
         }
     };

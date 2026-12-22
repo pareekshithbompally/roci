@@ -1,5 +1,7 @@
 //! Gemini through Rig's own client: chat with its thoughts, its model list, and the aspect ratios its images take.
 
+mod live;
+
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use futures::future::BoxFuture;
@@ -13,13 +15,14 @@ use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::{ListedModel, ModelReport};
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
-use roci_core::transcription::adapters::{CloudProfile, PartRequest};
+use roci_core::transcription::adapters::{CloudProfile, PartRequest, SessionRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use roci_core::transcription::language::find_language_hint;
 use roci_core::transcription::types::TranscriptResult;
 use serde_json::{Map, Value, json};
 
 use super::audio::{Transcriber, to_part_error};
+use super::live::LiveSetup;
 use super::{ImageAspectRatio, ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
@@ -209,12 +212,14 @@ const SPEECH_INSTRUCTION: &str = "Write down the words exactly as spoken, each i
 pub(crate) struct Speech;
 
 impl Transcriber for Speech {
-    fn describe(&self, _model_id: &str) -> CloudProfile {
+    fn describe(&self, model_id: &str) -> CloudProfile {
+        let streams = live::is_live_model(model_id);
         CloudProfile {
             terms: TermsUse::Prompted,
             part_seconds: CLOUD_PART_SECONDS,
             // Google limits requests a day: live's many short parts would use up what the whole recording needs.
-            goes_live: false,
+            goes_live: streams,
+            session_limit: streams.then_some(live::SESSION_LIMIT),
         }
     }
 
@@ -225,17 +230,29 @@ impl Transcriber for Speech {
     ) -> BoxFuture<'a, Result<TranscriptResult>> {
         Box::pin(transcribe_part(resolved, part, None))
     }
+
+    fn make_live_setup(&self, resolved: &ResolvedModel, request: SessionRequest) -> Result<LiveSetup> {
+        live::make_live_setup(resolved, request)
+    }
 }
+
+/// The model that hears recorded audio for the live one, which takes no upload.
+const RECORDED_MODEL: &str = "gemini-transcribe-1";
 
 async fn transcribe_part(
     resolved: &ResolvedModel,
     part: PartRequest,
     base_url: Option<&str>,
 ) -> Result<TranscriptResult> {
+    let model_id = if live::is_live_model(&resolved.model_id) {
+        RECORDED_MODEL
+    } else {
+        &resolved.model_id
+    };
     let reply = config(resolved, base_url)
         .connect(super::http())
-        .interactions(resolved.model_id.clone())
-        .call(make_speech_request(&resolved.model_id, part))
+        .interactions(model_id)
+        .call(make_speech_request(model_id, part))
         .await
         .map_err(to_part_error)?;
     Ok(TranscriptResult::from_text(&reply.text()))
@@ -262,16 +279,19 @@ fn make_transcription_config(part: &PartRequest) -> Value {
     if !part.terms.is_empty() {
         fields.insert("custom_vocabulary".into(), json!(part.terms));
     }
-    // Every language or none: a list that leaves one out would tell the model nobody speaks it.
-    let locales: Option<Vec<String>> = part
-        .languages
-        .iter()
-        .map(|language| find_language_hint(SPEECH_LOCALES, language))
-        .collect();
-    if let Some(locales) = locales.filter(|locales| !locales.is_empty()) {
+    let locales = list_locales(&part.languages);
+    if !locales.is_empty() {
         fields.insert("language_codes".into(), json!(locales));
     }
     Value::Object(fields)
+}
+
+/// `languages` as Gemini names them; none when it misses one, since the others would tell it nobody speaks that one.
+fn list_locales(languages: &[String]) -> Vec<String> {
+    let locales = languages
+        .iter()
+        .map(|language| find_language_hint(SPEECH_LOCALES, language));
+    locales.collect::<Option<Vec<String>>>().unwrap_or_default()
 }
 
 fn make_speech_prompt(terms: &[String]) -> String {

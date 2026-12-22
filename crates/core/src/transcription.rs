@@ -6,6 +6,7 @@ pub mod audio;
 mod bands;
 pub(crate) mod capture;
 pub mod catalog;
+mod cloud_live;
 pub mod dictation_session;
 pub mod dictations;
 pub mod echo;

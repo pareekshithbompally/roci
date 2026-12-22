@@ -28,7 +28,12 @@ impl MediaClient {
             ProviderType::Mistral => MediaClient::Wire(Box::new(mistral::config(resolved).client())),
             ProviderType::Groq => MediaClient::Wire(Box::new(groq::config(resolved).client())),
             ProviderType::OpenaiCompatible => MediaClient::Wire(Box::new(openai_compatible::config(resolved).client())),
-            ProviderType::Anthropic | ProviderType::AppleIntelligence | ProviderType::OnDevice => {
+            ProviderType::Anthropic
+            | ProviderType::Deepgram
+            | ProviderType::AssemblyAi
+            | ProviderType::ElevenLabs
+            | ProviderType::AppleIntelligence
+            | ProviderType::OnDevice => {
                 return Err(Error::InvalidInput(format!(
                     "{} has no image or audio API here.",
                     resolved.provider

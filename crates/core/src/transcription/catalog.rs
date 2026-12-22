@@ -75,7 +75,7 @@ pub struct SpeechModelOption {
     pub model: String,
     pub label: String,
     pub ready: bool,
-    /// Known to stream (its engine's catalog says so).
+    /// Known to stream (its engine's catalog says so, or a provider's `get_speech_profile`).
     pub live: bool,
     /// What it needs when not ready.
     pub step: Option<SetupStep>,
@@ -256,7 +256,7 @@ fn list_hex_options(status: Option<&HexStatus>) -> Vec<SpeechModelOption> {
     }]
 }
 
-/// The providers' models: ready once the provider has a key; they don't stream.
+/// The providers' models: ready once the provider has a key. Each one's profile says how it takes terms and whether it streams.
 fn list_cloud_options(records: &[ModelRecord]) -> Vec<SpeechModelOption> {
     records
         .iter()

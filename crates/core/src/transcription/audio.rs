@@ -73,34 +73,66 @@ pub fn read_mono_samples(bytes: &[u8], kind: &str) -> Result<Vec<f32>> {
     resample(&mono, spec.sample_rate, SAMPLE_RATE)
 }
 
-/// Whole-clip resampling (rubato FFT).
+/// Resampling of audio that comes in pieces (rubato FFT), without the resampler's delay.
+pub struct StreamResampler {
+    resampler: Fft<f32>,
+    /// Audio short of a whole block, until the next piece fills it.
+    waiting: Vec<f32>,
+    delay_remaining: usize,
+}
+
+impl StreamResampler {
+    pub fn new(from: u32, to: u32) -> Result<Self> {
+        let resampler = Fft::<f32>::new_custom(
+            from as usize,
+            to as usize,
+            RESAMPLE_CHUNK,
+            1,
+            1,
+            WindowFunction::BlackmanHarris2,
+            FixedSync::Input,
+        )
+        .map_err(to_internal)?;
+        Ok(Self {
+            delay_remaining: resampler.output_delay(),
+            resampler,
+            waiting: Vec::new(),
+        })
+    }
+
+    /// The next piece → the audio ready so far.
+    pub fn push(&mut self, samples: &[f32]) -> Result<Vec<f32>> {
+        self.waiting.extend_from_slice(samples);
+        let whole = self.waiting.len() / RESAMPLE_CHUNK * RESAMPLE_CHUNK;
+        let mut out = Vec::new();
+        for chunk in self.waiting[..whole].chunks(RESAMPLE_CHUNK) {
+            let input = InterleavedSlice::new(chunk, 1, chunk.len()).map_err(to_internal)?;
+            out.extend(self.resampler.process(&input, None).map_err(to_internal)?.take_data());
+        }
+        self.waiting.drain(..whole);
+        let skipped = self.delay_remaining.min(out.len());
+        out.drain(..skipped);
+        self.delay_remaining -= skipped;
+        Ok(out)
+    }
+
+    /// No more audio → what was still held back, then a little silence.
+    pub fn finish(mut self) -> Result<Vec<f32>> {
+        let padding = vec![0.0; 2 * RESAMPLE_CHUNK - self.waiting.len()];
+        self.push(&padding)
+    }
+}
+
+/// Whole-clip resampling.
 pub(crate) fn resample(samples: &[f32], from: u32, to: u32) -> Result<Vec<f32>> {
     if from == to || samples.is_empty() {
         return Ok(samples.to_vec());
     }
-    let mut resampler = Fft::<f32>::new_custom(
-        from as usize,
-        to as usize,
-        RESAMPLE_CHUNK,
-        1,
-        1,
-        WindowFunction::BlackmanHarris2,
-        FixedSync::Input,
-    )
-    .map_err(to_internal)?;
-    let delay = resampler.output_delay();
-    let mut padded = samples.to_vec();
-    padded.resize(
-        samples.len().div_ceil(RESAMPLE_CHUNK) * RESAMPLE_CHUNK + RESAMPLE_CHUNK,
-        0.0,
-    );
-    let mut out = Vec::with_capacity(padded.len() * to as usize / from as usize);
-    for chunk in padded.chunks(RESAMPLE_CHUNK) {
-        let input = InterleavedSlice::new(chunk, 1, chunk.len()).map_err(to_internal)?;
-        out.extend(resampler.process(&input, None).map_err(to_internal)?.take_data());
-    }
-    let wanted = samples.len() * to as usize / from as usize;
-    Ok(out.into_iter().skip(delay).take(wanted).collect())
+    let mut resampler = StreamResampler::new(from, to)?;
+    let mut out = resampler.push(samples)?;
+    out.extend(resampler.finish()?);
+    out.truncate(samples.len() * to as usize / from as usize);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -122,6 +154,20 @@ mod tests {
         let one_second = vec![0.0f32; 24_000];
         assert_eq!(resample(&one_second, 24_000, 48_000).unwrap().len(), 48_000);
         assert_eq!(resample(&one_second, 24_000, 24_000).unwrap().len(), 24_000);
+    }
+
+    // A live stream's audio gains, loses or shifts samples where its pieces meet.
+    #[test]
+    fn audio_in_pieces_resamples_as_the_whole_clip_does() {
+        let tone: Vec<f32> = (0..16_000).map(|n| (n as f32 * 0.05).sin() * 0.5).collect();
+        let whole = resample(&tone, 16_000, 24_000).unwrap();
+        let mut resampler = StreamResampler::new(16_000, 24_000).unwrap();
+        let mut pieces = Vec::new();
+        for piece in tone.chunks(700) {
+            pieces.extend(resampler.push(piece).unwrap());
+        }
+        pieces.extend(resampler.finish().unwrap());
+        assert_eq!(pieces[..whole.len()], whole[..]);
     }
 
     #[test]

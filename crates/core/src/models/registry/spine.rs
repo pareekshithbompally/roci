@@ -99,13 +99,22 @@ pub const NAME_RULES: &[NameRule] = &[
         input: &[Text],
         output: &[Audio],
     },
-    // /transcribe|whisper|parakeet|canary|moonshine|scribe|^nova-\d/i
+    // /transcribe|whisper|parakeet|canary|moonshine|scribe|assemblyai|^universal-|^nova-\d/i
     NameRule {
         matches: |id| {
             contains_any(
                 id,
-                &["transcribe", "whisper", "parakeet", "canary", "moonshine", "scribe"],
-            ) || is_nova(id)
+                &[
+                    "transcribe",
+                    "whisper",
+                    "parakeet",
+                    "canary",
+                    "moonshine",
+                    "scribe",
+                    "assemblyai",
+                ],
+            ) || id.starts_with("universal-")
+                || is_nova(id)
         },
         input: &[Audio],
         output: &[Text],

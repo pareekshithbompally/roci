@@ -29,6 +29,7 @@ impl Transcriber for Speech {
             terms: TermsUse::Prompted,
             part_seconds: CLOUD_PART_SECONDS,
             goes_live: true,
+            session_limit: None,
         }
     }
 }

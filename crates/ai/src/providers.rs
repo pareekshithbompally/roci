@@ -2,10 +2,14 @@
 
 pub mod anthropic;
 pub mod apple_on_device;
+pub mod assemblyai;
 pub mod audio;
+pub mod deepgram;
+pub mod elevenlabs;
 pub mod gemini;
 pub mod groq;
 pub mod listing;
+mod live;
 pub mod llama_local;
 pub mod llama_server;
 pub mod media;
@@ -66,15 +70,27 @@ pub enum ProviderType {
     Openai,
     Mistral,
     Groq,
+    Deepgram,
+    AssemblyAi,
+    ElevenLabs,
     OpenaiCompatible,
     AppleIntelligence,
     OnDevice,
 }
 
 /// Providers with their own client (no user-configurable base URL).
-const MANAGED_SDK_PROVIDERS: &[&str] = &["openai", "anthropic", "gemini", "mistral", "groq"];
+const MANAGED_SDK_PROVIDERS: &[&str] = &[
+    "openai",
+    "anthropic",
+    "gemini",
+    "mistral",
+    "groq",
+    "deepgram",
+    "assemblyai",
+    "elevenlabs",
+];
 
-/// Adapter type: gemini | anthropic | openai | mistral | groq | openai_compatible (and the two on this device).
+/// Adapter type: a provider with its own client, openai_compatible for any other, and the two on this device.
 pub fn get_provider_type(provider: &str) -> ProviderType {
     match provider {
         APPLE_INTELLIGENCE_PROVIDER => ProviderType::AppleIntelligence,
@@ -84,6 +100,9 @@ pub fn get_provider_type(provider: &str) -> ProviderType {
         "openai" => ProviderType::Openai,
         "mistral" => ProviderType::Mistral,
         "groq" => ProviderType::Groq,
+        "deepgram" => ProviderType::Deepgram,
+        "assemblyai" => ProviderType::AssemblyAi,
+        "elevenlabs" => ProviderType::ElevenLabs,
         _ => ProviderType::OpenaiCompatible,
     }
 }
@@ -468,6 +487,9 @@ fn create_wire(resolved: &ResolvedModel, options: &ModelOptions, runtimes: &Runt
         ProviderType::Gemini => Ok(ProviderModel::plain(gemini::create_model(resolved))),
         ProviderType::Mistral => Ok(ProviderModel::plain(mistral::create_model(resolved))),
         ProviderType::Groq => Ok(ProviderModel::plain(groq::create_model(resolved))),
+        ProviderType::Deepgram | ProviderType::AssemblyAi | ProviderType::ElevenLabs => Err(Error::InvalidInput(
+            format!("{} has no chat models here.", resolved.provider),
+        )),
         ProviderType::OpenaiCompatible if ollama::serves(resolved) => Ok(ollama::create_model(resolved)),
         ProviderType::OpenaiCompatible => Ok(openai_compatible::create_model(resolved, options)),
     }

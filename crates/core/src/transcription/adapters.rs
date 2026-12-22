@@ -3,10 +3,10 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures::future::BoxFuture;
 
-use super::Transcription;
 use super::apple::{AppleSpeech, prepare_apple_speech, transcribe_with_apple_speech};
 use super::audio::encode_wav;
 use super::catalog::{
@@ -21,6 +21,7 @@ use super::pipeline::PartRule;
 use super::types::{SpeechSelection, TranscriptResult};
 use super::vad::SpeechSpan;
 use super::vocabulary::{Hints, cut_cloud_terms, list_terms, respell_result};
+use super::{LiveText, Transcription};
 use crate::integrations::hex::transcribe_with_hex;
 use crate::models::catalog::{Kind, TermsUse, find_model, find_model_of_kind};
 use crate::models::registry::keys::ModelRef;
@@ -48,6 +49,13 @@ pub struct PartRequest {
     pub terms: Vec<String>,
 }
 
+/// What a provider's live session is told before any audio, as `PartRequest` tells a part.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionRequest {
+    pub languages: Vec<String>,
+    pub terms: Vec<String>,
+}
+
 /// How a provider's model is best used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CloudProfile {
@@ -56,6 +64,20 @@ pub struct CloudProfile {
     pub part_seconds: usize,
     /// It keeps up with a recording's live parts; else the transcript is written at Stop.
     pub goes_live: bool,
+    /// How long one live session with it may last; None: it doesn't stream.
+    pub session_limit: Option<Duration>,
+}
+
+/// A live session with a provider's model: audio goes in as it comes, and each turn's words settle once it ends. Dropping it closes it.
+pub trait CloudSession: Send + Sync {
+    /// Sends 16 kHz mono audio.
+    fn feed(&self, pcm: &[f32]) -> Result<()>;
+    /// The text so far; each turn's words begin with a space.
+    fn read_text(&self) -> LiveText;
+    /// The speech fed so far is one turn: its final words are due.
+    fn end_turn(&self) -> Result<()>;
+    /// Waits for every ended turn → their final words.
+    fn finish(&self) -> BoxFuture<'_, Result<String>>;
 }
 
 /// A provider's speech-to-text model; ai implements it over Rig (docs/adr/0009).
@@ -64,6 +86,12 @@ pub trait CloudTranscriber: Send + Sync {
     fn describe(&self, model: &ModelRef) -> CloudProfile;
     /// What `model` heard in one part, timed from the part's start when the model gives times.
     fn transcribe<'a>(&'a self, model: &'a ModelRef, request: PartRequest) -> BoxFuture<'a, Result<TranscriptResult>>;
+    /// Opens a live session with `model`; refused when its profile has no `session_limit`.
+    fn open_session<'a>(
+        &'a self,
+        model: &'a ModelRef,
+        request: SessionRequest,
+    ) -> BoxFuture<'a, Result<Box<dyn CloudSession>>>;
 }
 
 /// The engines transcription can run on. Cheap to clone.
@@ -215,6 +243,11 @@ impl SpeechJob {
         ModelRef::new(&self.selection.provider, &self.model)
     }
 
+    /// How long one live session with the provider's model may last; None when it doesn't stream.
+    pub(super) fn read_session_limit(&self) -> Option<Duration> {
+        self.read_cloud_profile()?.session_limit
+    }
+
     /// The provider's model's profile; None for the other engines.
     fn read_cloud_profile(&self) -> Option<CloudProfile> {
         let cloud = self
@@ -236,18 +269,27 @@ impl SpeechJob {
         }
     }
 
+    fn get_cloud(&self) -> Result<&Arc<dyn CloudTranscriber>> {
+        let cloud = self.engines.cloud.as_ref();
+        cloud.ok_or_else(|| Error::Unavailable(NO_CLOUD_TRANSCRIPTION.into()))
+    }
+
+    /// Opens a live session with the provider's model, told the languages and terms a part is.
+    pub(super) async fn open_cloud_session(&self) -> Result<Box<dyn CloudSession>> {
+        let request = SessionRequest {
+            languages: self.language.list_expected(),
+            terms: cut_cloud_terms(self.list_hinted_terms(Hints::Given)),
+        };
+        self.get_cloud()?.open_session(&self.cloud_model(), request).await
+    }
+
     async fn transcribe_in_cloud(&self, wav: Vec<u8>, hints: Hints) -> Result<TranscriptResult> {
-        let cloud = self
-            .engines
-            .cloud
-            .as_ref()
-            .ok_or_else(|| Error::Unavailable(NO_CLOUD_TRANSCRIPTION.into()))?;
         let request = PartRequest {
             wav,
             languages: self.language.list_expected(),
             terms: cut_cloud_terms(self.list_hinted_terms(hints)),
         };
-        cloud.transcribe(&self.cloud_model(), request).await
+        self.get_cloud()?.transcribe(&self.cloud_model(), request).await
     }
 }
 

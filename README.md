@@ -68,6 +68,7 @@ Pick the model for each job. Speech turns into text on your Mac, unless you pick
 | **Your Mac** | Apple Intelligence, or an open model you download |
 | **Your server** | Ollama, LM Studio, or any server that works like OpenAI's |
 | **Cloud** | OpenAI, Anthropic, Google Gemini and more, with your own key |
+| **Cloud speech to text** | Deepgram, AssemblyAI, ElevenLabs and more, with words as you speak |
 
 ## Privacy
 
