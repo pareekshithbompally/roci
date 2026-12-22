@@ -258,7 +258,7 @@ extension MockClient {
 
 extension MockClient {
     /// The demo's finished meeting, for a component's preview.
-    public var demoMeeting: MeetingDetail? { store.withLock { $0.meetings["meeting-standup"] } }
+    public var demoMeeting: MeetingDetail? { state.meetings["meeting-standup"] }
 }
 
 extension MockState {

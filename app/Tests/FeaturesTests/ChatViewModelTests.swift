@@ -275,7 +275,7 @@ import UI
         let model = ChatViewModel(client: MockClient.demo(), sessionId: "chat-launch")
         await model.start()
         #expect(model.title == "Launch checklist")
-        #expect(model.turns.count == 2)
+        #expect(model.turns.count == 6)
         #expect(model.turns.last?.provider == "mock")
         model.stop()
     }

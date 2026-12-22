@@ -557,9 +557,10 @@ public final class MeetingViewModel {
     public var recordingURL: URL? { detail?.recordings.first.map { client.fileURL(path: $0.path) } }
 
     private func attempt(_ work: @escaping () async throws -> Void) async {
+        // Cleared first: the work reports its own reason when it ends without throwing.
+        failure = nil
         do {
             try await work()
-            failure = nil
         } catch {
             failure = MeetingCopy.actionFailed
         }

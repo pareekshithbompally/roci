@@ -205,7 +205,7 @@ import Testing
         let marked = { (isMarked: (AttributedString.Runs.Run) -> Bool) in
             text.runs.filter(isMarked).map { String(text[$0.range].characters) }.joined()
         }
-        #expect(marked { $0.backgroundColor != nil } == sentence)
+        #expect(marked { $0[HeardKey.self] == true } == sentence)
         #expect(marked { $0.underlineStyle != nil } == "budget")
         #expect(MarkdownBlock.parse("# Plan\n\(sentence)").map { $0.holds(sentence) } == [false, true])
     }

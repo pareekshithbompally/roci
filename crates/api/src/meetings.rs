@@ -487,7 +487,7 @@ impl Backend {
                     created_at: notes.created_at.unwrap_or(meeting.created_at),
                 })
                 .collect(),
-            change: make_summary_change(choices, Some(&meeting).filter(|_| same_transcript)),
+            change: make_summary_change(choices, same_transcript.then_some(&meeting)),
             personalization,
             context_tokens: find_context_tokens(
                 &resolved,
