@@ -14,7 +14,7 @@ final class AppSession {
     }
 
     private(set) var state: State = .starting {
-        didSet { runWaitingActions() }
+        didSet { answerWaiting() }
     }
     let identity: AppIdentity
     /// In-app updates from the releases' appcast (Sparkle): the app menu, the menu bar and Settings › About use it.
@@ -61,21 +61,43 @@ final class AppSession {
     /// Runs one of the app's links (`<scheme>://record` …), parsed by Rust; others are ignored.
     func open(_ url: URL) {
         guard let action = UrlAction.parse(url, scheme: identity.urlScheme) else { return }
-        if action != .stop { showWindow() }
-        guard let shell else {
-            waitingActions.append(action)
-            return
-        }
-        Task { await shell.run(action) }
+        Task { try? await perform(action) }
     }
 
-    private var waitingActions: [UrlAction] = []
+    /// Runs a link's, a Spotlight result's or a system action's job once the backend is up; throws when it can't start.
+    func perform(_ action: UrlAction) async throws {
+        let shell = try await readyShell()
+        switch action {
+        case .stop: break
+        // `showWindow` sends the show link itself, so the link only brings forward what it opened.
+        case .show: bringForward()
+        default: showWindow()
+        }
+        await shell.run(action)
+    }
 
-    private func runWaitingActions() {
-        guard let shell, !waitingActions.isEmpty else { return }
-        let actions = waitingActions
-        waitingActions = []
-        Task { for action in actions { await shell.run(action) } }
+    /// The shell, once the backend has started; throws what stopped it from starting.
+    func readyShell() async throws -> ShellViewModel {
+        switch state {
+        case .ready(let shell): return shell
+        case .failed(let error): throw error
+        case .starting: return try await withCheckedThrowingContinuation { waiting.append($0) }
+        }
+    }
+
+    /// Who waits for the backend to start.
+    private var waiting: [CheckedContinuation<ShellViewModel, any Error>] = []
+
+    private func answerWaiting() {
+        let result: Result<ShellViewModel, any Error>
+        switch state {
+        case .starting: return
+        case .ready(let shell): result = .success(shell)
+        case .failed(let error): result = .failure(error)
+        }
+        let answered = waiting
+        waiting = []
+        for continuation in answered { continuation.resume(with: result) }
     }
 
     /// The app came forward: the backend catches up with what changed outside it while it's due.
@@ -87,8 +109,25 @@ final class AppSession {
         }
     }
 
-    /// Brings Roci in front with its main window.
+    /// Brings the app in front with its main window, opening the window again when it was closed.
     func showWindow() {
+        guard Self.mainWindow == nil else { return bringForward() }
+        guard !isOpeningWindow else { return }
+        let show = UrlActionLink.list(scheme: identity.urlScheme).first { $0.kind == .show }
+        guard let link = show.flatMap({ URL(string: $0.link) }) else { return }
+        isOpeningWindow = true
+        Task {
+            defer { isOpeningWindow = false }
+            // To this copy of the app: another one may be registered for the link.
+            _ = try? await NSWorkspace.shared.open(
+                [link], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    /// The closed window is on its way: asking twice would open two.
+    private var isOpeningWindow = false
+
+    private func bringForward() {
         NSApp.activate()
         Self.mainWindow?.makeKeyAndOrderFront(nil)
     }

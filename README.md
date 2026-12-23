@@ -49,7 +49,8 @@ Roci is a native Mac app, built with SwiftUI. It works with the Apple apps you a
 - **Calendar.** Get a reminder before each meeting, and record it with one click.
 - **Reminders.** Keep your to-dos in sync.
 - **Notes.** Save each meeting as a note.
-- **Spotlight.** Find a meeting from anywhere on your Mac.
+- **Spotlight.** Find a meeting, start recording, ask a question or add a to-do from anywhere on your Mac.
+- **Shortcuts.** Use the same actions in your own shortcuts.
 - **Apple Intelligence.** Chat with Apple's own model, on your Mac.
 - **Apple Speech.** Turn speech into text, on your Mac.
 

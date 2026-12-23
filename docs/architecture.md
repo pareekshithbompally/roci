@@ -173,7 +173,8 @@ words what comes back.
 Traits the backend calls and the Mac app implements through UniFFI callback interfaces: `AppleOnDeviceModel`,
 `AppleSpeech`, `DocumentReader`, `CalendarSource`, `NotesStore`, `Notifier`, `AppLauncher`. Without one, the feature reports itself unavailable in
 `capabilities()`; the CLI runs with none. Spotlight, the menu bar, shortcuts and `roci://`
-links are the Mac app's own, on events and `api` calls (ADR 0011). Imported audio other than WAV is converted by the
+links are the Mac app's own, on events and `api` calls (ADR 0011). So are its actions in Spotlight and Shortcuts (`Platform/AppIntents`): each runs a link's `UrlAction` through
+`AppSession.perform`, `ShellViewModel.addTodo`, or (Siri's search, macOS 27) `showSearch`. Imported audio other than WAV is converted by the
 Mac app before it reaches `transcription` (core decodes WAV only).
 
 ## Identity and existing data

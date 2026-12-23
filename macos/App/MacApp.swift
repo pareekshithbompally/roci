@@ -1,4 +1,6 @@
+import AppIntents
 import Client
+import CoreSpotlight
 import Features
 import SwiftUI
 import UI
@@ -21,6 +23,8 @@ struct MacApp: App {
         _session = State(initialValue: session)
         // Before the first event, so an answer that launched the app reaches the backend.
         delegate.session = session
+        // The system's actions (Platform/AppIntents) run on this session.
+        AppDependencyManager.shared.add(dependency: session)
     }
 
     var body: some Scene {
@@ -33,6 +37,11 @@ struct MacApp: App {
                 .motionStill(ProcessInfo.processInfo.arguments.contains("--still"))
                 // The app's links (`<scheme>://…`) run in the open window rather than opening another.
                 .onOpenURL { session.open($0) }
+                // A meeting clicked in Spotlight.
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+                    Task { try? await session.perform(.meeting(id: id)) }
+                }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 // Coming forward lets Rust catch up with what changed outside (Hex's meetings).
                 .onChange(of: scenePhase) { _, phase in

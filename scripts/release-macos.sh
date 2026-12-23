@@ -117,6 +117,13 @@ CAR="$APP/Contents/Resources/Assets.car"
   || fail "Assets.car has no image named '$ICON_NAME' (CFBundleIconName)"
 echo "icon $ICON_NAME"
 
+step "App Intents"
+ACTIONS="$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
+[[ -f "$ACTIONS" ]] || fail "Metadata.appintents is missing: Spotlight and Shortcuts would show no actions"
+ACTION_COUNT="$(jq '.actions | length' "$ACTIONS")"
+[[ "$ACTION_COUNT" -gt 0 ]] || fail "Metadata.appintents lists no actions"
+echo "$ACTION_COUNT actions"
+
 step "Code signature"
 codesign --verify --deep --strict --verbose=2 "$APP"
 # Notarization wants every executable in the bundle on the hardened runtime, with a secure timestamp in a release.

@@ -85,6 +85,25 @@ import Testing
         #expect(model.page == .image(path: "assets/a.png"))
     }
 
+    /// A to-do added from Spotlight is trimmed and due on its day; a blank one isn't saved.
+    @Test func addedTodoIsTrimmedAndKeepsItsDay() async throws {
+        let client = MockClient()
+        let model = ShellViewModel(client: client, appName: "App")
+        let day = Date(unixMs: 10_000_000)
+        #expect(try await model.addTodo(text: "  Send the contract ", due: day))
+        #expect(try await !model.addTodo(text: "  ", due: nil))
+        let saved = try await client.listTodos(query: "", show: .open, meetingId: nil, limit: 10, offset: 0).items
+        #expect(saved.map(\.text) == ["Send the contract"])
+        #expect(saved.first?.due == TodoDue(day, hasTime: false))
+    }
+
+    /// Siri's search opens the palette on the words asked for.
+    @Test func searchOpensOnItsWords() {
+        let model = ShellViewModel(client: MockClient(), appName: "App")
+        model.showSearch(for: "pricing")
+        #expect(model.search?.query == "pricing")
+    }
+
     /// The app's links do their job in the shell.
     @Test func linksRunTheirActions() async {
         let client = MockClient.demo()

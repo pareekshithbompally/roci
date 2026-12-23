@@ -40,7 +40,7 @@ no change there, as long as the DMG keeps that name.
 | Runner | GitHub-hosted `xcode-27` (Apple silicon); the newest release Xcode on it, 26 or later. |
 | Build | Rust from `rust-toolchain.toml`, pinned XcodeGen, `scripts/build-llama-server.sh`, `scripts/build-xcframework.sh --release`. |
 | Signing | The Developer ID certificate in a temporary keychain, deleted at the end. |
-| `scripts/release-macos.sh` | Archive and Developer ID export (`macos/ExportOptions.plist`); checks bundle ID, name, version, minimum macOS, icon and the signature (every executable on the hardened runtime); the DMG; notarization; staple. |
+| `scripts/release-macos.sh` | Archive and Developer ID export (`macos/ExportOptions.plist`); checks bundle ID, name, version, minimum macOS, icon, App Intents (at least one action) and the signature (every executable on the hardened runtime); the DMG; notarization; staple. |
 | Hand-over | The DMG as the run's download (`actions/upload-artifact`, kept 7 days). The job can only read the repo; it creates no release. |
 
 Try it on a Mac without signing:

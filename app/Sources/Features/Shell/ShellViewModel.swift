@@ -484,8 +484,10 @@ public final class ShellViewModel {
     }
 
     /// Opens the ⌘K palette on the recent items and the commands.
-    public func showSearch() {
-        search = SearchViewModel(client: client, recents: history, commands: paletteCommands)
+    public func showSearch(for words: String = "") {
+        let palette = SearchViewModel(client: client, recents: history, commands: paletteCommands)
+        if !words.isEmpty { palette.query = words }
+        search = palette
     }
 
     public func closeSearch() {
@@ -572,6 +574,19 @@ public final class ShellViewModel {
                 linkFailure = String(localized: "That meeting isn’t in \(appName).")
             }
         }
+    }
+
+    /// Saves a to-do from outside the window, due on `due`'s day; false when `text` is blank.
+    public func addTodo(text: String, due: Date?) async throws -> Bool {
+        var draft = TodoDraft()
+        draft.text = text
+        if let due {
+            draft.hasDate = true
+            draft.date = due
+        }
+        guard draft.canSave else { return false }
+        try await client.saveTodo(draft.input(newId: UUID().uuidString))
+        return true
     }
 
     /// Starts a recording with the capture source from Settings › General, or stops the one running.

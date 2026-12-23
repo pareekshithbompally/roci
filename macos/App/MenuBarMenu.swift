@@ -6,7 +6,6 @@ import UI
 /// The menu bar item's menu, the old tray's: Rust lays out its rows (`MenuBarModel`), this draws them as native items.
 struct MenuBarMenu: View {
     let session: AppSession
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let shell = session.shell {
@@ -19,7 +18,7 @@ struct MenuBarMenu: View {
             }
         } else {
             // The backend is starting: the window and Quit still answer.
-            Button(String(localized: "Open \(session.identity.displayName)")) { open() }
+            Button(String(localized: "Open \(session.identity.displayName)")) { session.showWindow() }
             Divider()
             Button(String(localized: "Quit \(session.identity.displayName)")) { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
@@ -105,22 +104,18 @@ struct MenuBarMenu: View {
         case .pauseRecording, .resumeRecording: Task { await shell.togglePause() }
         case .startDictation, .stopDictation: session.run(.dictateAnywhere)
         case .activity(let item):
-            open()
+            session.showWindow()
             if item.actions.contains(.open) { Task { await shell.run(.open, on: item) } }
         case .agent, .manageAgents, .mcpServer:
-            open()
+            session.showWindow()
             shell.openSettings(.integrations)
         case .speechChoice(let model, _, _):
             Task { try? await shell.client.updateDefaultModels(.setTranscriptionModel(model)) }
         case .manageModels, .speechModel:
-            open()
+            session.showWindow()
             shell.openSettings(.providers)
-        case .newChat:
-            open()
-            session.run(.newChat)
-        case .search:
-            open()
-            session.run(.search)
+        case .newChat: session.run(.newChat)
+        case .search: session.run(.search)
         case .recentMeeting(let id, _):
             // The full transcript as Markdown, as the meeting page's Copy Transcript gives it.
             Task {
@@ -130,22 +125,10 @@ struct MenuBarMenu: View {
             }
         case .recentDictation(_, _, let text): Clipboard.copy(text)
         case .open, .upcomingMeetings, .upcomingMeeting, .recentMeetings, .recentDictations:
-            open()
-        case .settings:
-            open()
-            session.run(.openSettings)
+            session.showWindow()
+        case .settings: session.run(.openSettings)
         case .quit: NSApp.terminate(nil)
         case .noSpeechModels, .updates: break
-        }
-    }
-
-    /// Brings the window forward, opening it again when it was closed.
-    private func open() {
-        if AppSession.mainWindow != nil {
-            session.showWindow()
-        } else {
-            openWindow(id: MacApp.mainWindow)
-            NSApp.activate()
         }
     }
 }
