@@ -509,6 +509,46 @@ mod tests {
             .unwrap();
     }
 
+    // T5: a run is given a failed, quiet or unrelated run's words, or a later reply instead of the result.
+    #[test]
+    fn a_run_builds_on_the_last_result_of_its_own_kind() {
+        let store = open_test_store();
+        store
+            .write_now(|conn| {
+                let id = save_routine(conn, draft(Trigger::ByHand), 1)?;
+                let end = |occasion: Occasion, at: i64, end: RunEnd| -> Result<RunId> {
+                    let run = queue_run(conn, &id, &occasion, at)?.unwrap();
+                    finish_run(conn, &run, &end, at)?;
+                    Ok(run)
+                };
+                let said = |line: &str| RunEnd::Done(Some(line.into()));
+                let first = end(Occasion::At(1), 1, said("2 late"))?;
+                save_chat_row(conn, "chat", &first, 1);
+                for (seq, text) in [(1, "The result"), (3, "Later chat")] {
+                    conn.execute(
+                        "INSERT INTO chat_messages (id, chat_id, seq, role, text, created_at) VALUES (?1, 'chat', ?2, 'model', ?1, 1)",
+                        params![text, seq],
+                    )?;
+                }
+                end(Occasion::At(2), 2, RunEnd::Done(None))?;
+                end(Occasion::At(3), 3, RunEnd::Failed("internal".into()))?;
+                end(Occasion::Event("weekly@10".into()), 4, said("Weekly brief"))?;
+                end(Occasion::Event("other@11".into()), 5, said("Other brief"))?;
+
+                let find = |occasion: Occasion| -> Result<Option<LastResult>> {
+                    let run = queue_run(conn, &id, &occasion, 9)?.unwrap();
+                    find_last_result(conn, &get_run(conn, &run)?)
+                };
+                let last = find(Occasion::At(9))?.unwrap();
+                assert_eq!((last.headline.as_str(), last.text.as_deref()), ("2 late", Some("The result")));
+                let brief = find(Occasion::Event("weekly@99".into()))?.unwrap();
+                assert_eq!((brief.headline.as_str(), brief.text), ("Weekly brief", None));
+                assert!(find(Occasion::Meeting("m".into()))?.is_none());
+                Ok(())
+            })
+            .unwrap();
+    }
+
     // T4: a result leaves the Agenda while something in it still waits for the user.
     #[test]
     fn a_result_stays_new_until_it_is_seen_and_answered() {

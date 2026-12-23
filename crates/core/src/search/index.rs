@@ -8,6 +8,7 @@ use crate::Result;
 use crate::library::assets::{DOCUMENT, FILE_NAME};
 use crate::meetings::notes::list_note_lines;
 use crate::meetings::records::get_summary;
+use crate::sessions::chats::RUN_TASK_KEY;
 use crate::sessions::items::ItemKind;
 use crate::store::schema::PICTURE_PIECE;
 
@@ -258,13 +259,16 @@ pub fn read_meeting_text(conn: &Connection, id: &str) -> Result<Option<MeetingTe
     }))
 }
 
-/// The chat's messages in order; `None` when it doesn't exist.
+/// The chat's messages in order, the title standing in for what a routine's run was told; `None` when it doesn't exist.
 pub fn read_chat_lines(conn: &Connection, id: &str) -> Result<Option<Vec<ChatLine>>> {
     if !ItemKind::Chat.exists(conn, id)? {
         return Ok(None);
     }
     let lines = conn
-        .prepare("SELECT role, text FROM chat_messages WHERE chat_id = ?1 ORDER BY seq")?
+        .prepare(&format!(
+            "SELECT m.role, CASE WHEN json_extract(m.data, '$.metadata.{RUN_TASK_KEY}') THEN c.title ELSE m.text END
+             FROM chat_messages m JOIN chats c ON c.id = m.chat_id WHERE m.chat_id = ?1 ORDER BY m.seq"
+        ))?
         .query_map([id], |row| {
             Ok(ChatLine {
                 from_user: row.get::<_, String>(0)? == "user",
@@ -736,6 +740,27 @@ mod tests {
                     )
                     .unwrap();
                 assert_eq!(start, 5, "an unchanged piece still takes its new position");
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    // T1: search matches the instructions a routine's run was given, not what it found.
+    #[test]
+    fn a_runs_instructions_are_not_indexed() {
+        let store = open_test_store();
+        store
+            .write_now(|conn| {
+                conn.execute_batch(
+                    r#"INSERT INTO chats (id, title, created_at, last_message_at) VALUES ('c1', 'Morning Plan', 1, 1);
+                     INSERT INTO chat_messages (id, chat_id, seq, role, text, data, created_at) VALUES
+                        ('a', 'c1', 0, 'user', 'the skill', '{"parts":[],"metadata":{"runTask":true}}', 1),
+                        ('b', 'c1', 1, 'model', 'the result', NULL, 1),
+                        ('c', 'c1', 2, 'user', 'a reply', '{"parts":[],"metadata":{}}', 1);"#,
+                )?;
+                let lines = read_chat_lines(conn, "c1")?.unwrap();
+                let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+                assert_eq!(texts, ["Morning Plan", "the result", "a reply"]);
                 Ok(())
             })
             .unwrap();

@@ -318,13 +318,18 @@ impl Backend {
 
     /// Asks the model for the run's result, in the run's chat.
     async fn answer_run(&self, run: &Run, stop: &CancelToken) -> ApiResult<RunEnd> {
-        let id = run.routine_id.clone();
-        let (routine, skill) = self
+        let asked = run.clone();
+        let (routine, skill, last) = self
             .store()
             .read_blocking(move |conn| {
-                let routine = routines::get_routine(conn, &id)?;
+                let routine = routines::get_routine(conn, &asked.routine_id)?;
                 let skill = get_skill(conn, &routine.skill_id)?;
-                Ok((routine, skill))
+                // A help, not a need: the run goes on without it.
+                let last = runs::find_last_result(conn, &asked).unwrap_or_else(|error| {
+                    tracing::warn!("routines: the last result wasn't read: {error}");
+                    None
+                });
+                Ok((routine, skill, last))
             })
             .await?;
         let missing = tokio::select! {
@@ -349,7 +354,13 @@ impl Backend {
         };
         let input = ChatInput {
             session_id: run.chat_id.as_ref().map(ToString::to_string),
-            text: make_run_task(&skill.body, routine.request.as_deref(), started_by.as_deref()),
+            text: make_run_task(
+                &skill.body,
+                routine.request.as_deref(),
+                last.as_ref(),
+                started_by.as_deref(),
+                &TimeZone::system(),
+            ),
             meeting_id: run.meeting_id.as_ref().map(ToString::to_string),
             mentioned_meeting_ids: run.meeting_id.iter().map(ToString::to_string).collect(),
             ..ChatInput::default()

@@ -200,6 +200,8 @@ struct Input {
     skill_description: Option<String>,
     skill_instructions: Option<String>,
     request: Option<String>,
+    /// An update leaves the routine without a request.
+    clear_request: bool,
     tools: Option<Vec<String>>,
     on: Option<bool>,
 }
@@ -471,7 +473,7 @@ impl RoutineTool {
             }
         }
         routine.name = input.name.unwrap_or(routine.name);
-        routine.request = input.request.or(routine.request);
+        routine.request = input.request.or(routine.request.filter(|_| !input.clear_request));
         routine.enabled = input.on.unwrap_or(routine.enabled);
         if routine == original {
             return Ok(fail("Nothing would change. Give what should be different."));
@@ -577,7 +579,8 @@ impl AgentTool for RoutineTool {
                 "skill": { "type": "string", "minLength": 1, "description": "The skill it runs: an existing one's name, or a new one's with skill_instructions." },
                 "skill_description": { "type": "string", "maxLength": MAX_SKILL_DESCRIPTION_CHARS, "description": "A new skill: what it does, then when to use it." },
                 "skill_instructions": { "type": "string", "minLength": 1, "maxLength": MAX_SKILL_BODY_CHARS, "description": "A new skill: the whole document in Markdown." },
-                "request": { "type": "string", "maxLength": MAX_REQUEST_CHARS, "description": "Anything this routine adds to the skill, e.g. \"Focus on Project Atlas\"." },
+                "request": { "type": "string", "maxLength": MAX_REQUEST_CHARS, "description": "Anything this routine adds to the skill, e.g. \"Focus on Project Atlas\". On update it replaces the whole text: read the routine first, keep what still holds and rewrite it as one short text." },
+                "clear_request": { "type": "boolean", "description": "update: true removes the request." },
                 "tools": { "type": "array", "items": { "type": "string" }, "description": "The tools it may use, by the names listed; on update, the whole list." },
                 "on": { "type": "boolean", "description": "Whether it is on. A new one is on unless the user says otherwise." }
             },
@@ -614,6 +617,7 @@ impl AgentTool for RoutineTool {
                 skill_description: args.read_text_max("skill_description", MAX_SKILL_DESCRIPTION_CHARS),
                 skill_instructions: args.read_text_max("skill_instructions", MAX_SKILL_BODY_CHARS),
                 request: args.read_text_max("request", MAX_REQUEST_CHARS),
+                clear_request: args.read_bool("clear_request") == Some(true),
                 tools: read_names(&args, "tools"),
                 on: args.read_bool("on"),
             };
@@ -703,5 +707,44 @@ mod tests {
         let refused = run_tool(&tool, call, &context, "c").await;
         assert!(refused.is_error && refused.content.contains("Linear/create_issue"));
         assert!(approval.asked.lock().is_empty());
+    }
+
+    // T2: a correction can't be taken back, or an older card writes over a newer one.
+    #[tokio::test]
+    async fn a_request_is_replaced_and_removed_and_an_older_card_is_refused() {
+        let data = open_test_data();
+        let choices = ["roci_knowledge", "roci_todo", "apple_calendar"].map(|key| RoutineToolChoice {
+            key: key.into(),
+            available: true,
+        });
+        let tool = RoutineTool::new(data.clone(), choices.to_vec());
+        let (context, approval) = chat_context();
+        let propose = async |change: Value| {
+            let mut call = json!({ "action": "update", "routine": "Morning Plan" });
+            call.as_object_mut()
+                .unwrap()
+                .extend(change.as_object().unwrap().clone());
+            run_tool(&tool, call, &context, "c").await;
+            let Some(Proposal::Routine(change)) = approval.asked.lock().pop() else {
+                panic!("a routine proposal");
+            };
+            change
+        };
+        let read = || {
+            let all = data.store.write_now(|conn| list_routines(conn)).unwrap();
+            all.into_iter()
+                .find(|routine| routine.name == "Morning Plan")
+                .unwrap()
+                .request
+        };
+        let older = propose(json!({ "request": "Skip the gym" })).await;
+        let change = propose(json!({ "request": "Skip personal to-dos" })).await;
+        commit_routine_change(&data.store, &change).await.unwrap().unwrap();
+        assert!(commit_routine_change(&data.store, &older).await.unwrap().is_err());
+        assert_eq!(read().as_deref(), Some("Skip personal to-dos"));
+
+        let removal = propose(json!({ "clear_request": true })).await;
+        commit_routine_change(&data.store, &removal).await.unwrap().unwrap();
+        assert_eq!(read(), None);
     }
 }

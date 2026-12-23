@@ -17,6 +17,9 @@ const MAX_ATTEMPTS: u32 = 2;
 /// Why a run cut off twice failed; the app words it.
 pub const INTERRUPTED: &str = "interrupted";
 
+/// Most characters of a last result a run is given.
+pub const MAX_LAST_RESULT_CHARS: u32 = 4_000;
+
 /// What set a run off; a routine runs once for each.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Occasion {
@@ -56,6 +59,22 @@ impl Occasion {
         match self {
             Self::Meeting(id) => Some(id),
             _ => None,
+        }
+    }
+
+    /// The earlier runs this one builds on, as SQL over `r.occasion` and `?3`, and that value; None: it stands alone.
+    fn match_earlier(&self) -> Option<(&'static str, String)> {
+        match self {
+            Self::At(_) | Self::Manual(_) => Some((
+                "substr(r.occasion, 1, 3) = 'at:' OR substr(r.occasion, 1, 7) = ?3",
+                "manual:".into(),
+            )),
+            // A recurring event's occurrences share its id.
+            Self::Event(occurrence) => {
+                let (event, _) = occurrence.rsplit_once('@')?;
+                Some(("substr(r.occasion, 1, length(?3)) = ?3", format!("event:{event}@")))
+            }
+            Self::Meeting(_) => None,
         }
     }
 }
@@ -218,6 +237,42 @@ pub fn find_message_run(conn: &Connection, id: &str) -> Result<Option<Run>> {
         [id],
     )?
     .pop())
+}
+
+/// What a routine last had to say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastResult {
+    pub finished_at: i64,
+    pub headline: String,
+    /// The start of its answer, at most `MAX_LAST_RESULT_CHARS`; None once its chat was deleted.
+    pub text: Option<String>,
+}
+
+/// The newest result before `run` that it builds on; runs that failed, stopped or had nothing to report are passed over.
+pub fn find_last_result(conn: &Connection, run: &Run) -> Result<Option<LastResult>> {
+    let Some((earlier, value)) = Occasion::from_key(&run.occasion).and_then(|occasion| occasion.match_earlier()) else {
+        return Ok(None);
+    };
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT r.finished_at, r.headline,
+                        (SELECT substr(m.text, 1, ?4) FROM chats c JOIN chat_messages m ON m.chat_id = c.id
+                         WHERE c.run_id = r.id AND m.role = 'model' ORDER BY m.seq LIMIT 1)
+                 FROM runs r
+                 WHERE r.routine_id = ?1 AND r.created_at < ?2 AND r.status = 'done' AND r.headline IS NOT NULL AND ({earlier})
+                 ORDER BY r.created_at DESC, r.id DESC LIMIT 1"
+            ),
+            params![run.routine_id, run.created_at, value, MAX_LAST_RESULT_CHARS],
+            |row| {
+                Ok(LastResult {
+                    finished_at: row.get(0)?,
+                    headline: row.get(1)?,
+                    text: row.get(2)?,
+                })
+            },
+        )
+        .optional()?)
 }
 
 /// What a routine's runs say of it now.

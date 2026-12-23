@@ -116,7 +116,8 @@ saved entry alone.
 the oldest queued run when nothing records, and sleeps until the next deadline or an event. `answer_run` waits for the
 connected apps the routine needs, then `stream_run` asks the question as any chat does, with a `RunReply`: only the
 granted tools, the ones set to Ask Me wrapped in `HeldTool`, the tool-call limit, and the day's cost. The reply's first
-line gives the run's headline; none means nothing to report. The run's end is saved, sent as `RunChanged`, and told in a
+line gives the run's headline; none means nothing to report. What a run is told (`make_run_task`) is its skill, the
+routine's request, the last result it builds on (`runs::find_last_result`) and what started it; search leaves it out. The run's end is saved, sent as `RunChanged`, and told in a
 notification as the routine says (`notices::make_run_notice`), which opens the result.
 A result is its chat (`Chat.run`): the chat list shows it only once the user replies. `list_routines` pages and filters in
 `api::routines`, which gives each routine its one status.

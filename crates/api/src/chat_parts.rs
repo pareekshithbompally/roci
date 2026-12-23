@@ -8,7 +8,7 @@ use roci_ai::tools::{AppleResult, ToolMedia, ToolResultMeta};
 use roci_core::knowledge::EntityHit;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::routines::runs::Run;
-use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow};
+use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow, RUN_TASK_KEY};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -18,9 +18,6 @@ use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pret
 
 /// What a tool call stopped before it finished is saved with: the model reads it on the next turn.
 pub(crate) const STOPPED_TOOL_TEXT: &str = "Stopped before it finished.";
-
-/// In a message's metadata: a routine's run was told it; the user never wrote it.
-pub(crate) const RUN_TASK_KEY: &str = "runTask";
 
 /// A message as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]

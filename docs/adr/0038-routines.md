@@ -14,9 +14,11 @@ Everything the app did waited for someone to start it. Work that repeats (follow
 - Changes to to-dos, memory, the calendar and notes always wait for the user, as in chat. A run can't make or change skills, routines or settings.
 - Every run keeps to three limits: tool calls, minutes, and what all runs may cost in a day. Calls with no known price aren't counted.
 - Deleting a routine deletes its runs and their chats. A chat the user replied in stays, as their own.
+- A run is told the routine's last result, looked up from that run's chat and never copied: a schedule or Run Now builds on the last one, a meeting brief on the last for the same calendar event, and a meeting's follow-up on none. A correction in a result's chat becomes a proposed change to the routine's request, never to its skill (2026-12-23).
 - `roci_routine` drafts, changes and reads routines in chat; nothing is saved without its card. Try It saves the draft turned off and runs it once.
 
 ## Consequences
 - Routines run only while the app is open and the Mac is awake. There is no background service: a second process would write the same database and need its own permissions. Open at Login is offered once.
 - On-device chat models run in llama-server, a process of its own, so a run and a chat share it in turn; the GPU turns in `core::models` don't order them.
+- A wrong result can mislead the next run; it is told to check it with its tools.
 - An allowed tool that sends data out could be misled by something the run read. That is why Ask Me is the default for connected apps.

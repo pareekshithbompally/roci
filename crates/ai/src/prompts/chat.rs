@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::chat_ending::{ChatEnding, make_chat_ending};
 use super::join_present;
 use super::routines::RUN_RULES;
+use crate::tools::routine::ROUTINE_TOOL;
 use crate::tools::skill::SKILL_TOOL;
 use crate::tools::tool_search::TOOL_SEARCH_TOOL;
 
@@ -100,6 +101,8 @@ pub struct ChatPromptOptions<'a> {
     pub ending: ChatEnding,
     /// The reply is a routine's run: nobody is there, and it ends with a headline instead of `ending`.
     pub is_run: bool,
+    /// The routine whose result this chat is, when the user replies in it.
+    pub result_of: Option<&'a str>,
 }
 
 /// Each modality as the prompt names it; embeddings aren't something a chat reads or writes.
@@ -319,6 +322,14 @@ fn make_skills_section(tools: &ChatToolset, skills: &[SkillLine]) -> Option<Stri
     ))
 }
 
+/// In a routine's result: a correction meant for every run is proposed as a change to the routine.
+fn make_result_section(tools: &ChatToolset, routine: Option<&str>) -> Option<String> {
+    let routine = routine.filter(|_| tools.routines)?;
+    Some(format!(
+        "This chat\nIt is a result of the user's routine \"{routine}\", which the app ran by itself. When the user corrects something that should hold for every run, answer, then `{ROUTINE_TOOL}` read that routine and update its request. A question or a change for this result alone stays in this chat. If you can't tell which they mean, ask."
+    ))
+}
+
 /// A string's length as JavaScript counts it (UTF-16 units), which the file notes state.
 fn count_utf16(text: &str) -> usize {
     text.encode_utf16().count()
@@ -370,6 +381,7 @@ pub fn make_chat_system_prompt(options: &ChatPromptOptions<'_>) -> String {
             Some(make_answer_style(personalization)),
             Some(make_rules(options.tools)),
             make_skills_section(options.tools, options.skills),
+            make_result_section(options.tools, options.result_of),
             make_personalization_sections(personalization, PersonalizationScope::Chat, options.tools.meetings),
             if options.is_run {
                 Some(RUN_RULES.to_string())

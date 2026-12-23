@@ -86,6 +86,9 @@ pub struct ChatMessagePage {
 pub(crate) const REPLIED: &str =
     "(SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id AND m.role = 'user') > 1";
 
+/// In a message's metadata: a routine's run was told it; the user never wrote it.
+pub const RUN_TASK_KEY: &str = "runTask";
+
 /// The columns a message is read from, in `read_message_row`'s order.
 const MESSAGE_COLUMNS: &str = "id, seq, role, text, provider, model, data, created_at";
 

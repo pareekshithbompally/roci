@@ -146,6 +146,7 @@ mod tests {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
             is_run: false,
+            result_of: None,
             tools: &all,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Image, Modality::Pdf],
@@ -161,6 +162,7 @@ mod tests {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
             is_run: false,
+            result_of: None,
             tools: &NO_TOOLS,
             modalities: &ChatModalities {
                 input: vec![Modality::Text],
@@ -187,6 +189,7 @@ mod tests {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
             is_run: false,
+            result_of: None,
             tools: &web,
             modalities: &ChatModalities {
                 input: vec![Modality::Text, Modality::Audio, Modality::Video],

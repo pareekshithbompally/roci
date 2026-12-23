@@ -52,8 +52,9 @@ use roci_core::models::registry::sources::get_provider_title;
 use roci_core::models::registry::sources::{ON_DEVICE_PROVIDER, ResolvedModel, is_local_provider};
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::usage::{UsageCall, log_usage};
+use roci_core::routines::runs::find_chat_run;
 use roci_core::routines::{RunId, ToolGrants};
-use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput};
+use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput, RUN_TASK_KEY};
 use roci_core::sessions::items::count_items;
 use roci_core::sessions::{self, SessionId};
 use roci_core::settings::default_models::read_default_models;
@@ -64,9 +65,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use crate::chat_attachments::MAX_ATTACHMENTS;
-use crate::chat_parts::{
-    ChatMessageView, RUN_TASK_KEY, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data,
-};
+use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
 use crate::chat_tools::{WEB_SEARCH_TOOL, choose_tools, read_tool_choices};
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
@@ -374,6 +373,7 @@ impl Backend {
         settings: &SettingValues,
         model: PromptModel,
         run: Option<&RunReply>,
+        result_of: Option<&str>,
         sender: mpsc::Sender<ChatEvent>,
     ) -> ApiResult<ReplyPrompt> {
         let saved = read_personalization(settings);
@@ -407,12 +407,20 @@ impl Backend {
             app_name: &self.inner.app_name,
             ending: read_chat_ending(settings),
             is_run: run.is_some(),
+            result_of,
         });
         Ok(ReplyPrompt {
             system_prompt,
             tools,
             mcp_settings,
         })
+    }
+
+    /// The routine whose result chat `id` is; None for the user's own chats.
+    async fn find_result_routine(&self, id: &str) -> ApiResult<Option<String>> {
+        let id = SessionId(id.to_owned());
+        let run = self.store().read_blocking(move |conn| find_chat_run(conn, &id)).await?;
+        Ok(run.map(|run| run.routine_name))
     }
 
     /// Personalization › Full System Prompt: what a new chat's model is sent (a text model's while none is chosen).
@@ -439,7 +447,7 @@ impl Backend {
         // Nothing runs here, so nothing reads the tools' approvals.
         let (unread, _) = mpsc::channel(1);
         Ok(self
-            .build_reply_prompt(&next.settings, model, None, unread)
+            .build_reply_prompt(&next.settings, model, None, None, unread)
             .await?
             .system_prompt)
     }
@@ -794,12 +802,16 @@ impl Backend {
             takes_tools: chosen.takes_tools,
             web_search: chosen.web_search,
         };
+        let result_of = match run {
+            Some(_) => None,
+            None => self.find_result_routine(&chat.id).await?,
+        };
         let ReplyPrompt {
             system_prompt,
             tools,
             mcp_settings,
         } = self
-            .build_reply_prompt(&settings, model, run.as_ref(), sender.clone())
+            .build_reply_prompt(&settings, model, run.as_ref(), result_of.as_deref(), sender.clone())
             .await?;
         let parts = Arc::new(Mutex::new(PartsBuilder::new(&tools)));
         let approval: Arc<dyn Approval> = Arc::new(ReplyApproval::new(self.inner.declined_memories.clone()));

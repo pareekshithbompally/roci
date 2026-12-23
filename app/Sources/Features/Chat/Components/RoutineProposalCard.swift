@@ -43,7 +43,9 @@ struct RoutineProposalCard: View {
             CardFact(RoutinesCopy.skill, change.skillName)
             if skill != nil { Button(RoutinesCopy.showSkill) { isReading = true }.buttonStyle(.link) }
         }
-        if let request = change.routine.request { CardFact(RoutinesCopy.alsoTold, request) }
+        if change.routine.request != nil || change.original?.request != nil {
+            fact(RoutinesCopy.alsoTold) { $0.request ?? String(localized: "nothing") }
+        }
         fact(RoutinesCopy.uses) { RoutinesCopy.uses($0.tools) }
         if isWaiting, proposal.action == .create, tried == nil, let onTry {
             HStack {
