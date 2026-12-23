@@ -5,39 +5,63 @@ import Testing
 
 @MainActor
 struct SidePaneTests {
-    /// Every pane is one width for its window; only an artifact has a range, up to three quarters less the sidebar.
+    /// Every pane opens at one width for its window and drags; the page beside it keeps its room.
     @Test(
-        arguments: [(900, 320, 675), (1200, 400, 900), (1440, 480, 1080), (2560, 480, 1920)]
-            as [(CGFloat, CGFloat, CGFloat)])
-    func aWindowGivesThePaneItsWidth(window: CGFloat, fixed: CGFloat, widest: CGFloat) {
-        let pane = PaneWidth(window: window)
-        #expect(pane.min == fixed && pane.ideal == fixed && pane.max == fixed)
-        let artifact = PaneWidth(window: window, sidebar: 0, dragged: nil)
-        #expect(artifact.ideal == fixed && artifact.max == widest)
-        #expect(PaneWidth(window: window, sidebar: 260, dragged: 5000).ideal == widest - 260)
+        arguments: [(900, 320, 332, 675), (1200, 400, 632, 900), (1440, 480, 872, 1080), (2560, 480, 1992, 1920)]
+            as [(CGFloat, CGFloat, CGFloat, CGFloat)])
+    func aWindowGivesThePaneItsRange(window: CGFloat, first: CGFloat, widest: CGFloat, artifact: CGFloat) {
+        for (pane, most) in [(SurfacePane.ask, widest), (.form, widest), (.artifacts, artifact)] {
+            let width = PaneWidth(pane, window: window, sidebar: 0, dragged: nil)
+            #expect(width.min == 320 && width.ideal == first && width.max == most)
+        }
+        #expect(PaneWidth(.artifacts, window: window, sidebar: 260, dragged: 5000).ideal == max(artifact - 260, first))
     }
 
-    /// Where an artifact was dragged is kept after a relaunch; a smaller window only holds it, and no other pane sets it.
-    @Test func anArtifactsDraggedWidthIsRemembered() throws {
+    /// Where a pane was dragged is kept after a relaunch, Ask's and a form's as one; a smaller window only holds it.
+    @Test func theDraggedWidthIsRemembered() throws {
         let suite = "SidePaneTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let pane = SidePane(defaults: defaults)
         pane.windowResized(to: 1440)
-        pane.offer([.ask, .artifacts])
+        pane.offer([.artifacts])
         pane.show(.artifacts)
         pane.resized(to: 900)
+        pane.offer([.ask, .form])
         pane.show(.ask)
-        pane.resized(to: 400)
-        #expect(pane.width.max == 480)
+        pane.resized(to: 700)
+        // Dragged back to the width it opened at.
+        pane.resized(to: 480)
+        pane.windowResized(to: 1440)
+        #expect(pane.width.ideal == 480)
+        pane.resized(to: 700)
         let relaunched = SidePane(defaults: defaults)
-        relaunched.windowResized(to: 1000)
+        relaunched.windowResized(to: 1200)
+        relaunched.offer([.form])
+        relaunched.show(.form)
+        #expect(relaunched.width.ideal == 632)
+        relaunched.resized(to: 632)
+        relaunched.windowResized(to: 1440)
+        #expect(relaunched.width.ideal == 700)
         relaunched.offer([.artifacts])
         relaunched.show(.artifacts)
-        #expect(relaunched.width.ideal == 750)
-        relaunched.resized(to: 750)
-        relaunched.windowResized(to: 1440)
         #expect(relaunched.width.ideal == 900)
+    }
+
+    /// A pane never dragged and squeezed by a smaller window opens at its usual width again.
+    @Test func aSmallerWindowIsNotADrag() throws {
+        let suite = "SidePaneTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let pane = SidePane(defaults: defaults)
+        pane.windowResized(to: 1440)
+        pane.offer([.ask])
+        pane.show(.ask)
+        pane.resized(to: 480)
+        pane.windowResized(to: 900)
+        pane.resized(to: 332)
+        pane.windowResized(to: 1440)
+        #expect(pane.width.ideal == 480)
     }
 
     /// Dragged open from the window's edge, the page's pane shows; a page with none refuses, so no empty pane stays.

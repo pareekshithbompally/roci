@@ -97,7 +97,7 @@ private struct ToolRow {
         name = tool.name
         change = .mcp(key: tool.key)
         isOn = tool.on
-        detail = tool.writes ? String(localized: "Writes") : nil
+        detail = tool.writes ? ToolWords.writes : nil
     }
 }
 
@@ -107,20 +107,29 @@ private struct ToolGroup {
     let symbol: String
     let tools: [ToolRow]
 
+    init(name: String, symbol: String, tools: [ToolRow]) {
+        self.name = name
+        self.symbol = symbol
+        self.tools = tools
+    }
+
+    init(_ family: ToolFamily, tools: [ToolRow]) {
+        self.init(name: family.name, symbol: family.symbol, tools: tools)
+    }
+
     var usable: [ToolRow] { tools.filter(\.isUsable) }
     /// On while any of its tools is.
     var isOn: Bool { tools.contains { $0.isUsable && $0.isOn } }
 
     var state: String {
-        let on = usable.count(where: \.isOn)
-        return on == 0 ? String(localized: "Off") : String(localized: "\(on) of \(tools.count) on")
+        ToolWords.state(on: usable.count(where: \.isOn), of: tools.count)
     }
 
     /// Roci's own, by what they do.
     static func builtIn(_ menu: ChatToolsMenu) -> [ToolGroup] {
         [
             ToolGroup(
-                name: "Roci", symbol: "square.grid.2x2",
+                .roci,
                 tools: [
                     ToolRow(ToolWords.name("roci_knowledge"), .builtIn(.meetingTools), menu.meetings),
                     ToolRow(ToolWords.name("roci_todo"), .builtIn(.todos), menu.todos),
@@ -129,7 +138,7 @@ private struct ToolGroup {
                     ToolRow(ToolWords.name("roci_skill"), .builtIn(.skills), menu.skills),
                 ]),
             ToolGroup(
-                name: String(localized: "Create"), symbol: "wand.and.stars",
+                .create,
                 tools: [
                     ToolRow(images: menu.imageGeneration),
                     ToolRow(ToolWords.name("roci_audio"), .builtIn(.audioGeneration), menu.audioGeneration),
@@ -137,7 +146,7 @@ private struct ToolGroup {
                     ToolRow(ToolWords.name("roci_artifact"), .builtIn(.artifacts), menu.artifacts),
                 ]),
             ToolGroup(
-                name: String(localized: "Apple Apps"), symbol: "apple.logo",
+                .apple,
                 tools: [
                     ToolRow(ToolWords.name("apple_notes"), .builtIn(.appleNotes), menu.appleNotes),
                     ToolRow(ToolWords.name("apple_calendar"), .builtIn(.appleCalendar), menu.appleCalendar),

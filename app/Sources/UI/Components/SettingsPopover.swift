@@ -10,7 +10,7 @@ public struct SettingsPopover<Panel: View>: View {
 
     /// `title`: the setting, for VoiceOver.
     public init(
-        _ title: String, value: String, onClose: @escaping () -> Void, @ViewBuilder panel: @escaping () -> Panel
+        _ title: String, value: String, onClose: @escaping () -> Void = {}, @ViewBuilder panel: @escaping () -> Panel
     ) {
         self.title = title
         self.value = value

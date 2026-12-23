@@ -19,25 +19,20 @@ public struct PaneBar: Equatable {
     }
 }
 
-/// The side pane's width, the one rule: a fixed share of the window, or for an artifact a range to drag in.
+/// The side pane's width, the one rule: a range to drag in, opening where it was `dragged`, else at its share of the window.
 struct PaneWidth: Equatable {
     let min: CGFloat
     let ideal: CGFloat
     let max: CGFloat
 
-    /// Every pane but an artifact's: one width for its window.
-    init(window: CGFloat) {
-        let share = (window * Layout.paneShare).rounded()
-        ideal = Swift.min(Swift.max(share, Layout.paneWidths.lowerBound), Layout.paneWidths.upperBound)
-        (min, max) = (ideal, ideal)
-    }
-
-    /// An artifact's: up to its share of the window less the sidebar, so the chat keeps the rest; opens where it was `dragged`.
-    init(window: CGFloat, sidebar: CGFloat, dragged: CGFloat?) {
-        let fixed = PaneWidth(window: window).ideal
-        min = Layout.paneWidths.lowerBound
-        max = Swift.max((window * Layout.artifactPaneMaxShare - sidebar).rounded(.down), min)
-        ideal = Swift.min(Swift.max(dragged ?? fixed, min), max)
+    /// The page beside it keeps the room it needs: a quarter of the window for an artifact's chat, a dock's for any other.
+    init(_ pane: SurfacePane?, window: CGFloat, sidebar: CGFloat, dragged: CGFloat?) {
+        let widths = Layout.paneWidths
+        let first = Swift.min(Swift.max((window * Layout.paneShare).rounded(), widths.lowerBound), widths.upperBound)
+        let page = pane == .artifacts ? window * Layout.artifactChatShare : Layout.pageMinWidth
+        min = widths.lowerBound
+        max = Swift.max((window - sidebar - page).rounded(.down), first)
+        ideal = Swift.min(Swift.max(dragged ?? first, min), max)
     }
 }
 
@@ -48,14 +43,15 @@ public final class SidePane {
     public private(set) var offered: Set<SurfacePane> = []
     /// What is drawn: what is shown, and what was while the pane slides shut.
     private(set) var drawn: SurfacePane?
-    /// How wide it is: one width for the window, or for an artifact a range the person drags in.
-    private(set) var width = PaneWidth(window: Layout.windowWidth)
+    /// How wide it opens, and the range the person drags it in.
+    private(set) var width = PaneWidth(nil, window: Layout.windowWidth, sidebar: .zero, dragged: nil)
     /// Counts drags refused on a page with no pane; the host reads it, as only a redraw makes macOS shut the pane again.
     private(set) var refusals = 0
-    private static let widthKey = "sidePaneWidth"
     private let defaults: UserDefaults
     @ObservationIgnored private var windowWidth = Layout.windowWidth
     @ObservationIgnored private var sidebarWidth: CGFloat = 0
+    /// The width it last stood at, dragged there or not.
+    @ObservationIgnored private var standing: CGFloat = 0
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -69,11 +65,13 @@ public final class SidePane {
         fitWidth()
     }
 
-    /// The pane now stands at `newWidth`: an artifact's is kept, unless it is only held there by a smaller window.
+    /// The pane now stands at `newWidth`, which is kept unless a smaller window only holds it there.
     func resized(to newWidth: CGFloat) {
-        guard isShowing, shown == .artifacts, newWidth != width.ideal else { return }
-        if let draggedWidth, draggedWidth > width.max, newWidth >= width.max { return }
-        defaults.set(Double(newWidth), forKey: Self.widthKey)
+        guard isShowing else { return }
+        let wasWider = max(draggedWidth ?? .zero, standing) > width.max
+        standing = newWidth
+        guard newWidth != draggedWidth ?? width.ideal, !(wasWider && newWidth >= width.max) else { return }
+        defaults.set(Double(newWidth), forKey: widthKey)
     }
 
     /// macOS opened or shut the pane, as when the person drags its divider from or to the window's edge.
@@ -100,15 +98,15 @@ public final class SidePane {
         fitWidth()
     }
 
+    /// An artifact is a page to read and keeps a width of its own; Ask and every form share one.
+    private var widthKey: String { drawn == .artifacts ? "sidePaneWidth" : "sidePaneFormWidth" }
+
     private var draggedWidth: CGFloat? {
-        (defaults.object(forKey: Self.widthKey) as? Double).map { CGFloat($0) }
+        (defaults.object(forKey: widthKey) as? Double).map { CGFloat($0) }
     }
 
     private func fitWidth() {
-        let fitted =
-            drawn == .artifacts
-            ? PaneWidth(window: windowWidth, sidebar: sidebarWidth, dragged: draggedWidth)
-            : PaneWidth(window: windowWidth)
+        let fitted = PaneWidth(drawn, window: windowWidth, sidebar: sidebarWidth, dragged: draggedWidth)
         if fitted != width { width = fitted }
     }
 

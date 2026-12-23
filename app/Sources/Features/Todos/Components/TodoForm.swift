@@ -11,53 +11,44 @@ struct TodoForm: View {
     @FocusState private var titleFocused: Bool
 
     var body: some View {
-        VStack(spacing: .zero) {
-            Form {
-                Section {
-                    TextField(TodosCopy.titleField, text: $draft.text, prompt: Text(TodosCopy.titleField))
-                        .labelsHidden()
-                        .focused($titleFocused)
-                        .onSubmit(onSave)
+        PaneForm(
+            action: draft.isNew ? TodosCopy.add : TodosCopy.save, canSubmit: draft.canSave && !isSaving,
+            onSubmit: onSave
+        ) {
+            Section {
+                TextField(TodosCopy.titleField, text: $draft.text, prompt: Text(TodosCopy.titleField))
+                    .labelsHidden()
+                    .focused($titleFocused)
+                    .onSubmit(onSave)
+            }
+            Section {
+                Toggle(isOn: $draft.hasDate.animation(Motion.standard)) {
+                    Label(TodosCopy.date, systemImage: "calendar")
                 }
-                Section {
-                    Toggle(isOn: $draft.hasDate.animation(Motion.standard)) {
-                        Label(TodosCopy.date, systemImage: "calendar")
-                    }
-                    if draft.hasDate {
-                        DatePicker(TodosCopy.date, selection: $draft.date, displayedComponents: .date)
-                    }
-                    Toggle(isOn: $draft.hasTime.animation(Motion.standard)) {
-                        Label(TodosCopy.time, systemImage: "clock")
-                    }
-                    .disabled(!draft.hasDate)
-                    if draft.hasDate && draft.hasTime {
-                        DatePicker(TodosCopy.time, selection: $draft.date, displayedComponents: .hourAndMinute)
-                    }
+                if draft.hasDate {
+                    DatePicker(TodosCopy.date, selection: $draft.date, displayedComponents: .date)
                 }
-                Section {
-                    Picker(selection: $draft.meetingId) {
-                        Text(TodosCopy.noMeeting).tag(String?.none)
-                        if let id = draft.meetingId, !meetings.contains(where: { $0.id == id }) {
-                            Text(draft.kept?.meetingTitle ?? id).tag(String?.some(id))
-                        }
-                        ForEach(meetings, id: \.id) { meeting in
-                            Text(meeting.title).tag(String?.some(meeting.id))
-                        }
-                    } label: {
-                        Label(TodosCopy.meeting, systemImage: "person.2")
-                    }
+                Toggle(isOn: $draft.hasTime.animation(Motion.standard)) {
+                    Label(TodosCopy.time, systemImage: "clock")
+                }
+                .disabled(!draft.hasDate)
+                if draft.hasDate && draft.hasTime {
+                    DatePicker(TodosCopy.time, selection: $draft.date, displayedComponents: .hourAndMinute)
                 }
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            HStack {
-                Spacer()
-                Button(draft.isNew ? TodosCopy.add : TodosCopy.save, action: onSave)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!draft.canSave || isSaving)
+            Section {
+                Picker(selection: $draft.meetingId) {
+                    Text(TodosCopy.noMeeting).tag(String?.none)
+                    if let id = draft.meetingId, !meetings.contains(where: { $0.id == id }) {
+                        Text(draft.kept?.meetingTitle ?? id).tag(String?.some(id))
+                    }
+                    ForEach(meetings, id: \.id) { meeting in
+                        Text(meeting.title).tag(String?.some(meeting.id))
+                    }
+                } label: {
+                    Label(TodosCopy.meeting, systemImage: "person.2")
+                }
             }
-            .padding(Spacing.large)
         }
         .onChange(of: draft.hasDate) { _, on in if !on { draft.hasTime = false } }
         .onAppear { titleFocused = true }

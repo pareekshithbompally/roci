@@ -8,34 +8,23 @@ struct RoutineFormContent: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        VStack(spacing: .zero) {
-            Form {
-                TextField(RoutinesCopy.nameColumn, text: $model.draft.name, prompt: Text(RoutinesCopy.nameColumn))
-                    .labelsHidden()
-                    .focused($nameFocused)
-                when
-                skill
-                builtInTools
-                ForEach(model.tools.servers) { tools(of: $0) }
-                unavailableTools
-                Section {
-                    modelMenu
-                    Picker(RoutinesCopy.notifyMe, selection: $model.draft.notify) {
-                        ForEach(RoutineNotify.allCases, id: \.self) { Text(RoutinesCopy.notify($0)).tag($0) }
-                    }
+        PaneForm(
+            action: model.draft.isNew ? TodosCopy.add : TodosCopy.save,
+            canSubmit: model.draft.saved != nil && !model.isSaving, failure: model.formFailure,
+            onSubmit: { Task { await model.saveDraft() } }
+        ) {
+            TextField(RoutinesCopy.nameColumn, text: $model.draft.name, prompt: Text(RoutinesCopy.nameColumn))
+                .labelsHidden()
+                .focused($nameFocused)
+            when
+            skill
+            Section {
+                Picker(RoutinesCopy.notifyMe, selection: $model.draft.notify) {
+                    ForEach(RoutineNotify.allCases, id: \.self) { Text(RoutinesCopy.notify($0)).tag($0) }
                 }
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            HStack {
-                if let failure = model.formFailure { FailureNote(failure) }
-                Spacer()
-                Button(model.draft.isNew ? TodosCopy.add : TodosCopy.save) { Task { await model.saveDraft() } }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.draft.saved == nil || model.isSaving)
-            }
-            .padding(Spacing.large)
+            uses
+            unavailableTools
         }
         .onAppear { nameFocused = model.draft.isNew }
     }
@@ -72,7 +61,7 @@ struct RoutineFormContent: View {
         }
     }
 
-    // MARK: Skill
+    // MARK: Skill and model
 
     private var skill: some View {
         Section {
@@ -80,6 +69,7 @@ struct RoutineFormContent: View {
                 if model.draft.skillId == nil { Text("Choose…").tag(String?.none) }
                 ForEach(model.skills.skills) { Text($0.name).tag(String?.some($0.id)) }
             }
+            modelMenu
             TextField(
                 RoutinesCopy.alsoTold, text: $model.draft.request,
                 prompt: Text("Anything else, such as: focus on one project"), axis: .vertical
@@ -90,29 +80,35 @@ struct RoutineFormContent: View {
 
     // MARK: Tools
 
-    private var builtInTools: some View {
-        Section(RoutinesCopy.uses) {
-            ForEach(model.tools.builtIn.filter { $0.available || model.draft.tools[$0.key] != nil }) { tool in
-                Toggle(isOn: isGranted(tool.key)) {
-                    Text(ToolWords.name(tool.key))
-                    if tool.alwaysAsks { Text("Always asks before a change") }
+    /// Web search, Roci's own tools by family, then each connected app: a row each, however many tools it has.
+    private var uses: some View {
+        let own = model.tools.builtIn.filter { $0.available || model.draft.tools[$0.key] != nil }
+        return Section(RoutinesCopy.uses) {
+            ForEach(own.filter { ToolFamily(key: $0.key) == nil }) { granting($0.key) }
+            ForEach(ToolFamily.allCases, id: \.self) { family in
+                let tools = own.filter { ToolFamily(key: $0.key) == family }
+                if !tools.isEmpty {
+                    ToolGrantGroup(
+                        name: family.name,
+                        tools: tools.map {
+                            .init(
+                                id: $0.key, name: ToolWords.name($0.key),
+                                detail: $0.alwaysAsks ? String(localized: "Always asks before a change") : nil)
+                        }, canAsk: false, grants: $model.draft.tools)
                 }
-                .tint(Palette.accent)
+            }
+            ForEach(model.tools.servers.filter { !$0.tools.isEmpty }) { server in
+                ToolGrantGroup(
+                    name: server.name,
+                    tools: server.tools.map {
+                        .init(id: $0.key, name: $0.name, detail: $0.writes ? ToolWords.writes : nil)
+                    }, canAsk: true, grants: $model.draft.tools)
             }
         }
     }
 
-    private func tools(of server: ChatToolsMenu.Server) -> some View {
-        Section(server.name) {
-            ForEach(server.tools) { tool in
-                Picker(tool.name, selection: $model.draft.tools[tool.key]) {
-                    Text("Allow").tag(ToolGrant?.some(.allow))
-                    Text("Ask me").tag(ToolGrant?.some(.ask))
-                    Divider()
-                    Text("Off").tag(ToolGrant?.none)
-                }
-            }
-        }
+    private func granting(_ key: String) -> some View {
+        Toggle(ToolWords.name(key), isOn: $model.draft.tools.isGranted(key)).tint(Palette.accent)
     }
 
     /// Tools it was granted that are gone: turned off here, it can run again.
@@ -121,18 +117,10 @@ struct RoutineFormContent: View {
         let gone = model.draft.tools.keys.filter { !offered.contains($0) }.sorted()
         if !gone.isEmpty, !offered.isEmpty {
             Section(String(localized: "Not available now")) {
-                ForEach(gone, id: \.self) { Toggle(ToolWords.name($0), isOn: isGranted($0)).tint(Palette.accent) }
+                ForEach(gone, id: \.self) { granting($0) }
             }
         }
     }
-
-    private func isGranted(_ key: String) -> Binding<Bool> {
-        Binding(
-            get: { model.draft.tools[key] != nil },
-            set: { model.draft.tools[key] = $0 ? .allow : nil })
-    }
-
-    // MARK: Model
 
     private var modelMenu: some View {
         let name = model.models.choice(model.draft.model)?.label

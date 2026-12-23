@@ -63,10 +63,12 @@ public enum Layout {
     /// How far a graph zooms, and the most characters of a node's name it draws.
     public static let graphZoom: ClosedRange<CGFloat> = 0.5...5
     public static let graphLabelCharacters = 28
-    /// The side pane (`sidePane`): its share of the window, held between these; a chat's artifact drags up to the larger share.
+    /// The side pane (`sidePane`) as it first opens: its share of the window, held between these; it drags from the least of them.
     public static let paneShare: CGFloat = 1 / 3
     public static let paneWidths: ClosedRange<CGFloat> = 320...480
-    public static let artifactPaneMaxShare: CGFloat = 0.75
+    /// What stays beside a pane dragged wide: an artifact's chat its share of the window, any other page a dock's width.
+    public static let artifactChatShare: CGFloat = 0.25
+    public static let pageMinWidth: CGFloat = 568
     /// The side pane in a window as it first opens, for previews.
     public static let paneWidth: CGFloat = windowWidth * paneShare
     /// The main window as it first opens, and its smallest; it grows as the side pane opens where there is no room.

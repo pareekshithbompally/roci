@@ -7,6 +7,14 @@ enum ToolWords {
         names[key] ?? key.replacingOccurrences(of: "_", with: " ")
     }
 
+    /// How many of a group's tools are on: "Off", "2 of 6 on".
+    static func state(on: Int, of count: Int) -> String {
+        on == 0 ? String(localized: "Off") : String(localized: "\(on) of \(count) on")
+    }
+
+    /// A connected app's tool that changes something there.
+    static let writes = String(localized: "Writes")
+
     private static let names = [
         "roci_knowledge": String(localized: "Meetings & Chats"),
         "roci_todo": String(localized: "To-dos"),
