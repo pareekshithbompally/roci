@@ -10,7 +10,7 @@ public final class PendingText {
     /// Why the last save failed, until one succeeds.
     public private(set) var failure: String?
     private var saved: String
-    @ObservationIgnored private var pause: Task<Void, Never>?
+    @ObservationIgnored private let pause = TypingPause(Motion.saveDebounce)
     @ObservationIgnored private var chain: Task<Void, Never>?
     @ObservationIgnored private let failureNote: String
     @ObservationIgnored private let write: @MainActor (String) async throws -> Void
@@ -38,16 +38,12 @@ public final class PendingText {
     /// Takes an edit; it saves once writing pauses.
     public func edit(_ text: String) {
         self.text = text
-        pause?.cancel()
-        pause = Task {
-            try? await Task.sleep(for: Motion.saveDebounce)
-            if !Task.isCancelled { await flush() }
-        }
+        pause.restart { await self.flush() }
     }
 
     /// Saves now if Rust doesn't have the text yet, after any save on its way.
     public func flush() async {
-        pause?.cancel()
+        pause.cancel()
         let previous = chain
         let save = Task {
             await previous?.value

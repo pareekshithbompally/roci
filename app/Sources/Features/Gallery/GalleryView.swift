@@ -84,29 +84,10 @@ public struct GalleryView: View {
                 }
             }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.leftArrow) {
-            model.move(-1); return .handled
-        }
-        .onKeyPress(.rightArrow) {
-            model.move(1); return .handled
-        }
-        .onKeyPress(.return) {
-            guard let selected = model.selected else { return .ignored }
-            open(selected)
-            return .handled
-        }
-        .onKeyPress(.space) {
-            guard let selected = model.selected else { return .ignored }
-            quickLook = model.fileURL(selected)
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
-            model.deleting = selected
-            return .handled
-        }
+        .listKeys(
+            model.selected, along: .horizontal, move: model.move, open: open,
+            space: { quickLook = model.fileURL($0) }, delete: { model.deleting = $0 }
+        )
         .onCopyCommand { model.selected.flatMap { NSItemProvider(contentsOf: model.fileURL($0)) }.map { [$0] } ?? [] }
     }
 
@@ -149,24 +130,10 @@ public struct GalleryView: View {
                 }
             }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
-            model.move(-1); return .handled
-        }
-        .onKeyPress(.downArrow) {
-            model.move(1); return .handled
-        }
-        .onKeyPress(.return) {
-            guard let selected = model.selected else { return .ignored }
-            openDestination(.artifact(path: selected.path))
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
-            model.deleting = selected
-            return .handled
-        }
+        .listKeys(
+            model.selected, move: model.move, open: { openDestination(.artifact(path: $0.path)) },
+            delete: { model.deleting = $0 }
+        )
     }
 
     /// An artifact: a click opens its page; its menu opens its chat, shows its file or deletes it.
@@ -208,25 +175,10 @@ public struct GalleryView: View {
                 }
             }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
-            model.move(-1); return .handled
-        }
-        .onKeyPress(.downArrow) {
-            model.move(1); return .handled
-        }
-        .onKeyPress(.return) {
-            model.toggleSelectedDetails(); return .handled
-        }
-        .onKeyPress(.space) {
-            model.playSelected(); return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
-            model.deleting = selected
-            return .handled
-        }
+        .listKeys(
+            model.selected, move: model.move, open: { _ in model.toggleSelectedDetails() },
+            space: { _ in model.playSelected() }, delete: { model.deleting = $0 }
+        )
         .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 

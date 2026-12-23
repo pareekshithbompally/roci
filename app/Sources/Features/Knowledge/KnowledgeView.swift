@@ -79,24 +79,7 @@ public struct KnowledgeView: View {
                 }
             }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
-            model.move(-1); return .handled
-        }
-        .onKeyPress(.downArrow) {
-            model.move(1); return .handled
-        }
-        .onKeyPress(.return) {
-            guard let selected = model.selected else { return .ignored }
-            open(selected)
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
-            model.deleting = selected
-            return .handled
-        }
+        .listKeys(model.selected, move: model.move, open: open, delete: { model.deleting = $0 })
         .onCopyCommand { model.selected.map { [NSItemProvider(object: model.fileURL($0.path) as NSURL)] } ?? [] }
     }
 

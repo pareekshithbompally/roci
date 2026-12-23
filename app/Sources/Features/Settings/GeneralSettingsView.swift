@@ -89,11 +89,6 @@ struct GeneralSettingsView: View {
         _ title: String, _ value: Int, of options: [Int], change: @escaping (Int) -> RoutineSettingsChange,
         words: @escaping (Int) -> String
     ) -> some View {
-        SettingsRow(title) {
-            Picker(title, selection: .saving(value) { await model.setRoutineLimit(change($0)) }) {
-                ForEach(options, id: \.self) { Text(words($0)).tag($0) }
-            }
-            .settingsMenu()
-        }
+        SettingsMenuRow(title, value, options, label: words) { await model.setRoutineLimit(change($0)) }
     }
 }

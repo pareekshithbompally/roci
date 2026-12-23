@@ -144,13 +144,8 @@ struct PromptsView: View {
     private func choice<Value: Hashable & CaseIterable & Sendable>(
         _ title: String, _ saved: Value, _ word: @escaping (Value) -> String,
         change: @escaping (Value) -> PersonalizationChange
-    ) -> some View where Value.AllCases: RandomAccessCollection {
-        SettingsRow(title) {
-            Picker(title, selection: .saving(saved) { await model.change(change($0)) }) {
-                ForEach(Value.allCases, id: \.self) { Text(word($0)).tag($0) }
-            }
-            .settingsMenu()
-        }
+    ) -> some View {
+        SettingsMenuRow(title, saved, Array(Value.allCases), label: word) { await model.change(change($0)) }
     }
 }
 

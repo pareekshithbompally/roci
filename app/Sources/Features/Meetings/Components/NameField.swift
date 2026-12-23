@@ -15,10 +15,6 @@ struct NameField: View {
             .textInputSuggestions(search.suggestions(without: taken + [search.typed])) { entity in
                 Label(entity.name, systemImage: SessionSymbol.of(entity)).textInputCompletion(entity.name)
             }
-            .task(id: search.query) {
-                try? await Task.sleep(for: Motion.searchDebounce)
-                guard !Task.isCancelled else { return }
-                await search.search()
-            }
+            .onTypingPause(in: search.query) { await search.search() }
     }
 }

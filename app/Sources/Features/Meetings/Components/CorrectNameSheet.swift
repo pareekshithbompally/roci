@@ -30,11 +30,7 @@ struct CorrectNameSheet: View {
                 }
             }
         }
-        .task(id: model.spellings) {
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled else { return }
-            await model.readCount()
-        }
+        .onTypingPause(in: model.spellings) { await model.readCount() }
     }
 
     private func correct() {

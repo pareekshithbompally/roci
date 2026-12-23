@@ -40,22 +40,10 @@ public struct DictationsView: View {
                 }
             }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
-            model.move(-1); return .handled
-        }
-        .onKeyPress(.downArrow) {
-            model.move(1); return .handled
-        }
-        .onKeyPress(.return) {
-            model.toggleSelectedDetails(); return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
-            model.deleting = selected
-            return .handled
-        }
+        .listKeys(
+            model.selected, move: model.move, open: { _ in model.toggleSelectedDetails() },
+            delete: { model.deleting = $0 }
+        )
         .onCopyCommand { model.selected?.dictation.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
     }
 

@@ -23,7 +23,7 @@ public final class SearchViewModel {
     private let client: any BackendClient
     private let recents: [SessionItem]
     private let commands: [PaletteItem]
-    private var pending: Task<Void, Never>?
+    private let typing = TypingPause()
 
     static let recentCount = 5
     static let peopleCount = 5
@@ -83,7 +83,7 @@ public final class SearchViewModel {
     }
 
     private func scheduleSearch() {
-        pending?.cancel()
+        typing.cancel()
         let text = typed
         guard !text.isEmpty else {
             isWaiting = false
@@ -92,11 +92,7 @@ public final class SearchViewModel {
             return
         }
         isWaiting = true
-        pending = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled else { return }
-            await self?.search(text)
-        }
+        typing.restart { [weak self] in await self?.search(text) }
     }
 
     func search(_ text: String) async {

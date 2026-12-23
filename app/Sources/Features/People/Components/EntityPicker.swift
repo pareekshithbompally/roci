@@ -34,9 +34,7 @@ struct EntityPicker: View {
                 .buttonStyle(.plain)
             }
         }
-        .task(id: query) {
-            if found != nil { try? await Task.sleep(for: Motion.searchDebounce) }
-            guard !Task.isCancelled else { return }
+        .onTypingPause(in: query, waits: found != nil) {
             let typed = query.trimmingCharacters(in: .whitespaces)
             let read = try? await client.findEntities(query: typed, kind: kind, limit: PeopleViewModel.listLimit)
             guard !Task.isCancelled else { return }

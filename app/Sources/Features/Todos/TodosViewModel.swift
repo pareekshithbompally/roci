@@ -52,7 +52,7 @@ public final class TodosViewModel {
     public private(set) var isSaving = false
     /// The meetings the form can file a to-do under (id, title).
     public private(set) var meetings: [(id: String, title: String)] = []
-    private var pending: Task<Void, Never>?
+    private let typing = TypingPause()
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient, meetingId: String? = nil) {
@@ -155,12 +155,7 @@ public final class TodosViewModel {
     }
 
     private func scheduleReload() {
-        pending?.cancel()
-        pending = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled else { return }
-            await self?.reopen()
-        }
+        typing.restart { [weak self] in await self?.reopen() }
     }
 
     // MARK: Rows

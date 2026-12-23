@@ -25,7 +25,7 @@ public final class KnowledgeViewModel {
     }
     /// The query whose hits `found` holds; empty: the files show.
     private var searched = ""
-    private var searching: Task<Void, Never>?
+    private let typing = TypingPause()
     /// The row the keys act on.
     public private(set) var selectedId: String?
     /// The last failed action, over the list.
@@ -90,15 +90,14 @@ public final class KnowledgeViewModel {
 
     /// Searches the files through Rust once typing settles; an empty query shows the files again at once.
     private func scheduleSearch() {
-        searching?.cancel()
+        typing.cancel()
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             searched = ""
             return
         }
-        searching = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled, let self else { return }
+        typing.restart { [weak self] in
+            guard let self else { return }
             searched = text
             await found.load(Self.hits(client, text, show: show))
         }

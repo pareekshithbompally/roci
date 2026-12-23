@@ -46,13 +46,13 @@ struct McpSettingsView: View {
                         "A tool call stops at the timeout, or later if its server sets a longer one. After the max tool calls, chat stops using tools and answers. Longer tool output is cut."
                 )
             ) {
-                limitRow(
+                SettingsMenuRow(
                     String(localized: "Tool timeout"), model.settings.toolTimeoutSeconds,
                     model.settings.toolTimeoutOptions, label: McpWords.timeout, save: model.setToolTimeout)
-                limitRow(
+                SettingsMenuRow(
                     String(localized: "Max tool calls per turn"), model.settings.maxToolCalls,
                     model.settings.maxToolCallsOptions, label: McpWords.calls, save: model.setMaxToolCalls)
-                limitRow(
+                SettingsMenuRow(
                     String(localized: "Max output"), model.settings.maxOutputChars, model.settings.maxOutputOptions,
                     label: McpWords.output, save: model.setMaxOutput)
             }
@@ -101,18 +101,6 @@ struct McpSettingsView: View {
         .contentShape(.rect)
         .onTapGesture { editing = ServerSheet(name: server.name) }
         .accessibilityAction(named: String(localized: "Edit")) { editing = ServerSheet(name: server.name) }
-    }
-
-    private func limitRow(
-        _ title: String, _ value: Int, _ options: [Int], label: @escaping (Int) -> String,
-        save: @escaping @MainActor (Int) async -> Void
-    ) -> some View {
-        SettingsRow(title) {
-            Picker(title, selection: .saving(value, save)) {
-                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
-            }
-            .settingsMenu()
-        }
     }
 }
 

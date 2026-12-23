@@ -54,7 +54,7 @@ public final class MeetingViewModel {
         didSet { if findQuery != oldValue { scheduleFind() } }
     }
     /// The find waiting out the typing pause.
-    private var pendingFind: Task<Void, Never>?
+    private let typing = TypingPause()
     public private(set) var matches = MeetingMatches()
     public private(set) var currentMatch: Int?
     /// Transcription's n of total, while it runs.
@@ -232,12 +232,7 @@ public final class MeetingViewModel {
 
     /// Finds after the typing pause, as every search field does.
     private func scheduleFind() {
-        pendingFind?.cancel()
-        pendingFind = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled, let self else { return }
-            await find(typed: true)
-        }
+        typing.restart { [weak self] in await self?.find(typed: true) }
     }
 
     /// Finds the query: typed, it shows the Meeting tab at the first match; again after a reload, it keeps its place.
@@ -323,7 +318,7 @@ public final class MeetingViewModel {
     func stop() {
         listening?.cancel()
         listening = nil
-        pendingFind?.cancel()
+        typing.cancel()
         turnsLoad?.cancel()
         playback.pause()
         todos.stop()

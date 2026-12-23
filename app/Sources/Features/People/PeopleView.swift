@@ -61,19 +61,7 @@ public struct PeopleView: View {
             group(PeopleCopy.main, model.main)
             group(PeopleCopy.others, model.others)
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
-            model.move(-1); return .handled
-        }
-        .onKeyPress(.downArrow) {
-            model.move(1); return .handled
-        }
-        .onKeyPress(.return) {
-            guard let id = model.selection.selectedId else { return .ignored }
-            openDestination(.entity(id: id))
-            return .handled
-        }
+        .listKeys(model.selection.selectedId, move: model.move, open: { openDestination(.entity(id: $0)) })
     }
 
     private static let columns = ListColumns(

@@ -67,26 +67,10 @@ struct RoutinesView: View {
             LoginOfferNotice()
             ForEach(model.items) { row($0) }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) {
-            model.move(-1)
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            model.move(1)
-            return .handled
-        }
-        .onKeyPress(.return) {
-            guard let selected = model.selected else { return .ignored }
-            open(selected)
-            return .handled
-        }
-        .onKeyPress(.delete) {
-            guard let selected = model.selected else { return .ignored }
-            Task { await model.askToDelete(selected) }
-            return .handled
-        }
+        .listKeys(
+            model.selected, move: model.move, open: open,
+            delete: { routine in Task { await model.askToDelete(routine) } }
+        )
     }
 
     /// Name, when and status always show; the last run goes first, then its result.

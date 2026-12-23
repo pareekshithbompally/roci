@@ -47,7 +47,7 @@ public final class PeopleViewModel {
     public var lit: String?
     /// The row the keys act on.
     public private(set) var selection = ListSelection()
-    private var searching: Task<Void, Never>?
+    private let typing = TypingPause()
 
     public init(client: any BackendClient) {
         self.client = client
@@ -93,12 +93,7 @@ public final class PeopleViewModel {
     }
 
     private func scheduleSearch() {
-        searching?.cancel()
-        searching = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled else { return }
-            await self?.readList()
-        }
+        typing.restart { [weak self] in await self?.readList() }
     }
 
     public func select(_ id: String) { selection.select(id) }

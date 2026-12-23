@@ -134,19 +134,19 @@ struct OnDeviceView: View {
                     "Models load when first used. Keeping them longer avoids the wait to load again; freeing them sooner returns memory. Roci keeps this much memory free for other apps, unloading the model used longest ago when a new one needs room. The prompt cache keeps recent chats ready, so going back to one doesn’t mean reading it again."
             )
         ) {
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Free unused models after"), engine.idleMinutes, engine.idleMinutesOptions,
                 label: { $0 == 0 ? String(localized: "Never") : String(localized: "\($0) minutes") }
             ) { await model.update(.setIdleMinutes($0)) }
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Memory to Keep Free"), engine.memoryMarginMib, engine.memoryMarginMibOptions,
                 label: mib
             ) { await model.update(.setMemoryMarginMib($0)) }
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Prompt Cache"), engine.cacheRamMib, engine.cacheRamMibOptions,
                 label: { $0 == 0 ? String(localized: "Off") : mib($0) }
             ) { await model.update(.setCacheRamMib($0)) }
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Models at Once"), engine.modelsMax, engine.modelsMaxOptions,
                 label: modelsAtOnce
             ) { await model.update(.setModelsMax($0)) }
@@ -155,18 +155,6 @@ struct OnDeviceView: View {
                     Button(String(localized: "Restart")) { Task { await model.restartEngine() } }
                 }
             }
-        }
-    }
-
-    private func menuRow(
-        _ title: String, _ value: Int, _ options: [Int], label: @escaping (Int) -> String,
-        save: @escaping @MainActor (Int) async -> Void
-    ) -> some View {
-        SettingsRow(title) {
-            Picker(title, selection: .saving(value, save)) {
-                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
-            }
-            .settingsMenu()
         }
     }
 

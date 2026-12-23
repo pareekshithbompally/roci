@@ -26,17 +26,9 @@ struct RecordingSettingsView: View {
                     }
                     .settingsMenu()
                 }
-                SettingsRow(String(localized: "Ask when nothing is heard for")) {
-                    Picker(
-                        "Ask when nothing is heard for",
-                        selection: .saving(model.silenceCheckMinutes, model.setSilenceCheckMinutes)
-                    ) {
-                        ForEach(model.silenceCheckOptions, id: \.self) { minutes in
-                            Text(silenceCheckTitle(minutes)).tag(minutes)
-                        }
-                    }
-                    .settingsMenu()
-                }
+                SettingsMenuRow(
+                    String(localized: "Ask when nothing is heard for"), model.silenceCheckMinutes,
+                    model.silenceCheckOptions, label: silenceCheckTitle, save: model.setSilenceCheckMinutes)
             }
             SettingsSection(String(localized: "Transcription"), footer: transcribeFooter) {
                 SettingsRow(String(localized: "Transcribe")) {
@@ -77,18 +69,12 @@ struct RecordingSettingsView: View {
                 String(localized: "Imports"),
                 footer: String(localized: "How many imported audio files Roci processes at the same time.")
             ) {
-                SettingsRow(String(localized: "Audio Processing")) {
-                    Picker("Audio Processing", selection: .saving(model.importsAtOnce, model.setImportsAtOnce)) {
-                        // 1 to Rust's most at once.
-                        ForEach(1...max(1, model.maxImportsAtOnce), id: \.self) { count in
-                            Text(
-                                count == 1 ? String(localized: "One at a time") : String(localized: "\(count) at once")
-                            )
-                            .tag(count)
-                        }
-                    }
-                    .settingsMenu()
-                }
+                // 1 to Rust's most at once.
+                SettingsMenuRow(
+                    String(localized: "Audio Processing"), model.importsAtOnce,
+                    Array(1...max(1, model.maxImportsAtOnce)),
+                    label: { $0 == 1 ? String(localized: "One at a time") : String(localized: "\($0) at once") },
+                    save: model.setImportsAtOnce)
             }
         }
         .task {

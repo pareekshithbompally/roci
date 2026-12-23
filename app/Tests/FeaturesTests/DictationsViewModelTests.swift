@@ -73,7 +73,7 @@ import UI
         let model = DictationsViewModel(client: client)
         await model.load()
         model.query = "meter"
-        await model.pending?.value
+        await model.typing.task?.value
         #expect(client.state.calls.contains("search"))
         #expect(model.entries.map(\.id) == ["new", "old"])
         #expect(model.entries.allSatisfy { !$0.ranges.isEmpty })
@@ -113,7 +113,7 @@ import UI
         await model.reload()
         #expect(model.phase == .loaded)
         model.query = "zzz"
-        await model.pending?.value
+        await model.typing.task?.value
         #expect(model.phase == .noMatch)
         client.update { $0.failures["search"] = ClientError(code: .database, detail: "x") }
         await model.reload()

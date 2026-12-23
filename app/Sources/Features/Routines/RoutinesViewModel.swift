@@ -29,7 +29,7 @@ public final class RoutinesViewModel {
     public var show = RoutinesShow.all {
         didSet { if show != oldValue { Task { await reopen() } } }
     }
-    private var searching: Task<Void, Never>?
+    private let typing = TypingPause()
     /// The row the keys act on.
     private(set) var selection = ListSelection()
     public private(set) var next: NextRoutineRun?
@@ -105,11 +105,7 @@ public final class RoutinesViewModel {
     }
 
     private func scheduleSearch() {
-        searching?.cancel()
-        searching = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            if !Task.isCancelled { await self?.reopen() }
-        }
+        typing.restart { [weak self] in await self?.reopen() }
     }
 
     /// The list for the search and the Show menu as they are now.

@@ -56,19 +56,19 @@ struct ModelTuningView: View {
             }
         }
         SettingsSection(String(localized: "How It Writes")) {
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Style"), m.style, StyleChoice.allCases, label: PersonalizationWords.style
             ) { await model.tune(m.id, .style($0)) }
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Avoid Repeating"), m.repeats, RepeatsChoice.allCases,
                 label: PersonalizationWords.repeats
             ) { await model.tune(m.id, .repeats($0)) }
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Longest Reply"), m.resolved.replyTokens, model.tuning.replyTokensOptions,
                 label: PersonalizationWords.replyTokens
             ) { await model.tune(m.id, .replyTokens($0)) }
             if m.reasoning {
-                menuRow(
+                SettingsMenuRow(
                     String(localized: "Thinking Budget"), m.resolved.thinkingTokens, model.tuning.thinkingTokensOptions,
                     label: PersonalizationWords.thinkingTokens
                 ) { await model.tune(m.id, .thinkingTokens($0)) }
@@ -81,7 +81,7 @@ struct ModelTuningView: View {
                     "Memory figures are llama.cpp’s own estimate for this model’s conversation memory and working space (the model file itself is read from disk as needed)."
             )
         ) {
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Context Size"), m.resolved.contextTokens, m.contextOptions,
                 label: { tokens in
                     let k = String(localized: "\(tokens / 1024)K tokens")
@@ -89,7 +89,7 @@ struct ModelTuningView: View {
                     return memoryFigures[key].map { k + " · " + $0.formatted(.byteCount(style: .memory)) } ?? k
                 }
             ) { await model.tune(m.id, .contextTokens($0)) }
-            menuRow(
+            SettingsMenuRow(
                 String(localized: "Memory Saver"), m.resolved.memorySaver ?? .f16, KvType.allCases,
                 label: PersonalizationWords.memorySaver
             ) { await model.tune(m.id, .memorySaver($0)) }
@@ -121,23 +121,6 @@ struct ModelTuningView: View {
         if let max = m.maxContext { parts.append(String(localized: "\(max / 1024)K context")) }
         if m.drafts { parts.append(String(localized: "Speed-up")) }
         return parts.joined(separator: " · ")
-    }
-
-    /// A choice row; a value matching none of the choices reads Custom.
-    private func menuRow<V: Hashable>(
-        _ title: String, _ value: V?, _ options: [V], label: @escaping (V) -> String,
-        save: @escaping @MainActor (V) async -> Void
-    ) -> some View {
-        SettingsRow(title) {
-            Picker(
-                title,
-                selection: Binding<V?>(get: { value }, set: { new in if let new { Task { await save(new) } } })
-            ) {
-                if value.map(options.contains) != true { Text("Custom").tag(V?.none) }
-                ForEach(options, id: \.self) { Text(label($0)).tag(V?.some($0)) }
-            }
-            .settingsMenu()
-        }
     }
 
     /// llama.cpp's memory estimate for each context size of the model, at its memory saver.

@@ -40,7 +40,7 @@ public final class DictationsViewModel {
     /// Asked before it's deleted.
     public var deleting: Entry?
     /// The search waiting out the debounce.
-    private(set) var pending: Task<Void, Never>?
+    let typing = TypingPause()
     private var listening: Task<Void, Never>?
 
     public init(client: any BackendClient) {
@@ -107,15 +107,14 @@ public final class DictationsViewModel {
     }
 
     private func scheduleSearch() {
-        pending?.cancel()
+        typing.cancel()
         let text = searchText
         guard !text.isEmpty else {
             searched = ""
             return
         }
-        pending = Task { [weak self] in
-            try? await Task.sleep(for: Motion.searchDebounce)
-            guard !Task.isCancelled, let self else { return }
+        typing.restart { [weak self] in
+            guard let self else { return }
             searched = text
             await found.load(hits(for: text))
         }
