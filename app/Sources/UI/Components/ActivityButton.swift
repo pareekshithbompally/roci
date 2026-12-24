@@ -43,5 +43,5 @@ public struct ActivityButton<Popover: View>: View {
         }
     }
     .padding(Spacing.large)
-    .background(Palette.page)
+    .background(Palette.sidebar)
 }

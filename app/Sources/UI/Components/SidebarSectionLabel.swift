@@ -26,5 +26,5 @@ public struct SidebarSectionLabel: View {
     }
     .padding(Spacing.small)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(Palette.page)
+    .background(Palette.sidebar)
 }

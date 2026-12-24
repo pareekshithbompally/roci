@@ -31,5 +31,5 @@ public struct KeyCaps: View {
         KeyCaps(["esc"])
     }
     .padding(Spacing.large)
-    .background(Palette.page)
+    .background(Palette.sidebar)
 }

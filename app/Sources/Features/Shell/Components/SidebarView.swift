@@ -40,7 +40,7 @@ struct SidebarView: View {
             }
         }
         .padding(.horizontal, Spacing.small)
-        .background(Palette.page)
+        .background(Palette.sidebar)
     }
 
     /// The app's mark and name; a new chat, as the pen is.
