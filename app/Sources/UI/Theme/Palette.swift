@@ -5,10 +5,8 @@ import SwiftUI
 public enum Palette {
     // MARK: Grounds
 
-    /// The page (chat, screens): white / grey-1100.
+    /// The window's one ground: the page, the sidebar and the side pane (white / grey-1100).
     public static let page = role(light: Grey.g50, dark: Grey.g1100)
-    /// The sidebar: a step below the page.
-    public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
     public static let raised = Color(nsColor: appKitRaised)
     /// The composer: solid, so nothing behind them shows through; set off the page by its ring and shadow.
@@ -231,9 +229,6 @@ public enum Palette {
         static let g900 = hex(0x2E2E2E)
         static let g1000 = hex(0x242424)
         static let g1100 = hex(0x161616)
-        static let g1200 = hex(0x080808)
-        /// Light mode's deep ground: grey-100 and grey-200 mixed.
-        static let deepLight = hex(0xF6F6F6)
     }
 
     private enum Copper {

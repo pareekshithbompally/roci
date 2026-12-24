@@ -64,5 +64,5 @@ public struct PhasedList<Rows: View>: View {
     }
     .padding(Spacing.large)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(Palette.sidebar)
+    .background(Palette.page)
 }

@@ -48,5 +48,5 @@ extension PinnedScrollColumn where Footer == EmptyView {
         Row("Fixed at the bottom", systemImage: "gearshape")
     }
     .padding(.horizontal, Spacing.small)
-    .background(Palette.sidebar)
+    .background(Palette.page)
 }

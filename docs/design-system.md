@@ -22,8 +22,7 @@ place. Approved before any further UI is written.
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
-| `page` | #FFFFFF | #161616 | Chat, screens |
-| `sidebar` | #F6F6F6 | #080808 | The sidebar |
+| `page` | #FFFFFF | #161616 | The window's one ground: every screen, the sidebar and the side pane, told apart by the system's divider alone |
 | `raised` | #FAFAFA | #242424 | Cards, popovers |
 | `bar` | #161616 at 6% | #242424 at 82%, blurred | The composer and floating bars |
 | `layer2` | #F2F2F2 | #2E2E2E | Chips, key caps, user bubbles |
@@ -205,8 +204,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Sidebar:** header row (mark sm, name in body semibold, new-chat icon button); Search row with ⌘K caps; destinations
   as `Row`s; "Recents" label; recents as `Row`s, each with its kind's symbol from `SessionSymbol` (chat `bubble.left`,
   meeting `waveform`; the one source for every list), a meeting its phase's mark (the state-mark table below). Settings
-  `Row` sits in a footer on the `sidebar` ground below the list; the list ends above it, so nothing scrolls under it.
-  Ground `sidebar`, no system tint.
+  `Row` sits in a footer on the `page` ground below the list; the list ends above it, so nothing scrolls under it.
+  Ground `page`, as the side pane's is: over the system's glass, which would take on what lies behind it.
 - **State marks:** one mark per meeting phase, the same in the sidebar and on the meeting page, from
   `MeetingPhase+Presentation` (the one owner; symbol, tint, `symbolActivity`, words). Red only for recording and
   failure; activity only while work runs; under Reduce Motion every effect holds still. Paused is not a phase: it shows

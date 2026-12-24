@@ -129,7 +129,7 @@ extension Row where Trailing == EmptyView {
     }
     .frame(width: Layout.sidebarIdeal)
     .padding(Spacing.small)
-    .background(Palette.sidebar)
+    .background(Palette.page)
 }
 
 #Preview("Row two lines", traits: .fixedLayout(width: Layout.sidebarIdeal, height: Layout.previewShort)) {

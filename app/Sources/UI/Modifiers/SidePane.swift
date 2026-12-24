@@ -164,6 +164,8 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
                     if let drawn = pane.drawn { content(drawn) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The page's own ground, over the system's glass, which takes on what lies behind it.
+                .background(Palette.page)
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { pane.resized(to: $0) }
                 .inspectorColumnWidth(min: pane.width.min, ideal: pane.width.ideal, max: pane.width.max)
                 .onDisappear { pane.slidShut() }

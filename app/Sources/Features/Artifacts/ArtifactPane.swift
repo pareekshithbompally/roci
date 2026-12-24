@@ -20,7 +20,6 @@ public struct ArtifactPane: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.page)
         .sheet(item: $model.editing) { DetailsSheet(model: model, details: $0) }
         .fileExporter(
             isPresented: Binding(get: { model.exporting != nil }, set: { if !$0 { model.exporting = nil } }),

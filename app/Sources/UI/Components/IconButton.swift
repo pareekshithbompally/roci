@@ -76,5 +76,5 @@ private struct IconButtonFace<Label: View>: View {
         IconButton("trash", help: "Delete", tone: .destructive) {}
     }
     .padding(Spacing.large)
-    .background(Palette.sidebar)
+    .background(Palette.page)
 }
