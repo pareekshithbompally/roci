@@ -157,6 +157,40 @@ pub(super) fn match_known(memory_on: bool) -> &'static str {
     }
 }
 
+/// An entity by every name it goes by, for finding it by name.
+#[derive(Debug, Deserialize)]
+pub(crate) struct KnownNames {
+    pub(crate) id: EntityId,
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) updated_at: i64,
+    #[serde(skip)]
+    pub(crate) other_names: Vec<String>,
+}
+
+/// Every known entity (while Memory is off, those a meeting links to), with its other names.
+pub(crate) fn list_known_names(conn: &Connection) -> Result<Vec<KnownNames>> {
+    let mut known: Vec<KnownNames> = query_rows(
+        conn,
+        &format!(
+            "{} WHERE e.kind IS NOT NULL
+             RETURN DISTINCT e.id AS id, e.name AS name, e.kind AS kind, e.updated_at AS updated_at",
+            match_known(is_memory_on(conn)?)
+        ),
+        json!({}),
+    )?;
+    let mut others: HashMap<EntityId, Vec<String>> = HashMap::new();
+    let mut stmt = conn.prepare("SELECT entity_id, name_key FROM entity_names WHERE name_key <> ?1")?;
+    let mut rows = stmt.query([SELF_NAME])?;
+    while let Some(row) = rows.next()? {
+        others.entry(row.get(0)?).or_default().push(row.get(1)?);
+    }
+    for entity in &mut known {
+        entity.other_names = others.remove(&entity.id).unwrap_or_default();
+    }
+    Ok(known)
+}
+
 /// Entities (of `kind`, when given) one of whose names contains `query` (all when empty), most discussed first, then newest.
 pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<FoundEntity>> {
     let query = normalize_name(query);
@@ -250,6 +284,11 @@ pub fn get_todo_owner(conn: &Connection, id: &TodoId) -> Result<Option<EntityHit
         return Ok(None);
     };
     get_hit(conn, &owner, is_memory_on(conn)?)
+}
+
+/// The name and type of the entity `id` is now; None when it is gone.
+pub(crate) fn find_hit(conn: &Connection, id: &EntityId) -> Result<Option<EntityHit>> {
+    get_hit(conn, &find_current_id(conn, id)?, is_memory_on(conn)?)
 }
 
 /// What is known about the entity with this id, or the one it was merged into; none when there is no such entity.

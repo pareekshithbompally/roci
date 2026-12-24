@@ -32,6 +32,7 @@ mod proposals;
 mod providers;
 mod recording;
 mod recording_check;
+mod references;
 mod routines;
 mod search;
 mod sessions;
@@ -105,6 +106,10 @@ pub use providers::{
 };
 pub use recording::RecordInput;
 pub use recording_check::RecordingNotices;
+pub use references::{
+    ReferenceGroup, ReferencePage, ReferenceRow, ReferenceSection, ReferenceState, SentReference, ShownReference,
+};
+pub use roci_ai::prompts::attached::{Reference, ReferenceKind};
 pub use routines::needs::{Missing, RoutineBuiltIn, RoutineTools};
 pub use routines::{NextRoutineRun, RoutinePage, RoutineRow, RoutineStatus, RoutinesShow, RunPage};
 pub use sessions::SessionItem;

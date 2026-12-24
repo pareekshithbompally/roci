@@ -16,12 +16,13 @@ pub(crate) use entities::{delete_orphans, move_links};
 pub use meetings::{MeetingKnowledge, RelationRef};
 pub(crate) use meetings::{forget_meeting_knowledge, invite_people, record_meeting_knowledge};
 pub use names::set_self;
-pub(crate) use names::{is_self, resolve_entity};
+pub(crate) use names::{is_self, normalize_name, resolve_entity};
 pub use overview::{Overview, WaitingOn, read_overview};
 pub use pages::{
     EntityDetail, EntityRelation, FoundEntity, MeetingRelations, PersonBrief, SharedMeeting, find_entities, get_entity,
     get_meeting_relations, get_self, get_todo_owner, list_meeting_entities, prepare_meeting,
 };
+pub(crate) use pages::{find_hit, list_known_names};
 pub use view::{GraphEdge, GraphNode, GraphView, get_knowledge_graph};
 
 use crate::events::Event;

@@ -73,7 +73,7 @@ impl SearchKind {
 }
 
 /// Where matched words sit in a text: UTF-8 byte offsets, `start` inclusive, `end` exclusive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct TextRange {
     pub start: usize,

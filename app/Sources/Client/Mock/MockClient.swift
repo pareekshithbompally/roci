@@ -100,9 +100,7 @@ public final class MockClient: BackendClient {
         parts += input.attachments.map {
             .file(AttachedFile(path: "assets/" + $0.filename, filename: $0.filename, mediaType: $0.mediaType))
         }
-        if !input.mentionedMeetingIds.isEmpty || !input.mentionedEntityIds.isEmpty {
-            parts.append(.mentions(meetings: input.mentionedMeetingIds, entities: input.mentionedEntityIds))
-        }
+        if !input.references.isEmpty { parts.append(.references(input.references.map { ShownReference($0) })) }
         return ChatMessage(id: id, role: "user", text: input.text, parts: parts, createdAt: date)
     }
 
@@ -155,7 +153,7 @@ public final class MockClient: BackendClient {
         guard let question else { throw ClientError(code: .invalidInput, detail: "no question to answer again") }
         return try await streamChat(
             ChatInput(
-                sessionId: sessionId, text: question.text, mentionedMeetingIds: [], reasoningEffort: reasoningEffort))
+                sessionId: sessionId, text: question.text, reasoningEffort: reasoningEffort))
     }
 
     public func streamChat(_ input: ChatInput) async throws -> ChatReply {
@@ -330,6 +328,70 @@ public final class MockClient: BackendClient {
         return MockSearch.search(sources, query: query, kinds: kinds, cursor: cursor, limit: limit)
     }
 
+    public func findReferences(words: String, group: ReferenceGroup?, chatId: String?, skip: Int) async throws
+        -> ReferencePage
+    {
+        try enter()
+        let rows = store.withLock { Self.referenceRows($0, chatId: chatId) }
+        return MockReferences.find(rows, words: words, group: group)
+    }
+
+    /// `message` with what its references point to now, as the backend reads one.
+    private static func markReferences(of message: ChatMessage, in state: MockState) -> ChatMessage {
+        let rows = referenceRows(state, chatId: nil).values.flatMap(\.self)
+        var message = message
+        message.parts = message.parts.map { part in
+            guard case .references(let references) = part else { return part }
+            return .references(
+                references.map { shown in
+                    let reference = shown.sent.reference
+                    let row = rows.first { $0.reference.kind == reference.kind && $0.reference.id == reference.id }
+                    let sort = reference.kind == .skill ? "" : row?.detail
+                    return ShownReference(shown.sent, sort: sort ?? "", isDeleted: row == nil)
+                })
+        }
+        return message
+    }
+
+    /// Everything "@" offers, by group, newest first.
+    private static func referenceRows(_ state: MockState, chatId: String?) -> [ReferenceGroup: [ReferenceRow]] {
+        let tools = [
+            ("web_search", "Web Search", state.chatTools.webSearch), ("roci_todo", "To-dos", state.chatTools.todos),
+            ("apple_calendar", "Calendar", state.chatTools.appleCalendar),
+            ("roci_image", "Images", state.chatTools.imageGeneration),
+        ]
+        let builtIn = tools.map { key, title, tool in
+            ReferenceRow(
+                Reference(kind: .tool, id: key, label: title),
+                state: tool.available ? (tool.on ? .ready : .offInTools) : .modelTakesNoTools)
+        }
+        let apps = state.chatTools.servers.map {
+            ReferenceRow(
+                Reference(kind: .app, id: $0.name, label: $0.name),
+                state: $0.status == .connected ? .ready : .notConnected)
+        }
+        return [
+            .skills: state.skills.filter(\.enabled).map {
+                ReferenceRow(Reference(kind: .skill, id: $0.id, label: $0.name), detail: $0.description)
+            },
+            .tools: builtIn + apps,
+            .meetings: state.meetings.values.sorted { $0.createdAt > $1.createdAt }.map {
+                ReferenceRow(Reference(kind: .meeting, id: $0.id, label: $0.title), at: $0.createdAt)
+            },
+            .people: state.entities.values.map(\.entity).sorted { $0.name < $1.name }.map {
+                ReferenceRow(Reference(kind: .entity, id: $0.id, label: $0.name), detail: $0.entityType)
+            },
+            .files: state.assets.values.filter { $0.kind == "file" }.sorted { $0.createdAt > $1.createdAt }.map {
+                let file = knowledgeFile($0)
+                return ReferenceRow(
+                    Reference(kind: .file, id: $0.path, label: file.name), detail: file.mediaType, at: $0.createdAt)
+            },
+            .chats: state.chats.values.filter { $0.id != chatId }.sorted { $0.lastMessageAt > $1.lastMessageAt }.map {
+                ReferenceRow(Reference(kind: .chat, id: $0.id, label: $0.title), at: $0.lastMessageAt)
+            },
+        ]
+    }
+
     public func getChat(id: String) async throws -> Chat {
         try enter()
         guard var chat = store.withLock({ $0.chats[id] }) else { throw notFound("chat") }
@@ -358,8 +420,9 @@ public final class MockClient: BackendClient {
         let messages = store.withLock { $0.chatMessages[id] } ?? []
         let end = beforeSeq.map { min(max(Int($0), 0), messages.count) } ?? messages.count
         let start = max(end - limit, 0)
+        let shown = store.withLock { state in messages[start..<end].map { Self.markReferences(of: $0, in: state) } }
         return ChatMessagePage(
-            messages: Array(messages[start..<end]), oldestSeq: start < end ? Int64(start) : nil, hasOlder: start > 0)
+            messages: shown, oldestSeq: start < end ? Int64(start) : nil, hasOlder: start > 0)
     }
 
     /// The list row of `chat`, with its message count.

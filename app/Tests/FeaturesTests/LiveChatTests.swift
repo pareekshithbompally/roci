@@ -91,7 +91,7 @@ struct LiveChatTests {
         let reply = try await client.streamChat(
             ChatInput(
                 text: "Find my meeting about the marketing budget, read its notes, then tell me the amount.",
-                mentionedMeetingIds: [], reasoningEffort: .providerDefault))
+                reasoningEffort: .providerDefault))
         var log: [String] = []
         var open: Set<String> = []
         for try await event in reply.events {

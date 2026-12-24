@@ -1169,6 +1169,21 @@ impl Backend {
             .into())
     }
 
+    /// What "@" offers for `words` in `group`, or in every group; `skip` rows of an open group were read before.
+    pub async fn find_references(
+        &self,
+        words: String,
+        group: Option<ReferenceGroup>,
+        chat_id: Option<String>,
+        skip: u32,
+    ) -> Result<ReferencePage, ApiError> {
+        Ok(self
+            .inner
+            .find_references(words, group.map(Into::into), chat_id, skip)
+            .await?
+            .into())
+    }
+
     /// A chat's header (its row, its model), without its messages.
     pub async fn get_chat(&self, id: String) -> Result<ChatThread, ApiError> {
         Ok(self.inner.get_chat(id).await?.into())

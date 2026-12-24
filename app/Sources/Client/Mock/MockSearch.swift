@@ -96,7 +96,7 @@ enum MockSearch {
     }
 
     /// Where any term occurs in `text`, any case.
-    private static func substringRanges(_ text: String, _ terms: [String]) -> [TextRange] {
+    static func substringRanges(_ text: String, _ terms: [String]) -> [TextRange] {
         let ranges = terms.flatMap { term in
             var found: [TextRange] = []
             var from = text.startIndex

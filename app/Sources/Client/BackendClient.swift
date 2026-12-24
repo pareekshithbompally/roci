@@ -27,6 +27,9 @@ public protocol BackendClient: AnyObject, Sendable {
     func countItems() async throws -> ItemCounts
     /// A page of meetings, chats and dictations of `kinds` (or all) matching every word of `query`, newest first.
     func search(query: String, kinds: [SearchKind], cursor: String?, limit: Int) async throws -> SearchPage
+    /// What "@" offers for `words` in `group`, or in every group; `skip` rows of an open group were read before.
+    func findReferences(words: String, group: ReferenceGroup?, chatId: String?, skip: Int) async throws
+        -> ReferencePage
     /// A chat's header (title, model, waiting proposals), without its messages.
     func getChat(id: String) async throws -> Chat
     /// Picks the model a chat goes on with: any of its provider's, by its key (`provider::model`).

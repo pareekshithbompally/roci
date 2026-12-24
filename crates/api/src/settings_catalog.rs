@@ -22,6 +22,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use crate::chat_tools::{BUILT_IN_TOOLS, read_tool_choices};
 use crate::{ApiError, ApiResult, Backend, PersonalizationChange, PersonalizationProblem};
 
 const ON: &str = "on";
@@ -384,35 +385,22 @@ impl Backend {
     }
 
     async fn list_tool_rows(&self) -> ApiResult<Vec<SettingRow>> {
-        let on = self.get_default_models().await?.chat_tools;
-        Ok([
-            (
-                "tool_meetings",
-                "Meetings & Chats",
-                ChatTool::MeetingTools,
-                on.meeting_tools,
-            ),
-            ("tool_todos", "To-dos", ChatTool::Todos, on.todos),
-            ("tool_skills", "Skills", ChatTool::Skills, on.skills),
-            ("tool_charts", "Charts & Tables", ChatTool::ResultViews, on.result_views),
-            ("tool_artifacts", "Artifacts", ChatTool::Artifacts, on.artifacts),
-            ("tool_web_search", "Web Search", ChatTool::WebSearch, on.web_search),
-            ("tool_images", "Images", ChatTool::ImageGeneration, on.image_generation),
-            ("tool_audio", "Audio", ChatTool::AudioGeneration, on.audio_generation),
-            ("tool_apple_notes", "Apple Notes", ChatTool::AppleNotes, on.apple_notes),
-            (
-                "tool_apple_calendar",
-                "Apple Calendar",
-                ChatTool::AppleCalendar,
-                on.apple_calendar,
-            ),
-        ]
-        .map(|(id, label, tool, on)| {
-            SettingRow::switch(id, format!("{label} in Chat"), on, move |on| {
-                SettingUpdate::Models(DefaultModelsChange::SetChatTool { tool, on })
+        let (settings, _) = self.read_settings_and_providers().await?;
+        let choices = read_tool_choices(&settings);
+        // Skills are switched there too, but a message names them one by one.
+        let skills = ("Skills", "tool_skills", ChatTool::Skills);
+        let named = BUILT_IN_TOOLS.iter().filter_map(|named| {
+            let (id, tool) = named.switch?;
+            Some((named.title, id, tool))
+        });
+        Ok(named
+            .chain([skills])
+            .map(|(title, id, tool)| {
+                SettingRow::switch(id, format!("{title} in Chat"), choices.is_on(tool), move |on| {
+                    SettingUpdate::Models(DefaultModelsChange::SetChatTool { tool, on })
+                })
             })
-        })
-        .into())
+            .collect())
     }
 
     async fn list_notification_rows(&self) -> ApiResult<Vec<SettingRow>> {

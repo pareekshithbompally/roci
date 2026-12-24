@@ -40,6 +40,7 @@ use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
 use super::ending::{Ending, EndingFilter};
 use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_final_answer, make_final_step};
 use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
+use crate::prompts::attached::{MAX_APP_TOOLS, REFERENCES_PART, ReferenceKind, read_references};
 use crate::prompts::chat_ending::write_follow_ups;
 use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
 use crate::tools::knowledge::KNOWLEDGE_TOOL;
@@ -319,9 +320,12 @@ fn data_part_text(part: &Value) -> Option<String> {
     if str_field(part, "type") == "data-sentAt" {
         return data.get("at").and_then(Value::as_i64).map(format_sent_at);
     }
-    data.get("context")
-        .and_then(Value::as_str)
-        .map(make_attached_context_text)
+    let context = data.get("context").and_then(Value::as_str)?;
+    // Messages from before references keep only what was read.
+    if str_field(part, "type") != REFERENCES_PART {
+        return Some(make_attached_context_text(context));
+    }
+    (!context.is_empty()).then(|| context.to_owned())
 }
 
 fn convert_question(parts: &[Value]) -> Option<Message> {
@@ -431,6 +435,26 @@ fn list_revealed_tools(messages: &[ChatMessage]) -> Vec<String> {
         .flatten()
         .filter_map(Value::as_str)
         .map(str::to_owned)
+        .collect()
+}
+
+/// The deferred tools the chat's questions name: the app's own, and a connected app's when it has few enough to load whole.
+fn list_named_tools(messages: &[ChatMessage], tools: &ToolRegistry) -> Vec<String> {
+    let parts = messages.iter().filter(|m| m.is_user()).flat_map(|m| m.parts.iter());
+    parts
+        .flat_map(read_references)
+        .flat_map(|reference| match reference.kind {
+            ReferenceKind::Tool => vec![reference.id],
+            ReferenceKind::App => {
+                let of_app = tools
+                    .list_tools()
+                    .iter()
+                    .filter(|t| t.source() == Some(reference.id.as_str()));
+                let names: Vec<String> = of_app.map(|t| t.name().to_owned()).collect();
+                if names.len() > MAX_APP_TOOLS { Vec::new() } else { names }
+            }
+            _ => Vec::new(),
+        })
         .collect()
 }
 
@@ -1050,6 +1074,16 @@ pub fn estimate_sent_tool_tokens(tools: &ToolRegistry) -> usize {
     always + search.unwrap_or(0)
 }
 
+/// What the deferred tools already found add to each request.
+fn estimate_found_tool_tokens(tools: &ToolRegistry, deferred: &DeferredTools) -> usize {
+    let found = deferred.list_revealed();
+    let sent = tools
+        .list_tools()
+        .iter()
+        .filter(|t| found.iter().any(|name| name == t.name()));
+    sent.map(|t| estimate_tool_tokens(t.as_ref())).sum()
+}
+
 /// The run, set up: the history converted, the tools bridged, our hook on.
 async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent>> {
     let ChatRequest {
@@ -1070,6 +1104,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
 
     let deferred = DeferredTools::from_registry(&tools);
     deferred.reveal_tools(&list_revealed_tools(&messages));
+    deferred.reveal_tools(&list_named_tools(&messages, &tools));
     let mut sent: Vec<Arc<dyn AgentTool>> = tools.list_tools().to_vec();
     // Deferred tools load only once the model finds them with tool_search (sent only when something is deferred).
     if !deferred.is_empty() {
@@ -1078,7 +1113,9 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
     let tool_names: BTreeSet<String> = sent.iter().map(|t| t.name().to_owned()).collect();
     let room = compute_message_room(
         context_tokens,
-        estimate_tokens(&system_prompt) + estimate_sent_tool_tokens(&tools),
+        estimate_tokens(&system_prompt)
+            + estimate_sent_tool_tokens(&tools)
+            + estimate_found_tool_tokens(&tools, &deferred),
     );
 
     let mut history = to_model_messages(&messages, &tool_names, &input, &files).await;
@@ -1332,6 +1369,21 @@ mod tests {
     /// Whether the request's history carries `text` (a tool result's, here).
     fn carries_text(request: &CompletionRequest, text: &str) -> bool {
         serde_json::to_string(&request.chat_history).is_ok_and(|history| history.contains(text))
+    }
+
+    #[test]
+    fn a_named_app_starts_with_its_tools_found() {
+        let mut asked = question("Check Linear");
+        asked.parts.push(json!({
+            "type": REFERENCES_PART,
+            "data": { "context": "", "references": [
+                { "reference": { "kind": "app", "id": "linear", "label": "Linear" }, "range": null, "send_whole": false },
+            ]},
+        }));
+        let mut tools = ToolRegistry::new();
+        tools.register_tool(Arc::new(AppTool)).unwrap();
+        assert_eq!(list_named_tools(std::slice::from_ref(&asked), &tools), [AppTool::NAME]);
+        assert!(list_named_tools(&[question("Check Linear")], &tools).is_empty());
     }
 
     #[tokio::test]

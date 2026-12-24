@@ -13,8 +13,8 @@ use roci_ai::agent::r#loop::{
 use roci_ai::agent::{AgentEvent, ContextTokens, TokenUsage, WebSource};
 use roci_ai::mcp::pasted::hold_back_keys;
 use roci_ai::mcp::{McpSettings, register_granted_tools};
+use roci_ai::prompts::attached::{REFERENCES_PART, Reference};
 use roci_ai::prompts::chat_ending::ChatEnding;
-use roci_ai::prompts::meetings::{load_mentioned_entities, load_mentioned_meetings};
 use roci_ai::prompts::personalization::MemoryLine;
 use roci_ai::prompts::routines::read_headline;
 use roci_ai::prompts::{
@@ -41,7 +41,6 @@ use roci_ai::tools::todo::TodoTool;
 use roci_ai::tools::{
     AgentTool, Approval, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
 };
-use roci_core::knowledge::EntityId;
 use roci_core::meetings::MeetingId;
 use roci_core::memories::get_memory_graph;
 use roci_core::models::registry::SettingValues;
@@ -66,12 +65,13 @@ use tokio::sync::mpsc;
 
 use crate::chat_attachments::MAX_ATTACHMENTS;
 use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
-use crate::chat_tools::{WEB_SEARCH_TOOL, choose_tools, read_tool_choices};
+use crate::chat_tools::{ToolPick, WEB_SEARCH_TOOL, choose_tools, read_tool_choices};
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
 use crate::mcp::{LiveTail, ReplyApprover};
 use crate::personalization::make_prompt_personalization;
 use crate::proposals::ReplyApproval;
+use crate::references::{SentReference, list_named_tools, place_references};
 use crate::settings_catalog::SettingsCatalog;
 use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
@@ -96,12 +96,9 @@ pub struct ChatInput {
     pub text: String,
     /// A new chat's meeting (a chat opened from a meeting).
     pub meeting_id: Option<String>,
-    /// Meetings the user @-mentioned: their summary, notes and to-dos go with the question.
+    /// What the question names with "@", and what Ask put beside it.
     #[serde(default)]
-    pub mentioned_meeting_ids: Vec<String>,
-    /// People, organizations and projects it is about (Ask on their page): what is known of them goes with it.
-    #[serde(default)]
-    pub mentioned_entity_ids: Vec<String>,
+    pub references: Vec<SentReference>,
     /// A new chat's thinking level (a chat keeps the one it started with).
     #[serde(default)]
     pub reasoning_effort: ReasoningEffort,
@@ -110,12 +107,6 @@ pub struct ChatInput {
     /// Files sent with the question: documents kept in Knowledge, images the chat's own.
     #[serde(default)]
     pub attachments: Vec<ChatAttachment>,
-}
-
-impl ChatInput {
-    fn has_mentions(&self) -> bool {
-        !self.mentioned_meeting_ids.is_empty() || !self.mentioned_entity_ids.is_empty()
-    }
 }
 
 /// A file sent with a question.
@@ -311,6 +302,14 @@ struct Chat {
 }
 
 impl Chat {
+    /// The tools and apps its last question names.
+    fn list_named_tools(&self) -> Vec<Reference> {
+        let asked = self.messages.iter().rfind(|message| message.role == "user");
+        asked
+            .map(|question| list_named_tools(&question.parts))
+            .unwrap_or_default()
+    }
+
     /// Every kept file the messages show (attached files, what tools made): the chat owns exactly these.
     fn list_asset_paths(&self) -> Vec<String> {
         let is_asset = |path: &str| path.starts_with("assets/");
@@ -374,6 +373,7 @@ impl Backend {
         model: PromptModel,
         run: Option<&RunReply>,
         result_of: Option<&str>,
+        named: &[Reference],
         sender: mpsc::Sender<ChatEvent>,
     ) -> ApiResult<ReplyPrompt> {
         let saved = read_personalization(settings);
@@ -391,7 +391,10 @@ impl Backend {
                 model.web_search,
                 settings,
                 memory_on,
-                run.map(|run| &run.tools),
+                ToolPick {
+                    granted: run.map(|run| &run.tools),
+                    named,
+                },
                 sender,
             )
             .await?;
@@ -447,7 +450,7 @@ impl Backend {
         // Nothing runs here, so nothing reads the tools' approvals.
         let (unread, _) = mpsc::channel(1);
         Ok(self
-            .build_reply_prompt(&next.settings, model, None, None, unread)
+            .build_reply_prompt(&next.settings, model, None, None, &[], unread)
             .await?
             .system_prompt)
     }
@@ -693,7 +696,10 @@ impl Backend {
         if text.is_empty() {
             return Err(ApiError::new("invalid_input", "a question needs text"));
         }
-        if input.attachments.len() > MAX_ATTACHMENTS {
+        let references = place_references(&input.references, &input.text, &text)?;
+        let mut attachments = input.attachments.clone();
+        attachments.extend(self.list_reference_files(&references).await?);
+        if attachments.len() > MAX_ATTACHMENTS {
             return Err(ApiError::new(
                 "invalid_input",
                 format!("A message takes at most {MAX_ATTACHMENTS} files"),
@@ -720,17 +726,13 @@ impl Backend {
             },
             created_at: now,
         };
-        question.parts.extend(self.save_attachments(&input.attachments).await?);
-        let mentioned = self.load_mentions(&chat, input).await;
-        if !mentioned.is_empty() || input.has_mentions() {
-            // `ids` and `entity_ids` name them for the chips the chat shows; messages saved before it have only `context`.
+        question.parts.extend(self.save_attachments(&attachments).await?);
+        let own_meeting = chat.meeting_id.clone().map(MeetingId);
+        let context = self.read_reference_context(&references, own_meeting.as_ref()).await?;
+        if !context.is_empty() || !references.is_empty() {
             question.parts.push(json!({
-                "type": "data-meetings",
-                "data": {
-                    "context": mentioned,
-                    "ids": input.mentioned_meeting_ids,
-                    "entity_ids": input.mentioned_entity_ids,
-                },
+                "type": REFERENCES_PART,
+                "data": { "context": context, "references": references },
             }));
         }
         let question_id = question.id.clone();
@@ -811,7 +813,14 @@ impl Backend {
             tools,
             mcp_settings,
         } = self
-            .build_reply_prompt(&settings, model, run.as_ref(), result_of.as_deref(), sender.clone())
+            .build_reply_prompt(
+                &settings,
+                model,
+                run.as_ref(),
+                result_of.as_deref(),
+                &chat.list_named_tools(),
+                sender.clone(),
+            )
             .await?;
         let parts = Arc::new(Mutex::new(PartsBuilder::new(&tools)));
         let approval: Arc<dyn Approval> = Arc::new(ReplyApproval::new(self.inner.declined_memories.clone()));
@@ -986,42 +995,6 @@ impl Backend {
         Ok(parts)
     }
 
-    /// The meetings, people and projects attached to the question, as prompt text; empty when there are none.
-    async fn load_mentions(&self, chat: &Chat, input: &ChatInput) -> String {
-        let entity_ids = input.mentioned_entity_ids.iter().cloned().map(EntityId).collect();
-        let texts = [
-            self.load_meeting_mentions(chat, input).await,
-            load_mentioned_entities(self.store(), entity_ids).await,
-        ];
-        texts
-            .into_iter()
-            .filter(|text| !text.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n\n---\n\n")
-    }
-
-    /// The @-mentioned meetings, and the chat's own while it records.
-    async fn load_meeting_mentions(&self, chat: &Chat, input: &ChatInput) -> String {
-        let live = &self.inner.meeting_live;
-        let mut ids: Vec<String> = input.mentioned_meeting_ids.clone();
-        if let Some(own) = &chat.meeting_id
-            && live.is_recording(own)
-            && !ids.contains(own)
-        {
-            ids.push(own.clone());
-        }
-        if ids.is_empty() {
-            return String::new();
-        }
-        let ids = ids.into_iter().map(MeetingId).collect();
-        let live = live.clone();
-        load_mentioned_meetings(self.store(), ids, move |id, chars| {
-            live.get_running_transcript(id, Some(chars))
-        })
-        .await
-        .text
-    }
-
     /// The model the reply runs on: a GGUF file in this process when asked (the CLI), else the chat's own (`Backend::get_chat`) or the chat model setting. The error is the reply the user is shown instead.
     async fn choose_chat_model(
         &self,
@@ -1071,7 +1044,9 @@ impl Backend {
             return Err(ApiError::new("setup_required", message));
         };
         let catalog = self.inner.models_dev.get_catalog();
-        let web_tools = if choose_tools(settings, granted).web_search {
+        let named = chat.list_named_tools();
+        let pick = ToolPick { granted, named: &named };
+        let web_tools = if choose_tools(settings, pick).web_search {
             get_web_search_tools(&resolved)
         } else {
             None
@@ -1184,7 +1159,7 @@ impl Backend {
         web_search: bool,
         settings: &SettingValues,
         memory_on: bool,
-        granted: Option<&ToolGrants>,
+        pick: ToolPick<'_>,
         sender: mpsc::Sender<ChatEvent>,
     ) -> ApiResult<(ToolRegistry, ChatToolset, McpSettings)> {
         let mut toolset = ChatToolset {
@@ -1196,7 +1171,7 @@ impl Backend {
         if !takes_tools {
             return Ok((tools, toolset, mcp_settings));
         }
-        let choices = choose_tools(settings, granted);
+        let mut choices = choose_tools(settings, pick);
         let data = self.tool_data();
         if choices.meetings {
             tools = build_lookup_registry(&data)?;
@@ -1236,7 +1211,7 @@ impl Backend {
             && let Some(tool) = self.notes_tool()
         {
             let tool: Arc<dyn AgentTool> = Arc::new(tool);
-            tools.register_tool(match granted {
+            tools.register_tool(match pick.granted {
                 // Notes saves at once: with nobody there, a change to one waits.
                 Some(_) => Arc::new(HeldTool::new(tool, None, APPLE_NOTES_TOOL.into(), is_note_write)),
                 None => tool,
@@ -1253,11 +1228,13 @@ impl Backend {
             tools.register_tool(Arc::new(MemoryTool::new(data)))?;
             toolset.memory = true;
         }
-        if let Some(grants) = granted {
+        if let Some(grants) = pick.granted {
             register_granted_tools(&mut tools, &self.inner.mcp.client, grants, self.store()).await?;
             toolset.apps = list_tool_apps(&tools);
             return Ok((tools, toolset, mcp_settings));
         }
+        self.turn_on_named_apps(pick.named, &mut choices.disabled_mcp_tools)
+            .await?;
         // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
         let approver = Arc::new(ReplyApprover {
             approvals: self.inner.mcp.approvals.clone(),
@@ -1708,7 +1685,10 @@ mod tests {
     use crate::ProposalEdits;
     use crate::chat_parts::MessagePart;
     use rig_agent::test_utils::{MockCompletionModel, MockStreamEvent};
+    use roci_ai::prompts::attached::ReferenceKind;
     use roci_ai::tools::todo::TODO_TOOL;
+    use roci_core::search::TextRange;
+    use roci_core::settings::default_models::{ChatTool, DefaultModelsChange};
 
     /// Asks "Hi?" of a mock model that streams `events`, and reads the reply to its end.
     async fn ask_mock(backend: &Backend, events: Vec<MockStreamEvent>) -> (ChatStream, Vec<ChatEvent>) {
@@ -1970,15 +1950,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_question_keeps_its_attachments_and_mentioned_meeting_ids() {
+    async fn a_question_keeps_its_attachments_and_references() {
         let dir = tempfile::tempdir().unwrap();
         let backend = crate::testing::start_test_backend(dir.path()).await;
         let source = dir.path().join("notes.md");
         std::fs::write(&source, "# Notes").unwrap();
         let input = ChatInput {
             text: "Summarize these".into(),
-            mentioned_meeting_ids: vec!["m1".into()],
-            mentioned_entity_ids: vec!["e1".into()],
+            references: vec![SentReference {
+                reference: Reference {
+                    kind: ReferenceKind::Tool,
+                    id: WEB_SEARCH_TOOL.into(),
+                    label: "these".into(),
+                },
+                range: Some(TextRange { start: 10, end: 15 }),
+                send_whole: false,
+            }],
             attachments: vec![ChatAttachment {
                 path: source.display().to_string(),
                 media_type: "text/markdown".into(),
@@ -1999,10 +1986,28 @@ mod tests {
         );
         assert_eq!(file["providerMetadata"][ATTACHMENT_SEND_KEY]["send"], "whole");
         assert!(backend.has_asset(url.into()).await.unwrap());
-        let mentions = question.parts.iter().find(|p| p["type"] == "data-meetings").unwrap();
-        assert_eq!(mentions["data"]["ids"], json!(["m1"]));
-        assert_eq!(mentions["data"]["entity_ids"], json!(["e1"]));
+        let shown = question.to_view().parts;
+        assert!(shown.iter().any(|part| *part
+            == MessagePart::References {
+                references: vec![input.references[0].clone().into()]
+            }));
+
+        // Named, it works though it is off in Tools, for this message alone.
+        let off = DefaultModelsChange::SetChatTool {
+            tool: ChatTool::WebSearch,
+            on: false,
+        };
+        backend.update_default_models(off).await.unwrap();
+        let settings = backend.read_settings_and_providers().await.unwrap().0;
+        let named = posted.chat.list_named_tools();
+        let pick = ToolPick {
+            granted: None,
+            named: &named,
+        };
+        assert!(choose_tools(&settings, pick).web_search);
+        assert!(!choose_tools(&settings, ToolPick::default()).web_search);
     }
+
     /// What a reply proposes is answered while the reply still runs, or once it is saved.
     #[tokio::test]
     async fn a_proposal_keeps_its_answer_in_its_reply() {

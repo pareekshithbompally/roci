@@ -138,6 +138,16 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func findReferences(words: String, group: ReferenceGroup?, chatId: String?, skip: Int)
+        async throws -> ReferencePage
+    {
+        try await ClientError.mapping {
+            ReferencePage(
+                try await backend.findReferences(
+                    words: words, group: group?.bindings, chatId: chatId, skip: UInt32(clamping: skip)))
+        }
+    }
+
     @concurrent public func getChat(id: String) async throws -> Chat {
         try await ClientError.mapping { Chat(try await backend.getChat(id: id)) }
     }

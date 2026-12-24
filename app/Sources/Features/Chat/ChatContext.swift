@@ -50,6 +50,13 @@ public enum ChatMention: Hashable, Sendable, Identifiable {
         }
     }
 
+    /// It as a message carries it, beside the text.
+    var sent: SentReference {
+        switch self {
+        case .meeting: SentReference(Reference(kind: .meeting, id: id, label: title))
+        case .entity: SentReference(Reference(kind: .entity, id: id, label: title))
+        }
+    }
+
     var meetingId: String? { if case .meeting(let meeting) = self { meeting.id } else { nil } }
-    var entityId: String? { if case .entity(let entity) = self { entity.id } else { nil } }
 }

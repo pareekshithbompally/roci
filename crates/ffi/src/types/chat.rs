@@ -13,8 +13,8 @@ use roci_ai::tools::todo::TodoAction;
 use roci_core::events as core_events;
 
 use super::{
-    ChatMessageView, EventDraft, McpApprovalRequest, RoutineDraft, SettingKey, ToolActivity, ToolArgument,
-    ToolCallPart, convert_all,
+    ChatMessageView, EventDraft, McpApprovalRequest, RoutineDraft, SentReference, SettingKey, ToolActivity,
+    ToolArgument, ToolCallPart, convert_all,
 };
 use crate::ApiError;
 
@@ -26,10 +26,8 @@ pub struct ChatInput {
     pub text: String,
     /// A new chat's meeting (a chat opened from a meeting).
     pub meeting_id: Option<String>,
-    /// Meetings the user @-mentioned.
-    pub mentioned_meeting_ids: Vec<String>,
-    /// People, organizations and projects it is about.
-    pub mentioned_entity_ids: Vec<String>,
+    /// What the question names with "@", and what Ask put beside it.
+    pub references: Vec<SentReference>,
     /// A new chat's thinking level (a chat keeps the one it started with).
     pub reasoning_effort: ReasoningEffort,
     /// Runs the reply on the GGUF chat model at this path, in this process, instead of the chosen model.
@@ -72,8 +70,7 @@ impl From<ChatInput> for roci_api::ChatInput {
             session_id: input.session_id,
             text: input.text,
             meeting_id: input.meeting_id,
-            mentioned_meeting_ids: input.mentioned_meeting_ids,
-            mentioned_entity_ids: input.mentioned_entity_ids,
+            references: convert_all(input.references),
             reasoning_effort: input.reasoning_effort.into(),
             model_file: input.model_file,
             attachments: input.attachments.into_iter().map(Into::into).collect(),

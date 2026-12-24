@@ -73,7 +73,7 @@ extension ChatTurn {
                     segments.append(.proposal(proposal, callId: call.id, key: index))
                 }
                 if let media = call.output?.meta?.media, !media.isEmpty { segments.append(.media(media, key: index)) }
-            case .source, .mentions, .file: break
+            case .source, .references, .file: break
             }
         }
         for (offset, call) in preparing.enumerated() {

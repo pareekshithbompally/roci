@@ -1,6 +1,6 @@
 //! roci_knowledge's read: one meeting, one earlier chat, one document or one entity, by the id `find` returned.
 
-use crate::prompts::meetings::make_transcript_section;
+use crate::prompts::attached::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
 use roci_core::knowledge::{EntityDetail, EntityId, get_entity};
 use roci_core::meetings::MeetingId;
@@ -8,7 +8,7 @@ use roci_core::meetings::records::{MeetingDetail, find_meeting};
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
 use roci_core::meetings::transcripts::Summary;
 use roci_core::sessions::SessionId;
-use roci_core::sessions::chats::get_chat;
+use roci_core::sessions::chats::{ChatMessageRow, ChatSessionResult, get_chat};
 use serde_json::{Map, Value, json};
 
 use super::KNOWLEDGE_TOOL;
@@ -246,36 +246,8 @@ impl KnowledgeRead {
                 "No chat has the ID \"{id}\". Get chat IDs from find in chats."
             )));
         };
-        // The most recent messages, to stay within the model's context.
-        let total = session.messages.len();
-        let shown = &session.messages[total.saturating_sub(MAX_CHAT_MESSAGES_FOR_LLM)..];
-        let mut lines = vec![
-            format!("Chat: \"{}\"", session.title),
-            format!("Date: {}", format_tool_date(session.last_message_at)),
-            format!("Messages: {total}"),
-            if total > MAX_CHAT_MESSAGES_FOR_LLM {
-                format!("(showing last {MAX_CHAT_MESSAGES_FOR_LLM} of {total} messages)\n")
-            } else {
-                String::new()
-            },
-            "--- Conversation ---".to_owned(),
-        ];
-        for message in shown {
-            let full = &message.text;
-            if full.trim().is_empty() {
-                continue;
-            }
-            let said = if full.chars().count() > MESSAGE_CHARS {
-                format!("{}...[truncated]", take_chars(full, MESSAGE_CHARS))
-            } else {
-                full.clone()
-            };
-            let who = if message.role == "user" { "User" } else { "Assistant" };
-            lines.push(format!("{who}: {said}"));
-            lines.push(String::new());
-        }
         // An explicit read: the chat is a source of the answer, cited by its first words.
-        let excerpt = shown
+        let excerpt = list_newest_messages(&session)
             .iter()
             .map(|m| m.text.trim())
             .find(|text| !text.is_empty())
@@ -288,7 +260,7 @@ impl KnowledgeRead {
             score: 1.0,
         };
         Ok(ok(
-            lines.join("\n"),
+            format_chat(&session),
             ToolResultMeta {
                 result_count: Some(1),
                 chat_citations: vec![citation],
@@ -363,6 +335,42 @@ impl KnowledgeRead {
             },
         ))
     }
+}
+
+/// A chat's most recent messages, to stay within the model's context.
+fn list_newest_messages(session: &ChatSessionResult) -> &[ChatMessageRow] {
+    &session.messages[session.messages.len().saturating_sub(MAX_CHAT_MESSAGES_FOR_LLM)..]
+}
+
+/// A chat as a model reads it: its heading and its most recent messages, long ones cut.
+pub fn format_chat(session: &ChatSessionResult) -> String {
+    let total = session.messages.len();
+    let mut lines = vec![
+        format!("Chat: \"{}\"", session.title),
+        format!("Date: {}", format_tool_date(session.last_message_at)),
+        format!("Messages: {total}"),
+        if total > MAX_CHAT_MESSAGES_FOR_LLM {
+            format!("(showing last {MAX_CHAT_MESSAGES_FOR_LLM} of {total} messages)\n")
+        } else {
+            String::new()
+        },
+        "--- Conversation ---".to_owned(),
+    ];
+    for message in list_newest_messages(session) {
+        let full = &message.text;
+        if full.trim().is_empty() {
+            continue;
+        }
+        let said = if full.chars().count() > MESSAGE_CHARS {
+            format!("{}...[truncated]", take_chars(full, MESSAGE_CHARS))
+        } else {
+            full.clone()
+        };
+        let who = if message.role == "user" { "User" } else { "Assistant" };
+        lines.push(format!("{who}: {said}"));
+        lines.push(String::new());
+    }
+    lines.join("\n")
 }
 
 /// An entity as the model reads it: its open to-dos, what the user approved, its relations and its meetings.

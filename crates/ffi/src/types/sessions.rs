@@ -207,6 +207,15 @@ impl From<core_search::TextRange> for TextRange {
     }
 }
 
+impl From<TextRange> for core_search::TextRange {
+    fn from(range: TextRange) -> Self {
+        Self {
+            start: usize::try_from(range.start).unwrap_or(usize::MAX),
+            end: usize::try_from(range.end).unwrap_or(usize::MAX),
+        }
+    }
+}
+
 /// One source that matched a search.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct TextHit {

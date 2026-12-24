@@ -3,6 +3,7 @@
 pub mod hybrid;
 pub mod index;
 pub mod indexer;
+pub mod names;
 pub mod pieces;
 pub mod sources;
 pub mod strength;
@@ -16,6 +17,7 @@ pub use crate::store::schema::{DEFAULT_DIM, DEFAULT_MODEL};
 pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_search, split_query_words};
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
 pub use indexer::{DocumentPages, Indexer, Scope};
+pub use names::{KnownName, NameHit, NameKind, NameMatch, NameRank, find_names, match_name, read_name};
 pub use sources::{
     IndexState, KnowledgeFile, KnowledgeShow, SourceState, SourceStatus, count_knowledge, get_knowledge_file,
     list_index_states, list_knowledge, list_knowledge_files, list_related_sources,

@@ -353,16 +353,16 @@ public final class ChatViewModel {
         failure = nil
         var question = ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
         question.mentions = mentions
-        let (meetings, entities) = (mentions.compactMap(\.meetingId), mentions.compactMap(\.entityId))
-        if !mentions.isEmpty { question.parts.append(.mentions(meetings: meetings, entities: entities)) }
+        let references = mentions.map(\.sent)
+        if !references.isEmpty { question.parts.append(.references(references.map { ShownReference($0) })) }
         question.parts += attachments.map {
             .file(AttachedFile(path: $0.path, filename: $0.filename, mediaType: $0.mediaType))
         }
         turns.append(question)
         sentQuestion = question.id
         let input = ChatInput(
-            sessionId: sessionId, text: text, meetingId: meetingId(among: meetings), mentionedMeetingIds: meetings,
-            mentionedEntityIds: entities, reasoningEffort: reasoningEffort, attachments: attachments)
+            sessionId: sessionId, text: text, meetingId: meetingId(among: mentions.compactMap(\.meetingId)),
+            references: references, reasoningEffort: reasoningEffort, attachments: attachments)
         let turnIds = (question: question.id, reply: startReplyTurn())
         Task { [weak self] in
             await self?.stream(turnIds: turnIds, savesFiles: !attachments.isEmpty) { client in

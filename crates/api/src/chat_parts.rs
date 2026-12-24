@@ -4,16 +4,18 @@ use std::collections::HashSet;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
+use roci_ai::prompts::attached::{REFERENCES_PART, ReferenceKind};
 use roci_ai::tools::{AppleResult, ToolMedia, ToolResultMeta};
 use roci_core::knowledge::EntityHit;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::routines::runs::Run;
 use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow, RUN_TASK_KEY};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::ApiError;
 use crate::excerpt::{SOURCE_CHARS, make_excerpt};
+use crate::references::{SentReference, ShownReference};
 use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pretty_output, read_activity};
 
 /// What a tool call stopped before it finished is saved with: the model reads it on the next turn.
@@ -245,10 +247,9 @@ pub enum MessagePart {
         filename: String,
         media_type: String,
     },
-    /// The meetings, people and projects attached to a question.
-    Mentions {
-        meeting_ids: Vec<String>,
-        entity_ids: Vec<String>,
+    /// What a question names, in its text or beside it.
+    References {
+        references: Vec<ShownReference>,
     },
 }
 
@@ -342,6 +343,17 @@ impl ChatMessagePage {
         for media in self.media_mut() {
             media.removed = !present.contains(&media.path);
         }
+    }
+
+    /// Everything its questions name.
+    pub(crate) fn references_mut(&mut self) -> impl Iterator<Item = &mut ShownReference> {
+        self.messages
+            .iter_mut()
+            .flat_map(|m| &mut m.parts)
+            .flat_map(|part| match part {
+                MessagePart::References { references } => references.as_mut_slice(),
+                _ => &mut [],
+            })
     }
 
     fn media(&self) -> impl Iterator<Item = &ToolMedia> {
@@ -527,20 +539,32 @@ fn read_part(part: &Value) -> Option<MessagePart> {
                 .unwrap_or_default()
                 .to_string(),
         }),
-        "data-meetings" => {
-            let ids = |field: &str| -> Vec<String> {
-                let listed = part.pointer(field).and_then(Value::as_array).into_iter().flatten();
-                listed.filter_map(Value::as_str).map(str::to_string).collect()
-            };
-            let (meeting_ids, entity_ids) = (ids("/data/ids"), ids("/data/entity_ids"));
-            let is_empty = meeting_ids.is_empty() && entity_ids.is_empty();
-            (!is_empty).then_some(MessagePart::Mentions {
-                meeting_ids,
-                entity_ids,
-            })
+        REFERENCES_PART => {
+            let kept = part.pointer("/data/references")?.as_array()?.iter();
+            let references = kept.filter_map(|one| SentReference::deserialize(one).ok()).collect();
+            keep_references(references)
         }
+        "data-meetings" => keep_references(read_old_mentions(part)),
         _ => read_tool(part).map(|call| MessagePart::Tool { call: Box::new(call) }),
     }
+}
+
+fn keep_references(sent: Vec<SentReference>) -> Option<MessagePart> {
+    let references: Vec<_> = sent.into_iter().map(ShownReference::from).collect();
+    (!references.is_empty()).then_some(MessagePart::References { references })
+}
+
+/// What a message from before references was sent with: ids alone, without names or places.
+fn read_old_mentions(part: &Value) -> Vec<SentReference> {
+    let read = |field: &str, kind: ReferenceKind| {
+        let ids = part.pointer(field).and_then(Value::as_array).into_iter().flatten();
+        ids.filter_map(Value::as_str)
+            .map(|id| SentReference::beside_text(kind, id))
+            .collect::<Vec<_>>()
+    };
+    let mut references = read("/data/ids", ReferenceKind::Meeting);
+    references.extend(read("/data/entity_ids", ReferenceKind::Entity));
+    references
 }
 
 fn words(parts: &[MessagePart]) -> String {

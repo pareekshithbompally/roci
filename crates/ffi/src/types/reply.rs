@@ -3,7 +3,9 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::chart as ai_chart;
 
-use super::{CalendarEvent, EntityHit, ModelRef, ProposedWrite, RoutineRun, TokenUsage, WebSource, convert_all};
+use super::{
+    CalendarEvent, EntityHit, ModelRef, ProposedWrite, RoutineRun, ShownReference, TokenUsage, WebSource, convert_all,
+};
 use crate::ApiError;
 
 /// A chat's header: its row and the model it keeps (its messages: `get_chat_messages`).
@@ -189,10 +191,9 @@ pub enum MessagePart {
         filename: String,
         media_type: String,
     },
-    /// The meetings, people and projects attached to a question.
-    Mentions {
-        meeting_ids: Vec<String>,
-        entity_ids: Vec<String>,
+    /// What a question names, in its text or beside it.
+    References {
+        references: Vec<ShownReference>,
     },
 }
 
@@ -213,12 +214,8 @@ impl From<roci_api::MessagePart> for MessagePart {
                 filename,
                 media_type,
             },
-            Api::Mentions {
-                meeting_ids,
-                entity_ids,
-            } => Self::Mentions {
-                meeting_ids,
-                entity_ids,
+            Api::References { references } => Self::References {
+                references: convert_all(references),
             },
         }
     }

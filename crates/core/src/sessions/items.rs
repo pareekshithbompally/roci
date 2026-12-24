@@ -169,8 +169,8 @@ fn escape_like(word: &str) -> String {
     word.replace('!', "!!").replace('%', "!%").replace('_', "!_")
 }
 
-/// The chats lists show: with messages, and a routine's result only once the user replied in it.
-fn listed_chat() -> String {
+/// The chats (`c`) lists show: with messages, and a routine's result only once the user replied in it.
+pub(crate) fn listed_chat() -> String {
     format!("EXISTS (SELECT 1 FROM chat_messages WHERE chat_id = c.id) AND (c.run_id IS NULL OR {REPLIED})")
 }
 

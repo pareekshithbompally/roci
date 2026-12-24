@@ -50,12 +50,19 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
 
     /// The meetings attached to it, by id.
     public var meetingIds: [String] {
-        parts.flatMap { part -> [String] in if case .mentions(let ids, _) = part { ids } else { [] } }
+        referenceIds(.meeting)
     }
 
     /// The people, organizations and projects attached to it, by id.
     public var entityIds: [String] {
-        parts.flatMap { part -> [String] in if case .mentions(_, let ids) = part { ids } else { [] } }
+        referenceIds(.entity)
+    }
+
+    private func referenceIds(_ kind: Reference.Kind) -> [String] {
+        parts.flatMap { part -> [String] in
+            guard case .references(let references) = part else { return [] }
+            return references.map(\.sent.reference).filter { $0.kind == kind }.map(\.id)
+        }
     }
 
     init(_ message: ChatMessage) {

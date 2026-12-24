@@ -53,7 +53,7 @@ extension ChatPart {
         case .source(let source): self = .source(WebSource(source))
         case .file(let path, let filename, let mediaType):
             self = .file(AttachedFile(path: path, filename: filename, mediaType: mediaType))
-        case .mentions(let meetings, let entities): self = .mentions(meetings: meetings, entities: entities)
+        case .references(let references): self = .references(references.map(ShownReference.init))
         }
     }
 }

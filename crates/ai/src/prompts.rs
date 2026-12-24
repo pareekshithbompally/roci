@@ -1,9 +1,9 @@
 //! The prompts: every builder writes the same text for the same inputs.
 
+pub mod attached;
 pub mod chat;
 pub mod chat_ending;
 pub mod mcp_server;
-pub mod meetings;
 pub mod personalization;
 pub mod routines;
 pub mod schema_in_prompt;

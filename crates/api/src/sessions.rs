@@ -125,7 +125,7 @@ impl Backend {
         // The run at work there writes nothing until it ends: what it did so far comes from it.
         let running = self.read_running_run(&id).filter(|_| before_seq.is_none());
         let id = SessionId(id);
-        Ok(self
+        let mut page = self
             .store()
             .read_blocking(move |conn| {
                 let mut page = ChatMessagePage::from(chats::get_chat_messages(conn, &id, before_seq, limit)?);
@@ -134,7 +134,9 @@ impl Backend {
                 page.messages.extend(running);
                 Ok(page)
             })
-            .await?)
+            .await?;
+        self.mark_references(&mut page).await?;
+        Ok(page)
     }
 
     /// Saves a chat whole (its messages replace the stored ones).

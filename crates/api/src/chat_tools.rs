@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use roci_ai::agent::r#loop::estimate_sent_tool_tokens;
 use roci_ai::mcp::{McpToolInfo, estimate_mcp_tool_tokens, make_mcp_tool_key};
+use roci_ai::prompts::attached::{Reference, ReferenceKind};
 use roci_ai::providers::get_web_search_tools;
 use roci_ai::tools::apple_calendar::APPLE_CALENDAR_TOOL;
 use roci_ai::tools::apple_notes::APPLE_NOTES_TOOL;
@@ -13,6 +14,7 @@ use roci_ai::tools::chart::{CHART_TOOL, ChartTool};
 use roci_ai::tools::image::IMAGE_TOOL;
 use roci_ai::tools::knowledge::{KNOWLEDGE_TOOL, KnowledgeTool};
 use roci_ai::tools::memory::{MEMORY_TOOL, MemoryTool};
+use roci_ai::tools::settings::SETTINGS_TOOL;
 use roci_ai::tools::skill::SkillTool;
 use roci_ai::tools::todo::{TODO_TOOL, TodoTool};
 use roci_ai::tools::{AgentTool, estimate_tool_tokens};
@@ -22,7 +24,7 @@ use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::sources::get_provider_title;
 use roci_core::models::registry::{ModelProvider, SettingValues};
 use roci_core::routines::ToolGrants;
-use roci_core::settings::default_models::read_default_models;
+use roci_core::settings::default_models::{ChatTool, read_default_models};
 
 use crate::chat::is_memory_on;
 use crate::{ApiResult, Backend, McpServerStatus};
@@ -44,6 +46,42 @@ pub(crate) struct ToolChoices {
     pub(crate) memory: bool,
     /// MCP tools switched off, by `make_mcp_tool_key`.
     pub(crate) disabled_mcp_tools: BTreeSet<String>,
+}
+
+impl ToolChoices {
+    pub(crate) const fn is_on(&self, tool: ChatTool) -> bool {
+        match tool {
+            ChatTool::MeetingTools => self.meetings,
+            ChatTool::Todos => self.todos,
+            ChatTool::ImageGeneration => self.image,
+            ChatTool::AudioGeneration => self.audio,
+            ChatTool::ResultViews => self.views,
+            ChatTool::Artifacts => self.artifacts,
+            ChatTool::WebSearch => self.web_search,
+            ChatTool::AppleNotes => self.apple_notes,
+            ChatTool::AppleCalendar => self.apple_calendar,
+            ChatTool::Settings => self.settings,
+            ChatTool::Skills => self.skills,
+        }
+    }
+
+    /// Memory is never turned on here: Personalization decides it.
+    fn turn_on(&mut self, tool: &str) {
+        let switch = match tool {
+            KNOWLEDGE_TOOL => &mut self.meetings,
+            TODO_TOOL => &mut self.todos,
+            SETTINGS_TOOL => &mut self.settings,
+            IMAGE_TOOL => &mut self.image,
+            AUDIO_TOOL => &mut self.audio,
+            CHART_TOOL => &mut self.views,
+            ARTIFACT_TOOL => &mut self.artifacts,
+            WEB_SEARCH_TOOL => &mut self.web_search,
+            APPLE_NOTES_TOOL => &mut self.apple_notes,
+            APPLE_CALENDAR_TOOL => &mut self.apple_calendar,
+            _ => return,
+        };
+        *switch = true;
+    }
 }
 
 pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
@@ -69,6 +107,55 @@ pub(crate) fn read_tool_choices(settings: &SettingValues) -> ToolChoices {
 /// The provider's own web search, as a routine names it: it is no tool of the app's.
 pub(crate) const WEB_SEARCH_TOOL: &str = "web_search";
 
+/// One of the app's own tools by the name the user knows it by.
+pub(crate) struct NamedTool {
+    pub(crate) key: &'static str,
+    pub(crate) title: &'static str,
+    /// Its switch in the Tools menu and the setting chat changes it by; none for one that isn't switched there.
+    pub(crate) switch: Option<(&'static str, ChatTool)>,
+}
+
+const fn name_tool(key: &'static str, title: &'static str, setting: &'static str, tool: ChatTool) -> NamedTool {
+    NamedTool {
+        key,
+        title,
+        switch: Some((setting, tool)),
+    }
+}
+
+const fn name_unswitched_tool(key: &'static str, title: &'static str) -> NamedTool {
+    NamedTool {
+        key,
+        title,
+        switch: None,
+    }
+}
+
+/// The app's own tools a message can name. Skills are named one by one, and routines are never named.
+pub(crate) const BUILT_IN_TOOLS: [NamedTool; 11] = [
+    name_tool(WEB_SEARCH_TOOL, "Web Search", "tool_web_search", ChatTool::WebSearch),
+    name_tool(
+        KNOWLEDGE_TOOL,
+        "Meetings & Chats",
+        "tool_meetings",
+        ChatTool::MeetingTools,
+    ),
+    name_tool(TODO_TOOL, "To-dos", "tool_todos", ChatTool::Todos),
+    name_tool(
+        APPLE_CALENDAR_TOOL,
+        "Calendar",
+        "tool_apple_calendar",
+        ChatTool::AppleCalendar,
+    ),
+    name_tool(APPLE_NOTES_TOOL, "Notes", "tool_apple_notes", ChatTool::AppleNotes),
+    name_tool(IMAGE_TOOL, "Images", "tool_images", ChatTool::ImageGeneration),
+    name_tool(AUDIO_TOOL, "Audio", "tool_audio", ChatTool::AudioGeneration),
+    name_tool(CHART_TOOL, "Charts & Tables", "tool_charts", ChatTool::ResultViews),
+    name_tool(ARTIFACT_TOOL, "Artifacts", "tool_artifacts", ChatTool::Artifacts),
+    name_unswitched_tool(MEMORY_TOOL, "Memory"),
+    name_unswitched_tool(SETTINGS_TOOL, "Settings"),
+];
+
 /// The built-in tools a routine may use, in the order its form lists them: never the app's settings, skills or routines.
 pub(crate) const ROUTINE_TOOLS: [&str; 10] = [
     KNOWLEDGE_TOOL,
@@ -86,10 +173,23 @@ pub(crate) const ROUTINE_TOOLS: [&str; 10] = [
 /// Those whose changes always wait for the user, however a routine was granted them.
 pub(crate) const ASKING_TOOLS: [&str; 4] = [TODO_TOOL, MEMORY_TOOL, APPLE_CALENDAR_TOOL, APPLE_NOTES_TOOL];
 
-/// What a reply's tools are chosen by: the Tools menu, or for a routine's run the tools it names.
-pub(crate) fn choose_tools(settings: &SettingValues, granted: Option<&ToolGrants>) -> ToolChoices {
-    let Some(grants) = granted else {
-        return read_tool_choices(settings);
+/// What a reply's tools are picked by, besides the Tools menu.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ToolPick<'a> {
+    /// The tools a routine's run was granted: it gets these alone.
+    pub(crate) granted: Option<&'a ToolGrants>,
+    /// The tools and apps the question names: it gets these too.
+    pub(crate) named: &'a [Reference],
+}
+
+/// A reply's tools: the Tools menu's and those its question names, or for a routine's run the tools it was granted.
+pub(crate) fn choose_tools(settings: &SettingValues, pick: ToolPick) -> ToolChoices {
+    let Some(grants) = pick.granted else {
+        let mut choices = read_tool_choices(settings);
+        for tool in pick.named.iter().filter(|named| named.kind == ReferenceKind::Tool) {
+            choices.turn_on(&tool.id);
+        }
+        return choices;
     };
     let has = |tool: &str| grants.contains_key(tool);
     ToolChoices {
@@ -144,6 +244,13 @@ pub struct McpServerTools {
     pub tools: Vec<McpToolSwitch>,
 }
 
+impl McpServerTools {
+    /// Every one of its tools is switched off.
+    pub(crate) fn is_off(&self) -> bool {
+        !self.tools.is_empty() && self.tools.iter().all(|tool| !tool.on)
+    }
+}
+
 /// The Tools menu for a chat's next reply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatToolsMenu {
@@ -170,6 +277,26 @@ pub struct ChatToolsMenu {
     /// The tools the reply will be sent, and what they add to each message.
     pub tools_on: u32,
     pub tokens_each_message: u64,
+}
+
+impl ChatToolsMenu {
+    /// The built-in tool called `key`.
+    pub(crate) fn find_tool(&self, key: &str) -> Option<&BuiltInTool> {
+        Some(match key {
+            KNOWLEDGE_TOOL => &self.meetings,
+            TODO_TOOL => &self.todos,
+            MEMORY_TOOL => &self.memory,
+            SETTINGS_TOOL => &self.settings,
+            IMAGE_TOOL => &self.image_generation,
+            AUDIO_TOOL => &self.audio_generation,
+            CHART_TOOL => &self.result_views,
+            ARTIFACT_TOOL => &self.artifacts,
+            WEB_SEARCH_TOOL => &self.web_search,
+            APPLE_NOTES_TOOL => &self.apple_notes,
+            APPLE_CALENDAR_TOOL => &self.apple_calendar,
+            _ => return None,
+        })
+    }
 }
 
 /// What a chat's next reply runs with: settings, providers, and its model with what it can do (none when unset).
@@ -291,7 +418,14 @@ impl Backend {
         // The menu only counts the tools: none runs, so nothing reads its approvals.
         let (unread, _) = tokio::sync::mpsc::channel(1);
         let (sent, _, _) = self
-            .build_chat_tools(takes_tools, searches, settings, is_memory_on(settings), None, unread)
+            .build_chat_tools(
+                takes_tools,
+                searches,
+                settings,
+                is_memory_on(settings),
+                ToolPick::default(),
+                unread,
+            )
             .await?;
         let tools_on = sent.list_tools().len() + usize::from(searches);
         Ok(ChatToolsMenu {
@@ -320,6 +454,25 @@ impl Backend {
 }
 
 impl Backend {
+    /// Turns the apps `named` on for one reply. One with only some tools off keeps those off: they were chosen one by one.
+    pub(crate) async fn turn_on_named_apps(
+        &self,
+        named: &[Reference],
+        disabled: &mut BTreeSet<String>,
+    ) -> ApiResult<()> {
+        let is_named = |server: &str| named.iter().any(|r| r.kind == ReferenceKind::App && r.id == server);
+        if !named.iter().any(|r| r.kind == ReferenceKind::App) {
+            return Ok(());
+        }
+        let servers = self.list_server_tools(disabled).await?.into_iter();
+        for server in servers.filter(|server| is_named(&server.name) && server.is_off()) {
+            for tool in server.tools {
+                disabled.remove(&tool.key);
+            }
+        }
+        Ok(())
+    }
+
     /// Every MCP server with its tools, those in `disabled` switched off.
     pub(crate) async fn list_server_tools(&self, disabled: &BTreeSet<String>) -> ApiResult<Vec<McpServerTools>> {
         let listed = self.list_mcp_tools().await;

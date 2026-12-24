@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use jiff::tz::TimeZone;
 use parking_lot::Mutex;
+use roci_ai::prompts::attached::ReferenceKind;
 use roci_ai::prompts::format_moment;
 use roci_ai::prompts::routines::make_run_task;
 use roci_core::events::Event;
@@ -25,6 +26,7 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::chat::{ChatEvent, ChatInput, ChatStream, RunReply};
 use crate::events::ApiEvent;
 use crate::notices::make_run_notice;
+use crate::references::SentReference;
 use crate::{ApiError, ApiResult, Backend, Inner};
 
 /// How old a meeting may be for its first summary to start a routine: importing old ones starts none.
@@ -362,7 +364,11 @@ impl Backend {
                 &TimeZone::system(),
             ),
             meeting_id: run.meeting_id.as_ref().map(ToString::to_string),
-            mentioned_meeting_ids: run.meeting_id.iter().map(ToString::to_string).collect(),
+            references: run
+                .meeting_id
+                .iter()
+                .map(|id| SentReference::beside_text(ReferenceKind::Meeting, id.as_str()))
+                .collect(),
             ..ChatInput::default()
         };
         let stream = self.stream_run(input, reply).await?;
