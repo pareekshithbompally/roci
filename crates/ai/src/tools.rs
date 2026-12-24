@@ -438,6 +438,8 @@ pub(crate) async fn submit_proposal(proposal: Proposal, context: &ToolContext) -
 /// Schedules a to-do's reminder: the app's notifications. Without one, a committed to-do keeps no reminder.
 pub trait ScheduleReminder: Send + Sync {
     fn schedule_reminder<'a>(&'a self, change: &'a todo::TodoChange, todo_id: &'a str) -> BoxFuture<'a, Result<()>>;
+    /// Takes a to-do's reminder away; none is fine.
+    fn cancel_reminder<'a>(&'a self, todo_id: &'a str) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Saves a proposed write.
@@ -813,6 +815,19 @@ impl Args {
             self.add_problem(field, format!("Invalid option: expected one of {listed}"));
         }
         found
+    }
+
+    /// Any of `options`, as a list; empty when not given.
+    pub fn read_choices(&mut self, field: &str, options: &[&'static str]) -> Vec<&'static str> {
+        let Some(value) = self.values.get(field).cloned() else {
+            return Vec::new();
+        };
+        let find = |v: &Value| options.iter().find(|o| v.as_str() == Some(**o)).copied();
+        let found: Option<Vec<_>> = value.as_array().and_then(|list| list.iter().map(find).collect());
+        found.unwrap_or_else(|| {
+            self.add_problem(field, format!("Give a list of any of: {}", options.join(", ")));
+            Vec::new()
+        })
     }
 
     /// One of `options`, which the call must give.

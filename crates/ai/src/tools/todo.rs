@@ -28,6 +28,27 @@ pub enum TodoAction {
     Delete,
 }
 
+/// What an update can take away from a to-do, named as the tool's fields are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TodoField {
+    DueDate,
+    ReminderAt,
+    Owner,
+}
+
+impl TodoField {
+    const ALL: [Self; 3] = [Self::DueDate, Self::ReminderAt, Self::Owner];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::DueDate => "due_date",
+            Self::ReminderAt => "reminder_at",
+            Self::Owner => "owner",
+        }
+    }
+}
+
 /// One to-do change, as the card shows it and the commit writes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,6 +66,9 @@ pub struct TodoChange {
     pub owner: Option<String>,
     /// update: true marks it done, false reopens it.
     pub done: Option<bool>,
+    /// update: what it takes away.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cleared: Vec<TodoField>,
     pub meeting_id: Option<String>,
     pub meeting_title: Option<String>,
 }
@@ -73,11 +97,20 @@ pub fn format_change_details(change: &TodoChange) -> String {
     if let Some(due) = change.due_date.as_deref().filter(|d| !d.is_empty()) {
         details.push(format!("due {due}"));
     }
+    if change.cleared.contains(&TodoField::DueDate) {
+        details.push("no due date".to_owned());
+    }
     if let Some(at) = change.reminder_date_time.as_deref().filter(|d| !d.is_empty()) {
         details.push(format!("reminder {at}"));
     }
+    if change.cleared.contains(&TodoField::ReminderAt) {
+        details.push("no reminder".to_owned());
+    }
     if let Some(owner) = change.owner.as_deref().filter(|o| !o.is_empty()) {
         details.push(format!("owner {owner}"));
+    }
+    if change.cleared.contains(&TodoField::Owner) {
+        details.push("no owner".to_owned());
     }
     details.push(match change.meeting_title.as_deref().filter(|t| !t.is_empty()) {
         Some(title) => format!("in \"{title}\""),
@@ -156,6 +189,12 @@ pub async fn commit_todo_change(
                 created_at: Some(current.created_at),
             };
             meetings::save_todo(store, input).await?;
+            if change.cleared.contains(&TodoField::ReminderAt) {
+                return match reminders {
+                    Some(reminders) => reminders.cancel_reminder(&id).await,
+                    None => Ok(meetings::cancel_todo_reminder(store, TodoId(id)).await?),
+                };
+            }
             // Compared as instants: the proposal's time is local, the stored one an instant.
             let wanted = change
                 .reminder_date_time
@@ -197,7 +236,23 @@ struct Input {
     due_date: Option<String>,
     reminder_at: Option<String>,
     owner: Option<String>,
+    cleared: Vec<TodoField>,
     meeting_id: Option<String>,
+}
+
+impl Input {
+    fn gives(&self, field: TodoField) -> bool {
+        match field {
+            TodoField::DueDate => self.due_date.is_some(),
+            TodoField::ReminderAt => self.reminder_at.is_some(),
+            TodoField::Owner => self.owner.is_some(),
+        }
+    }
+
+    /// `given`, else the to-do's own unless the update takes it away.
+    fn keep(&self, field: TodoField, given: &Option<String>, own: Option<String>) -> Option<String> {
+        given.clone().or(own.filter(|_| !self.cleared.contains(&field)))
+    }
 }
 
 impl AgentTool for TodoTool {
@@ -207,7 +262,7 @@ impl AgentTool for TodoTool {
 
     fn description(&self) -> String {
         format!(
-            "Suggest one to-do change. create: when the user asks to add a task, or to be reminded to do something. update: give only what changes (done=true finishes it). delete: remove it for good. todo_id comes from roci_knowledge find in todos. {}",
+            "Suggest one to-do change. create: when the user asks to add a task, or to be reminded to do something. update: give only what changes (done=true finishes it; clear takes a date, reminder or owner away). delete: remove it for good. todo_id comes from roci_knowledge find in todos. {}",
             crate::prompts::tool_results::make_confirmed_on_a_card(&self.data.app_name)
         )
     }
@@ -223,6 +278,7 @@ impl AgentTool for TodoTool {
                 "due_date": { "type": "string", "description": "When it is due, YYYY-MM-DD." },
                 "reminder_at": { "type": "string", "description": "When to notify the user, local time YYYY-MM-DDTHH:MM. Must be in the future." },
                 "owner": { "type": "string", "minLength": 1, "description": "Who will do it, when it is not the user." },
+                "clear": { "type": "array", "items": { "type": "string", "enum": TodoField::ALL.map(TodoField::name) }, "description": "update: what to take away." },
                 "meeting_id": { "type": "string", "minLength": 1, "description": "create: the meeting it comes from, only when it comes from one. Copy it exactly from roci_knowledge find in meetings." }
             },
             "required": ["action"]
@@ -236,6 +292,7 @@ impl AgentTool for TodoTool {
     fn execute<'a>(&'a self, args: Value, context: &'a ToolContext) -> BoxFuture<'a, Result<ToolResult>> {
         Box::pin(async move {
             let mut args = Args::new(args);
+            let cleared = args.read_choices("clear", &TodoField::ALL.map(TodoField::name));
             let action = args.require_choice("action", &ACTIONS);
             let input = Input {
                 action: action.unwrap_or("create"),
@@ -245,6 +302,10 @@ impl AgentTool for TodoTool {
                 due_date: args.read_day("due_date"),
                 reminder_at: args.read_local_date_time("reminder_at"),
                 owner: args.read_text("owner", false),
+                cleared: TodoField::ALL
+                    .into_iter()
+                    .filter(|f| cleared.contains(&f.name()))
+                    .collect(),
                 meeting_id: args.read_id("meeting_id"),
             };
             if let Some(bad) = args.finish_args(TODO_TOOL) {
@@ -255,6 +316,9 @@ impl AgentTool for TodoTool {
                     "{} needs todo_id: get it from roci_knowledge find in todos.",
                     input.action
                 )));
+            }
+            if let Some(field) = input.cleared.iter().find(|f| input.gives(**f)) {
+                return Ok(fail(format!("Give {0} or clear it, not both.", field.name())));
             }
             if let Some(past) = input.reminder_at.as_deref().and_then(check_reminder) {
                 return Ok(past);
@@ -307,6 +371,7 @@ impl TodoTool {
             reminder_date_time: input.reminder_at,
             owner: input.owner,
             done: None,
+            cleared: Vec::new(),
             meeting_id: meeting.as_ref().map(|(id, _)| id.clone()),
             meeting_title: meeting.map(|(_, title)| title),
         };
@@ -323,22 +388,26 @@ impl TodoTool {
             && input.due_date.is_none()
             && input.reminder_at.is_none()
             && input.owner.is_none()
+            && input.cleared.is_empty()
         {
             return Ok(fail(
-                "Nothing to change: give done, text, due_date, reminder_at or owner.",
+                "Nothing to change: give done, text, due_date, reminder_at, owner or clear.",
             ));
         }
         let change = TodoChange {
             action: TodoAction::Update,
             todo_id: Some(todo.id.0.clone()),
             original_text: Some(todo.text.clone()),
+            due_date: input.keep(TodoField::DueDate, &input.due_date, todo.due_date.clone()),
+            reminder_date_time: input.keep(
+                TodoField::ReminderAt,
+                &input.reminder_at,
+                todo.reminder.as_ref().map(|r| format_local_date_time(r.fire_at)),
+            ),
+            owner: input.keep(TodoField::Owner, &input.owner, todo.owner.clone()),
             text: input.text.unwrap_or_else(|| todo.text.clone()),
-            due_date: input.due_date.or_else(|| todo.due_date.clone()),
-            reminder_date_time: input
-                .reminder_at
-                .or_else(|| todo.reminder.as_ref().map(|r| format_local_date_time(r.fire_at))),
-            owner: input.owner.or_else(|| todo.owner.clone()),
             done: input.done,
+            cleared: input.cleared,
             meeting_id: todo.meeting_id.as_ref().map(|m| m.0.clone()),
             meeting_title: todo.meeting_title.clone(),
         };
@@ -359,6 +428,7 @@ impl TodoTool {
             reminder_date_time: None,
             owner: todo.owner.clone(),
             done: None,
+            cleared: Vec::new(),
             meeting_id: todo.meeting_id.as_ref().map(|m| m.0.clone()),
             meeting_title: todo.meeting_title.clone(),
         };
@@ -449,6 +519,39 @@ mod tests {
                 .total,
             0
         );
+    }
+
+    #[tokio::test]
+    async fn an_update_takes_away_only_what_is_cleared() {
+        let data = open_test_data();
+        let tool = TodoTool::new(data.clone());
+        let context = ToolContext {
+            approval: Arc::new(CommitAtOnce {
+                store: data.store.clone(),
+                reminders: None,
+            }),
+            session_id: None,
+            context_tokens: None,
+        };
+        let create = json!({"action": "create", "text": "Book flights", "due_date": "2026-11-20", "owner": "Sam"});
+        run_tool(&tool, create, &context, "c").await;
+        let read = || {
+            data.store
+                .write_now(|conn| list_todos(conn, None, None, None))
+                .unwrap()
+                .items
+                .remove(0)
+        };
+        let id = read().id.0;
+        let clear = json!({"action": "update", "todo_id": id, "clear": ["due_date"]});
+        let out = run_tool(&tool, clear, &context, "c").await;
+        assert_eq!(
+            out.content,
+            "Done: update to-do \"Book flights\" — no due date, owner Sam, not tied to a meeting."
+        );
+        assert_eq!((read().due_date, read().owner.as_deref()), (None, Some("Sam")));
+        let both = json!({"action": "update", "todo_id": id, "owner": "Ana", "clear": ["owner"]});
+        assert!(run_tool(&tool, both, &context, "c").await.is_error);
     }
 
     #[tokio::test]

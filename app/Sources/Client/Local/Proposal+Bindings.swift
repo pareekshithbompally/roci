@@ -13,6 +13,7 @@ extension Proposal {
             reminderAt: value.reminderAt.map(Date.init(unixMs:)),
             owner: value.owner,
             done: value.done,
+            cleared: value.cleared.map(TodoField.init),
             meetingTitle: value.meetingTitle,
             aboutName: value.aboutName,
             aboutKind: value.aboutKind,
@@ -67,6 +68,16 @@ extension Proposal.Kind {
         case .skill: self = .skill
         case .routine: self = .routine
         case .call: self = .call
+        }
+    }
+}
+
+extension Proposal.TodoField {
+    init(_ value: Bindings.TodoField) {
+        switch value {
+        case .dueDate: self = .dueDate
+        case .reminderAt: self = .reminderAt
+        case .owner: self = .owner
         }
     }
 }

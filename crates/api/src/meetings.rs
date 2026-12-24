@@ -739,11 +739,17 @@ impl ScheduleReminder for TodoReminders {
     fn schedule_reminder<'a>(&'a self, change: &'a TodoChange, todo_id: &'a str) -> BoxFuture<'a, AiResult<()>> {
         Box::pin(async move {
             let Some(at) = change.reminder_date_time.as_deref().and_then(read_local_time) else {
+
+    fn cancel_reminder<'a>(&'a self, todo_id: &'a str) -> BoxFuture<'a, AiResult<()>> {
+        Box::pin(async move { self.cancel(todo_id.to_owned()).await.map_err(to_reminder_error) })
+    }
+}
+
+fn to_reminder_error(error: ApiError) -> roci_ai::Error {
+    roci_ai::Error::Core(roci_core::Error::Internal(error.message))
                 return Ok(());
             };
-            self.schedule(todo_id.to_owned(), at)
-                .await
-                .map_err(|error| roci_ai::Error::Core(roci_core::Error::Internal(error.message)))
+            self.schedule(todo_id.to_owned(), at).await.map_err(to_reminder_error)
         })
     }
 }
@@ -816,6 +822,40 @@ mod tests {
                 .unwrap();
         }
         backend.set_todo_completed("a".into(), true).await.unwrap();
+    // An approved change that clears the reminder takes it away; one that doesn't name it leaves it.
+    #[tokio::test]
+    async fn an_approved_change_clears_a_reminder_only_when_it_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let input = TodoUpsertInput {
+            id: TodoId("a".into()),
+            meeting_id: None,
+            text: "Call Ana".into(),
+            owner: None,
+            due_date: None,
+            completed: None,
+            source: None,
+            created_at: None,
+        };
+        backend.save_todo(input).await.unwrap();
+        backend
+            .schedule_todo_reminder("a".into(), 1_900_000_000_000)
+            .await
+            .unwrap();
+        for (cleared, is_kept) in [(vec![], true), (vec!["reminder_at"], false)] {
+            let change: TodoChange = serde_json::from_value(serde_json::json!({
+                "action": "update", "todo_id": "a", "text": "Call Ana", "cleared": cleared,
+            }))
+            .unwrap();
+            let reminders: &dyn ScheduleReminder = &*backend.inner.todo_reminders;
+            roci_ai::tools::todo::commit_todo_change(backend.store(), &change, Some(reminders))
+                .await
+                .unwrap();
+            let todo = backend.get_todos(vec!["a".into()]).await.unwrap().remove(0);
+            assert_eq!(todo.reminder.is_some(), is_kept);
+        }
+    }
+
         backend.remove_todo_reminder("b".into()).await.unwrap();
         let todos = backend.get_todos(vec!["a".into(), "b".into()]).await.unwrap();
         assert!(todos.iter().all(|todo| todo.reminder.is_none()));

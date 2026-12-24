@@ -420,6 +420,24 @@ impl From<ProposalEdits> for roci_api::ProposalEdits {
     }
 }
 
+/// What an update can take away from a to-do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TodoField {
+    DueDate,
+    ReminderAt,
+    Owner,
+}
+
+impl From<ai_tools::todo::TodoField> for TodoField {
+    fn from(field: ai_tools::todo::TodoField) -> Self {
+        match field {
+            ai_tools::todo::TodoField::DueDate => Self::DueDate,
+            ai_tools::todo::TodoField::ReminderAt => Self::ReminderAt,
+            ai_tools::todo::TodoField::Owner => Self::Owner,
+        }
+    }
+}
+
 /// A write a chat tool proposed and what became of it, flat for its card.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProposedWrite {
@@ -433,6 +451,8 @@ pub struct ProposedWrite {
     pub reminder_at: Option<i64>,
     pub owner: Option<String>,
     pub done: Option<bool>,
+    /// What a to-do's update takes away.
+    pub cleared: Vec<TodoField>,
     pub meeting_title: Option<String>,
     /// A memory's subject: its name.
     pub about_name: Option<String>,
@@ -465,6 +485,7 @@ impl ProposedWrite {
             reminder_at: None,
             owner: None,
             done: None,
+            cleared: Vec::new(),
             meeting_title: None,
             about_name: None,
             about_kind: None,
@@ -499,6 +520,7 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                         .and_then(ai_tools::local_ms),
                     owner: change.owner,
                     done: change.done,
+                    cleared: change.cleared.into_iter().map(Into::into).collect(),
                     meeting_title: change.meeting_title,
                     ..Self::new(ProposalKind::Todo, action, decision, change.text)
                 }

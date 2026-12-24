@@ -173,16 +173,25 @@ struct ProposalCard: View {
     private var facts: Text? {
         if let event = proposal.event { return facts(of: event) }
         if let skill = proposal.skill { return Text(facts(of: skill)) }
-        let facts = [
-            proposal.dueDate.map { String(localized: "Due \(Self.day($0))") },
-            proposal.reminderAt.map { at in
-                String(localized: "Reminder \(at.formatted(date: .abbreviated, time: .shortened))")
-            },
-            proposal.owner,
-            proposal.meetingTitle.map { String(localized: "From “\($0)”") },
-            proposal.aboutName.map { String(localized: "About \($0)") },
-        ].compactMap { $0 }
+        let facts =
+            [
+                proposal.dueDate.map { String(localized: "Due \(Self.day($0))") },
+                proposal.reminderAt.map { at in
+                    String(localized: "Reminder \(at.formatted(date: .abbreviated, time: .shortened))")
+                },
+                proposal.owner,
+                proposal.meetingTitle.map { String(localized: "From “\($0)”") },
+                proposal.aboutName.map { String(localized: "About \($0)") },
+            ].compactMap { $0 } + proposal.cleared.map(Self.removal)
         return facts.isEmpty ? nil : Text(facts.joined(separator: MenuOption.factSeparator))
+    }
+
+    private static func removal(_ field: Proposal.TodoField) -> String {
+        switch field {
+        case .dueDate: String(localized: "Removes the due date")
+        case .reminderAt: String(localized: "Removes the reminder")
+        case .owner: String(localized: "Removes the owner")
+        }
     }
 
     /// What the card does to a skill: which of its words change.
@@ -232,6 +241,8 @@ extension Proposal {
             [
                 Proposal(kind: .event, action: .update, text: "Pricing review", event: event),
                 Proposal(kind: .todo, action: .create, text: "Email Ana", dueDate: "2026-12-18"),
+                Proposal(
+                    kind: .todo, action: .update, text: "Email Sam", owner: "Sam", cleared: [.dueDate, .reminderAt]),
                 Proposal(kind: .memory, action: .create, text: "Ana leads pricing", aboutName: "Ana"),
                 Proposal(
                     kind: .skill, action: .create, text: "Customer Digest",

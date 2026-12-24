@@ -32,6 +32,11 @@ public struct Proposal: Sendable, Hashable {
         case proposed, committed, declined, undone
     }
 
+    /// What an update can take away from a to-do.
+    public enum TodoField: Sendable, Hashable {
+        case dueDate, reminderAt, owner
+    }
+
     public var kind: Kind
     public var action: Action
     public var decision: Decision
@@ -41,6 +46,8 @@ public struct Proposal: Sendable, Hashable {
     public var reminderAt: Date?
     public var owner: String?
     public var done: Bool?
+    /// What a to-do's update takes away.
+    public var cleared: [TodoField]
     public var meetingTitle: String?
     /// A memory's subject: its name.
     public var aboutName: String?
@@ -68,6 +75,7 @@ public struct Proposal: Sendable, Hashable {
         reminderAt: Date? = nil,
         owner: String? = nil,
         done: Bool? = nil,
+        cleared: [TodoField] = [],
         meetingTitle: String? = nil,
         aboutName: String? = nil,
         aboutKind: String? = nil,
@@ -88,6 +96,7 @@ public struct Proposal: Sendable, Hashable {
         self.reminderAt = reminderAt
         self.owner = owner
         self.done = done
+        self.cleared = cleared
         self.meetingTitle = meetingTitle
         self.aboutName = aboutName
         self.aboutKind = aboutKind
