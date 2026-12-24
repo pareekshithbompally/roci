@@ -331,12 +331,14 @@ public struct MeetingView: View {
         let canPlay = model.playback.duration > 0
         return ScrollViewReader { proxy in
             DestinationPage(
-                paging: model.turnPaging, outline: detail.summary.map(SummaryTab.outline) ?? Outline(),
-                place: model.place
+                paging: model.turnPaging, outline: MeetingSection.outline(detail.summary, turns: model.turns),
+                reach: reach, place: model.place
             ) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     summarySections(detail, canPlay: canPlay)
-                    if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript) }
+                    if !model.turns.isEmpty {
+                        SectionHeading(MeetingSection.transcript.title, anchor: MeetingSection.transcript.id)
+                    }
                 }
                 .padding(.bottom, Spacing.small)
                 .motion(Motion.standard, value: detail.summary == nil)
@@ -373,6 +375,12 @@ public struct MeetingView: View {
         }
     }
 
+    /// A heading of the outline ready to scroll to: a chapter not read yet has its turns read first.
+    private func reach(_ heading: String) async -> String? {
+        guard let chapter = MeetingSection.unreadChapter(heading) else { return heading }
+        return await model.readChapter(chapter).map(MeetingSection.turn)
+    }
+
     /// The summary (or its placeholders while Rust writes it) and the chapters.
     @ViewBuilder private func summarySections(_ detail: MeetingDetail, canPlay: Bool) -> some View {
         if detail.summary == nil && detail.phase == .summarizing {
@@ -381,7 +389,7 @@ public struct MeetingView: View {
             }
         }
         if let summary = detail.summary {
-            PageSection(MeetingCopy.summary) {
+            PageSection(MeetingSection.summary.title, anchor: MeetingSection.summary.id) {
                 SummaryTab(summary: summary)
             }
             if !summary.chapters.isEmpty {

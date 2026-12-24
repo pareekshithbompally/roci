@@ -16,6 +16,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     private let placeholder: PagePlaceholder
     private let paging: Paging?
     private let outline: Outline
+    private let reach: OutlineReach?
     private let place: PagePlace?
     private let newest: AnyHashable?
     private let lead: Lead
@@ -33,7 +34,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     public init(
         width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows, paging: Paging? = nil, outline: Outline = Outline(),
-        place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder lead: () -> Lead,
+        reach: OutlineReach? = nil, place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder lead: () -> Lead,
         @ViewBuilder content: () -> Content
     ) {
         self.width = width
@@ -42,6 +43,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         self.placeholder = placeholder
         self.paging = paging
         self.outline = outline
+        self.reach = reach
         self.place = place
         self.newest = newest
         let spot = place?.spot ?? (newest == nil ? .top : .end)
@@ -88,7 +90,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         .onAppear { spot.scroll(&position) }
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
         .scrollEdgeFade()
-        .outlineRail(outline, position: $position)
+        .outlineRail(outline, position: $position, reach: reach)
     }
 
     private var topPadding: CGFloat {
@@ -110,11 +112,12 @@ extension DestinationPage where Lead == EmptyView {
     public init(
         width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
         placeholder: PagePlaceholder = .rows, paging: Paging? = nil, outline: Outline = Outline(),
-        place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder content: () -> Content
+        reach: OutlineReach? = nil, place: PagePlace? = nil, newest: AnyHashable? = nil,
+        @ViewBuilder content: () -> Content
     ) {
         self.init(
             width: width, failure: failure, isLoading: isLoading,
-            placeholder: placeholder, paging: paging, outline: outline, place: place, newest: newest,
+            placeholder: placeholder, paging: paging, outline: outline, reach: reach, place: place, newest: newest,
             lead: { EmptyView() }, content: content)
     }
 }

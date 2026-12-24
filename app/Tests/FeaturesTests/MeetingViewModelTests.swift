@@ -7,7 +7,7 @@ import Testing
 /// The meeting page on MockClient.
 @MainActor @Suite struct MeetingViewModelTests {
     private func until(_ condition: () -> Bool) async {
-        for _ in 0..<1_000 where !condition() { await Task.yield() }
+        for _ in 0..<1_000 where !condition() { try? await Task.sleep(for: .milliseconds(1)) }
     }
 
     // T1: the notice offers Run on Rust's next step, Cancel while one runs, Set up AI when Rust says so, else nothing.

@@ -67,57 +67,42 @@ public struct OutlineRail: View {
         .contentShape(.rect)
     }
 
-    /// As tall as its headings, up to the cap, then scrolling within it.
+    /// As tall as its headings, up to the cap, then scrolling within it; it opens on the current one and follows it.
     private var panel: some View {
-        ScrollView { rows }
-            .scrollIndicators(.never)
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(width: Layout.outlinePanelWidth)
-            .frame(maxHeight: Layout.outlinePanelMaxHeight)
-            .fixedSize(horizontal: false, vertical: true)
-            .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
+        ScrollViewReader { proxy in
+            ScrollView { rows }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize)
+                .contentMargins(Self.inset, for: .scrollContent)
+                .onAppear { proxy.scrollTo(current, anchor: .center) }
+                .onChange(of: current) { _, now in proxy.scrollTo(now) }
+        }
+        .frame(width: Layout.outlinePanelWidth)
+        .frame(maxHeight: Layout.outlinePanelMaxHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .clipShape(.rect(cornerRadius: Radius.card))
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
     }
+
+    /// The rows' distance from the panel's edge: their corners and its own share one centre.
+    private static let inset = Radius.card - Radius.small
 
     private var rows: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: Spacing.hairline) {
             ForEach(outline.headings) { heading in
-                OutlineRow(
-                    title: heading.title, indent: depth(heading) * Spacing.medium, isCurrent: heading.id == current
-                ) { onSelect(heading.id) }
+                Button {
+                    onSelect(heading.id)
+                } label: {
+                    Row(
+                        heading.title, glyph: nil, indent: depth(heading) * Spacing.medium,
+                        isSelected: heading.id == current
+                    ) { EmptyView() }
+                }
+                .buttonStyle(.plain)
+                .help(heading.title)
+                .id(heading.id)
             }
         }
-        .padding(Spacing.small)
-    }
-}
-
-/// A heading in the outline panel: its title at its level's indent, the current one marked by a bar, lit on hover.
-private struct OutlineRow: View {
-    let title: String
-    let indent: CGFloat
-    let isCurrent: Bool
-    let action: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(Typography.body)
-                .foregroundStyle(isCurrent ? Palette.primaryText : Palette.secondaryText)
-                .lineLimit(1)
-                .padding(.leading, indent)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Spacing.small)
-                .padding(.vertical, Spacing.compact)
-                .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
-                .overlay(alignment: .leading) {
-                    if isCurrent {
-                        Capsule().fill(Palette.primaryText).frame(width: Spacing.hairline)
-                    }
-                }
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
     }
 }
 

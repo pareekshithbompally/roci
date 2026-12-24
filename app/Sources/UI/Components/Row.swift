@@ -14,6 +14,7 @@ public struct Row<Trailing: View>: View {
     private let detail: HighlightedText?
     private let note: String?
     private let glyph: Glyph?
+    private let indent: CGFloat
     private let tint: Color
     private let size: Size
     private let isSelected: Bool
@@ -23,17 +24,19 @@ public struct Row<Trailing: View>: View {
     private let trailing: Trailing
     @State private var isHovered = false
 
-    /// `ranges`: matched words in the title; `detail`: an excerpt on a line under it; `note`: what it is, beside it.
+    /// `ranges`: matched words in the title; `detail`: an excerpt on a line under it; `note`: what it is, beside it;
+    /// `indent`: how far its words stand in from the ground (an outline's levels).
     public init(
         _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, note: String? = nil, glyph: Glyph?,
-        tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, lines: Int = 1,
-        hovers: Bool = true, @ViewBuilder trailing: () -> Trailing
+        indent: CGFloat = .zero, tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false,
+        lines: Int = 1, hovers: Bool = true, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.ranges = ranges
         self.detail = detail
         self.note = note
         self.glyph = glyph
+        self.indent = indent
         self.tint = tint
         self.size = size
         self.isSelected = isSelected
@@ -69,6 +72,7 @@ public struct Row<Trailing: View>: View {
         }
         .font(size == .regular ? Typography.body : Typography.callout)
         .foregroundStyle(Palette.primaryText)
+        .padding(.leading, indent)
         .padding(.horizontal, Spacing.snug)
         .padding(.vertical, size == .regular ? Spacing.xSmall : Spacing.hairline)
         .frame(minHeight: size == .regular ? Control.medium : Control.small)

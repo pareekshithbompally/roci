@@ -13,7 +13,8 @@ struct ChaptersSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            SectionHeading(MeetingCopy.chapters, count: chapters.count)
+            SectionHeading(
+                MeetingSection.chapters.title, count: chapters.count, anchor: MeetingSection.chapters.id)
             ForEach(Array(chapters.enumerated()), id: \.offset) { index, chapter in
                 let match = index < matches.count ? matches[index] : ChapterMatch()
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
@@ -31,7 +32,7 @@ struct ChaptersSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     CopyButton(help: MeetingCopy.copySection) { await section(index) }
                 }
-                .id("chapter-\(index)")
+                .id(MeetingSection.chapter(index))
             }
         }
     }

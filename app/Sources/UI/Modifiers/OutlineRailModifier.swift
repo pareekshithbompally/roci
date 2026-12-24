@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// Readies a heading picked in the outline, reading its rows first where a page has more to read, and says where it now is.
+public typealias OutlineReach = @MainActor (Outline.Heading.ID) async -> Outline.Heading.ID?
+
 extension View {
     /// Marks a heading's place in its scroll view as `id`; `identified` when the view already carries that id (a row's).
     public func outlineAnchor(_ id: String?, identified: Bool = false) -> some View {
@@ -14,8 +17,10 @@ extension View {
     }
 
     /// On a scroll view: the rail following its anchored headings; a click scrolls a heading to the top.
-    public func outlineRail(_ outline: Outline, position: Binding<ScrollPosition>) -> some View {
-        modifier(ScrolledOutline(outline: outline, position: position))
+    public func outlineRail(
+        _ outline: Outline, position: Binding<ScrollPosition>, reach: OutlineReach? = nil
+    ) -> some View {
+        modifier(ScrolledOutline(outline: outline, position: position, reach: reach))
     }
 }
 
@@ -83,6 +88,7 @@ private struct OutlineRailPlacement: ViewModifier {
 private struct ScrolledOutline: ViewModifier {
     let outline: Outline
     @Binding var position: ScrollPosition
+    let reach: OutlineReach?
     @State private var current: Outline.Heading.ID?
     @State private var visibility = OutlineVisibility()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,7 +98,17 @@ private struct ScrolledOutline: ViewModifier {
             .environment(\.outlineVisibility, visibility)
             .onChange(of: visibility.revision) { follow() }
             .onChange(of: outline.headings.count) { follow() }
-            .outlineRail(outline, current: current, onSelect: select)
+            .outlineRail(outline, current: current, onSelect: pick)
+    }
+
+    private func pick(_ id: Outline.Heading.ID) {
+        guard let reach else { return select(id) }
+        Task {
+            guard let ready = await reach(id) else { return }
+            // Rows just read are laid out first.
+            await Task.yield()
+            select(ready)
+        }
     }
 
     /// Moves to the heading being read; with none, the last one stays.

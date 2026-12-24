@@ -22,7 +22,7 @@ struct TranscriptTab: View {
     // A group, not a stack: each turn is a row of the page's own lazy stack, its identity its scroll target (⌘F).
     var body: some View {
         Group {
-            ForEach(turns.indices.map { (target: "turn-\($0)", index: $0) }, id: \.target) { row in
+            ForEach(turns.indices.map { (target: MeetingSection.turn($0), index: $0) }, id: \.target) { row in
                 let turn = turns[row.index]
                 VStack(alignment: .leading, spacing: Layout.turnGap) {
                     if let chapter = opening(row.index) {
@@ -59,6 +59,7 @@ struct TranscriptTab: View {
                 }
                 .padding(.bottom, Layout.turnGap)
                 .holdsPlace(row.target)
+                .outlineAnchor(row.target, identified: true)
             }
         }
     }

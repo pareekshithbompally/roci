@@ -4,23 +4,25 @@ import SwiftUI
 public struct PageSection<Rows: View, Footer: View>: View {
     private let title: String
     private let count: Int?
+    private let anchor: String?
     private let rows: Rows
     private let footer: Footer
 
-    /// `footer`: what follows the rows, such as a link to all of them or a note that only some are shown.
+    /// `anchor`: its heading's place for the page's outline rail; `footer`: what follows the rows, such as a link to all of them or a note that only some are shown.
     public init(
-        _ title: String, count: Int? = nil, @ViewBuilder rows: () -> Rows,
+        _ title: String, count: Int? = nil, anchor: String? = nil, @ViewBuilder rows: () -> Rows,
         @ViewBuilder footer: () -> Footer
     ) {
         self.title = title
         self.count = count
+        self.anchor = anchor
         self.rows = rows()
         self.footer = footer()
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.hairline) {
-            SectionHeading(title, count: count)
+            SectionHeading(title, count: count, anchor: anchor)
             rows
             footer
         }
@@ -28,8 +30,8 @@ public struct PageSection<Rows: View, Footer: View>: View {
 }
 
 extension PageSection where Footer == EmptyView {
-    public init(_ title: String, count: Int? = nil, @ViewBuilder rows: () -> Rows) {
-        self.init(title, count: count, rows: rows) { EmptyView() }
+    public init(_ title: String, count: Int? = nil, anchor: String? = nil, @ViewBuilder rows: () -> Rows) {
+        self.init(title, count: count, anchor: anchor, rows: rows) { EmptyView() }
     }
 }
 

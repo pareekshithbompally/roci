@@ -190,7 +190,7 @@ public final class MeetingViewModel {
 
     /// The places that match, in the page's order: chapters (`chapter-i`), then turns (`turn-i`); the scroll targets.
     public var matchTargets: [String] {
-        matchedChapters.map { "chapter-\($0)" } + matchedTurns.map { "turn-\($0)" }
+        matchedChapters.map(MeetingSection.chapter) + matchedTurns.map(MeetingSection.turn)
     }
 
     /// The chapters and the turns (by their index in the whole transcript) that match.
@@ -545,14 +545,18 @@ public final class MeetingViewModel {
     public func openChapter(_ index: Int) async {
         guard let chapters = detail?.summary?.chapters, chapters.indices.contains(index) else { return }
         if playback.duration > 0 { play(fromMs: chapters[index].startMs) }
+        if let first = await readChapter(index) { reveal(MeetingSection.turn(first)) }
+    }
+
+    /// The place of chapter `index`'s first turn, its page of the transcript read first; nil when it has none.
+    func readChapter(_ index: Int) async -> Int? {
         // Its turns may be pages down: read on until its first one is on the page, or the transcript ends.
         while turns.firstIndex(where: { $0.chapter == index }) == nil, turns.count < turnCount, !turnsFailed {
             let read = turns.count
             await loadTurns(through: read)
-            if turns.count == read { return }
+            if turns.count == read { return nil }
         }
-        guard let first = turns.firstIndex(where: { $0.chapter == index }) else { return }
-        reveal("turn-\(first)")
+        return turns.firstIndex { $0.chapter == index }
     }
 
     private func report(_ outcome: StepOutcome) {

@@ -4,10 +4,13 @@ import SwiftUI
 public struct SectionHeading: View {
     private let title: String
     private let count: Int?
+    private let anchor: String?
 
-    public init(_ title: String, count: Int? = nil) {
+    /// `anchor`: its place for the page's outline rail.
+    public init(_ title: String, count: Int? = nil, anchor: String? = nil) {
         self.title = title
         self.count = count
+        self.anchor = anchor
     }
 
     public var body: some View {
@@ -20,6 +23,7 @@ public struct SectionHeading: View {
         .frame(minHeight: Control.small)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .outlineAnchor(anchor)
     }
 }
 
