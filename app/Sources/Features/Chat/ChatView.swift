@@ -233,6 +233,11 @@ public struct ChatView: View {
         .onChange(of: model.isStreaming) { _, starts in
             if starts { model.place.here.scroll(&position) }
         }
+        // Sent from further up than the rows built, its row isn't there to rise: brought in at the end, it is.
+        .onChange(of: model.sentQuestion) { _, question in
+            guard let question else { return }
+            Task { if raisedQuestion != question { bringIn(question) } }
+        }
         .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade()
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -251,16 +256,22 @@ public struct ChatView: View {
         raisedQuestion = question
         // Already there: held by the question all the same, so nothing else moves it.
         guard distance > 0, viewportHeight > 0 else { return position.scrollTo(id: question, anchor: .top) }
-        let rise = {
-            let move = Motion.messageSend(share: distance / viewportHeight)
-            withAnimation(Motion.animation(move, reduceMotion: reduceMotion)) {
-                position.scrollTo(id: question, anchor: .top)
-            }
-        }
-        guard distance > viewportHeight else { return rise() }
+        if distance > viewportHeight { bringIn(question) } else { rise(question, over: distance) }
+    }
+
+    /// A question below the view comes to its end at once, then rises as any other.
+    private func bringIn(_ question: String) {
+        raisedQuestion = question
         position.scrollTo(id: question, anchor: .bottom)
         // Once the jump has been laid out: in one update with it, the rise would cross the whole way.
-        Task { rise() }
+        Task { rise(question, over: viewportHeight) }
+    }
+
+    private func rise(_ question: String, over distance: CGFloat) {
+        let move = Motion.messageSend(share: distance / viewportHeight)
+        withAnimation(Motion.animation(move, reduceMotion: reduceMotion)) {
+            position.scrollTo(id: question, anchor: .top)
+        }
     }
 
     /// Where the conversation opens: a question just sent rests at the top.
