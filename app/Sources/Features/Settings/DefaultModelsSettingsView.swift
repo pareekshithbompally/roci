@@ -50,7 +50,9 @@ struct DefaultModelsSettingsView: View {
             SettingsSection(
                 String(localized: "Titles & follow-ups"),
                 footer: String(
-                    localized: "Once a reply is done, the chat’s own model names a new chat and suggests follow-ups.")
+                    localized:
+                        "Once a reply is done, the chat’s own model names a new chat and suggests follow-ups. On-device models are too small for this: their chats are named by your first message."
+                )
             ) {
                 SettingsRow(String(localized: "Name chats automatically")) {
                     Toggle(String(localized: "Name chats automatically"), isOn: .saving(model.titles, model.setTitles))

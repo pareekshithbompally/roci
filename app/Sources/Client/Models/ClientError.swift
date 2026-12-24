@@ -48,7 +48,7 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .contextTooLong:
             String(
                 localized:
-                    "This conversation is too long for the model. Start a new chat or pick a model with a bigger window."
+                    "This is more than the model can read at once. Send less text or fewer files, or pick a model with a bigger window."
             )
         case .invalidOutput: String(localized: "The model's answer wasn't in the expected form. Try again.")
         case .toolFailed: String(localized: "A tool failed.")

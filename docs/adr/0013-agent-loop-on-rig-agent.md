@@ -68,3 +68,9 @@ The four Rig crates are pinned `=0.47.2`, a patch with no API change for us. 0.4
   finished. The call cut off partway isn't counted: Rig gives no usage for it.
 - Claude keeps `web_search_20250305`: Anthropic's basic search, on every model. The later versions filter results with
   code execution, which older models refuse and zero data retention excludes by default. OpenAI's is `web_search`.
+
+## Amendment, 2026-12-24: on-device models aren't asked for a title and follow-ups
+- Gemma 4 E2B leaked the block in 7 of 9 first replies, most often writing the title and bullets in place of the answer.
+  Nothing taken out afterwards can bring that answer back, so `read_chat_ending` doesn't ask an on-device model for it.
+- Those chats are named by their first message and get no follow-ups. A second, smaller call for them would keep the
+  model busy after every reply, so there isn't one.

@@ -87,7 +87,7 @@ Core events, each meaning "re-read this": `storeOpened`, `meetingUpdated`, `meet
 | `unauthorized` | The provider rejected the key. | Ask for a new key in Settings › Providers. |
 | `network` | No connection or the provider is unreachable. | Offer Retry. |
 | `provider` | The provider failed or refused (rate limit, bad request). | Show briefly, offer Retry. |
-| `context_too_long` | The request didn't fit the model's window. | Suggest a new chat or a bigger model. |
+| `context_too_long` | The request didn't fit the model's window, earlier turns already dropped. | Suggest sending less or a bigger model. |
 | `invalid_output` | The model's output didn't match its schema. | Offer Retry. |
 | `tool_failed` | A tool failed. | Shown inside the tool's card; the reply goes on. |
 | `mcp` | An MCP server failed or refused. | Show on the server's row in Settings › MCP. |

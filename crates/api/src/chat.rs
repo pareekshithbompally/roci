@@ -362,6 +362,7 @@ struct PromptModel {
     modalities: ChatModalities,
     takes_tools: bool,
     web_search: bool,
+    ending: ChatEnding,
 }
 
 impl Backend {
@@ -407,7 +408,7 @@ impl Backend {
             skills: &skills,
             personalization: Some(&make_prompt_personalization(&saved, memories)),
             app_name: &self.inner.app_name,
-            ending: read_chat_ending(settings),
+            ending: model.ending,
             is_run: run.is_some(),
             result_of,
         });
@@ -436,6 +437,7 @@ impl Backend {
                 },
                 takes_tools: profile.tools,
                 web_search: read_tool_choices(&next.settings).web_search && get_web_search_tools(resolved).is_some(),
+                ending: read_chat_ending(&next.settings, &resolved.provider),
             },
             None => PromptModel {
                 modalities: ChatModalities {
@@ -444,6 +446,7 @@ impl Backend {
                 },
                 takes_tools: true,
                 web_search: false,
+                ending: read_chat_ending(&next.settings, ""),
             },
         };
         // Nothing runs here, so nothing reads the tools' approvals.
@@ -455,8 +458,12 @@ impl Backend {
     }
 }
 
-/// What replies end with: what Settings › Default Models has on. The same on every turn, so the prompt stays cached.
-fn read_chat_ending(settings: &SettingValues) -> ChatEnding {
+/// What `provider`'s replies end with: what Settings › Default Models has on. The same on every turn, so the prompt stays cached.
+fn read_chat_ending(settings: &SettingValues, provider: &str) -> ChatEnding {
+    // The on-device models (2 to 4B) write the block where the answer belongs, so they are asked for the answer alone.
+    if get_provider_type(provider) == ProviderType::OnDevice {
+        return ChatEnding::default();
+    }
     let defaults = read_default_models(settings);
     ChatEnding {
         title: defaults.chat_titles,
@@ -804,7 +811,9 @@ impl Backend {
             },
             takes_tools: chosen.takes_tools,
             web_search: chosen.web_search,
+            ending: read_chat_ending(&settings, &chosen.provider),
         };
+        let ending = model.ending;
         let result_of = match run {
             Some(_) => None,
             None => self.find_result_routine(&chat.id).await?,
@@ -831,8 +840,8 @@ impl Backend {
             context_tokens: chosen.context_tokens,
         };
         let mut messages: Vec<ChatMessage> = chat.messages.iter().map(Message::to_model_message).collect();
-        // Turned off, earlier replies' follow-ups would still ask the model for more.
-        if !read_chat_ending(&settings).suggestions {
+        // Not asked for, earlier replies' follow-ups would still ask the model for more.
+        if !ending.suggestions {
             for metadata in messages.iter_mut().filter_map(|m| m.metadata.as_object_mut()) {
                 metadata.remove("suggestions");
             }
@@ -1865,6 +1874,30 @@ mod tests {
             .await
             .unwrap();
         assert!(logged.is_empty());
+    }
+
+    /// An on-device model asked for a title and follow-ups writes them in place of its answer.
+    #[tokio::test]
+    async fn an_on_device_model_is_asked_for_the_answer_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        for (provider, is_asked) in [("openai", true), (ON_DEVICE_PROVIDER, false)] {
+            let mock = MockCompletionModel::from_stream_turns([vec![
+                MockStreamEvent::text("Paris."),
+                MockStreamEvent::final_response_with_total_tokens(1),
+            ]]);
+            let model = ChatModel {
+                provider: provider.into(),
+                ..mock_model(mock.clone(), false)
+            };
+            let mut stream = backend.stream_chat_on(ask_input(), model).await.unwrap();
+            while stream.next_event().await.is_some() {}
+            let requests = mock.requests();
+            let sent = requests[0].system_instructions().unwrap();
+            assert_eq!(sent.contains("<next_steps>"), is_asked, "{provider}");
+            let chat = backend.get_chat(stream.session_id().to_string()).await.unwrap();
+            assert_eq!(chat.title, "Hi?");
+        }
     }
 
     /// A failed reply keeps what it did before it failed, and ends with the reply as saved.
