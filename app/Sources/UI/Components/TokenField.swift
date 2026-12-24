@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Changes a `TokenField`'s text from outside it (a pick, dictation), each a step ⌘Z takes back.
+/// Changes a `TokenField`'s text at its caret from outside it, each a step ⌘Z takes back.
 @MainActor public final class TokenEditor {
     fileprivate weak var view: TokenTextView?
 
@@ -12,10 +12,9 @@ import SwiftUI
         view?.insert(token, replacing: range)
     }
 
-    /// Writes `text` at the caret, over what is selected.
-    public func insert(_ text: String) {
-        guard let view else { return }
-        view.replace(view.selectedRange(), with: TokenText(text))
+    /// Types `trigger` at the caret, as the start of a word.
+    public func start(_ trigger: Character) {
+        view?.start(trigger)
     }
 }
 
@@ -27,13 +26,14 @@ public struct TokenField: View {
     @Binding private var isFocused: Bool
     private let editor: TokenEditor
     private let onKey: (TokenFieldKey) -> Bool
-    private let onToken: (TextToken, CGRect) -> Void
+    private let menu: (TextToken, @escaping @MainActor () -> Void) -> [MenuEntry]
 
-    /// `word`: the "@" or "/" word being typed; `onKey`: whether the owner took a key; `onToken`: one was clicked.
+    /// `word`: the "@" or "/" word being typed; `onKey`: whether the owner took a key; `menu`: what a clicked
+    /// token offers, given how to take it out.
     public init(
         _ placeholder: String, text: Binding<TokenText>, word: Binding<TypedWord?>, isFocused: Binding<Bool>,
         editor: TokenEditor, onKey: @escaping (TokenFieldKey) -> Bool,
-        onToken: @escaping (TextToken, CGRect) -> Void
+        menu: @escaping (TextToken, _ remove: @escaping @MainActor () -> Void) -> [MenuEntry]
     ) {
         self.placeholder = placeholder
         _text = text
@@ -41,12 +41,12 @@ public struct TokenField: View {
         _isFocused = isFocused
         self.editor = editor
         self.onKey = onKey
-        self.onToken = onToken
+        self.menu = menu
     }
 
     public var body: some View {
         TokenFieldHost(
-            text: $text, word: $word, isFocused: $isFocused, editor: editor, onKey: onKey, onToken: onToken
+            text: $text, word: $word, isFocused: $isFocused, editor: editor, onKey: onKey, menu: menu
         )
         .accessibilityLabel(placeholder)
         .overlay(alignment: .topLeading) {
@@ -68,7 +68,7 @@ private struct TokenFieldHost: NSViewRepresentable {
     @Binding var isFocused: Bool
     let editor: TokenEditor
     let onKey: (TokenFieldKey) -> Bool
-    let onToken: (TextToken, CGRect) -> Void
+    let menu: (TextToken, @escaping @MainActor () -> Void) -> [MenuEntry]
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -86,7 +86,7 @@ private struct TokenFieldHost: NSViewRepresentable {
         view.onWord = { if $0 != word { word = $0 } }
         view.onFocus = { if $0 != isFocused { isFocused = $0 } }
         view.onKey = onKey
-        view.onToken = onToken
+        view.tokenMenu = menu
         view.take(text)
         moveFocus(of: view)
     }
@@ -136,7 +136,9 @@ private struct TokenFieldSample: View {
         TokenField(
             "Ask anything, @ to use something", text: $text, word: $word, isFocused: $isFocused, editor: editor,
             onKey: take
-        ) { _, _ in }
+        ) { token, remove in
+            [.action("Open \(token.title)") {}, .divider, .action("Remove", run: remove)]
+        }
         .padding(Spacing.medium)
         .floatingSurface(cornerRadius: Radius.composer)
         .padding(Spacing.large)

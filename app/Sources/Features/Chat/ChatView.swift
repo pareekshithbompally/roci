@@ -14,7 +14,7 @@ public struct ChatView: View {
     private let voice: VoiceViewModel?
     /// Each change focuses the composer (⌘L).
     private let focusRequest: Int
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Where the conversation is scrolled: by the reader, the jump-to-end button, and once per question sent.
     @State private var position: ScrollPosition
@@ -143,7 +143,7 @@ public struct ChatView: View {
                 ComposerRequest(model: model, openSettings: openSettings)
                 ChatComposer(
                     model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
-                    openSettings: openSettings, completionsEdge: isLanding ? .bottom : .top, voice: voice)
+                    openSettings: openSettings, pickerEdge: isLanding ? .bottom : .top, voice: voice)
             }
         }
         .pageColumn()
@@ -346,8 +346,8 @@ extension ChatViewModel {
 }
 
 #Preview("Chat: Ask panel", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
-    let file = ChatAttachment(path: "plan.pdf", mediaType: "application/pdf", filename: "Launch plan.pdf")
-    ChatView(model: ChatViewModel(client: MockClient.demo(), context: .file(file)), appName: "App").dotGround()
+    let context = ChatContext.meeting(id: "meeting-standup", title: "Weekly standup")
+    ChatView(model: ChatViewModel(client: MockClient.demo(), context: context), appName: "App").dotGround()
 }
 
 /// A chat page's chrome: its ⋯ menu, and its artifacts in the side pane; a chat in the side pane (no `actions`) has none.

@@ -5,11 +5,14 @@ public struct TextToken: Hashable, Sendable, Codable, Identifiable {
     public let id: String
     public let title: String
     public let systemImage: String
+    /// Why it can't be opened (what it names is gone), said when it is pointed at.
+    public let note: String?
 
-    public init(id: String, title: String, systemImage: String) {
+    public init(id: String, title: String, systemImage: String, note: String? = nil) {
         self.id = id
         self.title = title
         self.systemImage = systemImage
+        self.note = note
     }
 }
 
@@ -33,6 +36,20 @@ public struct TokenText: Hashable, Sendable, Codable {
 
     public var isEmpty: Bool { pieces.isEmpty }
 
+    /// `plain` with `tokens` where their titles are in it, as UTF-8 byte places; one out of place is left as words.
+    public init(_ plain: String, tokens: [(token: TextToken, range: Range<Int>)]) {
+        var at = plain.startIndex
+        for (token, range) in tokens.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            guard let place = HighlightedText.matches(in: plain, [range]).first, place.lowerBound >= at else {
+                continue
+            }
+            append(.text(String(plain[at..<place.lowerBound])))
+            append(.token(token))
+            at = place.upperBound
+        }
+        append(.text(String(plain[at...])))
+    }
+
     /// The words as anyone reads them, each token as its title.
     public var plain: String { pieces.map(\.plain).joined() }
 
@@ -46,6 +63,25 @@ public struct TokenText: Hashable, Sendable, Codable {
             start = end
         }
         return found
+    }
+
+    /// It without the space around it, as a message is sent.
+    public var trimmed: TokenText {
+        var pieces = pieces
+        if case .text(let first)? = pieces.first {
+            pieces[0] = .text(String(first.trimmingPrefix(while: \.isWhitespace)))
+        }
+        if case .text(let last)? = pieces.last {
+            let end = last.lastIndex { !$0.isWhitespace }.map(last.index(after:)) ?? last.startIndex
+            pieces[pieces.count - 1] = .text(String(last[..<end]))
+        }
+        return TokenText(pieces)
+    }
+
+    /// Adds `words` at its end, after a space unless it is empty or already ends in one.
+    public mutating func append(words: String) {
+        let isJoined = isEmpty || plain.last?.isWhitespace == true
+        append(.text(isJoined ? words : " " + words))
     }
 
     private mutating func append(_ piece: Piece) {

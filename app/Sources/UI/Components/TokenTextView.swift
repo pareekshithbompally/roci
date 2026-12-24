@@ -34,8 +34,8 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
     var onFocus: (Bool) -> Void = { _ in }
     /// Whether the owner took the key.
     var onKey: (TokenFieldKey) -> Bool = { _ in false }
-    /// A token was clicked: which, and where it is in the view.
-    var onToken: (TextToken, CGRect) -> Void = { _, _ in }
+    /// What a clicked token's menu offers, given how to take it out.
+    var tokenMenu: (TextToken, _ remove: @escaping @MainActor () -> Void) -> [MenuEntry] = { _, _ in [] }
     /// Asked to take the keys before it was in a window.
     var focusesOnAppear = false
     /// Text from the owner is going in: it is told nothing until that is done.
@@ -104,12 +104,21 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
     /// Puts `text` in place of `range`, as one step ⌘Z takes back, the caret after it.
     func replace(_ range: NSRange, with text: TokenText) {
         let words = NSMutableAttributedString()
-        for piece in text.pieces { words.append(draw(piece)) }
+        for piece in text.pieces { words.append(Self.draw(piece)) }
         guard shouldChangeText(in: range, replacementString: words.string) else { return }
         textStorage?.replaceCharacters(in: range, with: words)
         didChangeText()
         setSelectedRange(NSRange(location: range.location + words.length, length: 0))
         breakUndoCoalescing()
+    }
+
+    /// Types `trigger` at the caret as the start of a word.
+    func start(_ trigger: Character) {
+        window?.makeFirstResponder(self)
+        let caret = selectedRange()
+        let before = (string as NSString).substring(to: caret.location)
+        let needsSpace = before.last?.isWhitespace == false
+        replace(caret, with: TokenText((needsSpace ? " " : "") + String(trigger)))
     }
 
     /// Puts `token` in place of `range` with a space after it, unless what follows needs none.
@@ -121,14 +130,14 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
         if rest.first == " " { moveRight(nil) }
     }
 
-    private func draw(_ piece: TokenText.Piece) -> NSAttributedString {
+    static func draw(_ piece: TokenText.Piece) -> NSAttributedString {
         switch piece {
-        case .text(let text): return NSAttributedString(string: text, attributes: Self.proseAttributes)
+        case .text(let text): return NSAttributedString(string: text, attributes: proseAttributes)
         case .token(let token):
             let drawn = NSMutableAttributedString(attachment: TokenAttachment(token))
             let whole = NSRange(location: 0, length: drawn.length)
-            drawn.addAttributes(Self.proseAttributes, range: whole)
-            drawn.addAttributes([.cursor: NSCursor.arrow, .toolTip: token.title], range: whole)
+            drawn.addAttributes(proseAttributes, range: whole)
+            drawn.addAttributes([.cursor: NSCursor.arrow, .toolTip: token.note ?? token.title], range: whole)
             return drawn
         }
     }
@@ -201,15 +210,17 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard let hit = findToken(at: point) else { return super.mouseDown(with: event) }
-        onToken(hit.token, hit.rect)
+        let entries = tokenMenu(hit.token) { [weak self] in self?.replace(hit.range, with: TokenText()) }
+        NativeMenu { entries }.open(at: hit.rect, in: self)
     }
 
-    private func findToken(at point: CGPoint) -> (token: TextToken, rect: CGRect)? {
+    private func findToken(at point: CGPoint) -> (token: TextToken, range: NSRange, rect: CGRect)? {
         let near = characterIndexForInsertion(at: point)
         for index in [near - 1, near] where index >= 0 && index < textLength {
             let found = attributedString().attribute(.attachment, at: index, effectiveRange: nil) as? TokenAttachment
-            guard let found, let rect = lines(of: NSRange(location: index, length: 1)).first else { continue }
-            if rect.contains(point) { return (found.token, rect) }
+            let range = NSRange(location: index, length: 1)
+            guard let found, let rect = lines(of: range).first else { continue }
+            if rect.contains(point) { return (found.token, range, rect) }
         }
         return nil
     }

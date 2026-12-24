@@ -75,7 +75,7 @@ public struct HighlightedText: View {
     }
 
     /// The ranges that land on character boundaries, in order.
-    static func matches(in text: String, _ ranges: [Range<Int>]) -> [Range<String.Index>] {
+    nonisolated static func matches(in text: String, _ ranges: [Range<Int>]) -> [Range<String.Index>] {
         ranges.compactMap { range in
             guard range.lowerBound >= 0, !range.isEmpty,
                 let lower = index(range.lowerBound, in: text), let upper = index(range.upperBound, in: text)
@@ -86,7 +86,7 @@ public struct HighlightedText: View {
     }
 
     /// The character boundary at a UTF-8 offset, or nil when the offset is out of bounds or inside a character.
-    private static func index(_ offset: Int, in text: String) -> String.Index? {
+    private nonisolated static func index(_ offset: Int, in text: String) -> String.Index? {
         guard let utf8 = text.utf8.index(text.utf8.startIndex, offsetBy: offset, limitedBy: text.utf8.endIndex) else {
             return nil
         }

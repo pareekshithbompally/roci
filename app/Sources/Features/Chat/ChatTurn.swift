@@ -32,37 +32,35 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     /// The failure a reply ended with; its parts are what it did before.
     public var error: ClientError?
     public var isStreaming = false
-    /// What was attached to it, as it is now; one missing was deleted.
-    public var mentions: [ChatMention] = []
 
     /// The words, without tool calls or reasoning.
     public var text: String {
         parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
     }
 
+    /// Every document and picture sent with it.
     public var files: [AttachedFile] {
         parts.compactMap { if case .file(let file) = $0 { file } else { nil } }
     }
 
+    /// The files it was sent with, those it names left out: a reference already shows them.
+    var uploads: [AttachedFile] {
+        let named = Set(references.map(\.sent.reference).filter { $0.kind == .file }.map(\.id))
+        return files.filter { !named.contains($0.path) }
+    }
+
+    /// Everything it names, in its words or beside them.
+    var references: [ShownReference] {
+        parts.flatMap { part -> [ShownReference] in
+            if case .references(let references) = part { references } else { [] }
+        }
+    }
+
+    /// Those named beside its words.
+    var attached: [ShownReference] { references.filter { $0.sent.range == nil } }
+
     public var toolCalls: [ToolCall] {
         parts.compactMap { if case .tool(let call) = $0 { call } else { nil } }
-    }
-
-    /// The meetings attached to it, by id.
-    public var meetingIds: [String] {
-        referenceIds(.meeting)
-    }
-
-    /// The people, organizations and projects attached to it, by id.
-    public var entityIds: [String] {
-        referenceIds(.entity)
-    }
-
-    private func referenceIds(_ kind: Reference.Kind) -> [String] {
-        parts.flatMap { part -> [String] in
-            guard case .references(let references) = part else { return [] }
-            return references.map(\.sent.reference).filter { $0.kind == kind }.map(\.id)
-        }
     }
 
     init(_ message: ChatMessage) {
@@ -77,7 +75,12 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
     }
 
-    /// Takes on the saved message, keeping its identity on screen and the mentions it resolved.
+    /// The same question as a new turn of its own.
+    func copied() -> ChatTurn {
+        ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: parts)
+    }
+
+    /// Takes on the saved message, keeping its identity on screen.
     mutating func apply(_ message: ChatMessage) {
         messageId = message.id
         isRunTask = message.isRunTask

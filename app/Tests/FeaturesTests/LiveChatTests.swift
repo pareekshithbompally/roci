@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Testing
+import UI
 
 @testable import Features
 
@@ -56,7 +57,8 @@ struct LiveChatTests {
 
         let chat = ChatViewModel(client: client)
         await chat.start()
-        chat.draft = "Use the find tool to search my meetings for the marketing budget, then tell me the amount."
+        chat.draft = TokenText(
+            "Use the find tool to search my meetings for the marketing budget, then tell me the amount.")
         chat.send()
         while chat.isStreaming { try await Task.sleep(for: .milliseconds(50)) }
         chat.stop()

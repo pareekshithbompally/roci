@@ -12,6 +12,7 @@ public struct Row<Trailing: View>: View {
     private let title: String
     private let ranges: [Range<Int>]
     private let detail: HighlightedText?
+    private let note: String?
     private let glyph: Glyph?
     private let tint: Color
     private let size: Size
@@ -22,15 +23,17 @@ public struct Row<Trailing: View>: View {
     private let trailing: Trailing
     @State private var isHovered = false
 
-    /// `ranges`: a search's matched words in the title; `detail`: a search hit's excerpt, on a quieter line under it.
+    /// `ranges`: a search's matched words in the title; `detail`: a search hit's excerpt, on a quieter line under it;
+    /// `note`: what it is, quieter beside it, cut before the title is.
     public init(
-        _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, glyph: Glyph?,
+        _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, note: String? = nil, glyph: Glyph?,
         tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, lines: Int = 1,
         hovers: Bool = true, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.ranges = ranges
         self.detail = detail
+        self.note = note
         self.glyph = glyph
         self.tint = tint
         self.size = size
@@ -51,6 +54,14 @@ public struct Row<Trailing: View>: View {
                     // A heavier row is heavier in its title alone.
                     .fontWeight(Typography.regularWeight)
                     .foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
+            if let note {
+                Text(note)
+                    .font(Typography.callout)
+                    .foregroundStyle(Palette.tertiaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -75,12 +86,14 @@ public struct Row<Trailing: View>: View {
 extension Row {
     /// A row led by an SF Symbol.
     public init(
-        _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, systemImage: String? = nil,
-        tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, hovers: Bool = true,
+        _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, note: String? = nil,
+        systemImage: String? = nil, tint: Color = Palette.secondaryText, size: Size = .regular,
+        isSelected: Bool = false, hovers: Bool = true,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.init(
-            title, ranges: ranges, detail: detail, glyph: systemImage.map(Glyph.symbol), tint: tint, size: size,
+            title, ranges: ranges, detail: detail, note: note, glyph: systemImage.map(Glyph.symbol), tint: tint,
+            size: size,
             isSelected: isSelected, hovers: hovers, trailing: trailing)
     }
 }
@@ -104,6 +117,7 @@ extension Row where Trailing == EmptyView {
 #Preview("Rows") {
     VStack(spacing: 0) {
         Row("Search", systemImage: "magnifyingglass") { KeyCaps(["⌘", "K"]) }
+        Row("Weekly Review", note: "What moved, what slipped, what is next", systemImage: "doc.text") { Text("Off") }
         Row("Selected", systemImage: "checklist", isSelected: true)
         Row("Weekly standup", systemImage: "waveform")
         Row("Launch checklist", systemImage: "bubble.left")

@@ -2,10 +2,12 @@ import Client
 import SwiftUI
 import UI
 
-/// The composer's + menu: files the model takes, a screenshot, a meeting to import or record, and Tools.
+/// The composer's + menu: what "@" offers, files the model takes, a screenshot, a meeting to import or record, and Tools.
 struct AddMenu: View {
     let composer: ComposerViewModel
     let isRecording: Bool
+    /// Types the "@" that offers everything to use.
+    let addContext: () -> Void
     /// Opens one file picker for every kind the model takes.
     let upload: () -> Void
     let screenshot: (ScreenCapture.Window?) -> Void
@@ -22,12 +24,12 @@ struct AddMenu: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.chip)
         .fixedSize()
-        .help(String(localized: "Add files, a screenshot or a meeting; choose tools"))
+        .help(String(localized: "Add context, files, a screenshot or a meeting; choose tools"))
         .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
     }
 
     private func entries() -> [MenuEntry] {
-        attachments + [
+        [.action(String(localized: "Add Context…"), icon: .symbol("at")) { addContext() }] + attachments + [
             .submenu(
                 String(localized: "Import Meeting"), icon: .symbol("square.and.arrow.down"),
                 entries: [

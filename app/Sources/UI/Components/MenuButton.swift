@@ -15,7 +15,7 @@ public struct MenuButton<Label: View>: View {
 
     public var body: some View {
         Button {
-            if let view = anchor.view { NativeMenu(entries: entries).open(from: view) }
+            if let view = anchor.view { NativeMenu(entries: entries).open(at: view.bounds, in: view) }
         } label: {
             label
         }

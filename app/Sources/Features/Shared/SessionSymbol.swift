@@ -28,8 +28,10 @@ public enum SessionSymbol {
         }
     }
 
-    public static func of(_ entity: Entity) -> String {
-        switch entity.entityType {
+    public static func of(_ entity: Entity) -> String { of(entityType: entity.entityType) }
+
+    public static func of(entityType: String) -> String {
+        switch entityType {
         case "organization": "building.2"
         case "project": "folder"
         default: "person"

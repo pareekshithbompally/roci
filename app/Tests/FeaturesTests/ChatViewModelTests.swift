@@ -8,7 +8,7 @@ import UI
 @MainActor @Suite struct ChatViewModelTests {
     /// Sends `text` and waits for the reply to finish.
     private func send(_ text: String, on model: ChatViewModel) async {
-        model.draft = text
+        model.draft = TokenText(text)
         model.send()
         while model.isStreaming { await Task.yield() }
     }
@@ -265,7 +265,7 @@ import UI
 
     @Test func emptyDraftDoesNotSend() {
         let model = ChatViewModel(client: MockClient())
-        model.draft = "   "
+        model.draft = TokenText("   ")
         #expect(!model.canSend)
         model.send()
         #expect(model.turns.isEmpty)
@@ -429,36 +429,51 @@ import UI
         await shell.entityModel(id: sam.id).reload()
         shell.startAsk(on: .entity(id: sam.id))
         let ask = shell.askChat(on: .entity(id: sam.id))!
-        #expect(ask.mentions == [.entity(sam)])
+        #expect(ask.attached.map(\.sent.reference.id) == [sam.id])
         await ask.start()
         await send("What is open?", on: ask)
-        #expect(ask.mentions.isEmpty)
+        #expect(ask.attached.isEmpty)
         let reopened = ChatViewModel(client: client, sessionId: ask.sessionId)
         await reopened.start()
-        #expect(reopened.turns.first?.mentions == [.entity(sam)])
+        #expect(reopened.turns.first?.attached.map(\.title) == [sam.name])
         ask.stop()
         reopened.stop()
     }
 
-    @Test func mentionChipsComeBackWithTheChat() async {
+    /// A sentence's tokens go to Rust with their places, and come back as what they are now.
+    @Test func whatASentenceNamesComesBackWithTheChat() async {
         let client = MockClient.demo()
         let model = ChatViewModel(client: client)
         await model.start()
-        let standup = client.state.meetings["meeting-standup"]!.row
-        model.mentions = [
-            .meeting(standup),
-            .meeting(
-                Meeting(
-                    id: "gone", title: "Gone", phase: .ready, createdAt: .now, updatedAt: .now, categories: [])),
-        ]
-        await send("What was decided?", on: model)
+        let gone = ShownReference(.meeting, id: "gone", label: "Gone")
+        let standup = ShownReference(.meeting, id: "meeting-standup", label: "Weekly standup")
+        model.draft = TokenText([.text(" Compare "), .token(standup.token), .text(" with "), .token(gone.token)])
+        model.send()
+        while model.isStreaming { await Task.yield() }
         let reopened = ChatViewModel(client: client, sessionId: model.sessionId)
         await reopened.start()
         let question = reopened.turns.first
-        #expect(question?.meetingIds == ["meeting-standup", "gone"])
-        #expect(question?.mentions.map(\.title) == ["Weekly standup"])
+        #expect(question?.text == "Compare Weekly standup with Gone")
+        #expect(question?.references.map(\.isDeleted) == [false, true])
+        #expect(question?.references.first?.sent.range == TextRange(start: 8, end: 22))
+        #expect(question?.attached.isEmpty == true)
         model.stop()
         reopened.stop()
+    }
+
+    /// A question that never reached the chat goes again whole, its files with it.
+    @Test func tryAgainKeepsAnUnsavedQuestionsFiles() async throws {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        model.attach([URL(filePath: "/tmp/shot.png")])
+        client.update { $0.failures["streamChat"] = ClientError(code: .unavailable, detail: "Offline") }
+        await send("What is this?", on: model)
+        let failed = try #require(model.turns.last)
+        #expect(failed.isUser && failed.messageId == nil)
+        model.retry(failed)
+        while model.isStreaming { await Task.yield() }
+        #expect(model.turns.count == 2 && model.turns[0].messageId != nil)
+        #expect(model.turns[0].files.map(\.filename) == ["shot.png"])
     }
 }
 

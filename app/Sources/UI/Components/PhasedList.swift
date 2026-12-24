@@ -5,12 +5,18 @@ public struct PhasedList<Rows: View>: View {
     private let phase: ListPhase
     private let empty: ListNote
     private let noMatch: ListNote
+    private let retry: (() -> Void)?
     private let rows: Rows
 
-    public init(_ phase: ListPhase, empty: ListNote, noMatch: ListNote, @ViewBuilder rows: () -> Rows) {
+    /// `retry`: reads a failed list again, as the failure's Try Again.
+    public init(
+        _ phase: ListPhase, empty: ListNote, noMatch: ListNote, retry: (() -> Void)? = nil,
+        @ViewBuilder rows: () -> Rows
+    ) {
         self.phase = phase
         self.empty = empty
         self.noMatch = noMatch
+        self.retry = retry
         self.rows = rows()
     }
 
@@ -27,7 +33,9 @@ public struct PhasedList<Rows: View>: View {
         case .empty: empty
         case .noMatch: noMatch
         default:
-            if case .failed(let message) = phase { FailureNote(message) }
+            if case .failed(let message) = phase {
+                FailureNote(message, action: retry.map { (String(localized: "Try Again"), $0) })
+            }
             rows
             if phase == .loadingMore { PlaceholderRows(count: Layout.placeholderMoreRows) }
         }

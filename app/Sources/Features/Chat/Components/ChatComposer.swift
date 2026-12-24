@@ -1,6 +1,5 @@
 import Client
 import QuickLook
-import QuickLookThumbnailing
 import SwiftUI
 import UI
 import UniformTypeIdentifiers
@@ -8,12 +7,12 @@ import UniformTypeIdentifiers
 /// The message box: + on the left; the model, mic and Send/Stop on the right.
 struct ChatComposer: View {
     @Bindable var model: ChatViewModel
-    @FocusState.Binding var focused: Bool
+    @Binding var focused: Bool
     let recorder: RecorderState
     let onRecord: () -> Void
     let openSettings: (SettingsPane) -> Void
-    /// Which side of the box the "@" and "/" completions float on: below a centred box, above one at the bottom.
-    let completionsEdge: VerticalEdge
+    /// Which side of the box what "@" offers floats on: below a centred box, above one at the bottom.
+    let pickerEdge: VerticalEdge
     /// Dictation, where the window offers it; the mic shows only then.
     var voice: VoiceViewModel?
     /// What the open file picker is for.
@@ -21,8 +20,8 @@ struct ChatComposer: View {
     @State private var isPickingFile = false
     /// The file Quick Look shows.
     @State private var preview: URL?
-    /// Each attached file's thumbnail, made once by Quick Look, by path.
-    @State private var thumbnails: [String: Image] = [:]
+    @State private var editor = TokenEditor()
+    @Environment(\.openDestination) private var openDestination
     @State private var isDropTarget = false
     /// The pill as drawn: follows `voiceUp` inside the animation whose completion says the pill has gone.
     @State private var pillShown = false
@@ -72,39 +71,22 @@ struct ChatComposer: View {
 
     private var box: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !model.attachments.isEmpty || !model.mentions.isEmpty {
-                attachments
+            if !model.attachments.isEmpty || !model.attached.isEmpty {
+                ComposerChips(model: model, fileMenu: menu(ofFile:name:remove:))
                     .padding(.horizontal, Spacing.medium)
                     .padding(.top, Spacing.medium)
             }
-            TextField(model.placeholder, text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(Typography.prose)
-                .lineSpacing(Typography.proseLineSpacing)
-                .lineLimit(1...Layout.composerMaxLines)
-                .pointerStyle(.horizontalText)
-                .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
-                .padding(.horizontal, Spacing.medium)
-                .padding(.top, Spacing.medium)
-                .padding(.bottom, Spacing.xSmall)
-                .focused($focused)
-                .onKeyPress(.return, phases: .down) { press in
-                    guard !press.modifiers.contains(.shift) else { return .ignored }
-                    if let completion = model.selectedCompletion {
-                        model.choose(completion)
-                    } else if !voiceUp {
-                        model.send()
-                    }
-                    return .handled
-                }
-                .onKeyPress(.upArrow) { moveCompletion(by: -1) }
-                .onKeyPress(.downArrow) { moveCompletion(by: 1) }
-                .onKeyPress(.escape) {
-                    guard model.completionsShown else { return .ignored }
-                    model.dismissCompletions()
-                    return .handled
-                }
-                .accessibilityIdentifier("chat.composer")
+            TokenField(
+                model.placeholder, text: $model.draft, word: Bindable(model.picker).word, isFocused: $focused,
+                editor: editor, onKey: take
+            ) { token, remove in
+                ShownReference(token).map { menu(of: $0, remove: remove) } ?? []
+            }
+            .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
+            .padding(.horizontal, Spacing.medium)
+            .padding(.top, Spacing.medium)
+            .padding(.bottom, Spacing.xSmall)
+            .accessibilityIdentifier("chat.composer")
             HStack(spacing: Spacing.hairline) {
                 addMenu
                 Spacer(minLength: .zero)
@@ -122,9 +104,10 @@ struct ChatComposer: View {
             .padding(.bottom, Spacing.small)
         }
         .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
-        .overlay(alignment: completionsEdge == .top ? .top : .bottom) { completions }
+        .overlay(alignment: pickerEdge == .top ? .top : .bottom) { picker }
+        .onAppear { model.picker.onOutcome = finish }
         .contentShape(.rect)
-        // The arrow everywhere but the words: without it the text field's I-beam stays once the pointer has left it.
+        // The arrow everywhere but the words.
         .pointerStyle(.default)
         .onTapGesture { focused = true }
         .fileImporter(
@@ -167,78 +150,57 @@ struct ChatComposer: View {
         }
     }
 
-    /// The next message's mentions and files, each a chip whose menu previews it, sets how a document goes, or removes it.
-    private var attachments: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Spacing.small) {
-                ForEach(model.mentions) { mention in
-                    ContextChip(mention.title, systemImage: mention.symbol) { model.removeMention(mention) }
-                }
-                ForEach(model.attachments, id: \.path) { attachment in
-                    Menu {
-                        Button(String(localized: "Quick Look")) { preview = model.fileURL(of: attachment) }
-                        if let options = model.composer.attach, options.canLookUp,
-                            options.isDocument(attachment.filename)
-                        {
-                            Picker(
-                                String(localized: "How It’s Sent"),
-                                selection: Binding(
-                                    get: { attachment.sendWhole }, set: { model.setSendWhole(attachment, $0) })
-                            ) {
-                                Text(String(localized: "Search")).tag(false)
-                                Text(String(localized: "Send Whole")).tag(true)
-                            }
-                            .pickerStyle(.inline)
-                        }
-                        Divider()
-                        Button(String(localized: "Remove"), role: .destructive) { model.removeAttachment(attachment) }
-                    } label: {
-                        ContextChip(
-                            attachment.filename,
-                            systemImage: SessionSymbol.of(mediaType: attachment.mediaType),
-                            thumbnail: thumbnails[attachment.path])
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                }
-            }
-        }
-        .scrollIndicators(.never)
-        .task(id: model.attachments.map(\.path)) { await makeThumbnails() }
-    }
-
-    /// Thumbnails for the files that have none yet, drawn by Quick Look off the main thread.
-    private func makeThumbnails() async {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
-        for attachment in model.attachments where thumbnails[attachment.path] == nil {
-            let request = QLThumbnailGenerator.Request(
-                fileAt: model.fileURL(of: attachment), size: CGSize(width: IconSize.small, height: IconSize.small),
-                scale: scale, representationTypes: .thumbnail)
-            if let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
-                thumbnails[attachment.path] = Image(nsImage: made.nsImage)
-            }
-        }
-    }
-
-    /// The completions, floating off the box's edge so the box never moves; one crossfade as they open or close.
-    private var completions: some View {
+    /// What "@" offers, floating off the box's edge so the box never moves; one crossfade as it opens or closes.
+    private var picker: some View {
         ZStack {
-            if model.completionsShown {
-                ComposerCompletions(model: model).transition(.opacity)
+            if model.picker.isShown {
+                ReferencePicker(model: model.picker, openSettings: openSettings).transition(.opacity)
             }
         }
-        .alignmentGuide(completionsEdge == .top ? .top : .bottom) { size in
-            completionsEdge == .top ? size[.bottom] + Spacing.small : size[.top] - Spacing.small
+        .alignmentGuide(pickerEdge == .top ? .top : .bottom) { size in
+            pickerEdge == .top ? size[.bottom] + Spacing.small : size[.top] - Spacing.small
         }
-        .motion(Motion.standard, value: model.completionsShown)
+        .motion(Motion.standard, value: model.picker.isShown)
     }
 
-    private func moveCompletion(by step: Int) -> KeyPress.Result {
-        guard model.completionsShown else { return .ignored }
-        model.moveCompletion(by: step)
-        return .handled
+    /// Return takes what the picker highlights, or sends; the other keys are the picker's while it is up.
+    private func take(_ key: TokenFieldKey) -> Bool {
+        guard key == .accept else { return model.picker.take(key) }
+        if !voiceUp { model.picker.accept(otherwise: model.send) }
+        return true
+    }
+
+    private func finish(_ outcome: ReferencePickerViewModel.Outcome) {
+        switch outcome {
+        case .insert(let token, let range): editor.insert(token, replacing: range)
+        case .setUp(let pane): openSettings(pane)
+        }
+    }
+
+    /// What a token's menu offers: its page, or a file's Quick Look and how it is sent.
+    private func menu(of item: ShownReference, remove: @escaping @MainActor () -> Void) -> [MenuEntry] {
+        let reference = item.sent.reference
+        if reference.kind == .file { return menu(ofFile: reference.id, name: reference.label, remove: remove) }
+        let open = reference.destination.map { destination in
+            MenuEntry.action(String(localized: "Open")) { openDestination(destination) }
+        }
+        return [open, open == nil ? nil : .divider, removal(remove)].compactMap(\.self)
+    }
+
+    private func menu(ofFile path: String, name: String, remove: @escaping @MainActor () -> Void) -> [MenuEntry] {
+        let look = MenuEntry.action(String(localized: "Quick Look")) { preview = model.fileURL(of: path) }
+        guard let options = model.composer.attach, options.canLookUp, options.isDocument(name) else {
+            return [look, .divider, removal(remove)]
+        }
+        let whole = MenuEntry.toggle(
+            String(localized: "Send Whole"), detail: String(localized: "Off, it is looked up as needed"),
+            isOn: model.isSentWhole(path)
+        ) { model.setSentWhole(path, $0) }
+        return [look, .section(String(localized: "How It’s Sent")), whole, .divider, removal(remove)]
+    }
+
+    private func removal(_ remove: @escaping @MainActor () -> Void) -> MenuEntry {
+        .action(String(localized: "Remove"), run: remove)
     }
 
     private func openPicker(_ pick: FilePick) {
@@ -252,7 +214,8 @@ struct ChatComposer: View {
 
     private var addMenu: some View {
         AddMenu(
-            composer: model.composer, isRecording: recorder.meetingId != nil, upload: { openPicker(.attach) },
+            composer: model.composer, isRecording: recorder.meetingId != nil,
+            addContext: { editor.start("@") }, upload: { openPicker(.attach) },
             screenshot: attachScreenshot, importMeeting: { openPicker(.importMeeting(transcript: $0)) },
             record: onRecord, openSettings: openSettings)
     }

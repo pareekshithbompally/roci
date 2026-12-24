@@ -102,7 +102,7 @@ public final class SkillsViewModel {
 enum SkillsCopy {
     static let title = String(localized: "Skills")
     static let symbol = "doc.text"
-    static let slashOnly = String(localized: "Only when you type /")
+    static let slashOnly = String(localized: "Only when you pick it with @ or /")
     static let whenLabel = String(localized: "When to use it")
     static let instructionsLabel = String(localized: "Instructions")
     static let notExported = String(localized: "Couldn’t save the file.")

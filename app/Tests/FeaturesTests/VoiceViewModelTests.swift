@@ -15,7 +15,7 @@ import UI
     private func recording(_ client: MockClient, draft: String = "Hi") async -> (VoiceViewModel, ChatViewModel) {
         let voice = VoiceViewModel(client: client, system: PreviewSystemServices())
         let chat = ChatViewModel(client: client)
-        chat.draft = draft
+        chat.draft = TokenText(draft)
         await voice.start(into: chat)
         await until { voice.phase == .recording && !voice.committed.isEmpty }
         return (voice, chat)
@@ -27,7 +27,7 @@ import UI
         voice.stop(.box)
         await until { voice.ending != nil }
         #expect(voice.ending == .box)
-        #expect(chat.draft == "Hi Dictated text")
+        #expect(chat.draft.plain == "Hi Dictated text")
         #expect(chat.turns.isEmpty)
         #expect(voice.committed == "Dictated text")
     }
@@ -41,7 +41,7 @@ import UI
         #expect(voice.ending == .send)
         #expect(!voice.isActive)
         #expect(chat.turns.isEmpty, "nothing is sent while the pill is leaving")
-        #expect(chat.draft == "Hi")
+        #expect(chat.draft.plain == "Hi")
         voice.pillGone()
         #expect(chat.turns.first?.text == "Hi Dictated text")
         #expect(chat.draft.isEmpty)
@@ -57,7 +57,7 @@ import UI
             }
             let voice = VoiceViewModel(client: client, system: PreviewSystemServices())
             let chat = ChatViewModel(client: client)
-            chat.draft = "Hi"
+            chat.draft = TokenText("Hi")
             await voice.start(into: chat)
             await until { voice.phase == .recording }
             let id = client.state.dictationId
@@ -69,7 +69,7 @@ import UI
             #expect(voice.ending == ending)
             #expect(voice.phase == (ending == .empty ? .empty : .failed))
             #expect(voice.isActive, "the pill holds to show its message")
-            #expect(chat.draft == "Hi")
+            #expect(chat.draft.plain == "Hi")
             #expect(chat.turns.isEmpty)
         }
     }
@@ -83,7 +83,7 @@ import UI
         #expect(!voice.isActive)
         #expect(voice.ending == .cancelled)
         #expect(HorizonView.Stage(voice.phase) == .processing)
-        #expect(chat.draft == "Hi")
+        #expect(chat.draft.plain == "Hi")
     }
 
     // T5: Cancel while start is held ends it Cancelled at once and cancels the id start then returns.
@@ -126,7 +126,7 @@ import UI
         await until { false }
         #expect(!voice.isActive)
         #expect(voice.ending == .cancelled)
-        #expect(chat.draft == "Hi")
+        #expect(chat.draft.plain == "Hi")
     }
 
     // T7
@@ -214,7 +214,7 @@ import UI
         await until { client.state.dictationId == nil }
         #expect(client.state.dictationId == nil, "the microphone is released")
         #expect(voice.ending == .cancelled)
-        #expect(chat.draft == "Hi")
+        #expect(chat.draft.plain == "Hi")
     }
 
     // T12 (F2): the pill shows only in the composer of the chat that started it, and in no chat for another app.

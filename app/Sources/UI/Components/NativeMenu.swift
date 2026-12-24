@@ -42,15 +42,16 @@ public enum MenuIcon {
         self.entries = entries
     }
 
-    /// Opens under `anchor`, or over it where there is no room below; returns once the menu has closed.
-    func open(from anchor: NSView) {
+    /// Opens under `place` in `view`, or over it where there is no room below; returns once the menu has closed.
+    func open(at place: CGRect, in view: NSView) {
+        guard let window = view.window else { return }
         isOpen = true
         follow()
-        let below = anchor.window?.convertPoint(toScreen: anchor.convert(NSPoint.zero, to: nil)) ?? .zero
-        let floor = anchor.window?.screen?.visibleFrame.minY ?? .zero
-        let fits = below.y - Spacing.xSmall - menu.size.height >= floor
-        let top = fits ? -Spacing.xSmall : anchor.bounds.height + Spacing.xSmall + menu.size.height
-        menu.popUp(positioning: nil, at: NSPoint(x: .zero, y: top), in: anchor)
+        let anchor = window.convertToScreen(view.convert(place, to: nil))
+        let below = anchor.minY - Spacing.xSmall
+        let fits = below - menu.size.height >= window.screen?.visibleFrame.minY ?? .zero
+        let top = fits ? below : anchor.maxY + Spacing.xSmall + menu.size.height
+        menu.popUp(positioning: nil, at: NSPoint(x: anchor.minX, y: top), in: nil)
         isOpen = false
     }
 

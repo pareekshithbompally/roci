@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A sent question: a bubble on the right, its mentions and files as chips above it, 6 lines until Show more.
+/// A sent question: a bubble on the right, what it is about beside its words and its files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
     /// Each sent document's index state, and how far one being read has come, by its app path.
@@ -16,7 +16,7 @@ struct QuestionView: View {
 
     private var bubble: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
-            if !turn.meetingIds.isEmpty || !turn.entityIds.isEmpty || !turn.files.isEmpty { chips }
+            if !turn.attached.isEmpty || !turn.uploads.isEmpty { chips }
             ExpandableText(turn.text)
                 .font(Typography.prose)
                 .lineSpacing(Typography.proseLineSpacing)
@@ -30,34 +30,38 @@ struct QuestionView: View {
 
     private var chips: some View {
         HStack(spacing: Spacing.compact) {
-            ForEach(turn.meetingIds, id: \.self) { id in
-                if !turn.mentions.contains(where: { $0.id == id }) {
-                    ContextChip(String(localized: "Removed meeting"), systemImage: "waveform.slash")
-                }
+            ForEach(turn.attached) { item in
+                let destination = item.isDeleted ? nil : item.sent.reference.destination
+                chip(item.title, symbol: item.symbol, path: item.sent.reference.id, opens: destination)
+                    .help(item.isDeleted ? String(localized: "Deleted") : item.title)
             }
-            ForEach(turn.mentions) { ContextChip($0.title, systemImage: $0.symbol) }
-            ForEach(turn.files, id: \.path) { file in
-                let chip = ContextChip(
-                    file.filename, systemImage: SessionSymbol.of(mediaType: file.mediaType), status: status(of: file))
+            ForEach(turn.uploads, id: \.path) { file in
                 // A sent document opens on its own page (Knowledge's, or the chat's own); an image stays in the chat.
-                if file.isImage {
-                    chip
-                } else {
-                    Button {
-                        openDestination(.document(path: file.path, page: nil))
-                    } label: {
-                        chip
-                    }
-                    .buttonStyle(.plain)
-                }
+                chip(
+                    file.filename, symbol: SessionSymbol.of(mediaType: file.mediaType), path: file.path,
+                    opens: file.isImage ? nil : .document(path: file.path, page: nil))
             }
         }
     }
 
+    @ViewBuilder private func chip(_ title: String, symbol: String, path: String, opens: Destination?) -> some View {
+        let chip = ContextChip(title, systemImage: symbol, status: status(of: path))
+        if let opens {
+            Button {
+                openDestination(opens)
+            } label: {
+                chip
+            }
+            .buttonStyle(.plain)
+        } else {
+            chip
+        }
+    }
+
     /// A document still being read, or one that couldn't be, on its chip; nothing once it can be searched.
-    private func status(of file: AttachedFile) -> ContextChip.Status? {
-        let fraction = fileProgress.fraction(of: file.path)
-        return switch fileStates[file.path] {
+    private func status(of path: String) -> ContextChip.Status? {
+        let fraction = fileProgress.fraction(of: path)
+        return switch fileStates[path] {
         case .pending: .working(SharedCopy.indexing(fraction), fraction: fraction)
         case .failed: .failed(SharedCopy.unreadable)
         case .ready, nil: nil

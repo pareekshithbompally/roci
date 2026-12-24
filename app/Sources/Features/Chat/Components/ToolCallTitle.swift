@@ -136,8 +136,11 @@ enum ToolCallTitle {
     private static func symbol(name: String, activity: ToolCall.Activity) -> String {
         if activity.key == "mcp" { return mcpSymbol }
         if activity.key.hasPrefix("roci_knowledge.read.") { return "doc.text" }
-        return symbols[name] ?? "globe"
+        return symbol(tool: name)
     }
+
+    /// The symbol of one of the app's own tools, by the name Rust knows it by.
+    static func symbol(tool name: String) -> String { symbols[name] ?? "globe" }
 
     private static let symbols = [
         "roci_knowledge": "magnifyingglass", "roci_todo": "checklist", "roci_memory": "brain",

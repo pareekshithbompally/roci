@@ -180,12 +180,10 @@ public final class ShellViewModel {
     /// What Ask is about on `page`; nil where there is no Ask, or before the page is read.
     private func askContext(of page: Destination) -> ChatContext? {
         switch page {
-        case .meeting(let id): meetingModel(id: id).detail.map { .mention(.meeting($0.row)) }
-        case .entity(let id): entityModel(id: id).detail.map { .mention(.entity($0.entity)) }
+        case .meeting(let id): meetingModel(id: id).detail.map { .meeting(id: id, title: $0.row.title) }
+        case .entity(let id): entityModel(id: id).detail.map { .entity($0.entity) }
         case .document(let path, _):
-            knowledge.item(path: path).map {
-                .file(ChatAttachment(path: $0.path, mediaType: $0.mediaType, filename: $0.name))
-            }
+            knowledge.item(path: path).map(ChatContext.document)
         default: nil
         }
     }
@@ -538,7 +536,7 @@ public final class ShellViewModel {
     /// A new chat with `question` in its composer, never sent: a link or a page's Ask runs no prompt without the user.
     public func startChat(with question: String) {
         newChat()
-        chatModel(for: .newChat).draft = question
+        chatModel(for: .newChat).draft = TokenText(question)
         composerFocusRequest += 1
     }
 

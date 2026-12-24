@@ -5,21 +5,28 @@ public struct ListNote: View {
     private let title: String
     private let systemImage: String?
     private let message: String?
+    private let action: (title: String, run: () -> Void)?
 
-    public init(_ title: String, systemImage: String? = nil, message: String? = nil) {
+    /// `action`: the way to fill it, as a button after a quiet line.
+    public init(
+        _ title: String, systemImage: String? = nil, message: String? = nil,
+        action: (title: String, run: () -> Void)? = nil
+    ) {
         self.title = title
         self.systemImage = systemImage
         self.message = message
+        self.action = action
     }
 
     public var body: some View {
         if let systemImage {
             EmptyState(title, systemImage: systemImage, message: message)
         } else {
-            Text(title)
-                .font(Typography.body)
-                .foregroundStyle(Palette.secondaryText)
-                .padding(.horizontal, Spacing.snug)
+            HStack(spacing: Spacing.small) {
+                Text(title).font(Typography.body).foregroundStyle(Palette.secondaryText)
+                if let action { Button(action.title, action: action.run).buttonStyle(.chip) }
+            }
+            .padding(.horizontal, Spacing.snug)
         }
     }
 }
@@ -28,6 +35,7 @@ public struct ListNote: View {
     VStack(spacing: Spacing.large) {
         ListNote("Nothing here yet", systemImage: "tray", message: "What you keep shows here.")
         ListNote("No recordings or chats yet")
+        ListNote("No skills yet", action: ("Add a Skill…", {}))
     }
     .padding(Spacing.large)
     .background(Palette.page)

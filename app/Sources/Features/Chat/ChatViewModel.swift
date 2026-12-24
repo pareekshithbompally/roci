@@ -7,7 +7,9 @@ import UI
 @Observable @MainActor
 public final class ChatViewModel {
     public let client: any BackendClient
-    public private(set) var sessionId: String?
+    public private(set) var sessionId: String? {
+        didSet { picker.chatId = sessionId }
+    }
     public private(set) var title = ""
     public private(set) var turns: [ChatTurn] = []
     /// The artifacts this chat's replies show: their cards, the pane and the page read from it.
@@ -23,27 +25,16 @@ public final class ChatViewModel {
     /// The reply failed: shown under the conversation with its recovery.
     public private(set) var failure: ClientError?
 
-    public var draft = "" {
-        didSet {
-            guard draft != oldValue else { return }
-            completionTask?.cancel()
-            completionTask = Task { await refreshCompletions() }
-        }
-    }
-    /// What the line being typed asks for: meetings and Knowledge files after "@", saved prompts after a leading "/".
-    public private(set) var completionGroups: [ResultGroup<Completion>] = []
-    /// Where the completions stand; nil while none are open.
-    public private(set) var completionPhase: ListPhase?
-    /// The highlighted completion, moved with ↑ and ↓.
-    public var completionSelection: Completion.ID?
-    /// Esc closed the completions: they stay closed until the "@" or "/" being typed ends.
-    @ObservationIgnored private var completionsDismissed = false
-    /// The search for the completions, replaced by each change to the draft so an older answer never lands last.
-    @ObservationIgnored private var completionTask: Task<Void, Never>?
-    /// The skills turned on, for "/".
+    /// The question being written, what it names in it.
+    public var draft = TokenText()
+    /// What "@" and "/" offer for the word being typed.
+    let picker: ReferencePickerViewModel
+    /// The skills turned on, for a card that names one.
     private var skills: [Skill] = []
-    /// Meetings, people and projects to send with the next question.
-    public var mentions: [ChatMention] = []
+    /// What the next question is about beside its words: Ask's page, a meeting just imported.
+    public private(set) var attached: [ShownReference] = []
+    /// The documents, by app path, the next question sends whole instead of looked up.
+    private var wholeFiles: Set<String> = []
     /// Files to send with the next question.
     public var attachments: [ChatAttachment] = []
     /// Documents picked, waiting on the add sheet.
@@ -64,6 +55,8 @@ public final class ChatViewModel {
     public private(set) var run: RoutineRun?
     /// The run Try It started, by its proposal's `stepKey(turn:step:)`.
     public private(set) var triedRuns: [String: RoutineRun] = [:]
+    /// Questions sent and not saved yet, by turn: Try Again sends the same again.
+    private var unsaved: [String: ChatInput] = [:]
     /// The question sent last from this view: the conversation puts it at the top once, its reply writing below.
     public private(set) var sentQuestion: String?
     /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
@@ -114,8 +107,8 @@ public final class ChatViewModel {
     ]
 
     static let hints = [
-        String(localized: "Ask anything…"), String(localized: "Type @ to add meeting context"),
-        String(localized: "Press ⌘L to jump here"), String(localized: "Ask about your meetings…"),
+        String(localized: "Ask anything, @ to use something"), String(localized: "Press ⌘L to jump here"),
+        String(localized: "Ask about your meetings…"),
     ]
 
     /// The key of a step of a reply (a work section, a tool call): its turn’s identity on screen and the step.
@@ -142,15 +135,13 @@ public final class ChatViewModel {
     ) {
         self.client = client
         composer = ComposerViewModel(client: client)
+        picker = ReferencePickerViewModel(client: client)
         artifacts = ArtifactViewModel(client: client)
         self.sessionId = sessionId
         self.context = context
         placeholder = context?.placeholder ?? Self.hints.randomElement() ?? ""
-        switch context {
-        case .mention(let mention): mentions = [mention]
-        case .file(let file): attachments = [file]
-        case nil: break
-        }
+        attached = [context?.item].compactMap(\.self)
+        picker.chatId = sessionId
         // A saved chat is loading from its first frame: it never shows as the landing page.
         isLoading = sessionId != nil
         if let models { (modelChoices, defaultModel, hasReadModels) = (models.choices, models.defaultModel, true) }
@@ -183,7 +174,7 @@ public final class ChatViewModel {
     }
 
     public var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isStreaming
+        !draft.trimmed.isEmpty && !isStreaming
     }
 
     /// The last reply's follow-up suggestions.
@@ -284,9 +275,9 @@ public final class ChatViewModel {
 
     public func send() {
         guard canSend else { return }
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft = ""
-        sendWithComposerContext(text)
+        let words = draft.trimmed
+        draft = TokenText()
+        sendWithComposerContext(words)
     }
 
     /// Answers `failed`'s question again (the reply, or the question if none was kept): the last saved one in place.
@@ -303,8 +294,12 @@ public final class ChatViewModel {
         failure = nil
         guard let sessionId, question.messageId != nil, asked == turns.lastIndex(where: \.isUser) else {
             // Never saved (it failed before reaching the chat): it goes again as itself, not as a second copy.
-            if question.messageId == nil { turns.removeSubrange(asked...) }
-            send(question.text, mentions: question.mentions, attachments: [])
+            if let input = unsaved[question.id] {
+                turns.removeSubrange(asked...)
+                ask(question, with: input)
+            } else {
+                ask(question.copied(), with: makeInput(from: question))
+            }
             return
         }
         turns.removeSubrange((asked + 1)...)
@@ -332,40 +327,62 @@ public final class ChatViewModel {
     /// Sends a follow-up suggestion as the next message.
     public func send(suggestion: String) {
         guard !isStreaming else { return }
-        sendWithComposerContext(suggestion)
+        sendWithComposerContext(TokenText(suggestion))
     }
 
-    /// Sends `text` with the mentions and files the composer holds, which then empties.
-    private func sendWithComposerContext(_ text: String) {
-        let (mentions, attachments) = (self.mentions, self.attachments)
-        self.mentions = []
-        self.attachments = []
-        send(text, mentions: mentions, attachments: attachments)
-    }
-
-    /// The meeting a new chat is filed under: the one Ask opened it on, unless its chip was removed.
-    private func meetingId(among attached: [String]) -> String? {
-        guard case .mention(let mention)? = context, let id = mention.meetingId else { return nil }
-        return attached.contains(id) ? id : nil
-    }
-
-    private func send(_ text: String, mentions: [ChatMention], attachments: [ChatAttachment]) {
-        failure = nil
-        var question = ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: [.text(text)])
-        question.mentions = mentions
-        let references = mentions.map(\.sent)
-        if !references.isEmpty { question.parts.append(.references(references.map { ShownReference($0) })) }
+    /// Sends `words` with what the composer holds, which then empties.
+    private func sendWithComposerContext(_ words: TokenText) {
+        let named = words.tokens.compactMap { token, place -> ShownReference? in
+            guard var shown = ShownReference(token) else { return nil }
+            shown.sent.range = TextRange(start: place.lowerBound, end: place.upperBound)
+            return shown
+        }
+        let references = (attached + named).map { shown in
+            var shown = shown
+            shown.sent.sendWhole = isSentWhole(shown.sent.reference.id)
+            return shown
+        }
+        var question = ChatTurn(id: "question-\(UUID().uuidString)", isUser: true, parts: [.text(words.plain)])
+        if !references.isEmpty { question.parts.append(.references(references)) }
         question.parts += attachments.map {
             .file(AttachedFile(path: $0.path, filename: $0.filename, mediaType: $0.mediaType))
         }
+        let files = attachments.map { file in
+            var file = file
+            file.sendWhole = isSentWhole(file.path)
+            return file
+        }
+        let input = makeInput(from: question, attachments: files)
+        (attached, attachments, wholeFiles) = ([], [], [])
+        ask(question, with: input)
+    }
+
+    /// `question` as the backend takes it; `attachments`: its files when they aren't in the app yet.
+    private func makeInput(from question: ChatTurn, attachments: [ChatAttachment]? = nil) -> ChatInput {
+        let references = question.references.map(\.sent)
+        // A new chat Ask opened on a meeting is filed under it, unless its chip was removed.
+        let about = context?.item.sent.reference
+        let isAboutMeeting = about?.kind == .meeting && references.contains { $0.reference == about }
+        return ChatInput(
+            text: question.text, meetingId: isAboutMeeting ? about?.id : nil,
+            references: references, reasoningEffort: reasoningEffort,
+            attachments: attachments
+                ?? question.uploads.map {
+                    ChatAttachment(path: $0.path, mediaType: $0.mediaType, filename: $0.filename)
+                })
+    }
+
+    private func ask(_ question: ChatTurn, with input: ChatInput) {
+        failure = nil
         turns.append(question)
         sentQuestion = question.id
-        let input = ChatInput(
-            sessionId: sessionId, text: text, meetingId: meetingId(among: mentions.compactMap(\.meetingId)),
-            references: references, reasoningEffort: reasoningEffort, attachments: attachments)
+        var input = input
+        input.sessionId = sessionId
+        unsaved[question.id] = input
         let turnIds = (question: question.id, reply: startReplyTurn())
+        let readsBack = !input.attachments.isEmpty || !input.references.isEmpty
         Task { [weak self] in
-            await self?.stream(turnIds: turnIds, savesFiles: !attachments.isEmpty) { client in
+            await self?.stream(turnIds: turnIds, readsBack: readsBack) { [input] client in
                 try await client.streamChat(input)
             }
         }
@@ -417,9 +434,9 @@ public final class ChatViewModel {
                 pictures: pictures))
     }
 
-    /// Where an attachment's file is: a file from disk where it is, a file already in the app (Ask's) in the app's files.
-    public func fileURL(of attachment: ChatAttachment) -> URL {
-        attachment.path.hasPrefix("/") ? URL(filePath: attachment.path) : fileURL(path: attachment.path)
+    /// Where a file to send is: one from disk where it is, one already in the app in the app's files.
+    func fileURL(of path: String) -> URL {
+        path.hasPrefix("/") ? URL(filePath: path) : fileURL(path: path)
     }
 
     /// An app path (`assets/…`, a tool's image) as the file on disk.
@@ -450,166 +467,15 @@ public final class ChatViewModel {
         attachments.removeAll { $0 == attachment }
     }
 
-    public func removeMention(_ mention: ChatMention) {
-        mentions.removeAll { $0 == mention }
+    func detach(_ reference: ShownReference) {
+        attached.removeAll { $0.id == reference.id }
     }
 
-    // MARK: Completions
+    /// Whether the document at `path` goes to the model whole instead of being looked up as needed.
+    func isSentWhole(_ path: String) -> Bool { wholeFiles.contains(path) }
 
-    /// A meeting or Knowledge file to add to the message's context, or a skill to write in.
-    public enum Completion: Hashable, Identifiable, Sendable {
-        case meeting(Meeting)
-        case file(KnowledgeFile)
-        case skill(Skill)
-
-        public var id: String {
-            switch self {
-            case .meeting(let meeting): "meeting:" + meeting.id
-            case .file(let file): "file:" + file.path
-            case .skill(let skill): "skill:" + skill.id
-            }
-        }
-    }
-
-    /// What the draft's last word asks to complete: the words after an "@", or after a leading "/".
-    enum CompletionQuery: Equatable {
-        case mention(String)
-        case skill(String)
-
-        var words: String {
-            switch self {
-            case .mention(let words), .skill(let words): words
-            }
-        }
-    }
-
-    /// The completions are up: open, past their first load, so no empty card shows while it reads.
-    public var completionsShown: Bool {
-        completionPhase != nil && completionPhase != .firstLoad
-    }
-
-    /// The completion Return takes, while there are any.
-    public var selectedCompletion: Completion? {
-        completionsShown ? ResultGroup.item(completionSelection, in: completionGroups) : nil
-    }
-
-    /// The newest meetings, and Knowledge files, an "@" offers.
-    static let mentionLimit = 20
-
-    /// Takes a completion: a meeting or file joins the context in place of its "@" words; a prompt becomes the draft.
-    public func choose(_ completion: Completion) {
-        switch completion {
-        case .meeting(let meeting):
-            dropMentionWord()
-            if !mentions.contains(where: { $0.id == meeting.id }) { mentions.append(.meeting(meeting)) }
-        case .file(let file):
-            dropMentionWord()
-            if !attachments.contains(where: { $0.path == file.path }) {
-                attachments.append(ChatAttachment(path: file.path, mediaType: file.mediaType, filename: file.name))
-            }
-        case .skill(let skill):
-            draft = skill.body
-        }
-        closeCompletions()
-    }
-
-    /// Esc: closes the completions until the "@" or "/" being typed ends.
-    public func dismissCompletions() {
-        completionsDismissed = true
-        closeCompletions()
-    }
-
-    public func moveCompletion(by step: Int) {
-        completionSelection = ResultGroup.move(completionSelection, by: step, in: completionGroups)
-    }
-
-    private func dropMentionWord() {
-        if let at = Self.mentionStart(in: draft) { draft = String(draft[..<at]) }
-    }
-
-    private func closeCompletions() {
-        completionPhase = nil
-        completionGroups = []
-        completionSelection = nil
-    }
-
-    /// Opens, refreshes or closes the completions for the draft; typed words wait out the search debounce.
-    private func refreshCompletions() async {
-        guard let query = completionQuery else {
-            completionsDismissed = false
-            return closeCompletions()
-        }
-        guard !completionsDismissed else { return }
-        let opening = completionPhase == nil
-        completionPhase = opening ? .firstLoad : .refreshing
-        let groups: [ResultGroup<Completion>]
-        switch query {
-        case .mention(let words):
-            if !opening { try? await Task.sleep(for: Motion.searchDebounce) }
-            guard !Task.isCancelled else { return }
-            groups = await mentionGroups(words)
-        case .skill(let words):
-            groups = skillGroups(words)
-        }
-        guard !Task.isCancelled else { return }
-        completionGroups = groups
-        completionPhase = groups.isEmpty ? (query.words.isEmpty ? .empty : .noMatch) : .loaded
-        completionSelection = groups.first?.items.first?.id
-    }
-
-    /// The meetings, then the Knowledge files, matching `words`; the newest of each when there are none.
-    private func mentionGroups(_ words: String) async -> [ResultGroup<Completion>] {
-        async let meetings = mentionMeetings(words)
-        async let files = mentionFiles(words)
-        return await [
-            ResultGroup(title: String(localized: "Meetings"), items: meetings),
-            ResultGroup(title: String(localized: "Knowledge"), items: files),
-        ].filter { !$0.items.isEmpty }
-    }
-
-    private func mentionMeetings(_ words: String) async -> [Completion] {
-        let filter = ItemFilter(kind: .meeting, words: words.isEmpty ? nil : [words])
-        let items = (try? await client.listItems(before: nil, limit: Self.mentionLimit, filter: filter)) ?? []
-        return items.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
-    }
-
-    private func mentionFiles(_ words: String) async -> [Completion] {
-        guard !words.isEmpty else {
-            let files = (try? await client.listKnowledge(show: .all, before: nil, limit: Self.mentionLimit)) ?? []
-            return files.map(Completion.file)
-        }
-        let page = try? await client.searchKnowledge(
-            query: words, show: .all, cursor: nil, limit: Self.mentionLimit)
-        return (page?.hits ?? []).map { .file($0.file) }
-    }
-
-    private func skillGroups(_ words: String) -> [ResultGroup<Completion>] {
-        let query = words.lowercased()
-        let matching = skills.filter {
-            query.isEmpty || $0.name.lowercased().contains(query) || $0.description.lowercased().contains(query)
-        }
-        let group = ResultGroup(title: SkillsCopy.title, items: matching.map(Completion.skill))
-        return group.items.isEmpty ? [] : [group]
-    }
-
-    /// The draft's completion query; a leading "/" asks only while there are skills.
-    private var completionQuery: CompletionQuery? {
-        if let at = Self.mentionStart(in: draft) { return .mention(String(draft[draft.index(after: at)...])) }
-        guard draft.hasPrefix("/"), !draft.contains("\n"), !skills.isEmpty else { return nil }
-        return .skill(String(draft.dropFirst()))
-    }
-
-    /// Where the "@" word being typed starts: at the line's start or after a space, the draft ending in that one word.
-    static func mentionStart(in text: String) -> String.Index? {
-        guard let at = text.lastIndex(of: "@"), !text[at...].contains(where: \.isWhitespace) else { return nil }
-        guard at == text.startIndex || text[text.index(before: at)].isWhitespace else { return nil }
-        return at
-    }
-
-    /// Whether a document goes to the model whole instead of being looked up as needed.
-    public func setSendWhole(_ attachment: ChatAttachment, _ whole: Bool) {
-        guard let index = attachments.firstIndex(of: attachment) else { return }
-        attachments[index].sendWhole = whole
+    func setSentWhole(_ path: String, _ whole: Bool) {
+        if whole { wholeFiles.insert(path) } else { wholeFiles.remove(path) }
     }
 
     /// Imports a recording or a transcript as a meeting, and adds it to the next message's context.
@@ -622,7 +488,13 @@ public final class ChatViewModel {
                 : ImportInput(title: title, audioPath: url.path)
             let id = try await client.importMeeting(input)
             let found = try await client.getItems(kind: .meeting, ids: [id])
-            mentions += found.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
+            attached += found.compactMap {
+                if case .meeting(let meeting) = $0 {
+                    ShownReference(.meeting, id: meeting.id, label: meeting.title)
+                } else {
+                    nil
+                }
+            }
         } catch let error as ClientError {
             failure = error
         } catch {
@@ -632,8 +504,7 @@ public final class ChatViewModel {
 
     /// Adds dictated words to the draft, after a space unless it is empty or already ends in whitespace.
     public func appendDictation(_ text: String) {
-        let joined = draft.isEmpty || draft.last?.isWhitespace == true
-        draft = joined ? draft + text : "\(draft) \(text)"
+        draft.append(words: text)
     }
 
     /// Stops the reply; what was written is kept, and the saved reply still arrives (`stopped`).
@@ -646,7 +517,7 @@ public final class ChatViewModel {
 
     /// Reads the reply `start` opens (a new question's, or a retried one's) into turn `turnIds.reply`.
     private func stream(
-        turnIds: (question: String, reply: String), savesFiles: Bool = false,
+        turnIds: (question: String, reply: String), readsBack: Bool = false,
         start: @Sendable (any BackendClient) async throws -> ChatReply
     ) async {
         defer { endReply(turnIds.reply) }
@@ -659,8 +530,9 @@ public final class ChatViewModel {
                 onCreated?(reply.sessionId)
             }
             setMessageId(reply.questionId, of: turnIds.question)
+            unsaved[turnIds.question] = nil
             setMessageId(reply.replyId, of: turnIds.reply)
-            if savesFiles { await takeSavedQuestion(reply.questionId, of: turnIds.question) }
+            if readsBack { await takeSavedQuestion(reply.questionId, of: turnIds.question) }
             for try await event in reply.events {
                 switch event {
                 case .finished(let message):
@@ -712,7 +584,7 @@ public final class ChatViewModel {
         mcpApprovals.removeAll()
     }
 
-    /// The question as saved: its files at their app paths (copied in), so its chips open what was kept.
+    /// The question as saved: its files at their app paths (copied in), and what it names as it is now.
     private func takeSavedQuestion(_ messageId: String, of turnId: String) async {
         guard let sessionId,
             let latest = try? await client.getChatMessages(id: sessionId, beforeSeq: nil, limit: Paging.pageSize),
@@ -771,7 +643,7 @@ public final class ChatViewModel {
             title = chat.title
             chatModel = chat.model
             run = chat.run
-            let loaded = await makeTurns(page.messages)
+            let loaded = makeTurns(page.messages)
             let saved = Set(loaded.compactMap(\.messageId))
             // Older pages read while this one was on its way stay above it, with their own (older) cursor.
             let older = Array(turns.prefix { $0.messageId.map { !saved.contains($0) } ?? false })
@@ -815,38 +687,17 @@ public final class ChatViewModel {
         // A reload in the meantime read its own pages and cursor.
         guard olderCursor == before else { return }
         let shown = Set(turns.compactMap(\.messageId))
-        turns = await makeTurns(page.messages.filter { !shown.contains($0.id) }) + turns
+        turns = makeTurns(page.messages.filter { !shown.contains($0.id) }) + turns
         olderCursor = page.olderCursor
     }
 
-    /// Saved messages as turns: one already on screen keeps its identity; what was attached to them is looked up.
-    private func makeTurns(_ messages: [ChatMessage]) async -> [ChatTurn] {
-        var made = messages.map { message in
+    /// Saved messages as turns: one already on screen keeps its identity.
+    private func makeTurns(_ messages: [ChatMessage]) -> [ChatTurn] {
+        messages.map { message in
             guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
             turn.apply(message)
             return turn
         }
-        let unresolved = made.filter(\.mentions.isEmpty)
-        let found = await findMentions(
-            meetings: Set(unresolved.flatMap(\.meetingIds)), entities: Set(unresolved.flatMap(\.entityIds)))
-        for index in made.indices where made[index].mentions.isEmpty {
-            let ids = made[index].meetingIds + made[index].entityIds
-            made[index].mentions = ids.compactMap { id in found.first { $0.id == id } }
-        }
-        return made
-    }
-
-    /// The meetings, people and projects with these ids, as they are now; one gone is left out.
-    private func findMentions(meetings: Set<String>, entities: Set<String>) async -> [ChatMention] {
-        var found: [ChatMention] = []
-        if !meetings.isEmpty {
-            let items = (try? await client.getItems(kind: .meeting, ids: Array(meetings))) ?? []
-            found += items.compactMap { if case .meeting(let meeting) = $0 { .meeting(meeting) } else { nil } }
-        }
-        for id in entities {
-            if let entity = try? await client.getEntity(id: id)?.entity { found.append(.entity(entity)) }
-        }
-        return found
     }
 
     // MARK: Models
