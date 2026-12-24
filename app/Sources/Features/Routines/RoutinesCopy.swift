@@ -140,7 +140,7 @@ enum RoutinesCopy {
     static let latest = String(localized: "Latest")
     static let runs = String(localized: "Runs")
     static let earlierRuns = String(localized: "Earlier Runs")
-    static let noRuns = String(localized: "It hasn’t run yet. Its results will show here.")
+    static let noRuns = String(localized: "No Runs Yet")
     static let skill = String(localized: "Skill")
     static let uses = String(localized: "Uses")
     static let alsoTold = String(localized: "Also told")
@@ -148,8 +148,6 @@ enum RoutinesCopy {
     static let notifyMe = String(localized: "Notify me")
     static let chatModel = String(localized: "Your chat model")
     static let showSkill = String(localized: "Show")
-
-    static func all(_ count: Int) -> String { AgendaCopy.all(count) }
 
     /// The tools it is granted, its own by name and each app's once: "Meetings & Chats, To-dos, Linear".
     static func uses(_ tools: [String: ToolGrant]?) -> String {
@@ -176,10 +174,23 @@ enum RoutinesCopy {
     }
 
     private static func nextRun(_ date: Date) -> String {
+        String(localized: "next run \(runDay(date))")
+    }
+
+    /// What a routine that never ran says: when it first will, and where its results go.
+    static func firstRun(_ routine: Routine) -> String {
+        guard routine.status == .on, let date = routine.nextRunAt else {
+            return String(localized: "Its results will show here.")
+        }
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return String(localized: "The first is \(runDay(date)) at \(time). Its results will show here.")
+    }
+
+    private static func runDay(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return String(localized: "next run today") }
-        if calendar.isDateInTomorrow(date) { return String(localized: "next run tomorrow") }
-        return String(localized: "next run \(CalendarCopy.day(date))")
+        if calendar.isDateInToday(date) { return String(localized: "today") }
+        if calendar.isDateInTomorrow(date) { return String(localized: "tomorrow") }
+        return CalendarCopy.day(date)
     }
 
     // MARK: A run

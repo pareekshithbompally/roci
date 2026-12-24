@@ -6,8 +6,6 @@ struct PageDock: View {
     let audio: MeetingDock?
     /// The notes being written on the page (`WritingDocument`); nil while reading.
     let writing: String?
-    /// The page's own actions (a meeting's New To-do), beside Ask.
-    var actions: [PageAction] = []
     /// Ask, when the page has a chat; nil leaves it out.
     let isAsking: Binding<Bool>?
 
@@ -25,16 +23,6 @@ struct PageDock: View {
                 .help(String(localized: "Done"))
                 DockDivider()
             }
-            ForEach(actions) { action in
-                Button(action: action.action) {
-                    Label {
-                        Text(action.title)
-                    } icon: {
-                        action.glyph?.view(style: .line, tint: Palette.primaryText, size: IconSize.small)
-                    }
-                }
-                .help(action.title)
-            }
             if let isAsking { AskChip(isOn: isAsking) }
         }
         // One height on every page, whatever it holds, so every dock sits alike.
@@ -51,7 +39,7 @@ struct PageDock: View {
     }
 }
 
-/// Ask in the dock, in the accent alone: its mark in the accent on the dock's glass, white on the accent while open.
+/// Ask on the dock's own glass, never a pill in the pill: its mark in the accent, its word too while its chat is open.
 private struct AskChip: View {
     @Binding var isOn: Bool
 
@@ -60,15 +48,12 @@ private struct AskChip: View {
             isOn.toggle()
         } label: {
             HStack(spacing: Spacing.xSmall) {
-                // One colour: the accent, or white on the accent while its pane is open.
-                Glyph.mark.view(style: .solid, tint: isOn ? Palette.onAccent : Palette.accent, size: IconSize.small)
+                Glyph.mark.view(style: .solid, tint: Palette.accent, size: IconSize.small)
                 Text(String(localized: "Ask"))
             }
             .font(Typography.body)
-            .foregroundStyle(isOn ? Palette.onAccent : Palette.primaryText)
-            .padding(.horizontal, Spacing.small)
+            .foregroundStyle(isOn ? Palette.accent : Palette.primaryText)
             .frame(minHeight: Control.small)
-            .background(isOn ? Palette.accent : .clear, in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -133,8 +118,8 @@ struct WritingDocument: PreferenceKey {
 
 extension View {
     /// The page's dock; until `isReady` it keeps its place unseen, so it never grows into its final shape.
-    func dock(audio: MeetingDock?, actions: [PageAction], isAsking: Binding<Bool>?, isReady: Bool) -> some View {
-        modifier(PageDockPlacement(audio: audio, actions: actions, isAsking: isAsking, isReady: isReady))
+    func dock(audio: MeetingDock?, isAsking: Binding<Bool>?, isReady: Bool) -> some View {
+        modifier(PageDockPlacement(audio: audio, isAsking: isAsking, isReady: isReady))
     }
 
     /// Marks the page's notes as being written while `isWriting`, so its dock offers the Format tools.
@@ -146,7 +131,6 @@ extension View {
 /// The dock in the page's bottom safe area, so the page scrolls under its glass; it follows the page's writing.
 private struct PageDockPlacement: ViewModifier {
     let audio: MeetingDock?
-    let actions: [PageAction]
     let isAsking: Binding<Bool>?
     let isReady: Bool
     @State private var writing: String?
@@ -155,7 +139,7 @@ private struct PageDockPlacement: ViewModifier {
         content
             .onPreferenceChange(WritingDocument.self) { writing = $0 }
             .safeAreaInset(edge: .bottom, spacing: .zero) {
-                PageDock(audio: audio, writing: writing, actions: actions, isAsking: isAsking)
+                PageDock(audio: audio, writing: writing, isAsking: isAsking)
                     .padding(.horizontal, Layout.sectionGap)
                     .padding(.vertical, Spacing.medium)
                     .opacity(isReady ? 1 : 0)
@@ -171,8 +155,7 @@ private struct PageDockPlacement: ViewModifier {
         .pageSurface(
             PageSurface(
                 dock: SurfaceDock(
-                    audio: .init(.playing(AudioPlayback())),
-                    actions: [SurfaceAction("new", title: "New To-do", systemImage: "plus")], hasAsk: true))
+                    audio: .init(.playing(AudioPlayback())), hasAsk: true))
         ) { _ in }
 }
 

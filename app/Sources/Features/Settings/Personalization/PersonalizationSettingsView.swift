@@ -269,7 +269,7 @@ struct MemoryView: View {
                     let entity = model.entity(of: memory)
                     if let entity {
                         Button(PersonalizationWords.about(entity)) { openDestination(.entity(id: entity.id)) }
-                            .buttonStyle(.link)
+                            .buttonStyle(.textLink)
                     } else {
                         Text(PersonalizationWords.about(nil))
                     }

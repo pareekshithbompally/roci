@@ -2,8 +2,8 @@ import Client
 import SwiftUI
 import UI
 
-/// Agenda: Overview, To-dos, Calendar and People as one page's tabs, as a meeting's are. The page owns the tabs, the
-/// dock's ＋ and the to-do form's pane on every tab, so the toolbar keeps its shape; a tab adds its filters and search.
+/// Agenda: Overview, To-dos, Calendar and People as one page's tabs, as a meeting's are. The page owns the tabs,
+/// ＋ and the to-do form's pane on every tab, so the toolbar keeps its shape; a tab adds its filters and search.
 struct AgendaView: View {
     /// The tab shown: the page's own state, set by a pick, as a meeting's tab is.
     @Binding var tab: AgendaTab
@@ -50,13 +50,12 @@ struct AgendaView: View {
             case .people: peopleTab.surface
             }
         surface.tabs = SurfaceTabs(tabs.map { .init($0.surfaceID, title: AgendaCopy.tab($0)) }, selected: tab.surfaceID)
-        surface.dock = SurfaceDock(actions: [SurfaceAction(Self.newTodo, title: TodosCopy.newTodo, systemImage: "plus")]
-        )
+        surface.create = SurfaceAction(Self.newTodo, title: TodosCopy.newTodo, systemImage: "plus")
         surface.pane = [.form]
         return surface
     }
 
-    /// The dock's ＋ New To-do, by its id in the surface.
+    /// ＋ New To-do, by its id in the surface.
     private static let newTodo = "newTodo"
 
     /// The shown tab's search words, when it is searched.

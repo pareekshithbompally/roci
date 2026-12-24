@@ -38,7 +38,7 @@ extension PageSection where Footer == EmptyView {
         ItemRow("Priya Raman", systemImage: "person")
         ItemRow("Sam Rivera", systemImage: "person")
     } footer: {
-        Button("All 2") {}.buttonStyle(.link).frame(maxWidth: .infinity, alignment: .trailing)
+        ShowAllLink(24) {}
     }
     .padding(Spacing.large)
     .background(Palette.page)

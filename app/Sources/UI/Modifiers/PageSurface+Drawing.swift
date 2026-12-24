@@ -99,8 +99,13 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 }
             }
         }
-        // The side pane's toggle last, set apart, as Apple places an inspector's.
-        if !surface.pane.isEmpty {
+        // What the page adds, set apart from what acts on it.
+        if let create = surface.create {
+            ToolbarSpacer(.fixed)
+            ToolbarItem { SurfaceActionView(action: create, perform: perform) }
+        }
+        // The side pane's toggle last, set apart, as Apple places an inspector's; an open form has it to close by.
+        if surface.hasStandingPane || isPaneShowing {
             ToolbarSpacer(.fixed)
             ToolbarItem { SidePaneToggle(pane: sidePane, isShowing: isPaneShowing) }
         }
@@ -146,7 +151,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
 
 }
 
-/// The page's dock, when it has one: its audio, its actions, and Ask opening the side pane.
+/// The page's dock, when it has one: its audio, and Ask opening the side pane.
 private struct DockLayer: ViewModifier {
     let dock: SurfaceDock?
     let sidePane: SidePane?
@@ -156,11 +161,6 @@ private struct DockLayer: ViewModifier {
         if let dock {
             content.dock(
                 audio: dock.audio.map(meetingDock),
-                actions: dock.actions.map { action in
-                    PageAction(action.title, glyph: action.systemImage.map(Glyph.symbol)) {
-                        perform(.action(action.id))
-                    }
-                },
                 isAsking: dock.hasAsk ? askBinding : nil, isReady: dock.isReady)
         } else {
             content

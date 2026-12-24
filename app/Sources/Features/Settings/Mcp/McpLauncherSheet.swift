@@ -27,7 +27,7 @@ struct McpLauncherSheet: View {
                 }
             }
             if let page = launcher.page {
-                Link(String(localized: "How to install \(launcher.tool)"), destination: page)
+                Link(String(localized: "How to install \(launcher.tool)"), destination: page).buttonStyle(.textLink)
             }
         }
         .onDisappear { retrying?.cancel() }

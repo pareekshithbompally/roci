@@ -12,14 +12,16 @@ public struct PageSurface: Equatable {
     public var filters: [SurfaceFilter]
     /// The page's own actions: one toolbar group, one glass capsule.
     public var actions: [SurfaceAction]
+    /// What the page adds (＋), a toolbar button of its own.
+    public var create: SurfaceAction?
     public var search: SurfaceSearch?
     public var dock: SurfaceDock?
-    /// What the side pane can hold on this page; its toggle ends the toolbar when it can hold anything.
+    /// What the side pane can hold on this page; its toggle ends the toolbar while it has something to show.
     public var pane: Set<SurfacePane>
 
     public init(
         banner: PageBanner? = nil, subtitle: String? = nil, tabs: SurfaceTabs? = nil, filters: [SurfaceFilter] = [],
-        actions: [SurfaceAction] = [],
+        actions: [SurfaceAction] = [], create: SurfaceAction? = nil,
         search: SurfaceSearch? = nil, dock: SurfaceDock? = nil, pane: Set<SurfacePane> = []
     ) {
         self.banner = banner
@@ -27,6 +29,7 @@ public struct PageSurface: Equatable {
         self.tabs = tabs
         self.filters = filters
         self.actions = actions
+        self.create = create
         self.search = search
         self.dock = dock
         self.pane = pane
@@ -36,6 +39,9 @@ public struct PageSurface: Equatable {
     var narrowedSubtitle: String {
         (filters.compactMap(\.narrowedTo) + [subtitle].compactMap(\.self)).joined(separator: MenuOption.factSeparator)
     }
+
+    /// The side pane can be opened at any time, not only by a form.
+    var hasStandingPane: Bool { !pane.isDisjoint(with: SurfacePane.standing) }
 
     /// The toolbar's actions, the filter menu first.
     var toolbarActions: [SurfaceAction] { (filters.isEmpty ? [] : [.filters(filters)]) + actions }
@@ -60,6 +66,9 @@ public enum AudioControl: Equatable {
 /// What the side pane holds: Ask (the page's chat), the page's form, or a chat's artifacts.
 public enum SurfacePane: Hashable, Sendable {
     case ask, form, artifacts
+
+    /// Those with something to show whenever they open, so a toggle can open them: a form shows only once asked for.
+    static let standing: [SurfacePane] = [.ask, .artifacts]
 }
 
 /// One action of a page: a button, a toggle shown on or off, or a menu of sections.
@@ -133,10 +142,9 @@ public enum SurfaceSearch: Equatable {
     case find(prompt: String, position: String?)
 }
 
-/// The page's dock: its audio, its own actions beside Ask, and Ask when the page has a chat.
+/// The page's dock: its audio, and Ask when the page has a chat. What it adds is the toolbar's (`PageSurface.create`).
 public struct SurfaceDock: Equatable {
     public var audio: Audio?
-    public var actions: [SurfaceAction]
     public var hasAsk: Bool
     /// The page knows what its dock holds; until then it keeps its place unseen.
     public var isReady: Bool
@@ -152,9 +160,8 @@ public struct SurfaceDock: Equatable {
         }
     }
 
-    public init(audio: Audio? = nil, actions: [SurfaceAction] = [], hasAsk: Bool = false, isReady: Bool = true) {
+    public init(audio: Audio? = nil, hasAsk: Bool = false, isReady: Bool = true) {
         self.audio = audio
-        self.actions = actions
         self.hasAsk = hasAsk
         self.isReady = isReady
     }

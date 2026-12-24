@@ -56,10 +56,8 @@ public struct ExpandableText: View {
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
             }
             .font(Typography.callout)
-            .foregroundStyle(Palette.secondaryText)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.textLink)
     }
 }
 

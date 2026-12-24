@@ -15,7 +15,7 @@ struct RoutinesView: View {
             .task { await model.load() }
     }
 
-    /// The page's chrome: the count and what runs next, Show, ⋯, search, ＋ in the dock and the form's pane.
+    /// The page's chrome: the count and what runs next, Show, ⋯, search, ＋ and the form's pane.
     private var surface: PageSurface {
         let pause = SurfaceAction(
             Action.pause.rawValue, title: model.isPaused ? RoutinesCopy.resumeAll : RoutinesCopy.pauseAll)
@@ -27,10 +27,8 @@ struct RoutinesView: View {
                     Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
                     kind: .menu([SurfaceSection(items: [pause])]))
             ],
+            create: SurfaceAction(Action.new.rawValue, title: RoutinesCopy.new, systemImage: "plus"),
             search: .field(prompt: RoutinesCopy.search),
-            dock: SurfaceDock(actions: [
-                SurfaceAction(Action.new.rawValue, title: RoutinesCopy.new, systemImage: "plus")
-            ]),
             pane: [.form])
     }
 

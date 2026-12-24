@@ -69,6 +69,8 @@ public struct MeetingView: View {
                 badge: .symbol(SessionSymbol.meeting), faces: model.detail?.guests ?? []),
             tabs: SurfaceTabs(model.tabs.map { .init($0.surfaceID, title: title($0)) }, selected: model.tab.surfaceID),
             actions: [more],
+            create: model.tabs.contains(.todos)
+                ? SurfaceAction(Action.newTodo.rawValue, title: MeetingCopy.newTodo, systemImage: "plus") : nil,
             search: model.canFind
                 ? .find(
                     prompt: MeetingCopy.find,
@@ -77,8 +79,6 @@ public struct MeetingView: View {
                 : nil,
             dock: SurfaceDock(
                 audio: model.dock.map { SurfaceDock.Audio($0, model: model.speechModel.map(ModelBadge.init)) },
-                actions: model.tab == .todos
-                    ? [SurfaceAction(Action.newTodo.rawValue, title: MeetingCopy.newTodo, systemImage: "plus")] : [],
                 hasAsk: true, isReady: model.detail != nil),
             pane: [.ask, .form])
     }

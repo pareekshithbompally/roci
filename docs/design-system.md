@@ -149,8 +149,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ActionCard` | One thing the app did or asks to do in a chat, on a `ContentCard`: the app's own icon (24), its title, one line (how it went, then facts), Open on that line, rows under it, and at most two main choices, which go once one worked. To-dos, memories, notes and events all use it |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
 | `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
-| `pageSurface(_:query:perform:)`, `PageSurface`, `SidePane` | **Every screen's chrome, declared as data**: subtitle, tabs (a menu where the page is too narrow for them), filters, its actions (one toolbar group), search (a list's field or a document's find bar), dock (audio, actions, Ask) and what the side pane can hold. The kit draws it alike on every screen; what the person does comes back as one `SurfaceEvent`; the shell owns `SidePane`. New chrome is a new field here, never a screen's own modifier |
-| `PageDock` (drawn by `pageSurface` from `SurfaceDock`) | A document page's bottom (a Knowledge file, a meeting): one Liquid Glass capsule, centred, at most the page column wide, in the page's bottom safe area so the content scrolls under it. Reading: the page's audio (`MeetingDock`), a divider, the page's own actions as icons (a meeting's ＋ New To-do on its To-dos tab, its one place), Ask. While the page's notes are written (`NotesEditor` focused, reported up as `WritingDocument`), the audio goes compact and the Format tools come in: Table, Headings ▾, Lists ▾, Text Color ▾, Text Style ▾ (`MarkdownCommand`'s groups), then Done; short of room, the one Aa menu (`MarkdownFormatMenu`). Its tools are in the text's colour. Ask is a chip (control sm, `layer2` ground, the mark and its name) that turns the accent with `onAccent` while its pane is open: the only accented control, inside the one capsule, never a bordered button. Pages that draw with AppKit (PDF, Quick Look) run under the dock too (`DocumentView`'s readers ignore the bottom safe area and inset their own scroll by the dock's height); only chat keeps its own layout. The capsule morphs on `Motion.standard`. Never two bars |
+| `pageSurface(_:query:perform:)`, `PageSurface`, `SidePane` | **Every screen's chrome, declared as data**: subtitle, tabs (a menu where the page is too narrow for them), filters, its actions (one toolbar group), search (a list's field or a document's find bar), ＋ (`create`), dock (audio, Ask) and what the side pane can hold. The kit draws it alike on every screen; what the person does comes back as one `SurfaceEvent`; the shell owns `SidePane`. New chrome is a new field here, never a screen's own modifier |
+| `PageDock` (drawn by `pageSurface` from `SurfaceDock`) | A document page's bottom (a Knowledge file, a meeting): one Liquid Glass capsule, centred, at most the page column wide, in the page's bottom safe area so the content scrolls under it. Reading: the page's audio (`MeetingDock`), a divider, Ask. While the page's notes are written (`NotesEditor` focused, reported up as `WritingDocument`), the audio goes compact and the Format tools come in: Table, Headings ▾, Lists ▾, Text Color ▾, Text Style ▾ (`MarkdownCommand`'s groups), then Done; short of room, the one Aa menu (`MarkdownFormatMenu`). Its tools are in the text's colour. Ask is the mark in the accent and its name on the dock's own glass; the name turns the accent too while its pane is open. Never a filled pill inside the capsule. Pages that draw with AppKit (PDF, Quick Look) run under the dock too (`DocumentView`'s readers ignore the bottom safe area and inset their own scroll by the dock's height); only chat keeps its own layout. The capsule morphs on `Motion.standard`. Never two bars |
 | `sidePane(_:bar:perform:content:)`, `PaneBar` | The window's side pane from its right edge: one trailing `inspector` on the split view, full height; Esc closes. **Its top row is data** (`PaneBar`), drawn in the toolbar over it: a title as plain text, never in a glass button (the chat's, else "Ask · subject"), or, for a chat's artifacts, a switcher, the one case where the pane's title is a control (a system pop-up of what the pane can show; a long name ends in "…", the menu and a hover show it whole); then its tabs (`SurfaceTabs`, the segmented choice a page has) and its actions (`SurfaceAction`s, as a page's). What the person does comes back as a `SurfaceEvent` (`.switcher` for the title). No feature draws a toolbar. Its width is one rule (`PaneWidth`, ADR 0036): every pane opens at a third of the window, 320 to 480, and drags from 320 until the page beside it has just the room it needs; where it is left is kept on this Mac, Ask and forms as one, an artifact on its own. A form in it is a `PaneForm`: a grouped form that fades under the title, its failure and one button below; its menus are neutral (`formMenu`). Its content stays until it has slid shut. The page's toolbar ends with its toggle (`sidebar.right`, set apart by a fixed spacer), drawn by `pageSurface`. The sidebar's toolbar never holds it |
 | `SandboxedWebView` | The app's one web view (ADR 0035): one page given as text, in WebKit's own process, with no network, no stored data and no way into the app; it loads only the files it is handed, and a link opens in the default browser once the person agrees. A failed load or an ended process shows `FailureNote` with Reload. Only an artifact's page uses it |
 | `textAction(_:isEnabled:panel:)` | One action on the words of the text inside, at the top of the Mac's right-click menu, its popover at those words. It draws `MarkdownView`, and `HighlightedText` given a style, on the system text view (`ProseText`, ADR 0039); without one they stay SwiftUI's |
@@ -170,7 +170,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SearchField` | Search inside a sheet or panel: the system search field (`NSSearchField`; `.searchable` in a window's toolbar), magnifier and clear button, filtering as you type |
 | `ResultList`, `ResultGroup`, `ResultItem` | Rows in titled groups (`SidebarSectionLabel`), each a `Row` with its matched words and excerpt, scrolling past a cap and as tall as its rows below it; one highlight that ↑↓ and a moving pointer move alike, kept in view; Return or a click takes it; `PhasedList` draws its empty and no-match notes, and a failure with Try Again. A row that can't be used is greyed, says why at its end, and is passed over; `ResultHeader` names what the rows are inside of, with the way back. The ⌘K palette, and the composer's "@" (`ReferencePicker`: the newest things, then groups that open; ten rows), which floats off the composer's edge on a `floatingSurface` (below the centred landing composer, above one at the bottom) so the box never moves; one crossfade as it opens or closes |
 | `SearchList` | A sheet's searchable list: `SearchField` over a fixed-height card of rows with dividers, a note when none match, a spinner while loading. Add Models and a set's Choose a Model sheet |
-| `ExpandableText` | Long text shown to `Layout.collapsedLines` (6) lines; below it Show more ⌄ (callout, secondary), unfolding in place; Show less ⌃ folds it back. Only when the clamp hides text. Text with tokens is drawn by `TokenProse` as `TokenField` draws it, each a link to its page (a deleted one says "Deleted" when pointed at). The sent-message bubble; any long text block reuses it |
+| `TextLinkButtonStyle` (`.textLink`), `ShowAllLink` | Words that act as a link, one look everywhere: the accent at medium weight, dimmed under the pointer, tertiary when it can't be used (lint `design_text_links` bans the system's blue). Under a section that shows only its first rows: "Show All 24", with a › when it opens another page or tab |
+| `ExpandableText` | Long text shown to `Layout.collapsedLines` (6) lines; below it Show more ⌄ (callout, a text link), unfolding in place; Show less ⌃ folds it back. Only when the clamp hides text. Text with tokens is drawn by `TokenProse` as `TokenField` draws it, each a link to its page (a deleted one says "Deleted" when pointed at). The sent-message bubble; any long text block reuses it |
 | `SpokenHighlight`, `SpokenText` | What Read Aloud is saying, as macOS Spoken Content draws it: the sentence heard, its word underlined in copper. The one owner of words being heard (Read Aloud's sentence, a playing transcript's line): `markHeard` sets `heardText` (the accent) and `HeardWash` draws `heardFill` (the accent, lighter than `matchFill`) rounded on each line; applied by `MarkdownView` (a reply) and `DetailsPopover` (a saved reply following its player). Text not found stays unlit. |
 | `CapabilityIcons` | What a model takes, gives and can do, one rule for every site: **takes → gives · can**. SF Symbols at `callout` in secondary (tertiary when guessed); the arrow (`arrow.right`) and the dot in tertiary. Each glyph named on hover and to VoiceOver ("Takes image", "Gives audio", "Tool calling", "(estimated)" after a guessed one). A group with nothing is left out with its separator; a model with no known facts draws nothing. Its text form (`CapabilityWords.line`) reads "Text, Image → Audio · Tools, Thinking". Glyphs: text `text.alignleft`, image `photo`, audio `waveform`, video `film`, PDF `doc`, vector `point.3.connected.trianglepath.dotted`, tools `wrench.and.screwdriver`, thinking `brain`. Rust sends the three groups (`ShownCapabilities`); Swift only draws them. Never chips. |
 
@@ -246,7 +247,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   `Page`, so every sidebar screen has the same width, header and rhythm and a new screen supplies only its rows.
   - **Agenda:** one sidebar row (its count is what needs the user) over four screens shown as toolbar tabs: Overview,
     To-dos, Calendar (only on a Mac that reads calendars), People. Tabs as every tabbed page has them: one screen
-    (`AgendaView`) with one `pageSurface(tabs:)`, the shown tab's content under it. Agenda owns the tabs, the dock's
+    (`AgendaView`) with one `pageSurface(tabs:)`, the shown tab's content under it. Agenda owns the tabs,
     ＋ New To-do and the to-do form's pane on every tab, as a meeting does, so the toolbar keeps its shape; a tab adds
     only its subtitle, Show and search (the Calendar its `CalendarNavigation`). One destination,
     `.agenda(AgendaTab)`, so a link opens a tab; the tab itself is the page's state (`agendaTab`), set by a pick as a
@@ -254,15 +255,16 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     once from launch and events keep them current, so a tab never re-reads when shown. A page pushed on one (a
     person) has no tabs. The row opens the tab shown last.
   - **Routines:** one `ListPage` (name · last result, or what stops it · schedule, or its state · last run) in Rust's sections (Needs You, On, Off), in each the one that
-    ran last first; ＋ in the dock opens the form in the side pane, ⋯ pauses them all. A routine is a sections page. A
+    ran last first; ＋ opens the form in the side pane, ⋯ pauses them all. A routine is a sections page. A
     result is the chat view, with Stop while it runs and `RunNotice` over the composer when it failed.
   - **Sections pages** (a person, a routine, the Overview, a meeting's Summary): `PageSection` per section (heading and
     count, flush rows, then a link to all or a note), hidden when empty; all but the Summary stand in two columns
     (`SplitColumns`); rows that open a page are `DestinationLink`s.
     - **A person:** what they owe you, what you owe them and the meetings; beside them Remembered and Connections. An
-      organization or a project has one Open To-dos.
+      organization or a project has one Open To-dos. With none of these: Nothing Open, and Ask.
     - **A routine:** its newest run on a card (Needs You in its place when something stops it or that run failed), then
-      Earlier Runs; beside them What It Does and Set Up.
+      Earlier Runs; beside them What It Does (what it was asked, else its skill's description) and Set Up. Before
+      its first run: No Runs Yet, when the first is, and Run Now.
   - **Which person is you:** `SelfQuestionNotice` asks over People and the Overview, with Rust's guess, until
     answered or put off (Not Now); Settings can always say.
     This Week's rows name their day. A screen that changes on its own (an offer opening, a
@@ -275,8 +277,9 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
   - **Title, search, actions:** the title is the toolbar's (`Page`). Search is the toolbar's own field
     (`.searchable`). Every action has one place only:
-    - Every screen declares its chrome as its surface (`pageSurface`); the kit draws it. Create is ＋ in the page's
-      dock, never a header button or a floating one. A form (New To-do) opens in the side pane, its title and ✕ over
+    - Every screen declares its chrome as its surface (`pageSurface`); the kit draws it. Create is ＋ in the
+      toolbar (`PageSurface.create`), a button of its own after the page's actions, never in the dock or floating: the
+      dock holds only the player, the Format tools and Ask, and a page with none of them has no dock. A form (New To-do) opens in the side pane, its title and ✕ over
       it, its primary action (Add, Return) at its foot; a row's Edit opens the same form. A picker (Add files) opens
       directly. Ask (the mark) is the dock's chip; its chat opens in the side pane, New Chat over it.
     - A list page has no header line: its count is the window's subtitle and its filters are the toolbar's filter menu
@@ -284,19 +287,19 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       narrows the list, the kit fills the symbol and leads the subtitle with the choice ("Notes · 12 files").
     - A page with nothing to create has no ＋ (Dictations).
 
-    | It opens | Dock | How |
+    | It opens | Where | How |
     |---|---|---|
     | Nothing to create | no ＋ | — |
-    | One form | ＋ | the form in the side pane (`formPane`) |
-    | One system picker | ＋ | the picker directly (file importer) |
-    | Ask | the Ask chip | the chat in the side pane, its composer at the bottom with this item attached |
-    | Several of these | ＋ | a native `Menu`; each entry then opens as above |
+    | One form | ＋ in the toolbar | the form in the side pane (`formPane`) |
+    | One system picker | ＋ in the toolbar | the picker directly (file importer) |
+    | Ask | the dock's Ask | the chat in the side pane, its composer at the bottom with this item attached |
+    | Several of these | ＋ in the toolbar | a native `Menu`; each entry then opens as above |
 
   - **Per screen:**
 
-    | Screen | Subtitle | Body | Filter menu | Floating button |
+    | Screen | Subtitle | Body | Filter menu | ＋ and Ask |
     |---|---|---|---|---|
-    | Overview | the day · N need you | two columns, 5 to 3, one under the other below 840. Needs You (results to approve, late to-dos, failed meetings: the sidebar's count), Today (the next meeting's `ContentCard`: the event, Record, its people's briefs; then the rest of the day), New Results (`RunRow`). Beside them Waiting On, This Week, Most Discussed (chips). A next meeting on a later day stands under that day; a to-do section shows 5, then All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
+    | Overview | the day · N need you | two columns, 5 to 3, one under the other below 840. Needs You (results to approve, late to-dos, failed meetings: the sidebar's count), Today (the next meeting's `ContentCard`: the event, Record, its people's briefs; then the rest of the day), New Results (`RunRow`). Beside them Waiting On, This Week, Most Discussed (chips). A next meeting on a later day stands under that day; a to-do section shows 5, then Show All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
     | To-dos | N open · N done | rows in due sections | Show | ＋ New To-do (form) |
     | Calendar | this week's range | time grid (week; day on iPhone) | Calendars | none |
     | People | N main · N in all | the main ones as cards by kind and Others as rows, or the graph (Show › View); drills in | Show | none |
@@ -306,7 +309,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Dictations | N dictations | rows in date groups; a click shows the details | none | none |
     | Person, organization, project (item) | banner: their organization or kind · last met · N meetings · other names | sections in two columns; ⋯ menu | none | ✦ Ask |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
-    | Meeting (item) | banner: date · length, who it was with | tabs, all in the page column, notices under the banner; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
+    | Meeting (item) | banner: date · length, who it was with | tabs, all in the page column, notices under the banner; the bottom bar records, then plays | none | ✦ Ask; ＋ New To-do, once it is recorded |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,
     the chat's width), on every tab and in every bar: the notice, the content, the empty states, the bars' controls.
     A meeting's To-dos tab too: the To-dos screen's list in the column (`ListPage(width: .reading)`). Text is
@@ -316,7 +319,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - Banner: title, "Wed 9 Dec · 32 min" and who was coming. Toolbar: the tabs centred (a menu when narrow): while recording
       **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Correct Name…, Redo…, Restore Previous Version,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
-      under the toolbar; then, set apart, the side pane's toggle.
+      under the toolbar; then, set apart, ＋ and the side pane's toggle. The toggle shows only where the pane always has something
+      to show (Ask, a chat's artifacts), or while a form is open, to close it.
     - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
       the page column, the page gutter). Over it, placed once for every tab and staying while the tab scrolls: the
       last failed action (`FailureNote`) and the phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up

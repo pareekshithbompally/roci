@@ -110,7 +110,13 @@ enum PeopleCopy {
     }
     static let remembered = String(localized: "Remembered")
     static let connections = String(localized: "Connections")
-    static let showAll = String(localized: "Show All")
+    static let nothingOpen = String(localized: "Nothing Open")
+    static func nothingOpenMessage(_ entity: Entity, isSelf: Bool) -> String {
+        isSelf
+            ? String(localized: "Your to-dos and meetings will show here.")
+            : String(localized: "To-dos and meetings about \(entity.name) will show here.")
+    }
+    static let ask = String(localized: "Ask")
     static func newest(_ count: Int) -> String { String(localized: "The newest \(count) are shown.") }
 
     /// A connection as a sentence: "Leads Q3 Launch", or from its other end "Dana Ortiz works with Priya Raman".

@@ -9,6 +9,7 @@ struct EntityPage: View {
     /// Starts the chat about it as Ask opens.
     let onAsk: () -> Void
     let onShowInGraph: (String) -> Void
+    @Environment(\.sidePane) private var sidePane
     @State private var showsAllMeetings = false
     @State private var isChoosing = false
     /// The one picked as the same, and the question about it while it shows.
@@ -119,6 +120,12 @@ struct EntityPage: View {
 
     /// What is open both ways, then the meetings.
     @ViewBuilder private func lead(_ detail: EntityDetail) -> some View {
+        if detail.openTodoCount + detail.yourTodoCount + detail.meetings.count == 0 {
+            EmptyState(
+                PeopleCopy.nothingOpen, systemImage: "checklist",
+                message: PeopleCopy.nothingOpenMessage(detail.entity, isSelf: model.isSelf),
+                action: PageAction(PeopleCopy.ask) { sidePane?.show(.ask) })
+        }
         let isSomeoneElse = detail.entity.entityType == PeopleShow.person.rawValue && !model.isSelf
         section(
             isSomeoneElse ? PeopleCopy.owesYou(detail.entity) : PeopleCopy.openTodos, detail.openTodoCount,
@@ -135,9 +142,7 @@ struct EntityPage: View {
                     to: .meeting(id: meeting.id))
             }
             if detail.meetings.count > shown {
-                Button(PeopleCopy.showAll) { showsAllMeetings = true }
-                    .buttonStyle(.link)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                ShowAllLink(detail.meetings.count) { showsAllMeetings = true }
             }
         }
     }

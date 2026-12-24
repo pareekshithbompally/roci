@@ -40,9 +40,6 @@ enum AgendaCopy {
     static let discussed = String(localized: "Most Discussed")
     static let calendarUnread = String(localized: "Your meetings can’t be shown")
 
-    /// The link to the tab holding all of a section's `count`.
-    static func all(_ count: Int) -> String { String(localized: "All \(count)") }
-
     /// "3 need you", the sidebar's count read out.
     static func needCount(_ count: Int) -> String {
         count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you")

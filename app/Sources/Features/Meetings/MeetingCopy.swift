@@ -32,7 +32,6 @@ enum MeetingCopy {
 
     /// Ask and the to-do form.
     static let newTodo = String(localized: "New To-do")
-    static func allTodos(_ count: Int) -> String { String(localized: "All \(count) To-dos") }
 
     /// The ⋯ menu.
     static let more = String(localized: "Meeting Actions")

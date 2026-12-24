@@ -58,6 +58,7 @@ public struct PaneHeader: View {
                             }
                         }
                         .font(Typography.callout)
+                        .buttonStyle(.textLink)
                     }
                     if let footnote {
                         Text(footnote).font(Typography.caption).foregroundStyle(Palette.tertiaryText)

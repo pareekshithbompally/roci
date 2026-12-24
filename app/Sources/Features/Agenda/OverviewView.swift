@@ -121,9 +121,7 @@ struct OverviewView: View {
         if count > 0 {
             PageSection(title, count: count, rows: rows) {
                 if let more {
-                    Button(AgendaCopy.all(more.count)) { openDestination(more.tab) }
-                        .buttonStyle(.link)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    ShowAllLink(more.count, opensPage: true) { openDestination(more.tab) }
                 }
             }
         }

@@ -88,16 +88,17 @@ struct RoutineView: View {
         } else if let latest = model.latest {
             PageSection(RoutinesCopy.latest) { LatestRunCard(run: latest) }
         } else {
-            Text(RoutinesCopy.noRuns).font(Typography.body).foregroundStyle(Palette.secondaryText)
+            EmptyState(
+                RoutinesCopy.noRuns, systemImage: RoutinesCopy.symbol(routine.trigger),
+                message: RoutinesCopy.firstRun(routine),
+                action: PageAction(RoutinesCopy.runNow) { Task { await routines.run(routine) } })
         }
         if model.listedCount > 0 {
             PageSection(model.latest == nil ? RoutinesCopy.runs : RoutinesCopy.earlierRuns, count: model.listedCount) {
                 ForEach(model.listedRuns) { RunRow(run: $0) }
             } footer: {
                 if !model.showsAll, model.listedCount > RoutineViewModel.preview {
-                    Button(RoutinesCopy.all(model.listedCount)) { model.showsAll = true }
-                        .buttonStyle(.link)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    ShowAllLink(model.listedCount) { model.showsAll = true }
                 }
             }
         }
@@ -119,17 +120,18 @@ struct RoutineView: View {
 
     /// What it was asked, and how it is set up.
     @ViewBuilder private func aside(_ routine: Routine) -> some View {
-        if let request = routine.request {
+        let skill = routines.skills.skills.first { $0.id == routine.skillId }
+        if let purpose = routine.request ?? skill?.description, !purpose.isEmpty {
             PageSection(RoutinesCopy.whatItDoes) {
-                Text(request).font(Typography.body).foregroundStyle(Palette.primaryText).textSelection(.enabled)
+                Text(purpose).font(Typography.body).foregroundStyle(Palette.primaryText).textSelection(.enabled)
             }
         }
         PageSection(RoutinesCopy.setUp) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 HStack(alignment: .firstTextBaseline) {
                     CardFact(RoutinesCopy.skill, routine.skillName)
-                    if let shown = routines.skills.skills.first(where: { $0.id == routine.skillId }) {
-                        Button(RoutinesCopy.showSkill) { skill = .open(shown) }.buttonStyle(.link)
+                    if let skill {
+                        Button(RoutinesCopy.showSkill) { self.skill = .open(skill) }.buttonStyle(.textLink)
                     }
                 }
                 CardFact(RoutinesCopy.uses, RoutinesCopy.uses(routine.tools))

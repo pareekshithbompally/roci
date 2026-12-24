@@ -41,7 +41,7 @@ struct RoutineProposalCard: View {
         fact(RoutinesCopy.whenLabel) { RoutinesCopy.when($0.trigger) }
         HStack {
             CardFact(RoutinesCopy.skill, change.skillName)
-            if skill != nil { Button(RoutinesCopy.showSkill) { isReading = true }.buttonStyle(.link) }
+            if skill != nil { Button(RoutinesCopy.showSkill) { isReading = true }.buttonStyle(.textLink) }
         }
         if change.routine.request != nil || change.original?.request != nil {
             fact(RoutinesCopy.alsoTold) { $0.request ?? String(localized: "nothing") }
@@ -50,7 +50,7 @@ struct RoutineProposalCard: View {
         if isWaiting, proposal.action == .create, tried == nil, let onTry {
             HStack {
                 CardFact(String(localized: "Test"), String(localized: "Run it once before turning it on"))
-                Button(String(localized: "Try It"), action: onTry).buttonStyle(.link)
+                Button(String(localized: "Try It"), action: onTry).buttonStyle(.textLink)
             }
         }
     }

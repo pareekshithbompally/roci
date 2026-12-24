@@ -56,6 +56,11 @@ custom_rules:
     excluded: 'app/Sources/UI/Components/EmptyState\.swift'
     message: "Use EmptyState."
     severity: error
+  design_text_links:
+    name: "One link style"
+    regex: 'buttonStyle\(\.link\)'
+    message: "Use .textLink, or ShowAllLink under a section."
+    severity: error
   design_native_menus:
     name: "Native menus"
     regex: '\.popover\('

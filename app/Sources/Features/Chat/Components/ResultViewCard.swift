@@ -76,7 +76,7 @@ struct ResultViewCard: View {
         HStack(spacing: Spacing.xSmall) {
             Text("Source:")
             if let url = source.url.flatMap(URL.init(string:)) {
-                Link(source.name, destination: url)
+                Link(source.name, destination: url).buttonStyle(.textLink)
             } else {
                 Text(source.name)
             }

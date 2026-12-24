@@ -124,8 +124,8 @@ public final class SidePane {
         if let shown, !panes.contains(shown) { (self.shown, drawn) = (nil, nil) }
     }
 
-    /// The pane the toolbar's toggle opens: Ask when the page has one, else the one it offers.
-    var opening: SurfacePane? { offered.contains(.ask) ? .ask : offered.first }
+    /// The pane the toolbar's toggle opens; nil where only a form can show, which ＋ or Edit opens.
+    var opening: SurfacePane? { SurfacePane.standing.first(where: offered.contains) }
 
     /// Showing: something is open and the page on screen offers it.
     var isShowing: Bool { shown.map(offered.contains) ?? false }
@@ -231,6 +231,8 @@ extension SidePaneHost {
             ToolbarItem {
                 Text(title).font(Typography.section).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
+                    // In line with the composer and the form under it.
+                    .padding(.leading, Spacing.large)
                     .help(title)
             }
             .sharedBackgroundVisibility(.hidden)

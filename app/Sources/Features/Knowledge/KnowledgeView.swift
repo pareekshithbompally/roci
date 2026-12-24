@@ -35,14 +35,12 @@ public struct KnowledgeView: View {
             ) { item in Task { await model.delete(item) } }
     }
 
-    /// The page's chrome: the count, Show, search and Add in the dock.
+    /// The page's chrome: the count, Show, Add and search.
     private var surface: PageSurface {
         PageSurface(
             subtitle: KnowledgeCopy.count(model.count, more: model.countIsPartial), filters: [show],
-            search: .field(prompt: KnowledgeCopy.search),
-            dock: SurfaceDock(actions: [
-                SurfaceAction(Action.add.rawValue, title: KnowledgeCopy.add, systemImage: "plus")
-            ]))
+            create: SurfaceAction(Action.add.rawValue, title: KnowledgeCopy.add, systemImage: "plus"),
+            search: .field(prompt: KnowledgeCopy.search))
     }
 
     private var show: SurfaceFilter {

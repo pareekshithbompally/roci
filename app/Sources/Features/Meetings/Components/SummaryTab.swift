@@ -8,7 +8,7 @@ struct SummaryTab: View {
     let todos: TodosViewModel
     let onAllTodos: () -> Void
 
-    /// How many of the meeting's to-dos the Summary shows before "All n To-dos".
+    /// How many of the meeting's to-dos the Summary shows before "Show All n".
     static let todoPreview = 3
 
     /// The overview's headings, for the meeting page's outline rail.
@@ -43,7 +43,7 @@ struct SummaryTab: View {
         }
     }
 
-    /// The meeting's first to-dos (tick, due, owner) and "All n To-dos", which opens the To-dos tab.
+    /// The meeting's first to-dos (tick, due, owner) and "Show All n", which opens the To-dos tab.
     @ViewBuilder private var todoPreview: some View {
         let shown = Array(todos.items.prefix(Self.todoPreview))
         if !shown.isEmpty {
@@ -53,9 +53,7 @@ struct SummaryTab: View {
                 }
             } footer: {
                 if todos.total > shown.count {
-                    Button(MeetingCopy.allTodos(todos.total), action: onAllTodos)
-                        .buttonStyle(.link)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    ShowAllLink(todos.total, opensPage: true, action: onAllTodos)
                 }
             }
             // Rows to click, not text to select.
