@@ -235,7 +235,7 @@ public struct ShellView: View {
         // One branch for both: a new chat that gets its id stays the same view, so its first send glides like the rest.
         case .newChat, .chat, nil:
             let chatModel = model.chatModel(for: destination ?? .newChat)
-            chat(chatModel, actions: actions(of: chatModel)).id(ObjectIdentifier(chatModel))
+            chat(chatModel, isPage: true).id(ObjectIdentifier(chatModel))
         case .meeting(let id):
             MeetingView(
                 model: model.meetingModel(id: id), openSettings: model.openSettings, onRename: rename,
@@ -348,7 +348,7 @@ public struct ShellView: View {
     /// A run's result, its chat as a page pushed on the detail's stack.
     private func result(_ route: ResultRoute) -> some View {
         let result = model.chatModel(for: .result(chatId: route.chatId))
-        return Page(title: result.title) { chat(result, actions: actions(of: result)) }
+        return Page(title: result.title) { chat(result, isPage: true) }
             .id(ObjectIdentifier(result))
     }
 
@@ -373,12 +373,12 @@ public struct ShellView: View {
         }
     }
 
-    /// A chat; on its own page (not an Ask panel) with its ⋯ `actions`.
-    private func chat(_ chat: ChatViewModel, actions: SessionActions? = nil) -> some View {
+    /// A chat, on its own page or in an Ask panel; a page has its ⋯ actions.
+    private func chat(_ chat: ChatViewModel, isPage: Bool = false) -> some View {
         ChatView(
             model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
             recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice,
-            actions: actions, openSettings: model.openSettings
+            isPage: isPage, actions: isPage ? actions(of: chat) : nil, openSettings: model.openSettings
         ) {
             Task { await model.toggleRecording() }
         }

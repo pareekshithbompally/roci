@@ -195,7 +195,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   rows, then the servers after this device's scan).
 - Settings stays loaded while the app runs and loads every pane when it first opens, so a pane is usually in state 2.
 - A saved chat starts in state 0 (never the landing page). The composer's glide plays only when a first message is
-  sent.
+  sent. A chat is one view from its landing on: what it gains as it is saved (its id, its title, its ⋯ menu) is added to
+  it, never a reason to build it again, which would cut the glide.
 - A section with no rows draws no card.
 
 ## 7. Screens

@@ -29,14 +29,17 @@ public struct ChatView: View {
     @State private var pageHeight: CGFloat = 0
     /// The composer's height, so the first question can rise from its edge as later ones are pushed from it.
     @State private var composerHeight: CGFloat = 0
-    /// A saved chat's own Rename and Delete, on its page's ⋯; none in an Ask panel.
+    /// It has a page of its own, with the page's chrome; else it is an Ask panel. One or the other for its whole life.
+    private let isPage: Bool
+    /// A saved chat's own Rename and Delete, on its page's ⋯; none until it is saved.
     private let actions: SessionActions?
 
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
-        focusRequest: Int = 0, voice: VoiceViewModel? = nil, actions: SessionActions? = nil,
+        focusRequest: Int = 0, voice: VoiceViewModel? = nil, isPage: Bool = false, actions: SessionActions? = nil,
         openSettings: @escaping (SettingsPane) -> Void = { _ in }, onRecord: @escaping () -> Void = {}
     ) {
+        self.isPage = isPage
         self.actions = actions
         self.openSettings = openSettings
         self.model = model
@@ -63,7 +66,7 @@ public struct ChatView: View {
 
     public var body: some View {
         page.measuresWidthClass($widthClass)
-            .modifier(ChatSurface(model: model, actions: actions, widthClass: widthClass))
+            .modifier(ChatSurface(model: model, isPage: isPage, actions: actions, widthClass: widthClass))
             // Only while it shows: a run that ends out of sight stays a new result.
             .task(id: model.run?.status) { await model.noteRunSeen() }
             .sheet(item: $model.pendingAttach) { pending in
@@ -350,17 +353,19 @@ extension ChatViewModel {
     ChatView(model: ChatViewModel(client: MockClient.demo(), context: context), appName: "App").dotGround()
 }
 
-/// A chat page's chrome: its ⋯ menu, and its artifacts in the side pane; a chat in the side pane (no `actions`) has none.
+/// A chat page's chrome: its ⋯ menu once it is saved, and its artifacts in the side pane; an Ask panel has none.
 private struct ChatSurface: ViewModifier {
     let model: ChatViewModel
+    let isPage: Bool
     let actions: SessionActions?
     let widthClass: WidthClass
     /// The arrivals already answered, so one answered is not answered again when the chat comes back on screen.
     @State private var answered: Int
     @Environment(\.sidePane) private var sidePane
 
-    init(model: ChatViewModel, actions: SessionActions?, widthClass: WidthClass) {
+    init(model: ChatViewModel, isPage: Bool, actions: SessionActions?, widthClass: WidthClass) {
         self.model = model
+        self.isPage = isPage
         self.actions = actions
         self.widthClass = widthClass
         _answered = State(initialValue: model.artifacts.arrivals)
@@ -385,17 +390,12 @@ private struct ChatSurface: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if let actions {
-            content.pageSurface(surface) { event in
-                if event == .action(Self.stop) { Task { await model.stopRun() } }
-            } accessory: {
-                Menu {
-                    actions
-                } label: {
-                    Label(SharedCopy.chatActions, systemImage: "ellipsis")
-                }
-                .help(SharedCopy.chatActions)
-            }
+        // Never chosen by `actions`: they come while the first question rises, and a new branch rebuilds the whole chat.
+        if isPage {
+            content.pageSurface(
+                surface, perform: { if $0 == .action(Self.stop) { Task { await model.stopRun() } } },
+                accessory: actions.map(ChatMenu.init)
+            )
             // An artifact a reply just made opens the pane on it, where there is room.
             .onChange(of: hasArrival) {
                 guard hasArrival else { return }
@@ -405,5 +405,19 @@ private struct ChatSurface: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// A saved chat's ⋯ menu.
+private struct ChatMenu: View {
+    let actions: SessionActions
+
+    var body: some View {
+        Menu {
+            actions
+        } label: {
+            Label(SharedCopy.chatActions, systemImage: "ellipsis")
+        }
+        .help(SharedCopy.chatActions)
     }
 }
