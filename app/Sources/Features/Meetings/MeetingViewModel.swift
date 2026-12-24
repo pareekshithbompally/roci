@@ -497,7 +497,12 @@ public final class MeetingViewModel {
 
     /// Opens Correct Name, on ⌘F's words when it is finding.
     public func openCorrectName() {
-        correcting = CorrectNameViewModel(client: client, id: id, heard: findQuery)
+        correcting = makeCorrection(of: findQuery)
+    }
+
+    /// Correct Name's form for `heard`: from ⋯, or at the words themselves.
+    func makeCorrection(of heard: String) -> CorrectNameViewModel {
+        CorrectNameViewModel(client: client, id: id, heard: heard)
     }
 
     /// Closes Correct Name once the name is right everywhere.

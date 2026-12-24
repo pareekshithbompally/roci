@@ -81,6 +81,8 @@ public enum Palette {
     static let appKitLink = appKitRole(light: Copper.c600, dark: Copper.c400)
     /// Cards and code blocks over the page (`raised`).
     static let appKitRaised = appKitRole(light: Grey.g100, dark: Grey.g1000)
+    /// `role` for the system text view, light and dark as the role is.
+    static func appKit(_ role: Color) -> NSColor { NSColor(role) }
     /// Highlighted words (`==text==`) and a search's matches: the soft accent.
     static let noteHighlight = appKitRole(
         light: Copper.c600.withAlphaComponent(0.22), dark: Copper.c400.withAlphaComponent(0.3))

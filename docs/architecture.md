@@ -134,7 +134,7 @@ file writes them into its own request. `redo_meeting` saves the names and runs a
 languages, a note on the summary); Settings stay, and a step that doesn't finish leaves the text it would have replaced. `meetings.redoing`
 keeps that true over a quit. The version a redo
 replaces is kept once in `meeting_versions` (`meetings::versions`), and Restore Previous Version swaps the two. Correct Name
-(`meetings::corrections`) respells one name in the title, transcript, summary and to-dos by the vocabulary's own rules; People & Projects keep theirs.
+(`meetings::corrections`) respells one name in the title, transcript, summary and to-dos by the vocabulary's own rules; People & Projects keep theirs. Its form opens from ⋯, or at a name right-clicked in the text (`textAction`, ADR 0039).
 Who spoke when is saved at Stop in `meetings.spoken`, so labels don't depend on when the recording is transcribed.
 On stop, a whole draft that passes the output check is the transcript; else `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
 then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.

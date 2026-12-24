@@ -356,6 +356,13 @@ public struct MeetingView: View {
                     }
                 }
             }
+            // A name right-clicked in the text opens Correct Name's form there.
+            .textAction(MeetingCopy.correctNameEllipsis, isEnabled: detail.isTextSettled) { words, close in
+                CorrectNameHere(model: model.makeCorrection(of: words), onCancel: close) {
+                    close()
+                    model.finishCorrecting()
+                }
+            }
             // A match: its pages read first (`revealCurrentMatch`), then the scroll, once the rows exist.
             .task(id: model.currentTarget) { await model.revealCurrentMatch() }
             .onChange(of: model.revealed) { _, reveal in

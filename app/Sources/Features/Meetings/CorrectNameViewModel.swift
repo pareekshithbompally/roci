@@ -16,15 +16,22 @@ public final class CorrectNameViewModel: Identifiable {
     public private(set) var failure: String?
     private let client: any BackendClient
     private let meetingId: String
-    /// What was heard as the sheet opened.
+    /// What was heard as the form opened.
     private let given: String
 
     init(client: any BackendClient, id: String, heard: String) {
         self.client = client
         meetingId = id
-        given = heard.trimmingCharacters(in: .whitespaces)
+        given = Self.name(in: heard)
         self.heard = given
         name = NameSearch(client: client)
+    }
+
+    /// The name in words taken from the text: no marks round it and no ’s, so every place that says it is found.
+    static func name(in words: String) -> String {
+        let name = words.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let isPossessive = ["’s", "'s"].contains { name.lowercased().hasSuffix($0) }
+        return isPossessive ? String(name.dropLast(2)) : name
     }
 
     /// Both spellings: what the count follows.

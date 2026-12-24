@@ -20,12 +20,12 @@ struct ChaptersSection: View {
                     ChapterStart(startMs: chapter.startMs, canPlay: canPlay) { onOpen(index) }
                         .help(canPlay ? MeetingCopy.playChapter : MeetingCopy.showChapter)
                     VStack(alignment: .leading, spacing: Spacing.hairline) {
-                        HighlightedText(text: chapter.title, ranges: match.title.map(\.bytes))
-                            .font(Typography.section)
+                        HighlightedText(
+                            text: chapter.title, ranges: match.title.map(\.bytes), style: Typography.section)
                         if !chapter.summary.isEmpty {
-                            HighlightedText(text: chapter.summary, ranges: match.summary.map(\.bytes))
-                                .font(Typography.callout)
-                                .foregroundStyle(Palette.secondaryText)
+                            HighlightedText(
+                                text: chapter.summary, ranges: match.summary.map(\.bytes), style: Typography.callout,
+                                color: Palette.secondaryText)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

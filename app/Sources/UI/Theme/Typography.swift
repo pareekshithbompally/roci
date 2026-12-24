@@ -109,6 +109,22 @@ public struct TextStyle: Sendable, Hashable {
         return evenDigits ? font.monospacedDigit() : font
     }
 
+    /// The style's font for the system text view (`ProseText`).
+    @MainActor func appKitFont(isItalic: Bool = false) -> NSFont {
+        let sized = NSFont.systemFont(ofSize: size, weight: appKitWeight)
+        let designed = design == .monospaced ? NSFont.monospacedSystemFont(ofSize: size, weight: appKitWeight) : sized
+        guard isItalic else { return designed }
+        return NSFontManager.shared.convert(designed, toHaveTrait: .italicFontMask)
+    }
+
+    private var appKitWeight: NSFont.Weight {
+        switch weight {
+        case .medium: .medium
+        case .semibold: .semibold
+        default: .regular
+        }
+    }
+
     public func weight(_ weight: Font.Weight) -> TextStyle {
         TextStyle(size, weight: weight, design: design, evenDigits: evenDigits)
     }

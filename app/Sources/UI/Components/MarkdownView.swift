@@ -140,6 +140,7 @@ struct MarkdownBlockView: View, Equatable {
     var highlight: SpokenHighlight?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.textAction) private var action
 
     nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
         lhs.block == rhs.block && lhs.style == rhs.style && lhs.edge == rhs.edge && lhs.highlight == rhs.highlight
@@ -148,15 +149,16 @@ struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            writing(inline(text).font(style.headingFont(level: level).font()))
+            let font = style.headingFont(level: level)
+            settled(text, font: font) { writing(inline(text).font(font.font())) }
         case .paragraph(let text):
-            writing(inline(text))
+            settled(text) { writing(inline(text)) }
         case .bulletList(let items):
             list(items.map { ("•", $0) })
         case .numberedList(let start, let items):
             list(items.enumerated().map { ("\(start + $0.offset).", $0.element) })
         case .quote(let text):
-            writing(inline(text))
+            settled(text, color: Palette.secondaryText) { writing(inline(text)) }
                 .foregroundStyle(Palette.secondaryText)
                 .padding(.leading, Spacing.large)
                 .overlay(alignment: .leading) {
@@ -175,6 +177,20 @@ struct MarkdownBlockView: View, Equatable {
 
     private func inline(_ text: InlineMarkdown) -> Text {
         text.text(dark: colorScheme == .dark, highlight: highlight)
+    }
+
+    /// A line on the system text view where the page has a `textAction` and nothing in it moves; else as SwiftUI draws it.
+    @ViewBuilder private func settled<Line: View>(
+        _ text: InlineMarkdown, font: TextStyle? = nil, color: Color? = nil, @ViewBuilder line: () -> Line
+    ) -> some View {
+        if let action, edge == nil, highlight == nil,
+            let words = ProseWords.markdown(
+                text, style: font ?? style.font, color: color ?? style.color, lineSpacing: style.lineSpacing)
+        {
+            ProseText(words: words, action: action)
+        } else {
+            line()
+        }
     }
 
     /// The edge to fade in with; none under Reduce Motion.
@@ -198,7 +214,7 @@ struct MarkdownBlockView: View, Equatable {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
                     Text(item.marker).monospacedDigit().frame(minWidth: Layout.listMarker, alignment: .trailing)
-                    writing(inline(item.text), later: later[index])
+                    settled(item.text) { writing(inline(item.text), later: later[index]) }
                 }
             }
         }

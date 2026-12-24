@@ -47,11 +47,13 @@ struct TranscriptTab: View {
                         // While recording, you and the others may both be speaking.
                         if settlesNewest && row.index >= turns.count - 2 {
                             SettlingText(text: turn.text)
+                                .font(Typography.prose)
+                                .foregroundStyle(Palette.primaryText)
                         } else {
                             HighlightedText(
                                 text: turn.text,
                                 ranges: row.index < matches.count ? matches[row.index].map(\.bytes) : [],
-                                current: isPlaying ? playingLine : nil)
+                                current: isPlaying ? playingLine : nil, style: Typography.prose)
                         }
                     }
                 }
@@ -86,8 +88,6 @@ struct TranscriptTab: View {
                     .disabled(!canPlay)
             }
             words()
-                .font(Typography.prose)
-                .foregroundStyle(Palette.primaryText)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

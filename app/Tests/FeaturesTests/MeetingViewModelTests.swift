@@ -140,6 +140,12 @@ import Testing
         #expect(client.state.meetings["meeting-standup"]?.turns[1].text.contains("Beta One") == true)
     }
 
+    // Words taken from the text find the name everywhere: "Brightcard’s" is Brightcard, and a full stop isn't part of it.
+    @Test(arguments: [("Brightcard’s", "Brightcard"), (" Priya Shah, ", "Priya Shah"), ("O'Neil", "O'Neil")])
+    func aNameIsReadOutOfTheWordsPicked(words: String, name: String) {
+        #expect(CorrectNameViewModel(client: MockClient.demo(), id: "meeting-standup", heard: words).heard == name)
+    }
+
     // T6: with the recording gone, only the summary can be done again.
     @Test func withoutItsRecordingOnlyTheSummaryIsRedone() async throws {
         let client = MockClient.demo()

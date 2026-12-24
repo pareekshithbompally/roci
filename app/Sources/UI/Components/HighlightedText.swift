@@ -6,16 +6,39 @@ public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]
     private let current: Range<Int>?
+    private let style: TextStyle?
+    private let color: Color
+    @Environment(\.textAction) private var action
 
     /// `ranges`: the matches, and `current`: the stretch in hand (a transcript's line being heard), as UTF-8 byte
-    /// offsets into `text`; one out of bounds or splitting a character is ignored.
-    public init(text: String, ranges: [Range<Int>] = [], current: Range<Int>? = nil) {
+    /// offsets into `text`; one out of bounds or splitting a character is ignored. Given its `style` and `color`, not the
+    /// caller's font, its words take a page's `textAction`.
+    public init(
+        text: String, ranges: [Range<Int>] = [], current: Range<Int>? = nil, style: TextStyle? = nil,
+        color: Color = Palette.primaryText
+    ) {
         self.text = text
         self.ranges = ranges
         self.current = current
+        self.style = style
+        self.color = color
     }
 
     public var body: some View {
+        if let style, let action {
+            let heard = current.flatMap { Self.matches(in: text, [$0]).first }.map { NSRange($0, in: text) }
+            let matches = Self.matches(in: text, ranges).map { NSRange($0, in: text) }
+            ProseText(
+                words: ProseWords.plain(text, style: style, color: color, matches: matches, heard: heard),
+                heard: heard, action: action)
+        } else if let style {
+            drawn.font(style).foregroundStyle(color)
+        } else {
+            drawn
+        }
+    }
+
+    @ViewBuilder private var drawn: some View {
         if current == nil { marked } else { marked.textRenderer(HeardWash()) }
     }
 
