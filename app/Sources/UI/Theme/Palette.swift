@@ -100,9 +100,9 @@ public enum Palette {
     public static let glowCore = Color(nsColor: Copper.c500)
     public static let glowCompanion = Color(nsColor: Copper.c400)
     public static let glowWash = Color(nsColor: Copper.c600)
-    /// The dot ground (`dotGround`): its dots at rest, and lit round the pointer in the accent.
+    /// The dot ground (`dotGround`): its dots at rest, and lit by its glow: a copper brighter than the accent.
     public static let dotRest = role(light: Overlay.black(0.12), dark: Overlay.white(0.1))
-    public static let dotLit = accent
+    public static let dotLit = role(light: Copper.c500, dark: Copper.c300)
 
     // MARK: Banner (an item page's ground, `PageBanner`)
 
@@ -238,6 +238,7 @@ public enum Palette {
 
     private enum Copper {
         static let c200 = hex(0xFBD7A4)
+        static let c300 = hex(0xF4B76C)
         static let c400 = hex(0xE39B4A)
         static let c500 = hex(0xCF7440)
         static let c600 = hex(0xB4532A)
