@@ -56,7 +56,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             .toolbar {
                 if let banner = surface.banner {
                     ToolbarItem(placement: .navigation) {
-                        BannerToolbarTitle(title: banner.title, isShown: isTitleInToolbar)
+                        BannerToolbarTitle(title: banner.title, isShown: isTitleInToolbar, isShort: foldsTabs)
                     }
                     .sharedBackgroundVisibility(.hidden)
                     // With the system's title gone, only this keeps the actions at the window's edge.
@@ -71,7 +71,9 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 sidePane?.sidebarResized(to: $0)
             }
             .onGeometryChange(for: Int.self) {
-                Int(max($0.size.width - Layout.toolbarRoom, .zero) / Layout.tabRoom)
+                // With the sidebar hidden, the window's own buttons stand over the page too.
+                let controls = $0.frame(in: .global).minX > .zero ? .zero : Layout.windowControlsRoom
+                return Int(max($0.size.width - Layout.toolbarRoom - controls, .zero) / Layout.tabRoom)
             } action: {
                 tabsThatFit = $0
             }

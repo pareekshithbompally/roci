@@ -180,7 +180,7 @@ public struct ChatView: View {
     /// The conversation still loading: its turns' placeholders, only once the load is slow (docs/UI.md §6).
     private var opening: some View {
         LoadingGate(isLoading: true, delay: loadDelay) { _ in
-            PlaceholderRows(.turn)
+            PlaceholderRows(.turn, count: Layout.placeholderTurns)
                 .padding(.vertical, Spacing.large)
                 .pageColumn()
         }

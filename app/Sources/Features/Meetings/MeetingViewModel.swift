@@ -8,7 +8,7 @@ import UI
 public final class MeetingViewModel {
     /// The page's tabs: `meeting` is the summary, chapters and transcript in one (the live transcript while recording).
     public enum Tab: Hashable, Sendable, CaseIterable {
-        case meeting, notes, todos
+        case meeting, notes, todos, related
     }
 
     /// What the phase notice's button does: run on from Rust's next step, stop the running one, or set up AI.
@@ -30,6 +30,7 @@ public final class MeetingViewModel {
     public private(set) var detail: MeetingDetail?
     /// Who and what it discussed, and the meetings like it; nil until read.
     public private(set) var relations: MeetingRelations?
+    public private(set) var relationsFailure: String?
     /// The transcript's turns read so far, from the first; the rest page in as the page scrolls down.
     public private(set) var turns: [Turn] = []
     /// How many turns the transcript has in all.
@@ -183,7 +184,7 @@ public final class MeetingViewModel {
     }
 
     /// The tabs to show: while it records only what fills as it's spoken; after, the meeting, notes and to-dos.
-    public var tabs: [Tab] { recording == nil ? [.meeting, .notes, .todos] : [.meeting, .notes] }
+    public var tabs: [Tab] { recording == nil ? Tab.allCases : [.meeting, .notes] }
 
     // MARK: Find
 
@@ -270,9 +271,14 @@ public final class MeetingViewModel {
         }
     }
 
-    /// Reads what it relates to; a failed read leaves what was shown, as the page stands without it.
+    /// Reads what it relates to; a failed read keeps what was shown and says so in the Related tab.
     private func refreshRelations() async {
-        if let read = try? await client.getMeetingRelations(meetingId: id) { relations = read }
+        do {
+            relations = try await client.getMeetingRelations(meetingId: id)
+            relationsFailure = nil
+        } catch {
+            relationsFailure = PeopleCopy.relatedFailed
+        }
     }
 
     /// The paging the transcript follows: the next turns once its end is near.

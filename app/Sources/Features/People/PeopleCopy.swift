@@ -160,9 +160,14 @@ enum PeopleCopy {
     static let someoneElse = String(localized: "Someone Else")
     static let thatsMe = String(localized: "That’s Me")
 
-    /// A meeting's Related section.
+    /// A meeting's Related tab.
     static let related = String(localized: "Related")
-    static let similar = String(localized: "Similar subject")
+    static let sharedMeetings = String(localized: "Meetings About the Same")
+    static let similarMeetings = String(localized: "Similar Meetings")
+    static let nothingRelated = String(localized: "Nothing Related Yet")
+    static let nothingRelatedYet = String(
+        localized: "The people and projects this meeting is about, and other meetings like it, appear here.")
+    static let relatedFailed = String(localized: "Couldn’t load what this meeting relates to.")
 
     /// Settings › Personalization › Prompts.
     static let youInMeetings = String(localized: "You in Meetings")

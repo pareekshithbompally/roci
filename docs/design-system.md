@@ -318,17 +318,18 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never from new colours.
   - **Meeting page**:
     - Banner: title, "Wed 9 Dec · 32 min" and who was coming. Toolbar: the tabs centred (a menu when narrow): while recording
-      **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Correct Name…, Redo…, Restore Previous Version,
+      **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**, **Related**; ⋯ (Rename…, Correct Name…, Redo…, Restore Previous Version,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
-      under the toolbar; then, set apart, ＋ and the side pane's toggle. The toggle shows only where the pane always has something
+      under the toolbar; then, set apart, ＋ (on To-dos only) and the side pane's toggle. The toggle shows only where the pane always has something
       to show (Ask, a chat's artifacts), or while a form is open, to close it.
     - One frame for every tab, Summary's: `DestinationPage` (one scroll, its bar at the window's edge, both edges fading,
       the page column, the page gutter). Over it, placed once for every tab and staying while the tab scrolls: the
       last failed action (`FailureNote`) and the phase `Notice` while there is a next step (its one action: Run on Rust's next step, Cancel while one runs, Set Up
       AI when Rust says so). No tab scrolls inside the column.
     - Meeting (one document, no cards, no dividers): **Summary**: the overview as the lead paragraph, then each list as
-      a `SectionHeading` over Markdown bullets (Key points, Decisions, To-dos' first 3 as rows with "All n To-dos",
-      Next steps, Your notes, filled in); **Chapters**: start (▶ and the time: plays from there and scrolls the
+      a `SectionHeading` over Markdown bullets (Key points, Decisions, Next steps, Your notes,
+      filled in), its to-dos only in their own tab; while it is written, or the transcript is, three slim lines under
+      its heading (`PlaceholderRows(.paragraph)`); **Chapters**: start (▶ and the time: plays from there and scrolls the
       transcript to it; without audio, only scrolls), title, one line, Copy Section (`CopyButton`: the chapter's title,
       line and transcript as Markdown); **Transcript**: each chapter's start and title over its first turn, a section's
       gap above, as the Chapters list shows them (`ChapterStart`, one link for both), then per turn "Speaker · time"
@@ -350,6 +351,9 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       with nothing heard" takes the phase notice's place, with its Run action (Rust's saved stop reason).
     - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
     - To-dos: the To-dos screen's own list (`ListPage` + `TodoList`: to-do, owner, reminder and due, its groups), filtered to the meeting: what the summary found and what was added here.
+    - Related: `RelatedTab`, everything about other meetings, so the Meeting tab holds only this one. Three groups of rows,
+      each with its count: People & Projects (badge, kind, meetings), Meetings About the Same (what both discussed beside
+      the title), Similar Meetings.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: its `pageDock`: `MeetingDock` (the pill while recording, the player once the file is whole, else a quiet
       line), then Ask; on Notes while writing, the Format tools. Stop morphs the pill into the player and crossfades

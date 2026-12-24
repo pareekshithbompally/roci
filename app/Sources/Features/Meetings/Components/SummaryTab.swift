@@ -5,11 +5,6 @@ import UI
 /// What the AI wrote (design-system §7, Meeting page): the overview, then each section as a heading over its bullets.
 struct SummaryTab: View {
     let summary: MeetingSummary
-    let todos: TodosViewModel
-    let onAllTodos: () -> Void
-
-    /// How many of the meeting's to-dos the Summary shows before "Show All n".
-    static let todoPreview = 3
 
     /// The overview's headings, for the meeting page's outline rail.
     static func outline(_ summary: MeetingSummary) -> Outline {
@@ -23,7 +18,6 @@ struct SummaryTab: View {
             MarkdownView(summary.overview, anchor: Self.anchor)
             items(MeetingCopy.keyPoints, summary.keyPoints)
             items(MeetingCopy.decisions, summary.decisions)
-            todoPreview
             items(MeetingCopy.nextSteps, summary.nextSteps)
             items(
                 MeetingCopy.filledNotes,
@@ -40,24 +34,6 @@ struct SummaryTab: View {
                     items.map { "- \($0.split(whereSeparator: \.isNewline).joined(separator: " "))" }.joined(
                         separator: "\n"))
             }
-        }
-    }
-
-    /// The meeting's first to-dos (tick, due, owner) and "Show All n", which opens the To-dos tab.
-    @ViewBuilder private var todoPreview: some View {
-        let shown = Array(todos.items.prefix(Self.todoPreview))
-        if !shown.isEmpty {
-            PageSection(TodosCopy.title, count: todos.openCount) {
-                ForEach(shown) { item in
-                    TodoItemRow(item: item, model: todos)
-                }
-            } footer: {
-                if todos.total > shown.count {
-                    ShowAllLink(todos.total, opensPage: true, action: onAllTodos)
-                }
-            }
-            // Rows to click, not text to select.
-            .textSelection(.disabled)
         }
     }
 }

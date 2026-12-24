@@ -58,7 +58,8 @@ public final class RoutineViewModel {
         do {
             routine = try await client.getRoutine(id: id)
             await runs.refresh()
-            failure = nil
+            // Unread runs are a failure to show, never "No Runs Yet".
+            failure = if case .failed(let problem) = runs.phase() { problem } else { nil }
         } catch let error as ClientError where error.code == .notFound {
             (routine, failure) = (nil, nil)
         } catch {

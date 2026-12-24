@@ -232,9 +232,9 @@ extension SidePaneHost {
             // Plain text, never a glass button, shortened to fit beside the pane's controls.
             ToolbarItem {
                 Text(title).font(Typography.section).lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
                     // In line with the composer and the form under it.
                     .padding(.leading, Spacing.large)
+                    .frame(maxWidth: Layout.paneTitleWidth, alignment: .leading)
                     .help(title)
             }
             .sharedBackgroundVisibility(.hidden)

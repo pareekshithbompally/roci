@@ -70,13 +70,15 @@ struct BannerGround: View {
 struct BannerToolbarTitle: View {
     let title: String
     let isShown: Bool
+    /// The page is narrow: the actions beside it need the room.
+    let isShort: Bool
 
     var body: some View {
         Text(title)
             .font(Typography.section)
             .foregroundStyle(Palette.primaryText)
             .lineLimit(1)
-            .frame(maxWidth: Layout.bannerToolbarTitle)
+            .frame(maxWidth: isShort ? Layout.bannerToolbarTitleShort : Layout.bannerToolbarTitle)
             .padding(.trailing, Spacing.small)
             .opacity(isShown ? 1 : 0)
             .motion(Motion.quick, value: isShown)

@@ -87,7 +87,7 @@ struct RoutineView: View {
             PageSection(AgendaCopy.needsYou) { fix(routine) }
         } else if let latest = model.latest {
             PageSection(RoutinesCopy.latest) { LatestRunCard(run: latest) }
-        } else {
+        } else if model.failure == nil {
             EmptyState(
                 RoutinesCopy.noRuns, systemImage: RoutinesCopy.symbol(routine.trigger),
                 message: RoutinesCopy.firstRun(routine),

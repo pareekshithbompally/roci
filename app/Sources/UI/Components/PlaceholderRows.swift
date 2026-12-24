@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// The shape placeholder rows take: a `Row` (the sidebar), a page's `ItemRow`, or a turn.
+/// The shape placeholder rows take: a `Row` (the sidebar), a page's `ItemRow`, a turn, or text being written.
 public enum PlaceholderShape {
     case row
     case item
     /// A short name bar over two text lines, a turn's gap apart.
     case turn
+    /// A few slim lines: work that takes a while, beside the notice that says so.
+    case paragraph
 }
 
 /// Rows standing in for a loading list, in its own shape; Apple's placeholder redaction, the kit's shimmer inline.
@@ -20,6 +22,20 @@ public struct PlaceholderRows: View {
 
     // One inert element: no hover, no hit, one "Loading" for VoiceOver.
     public var body: some View {
+        Group {
+            if shape == .paragraph {
+                ParagraphLines().fill(Palette.hairline).frame(height: ParagraphLines.height)
+            } else {
+                rows
+            }
+        }
+        .shimmering()
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Loading"))
+    }
+
+    private var rows: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(0..<count, id: \.self) { _ in
                 switch shape {
@@ -34,20 +50,18 @@ public struct PlaceholderRows: View {
                         Text(Self.sampleLines).font(Typography.prose)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                case .paragraph:
+                    EmptyView()
                 }
             }
         }
         .redacted(reason: .placeholder)
-        .shimmering()
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Loading"))
     }
 
     /// Rows sit flush; turns sit a turn's gap apart, as the conversation and transcript do.
     private var spacing: CGFloat {
         switch shape {
-        case .row: .zero
+        case .row, .paragraph: .zero
         case .item: Spacing.hairline
         case .turn: Layout.turnGap
         }
@@ -58,6 +72,23 @@ public struct PlaceholderRows: View {
     private static let sampleSymbol = "circle"
     private static let sampleName = "Speaker"
     private static let sampleLines = "Placeholder words standing in for the first line of a turn\nand its second line"
+}
+
+/// The lines of a paragraph, the last one short.
+private struct ParagraphLines: Shape {
+    private static let step = Layout.placeholderLine + Spacing.medium
+    static let height = CGFloat(Layout.placeholderLines.count) * step - Spacing.medium
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for (index, share) in Layout.placeholderLines.enumerated() {
+                let line = CGRect(
+                    x: rect.minX, y: rect.minY + CGFloat(index) * Self.step, width: rect.width * share,
+                    height: Layout.placeholderLine)
+                path.addPath(Capsule().path(in: line))
+            }
+        }
+    }
 }
 
 #Preview("Placeholder rows", traits: .fixedLayout(width: Layout.sidebarIdeal, height: Layout.previewShort)) {

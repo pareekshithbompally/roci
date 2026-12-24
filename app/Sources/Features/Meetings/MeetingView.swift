@@ -69,7 +69,7 @@ public struct MeetingView: View {
                 badge: .symbol(SessionSymbol.meeting), faces: model.detail?.guests ?? []),
             tabs: SurfaceTabs(model.tabs.map { .init($0.surfaceID, title: title($0)) }, selected: model.tab.surfaceID),
             actions: [more],
-            create: model.tabs.contains(.todos)
+            create: model.tab == .todos
                 ? SurfaceAction(Action.newTodo.rawValue, title: MeetingCopy.newTodo, systemImage: "plus") : nil,
             search: model.canFind
                 ? .find(
@@ -264,6 +264,7 @@ public struct MeetingView: View {
         case .meeting: model.recording == nil ? MeetingCopy.meeting : MeetingCopy.transcript
         case .notes: MeetingCopy.notes
         case .todos: MeetingCopy.todos(model.todos.openCount)
+        case .related: PeopleCopy.related
         }
     }
 
@@ -295,8 +296,8 @@ public struct MeetingView: View {
             if let detail = model.detail, detail.summary != nil || detail.turnCount > 0 {
                 meetingPage(detail)
             } else if model.detail?.phase == .transcribing {
-                // Rust is writing the transcript: turn-shaped placeholders under the notice's progress until it lands.
-                page { PlaceholderRows(.turn) }
+                // Rust is writing the transcript: the lines stand for it under the notice's progress until it lands.
+                page { PageSection(MeetingCopy.transcript) { PlaceholderRows(.paragraph) } }
             } else {
                 emptyOrLoading(
                     MeetingCopy.noTranscriptTitle, systemImage: "text.bubble", message: MeetingCopy.noTranscript)
@@ -321,6 +322,7 @@ public struct MeetingView: View {
                 TodoList(model: model.todos)
             }
             .modifier(TodoKeys(model: model.todos))
+        case .related: RelatedTab(relations: model.relations, failure: model.relationsFailure)
         }
     }
 
@@ -334,10 +336,10 @@ public struct MeetingView: View {
             ) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     summarySections(detail, canPlay: canPlay)
-                    if let relations = model.relations { RelatedSection(relations: relations) }
                     if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript) }
                 }
                 .padding(.bottom, Spacing.small)
+                .motion(Motion.standard, value: detail.summary == nil)
             } content: {
                 TranscriptTab(
                     turns: model.turns, chapters: detail.summary?.chapters ?? [], playing: model.playingTurn,
@@ -349,7 +351,7 @@ public struct MeetingView: View {
                 } else if model.turnPaging.hasMore {
                     // The next turns' placeholders, under the transcript, only if their page is slow.
                     LoadingGate(isLoading: model.isLoadingTurns) { show in
-                        if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderMoreTurns) }
+                        if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderTurns) }
                     }
                 }
             }
@@ -375,12 +377,12 @@ public struct MeetingView: View {
     @ViewBuilder private func summarySections(_ detail: MeetingDetail, canPlay: Bool) -> some View {
         if detail.summary == nil && detail.phase == .summarizing {
             PageSection(MeetingCopy.summary) {
-                PlaceholderRows(.turn, count: Layout.placeholderSectionRows)
+                PlaceholderRows(.paragraph)
             }
         }
         if let summary = detail.summary {
             PageSection(MeetingCopy.summary) {
-                SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos }
+                SummaryTab(summary: summary)
             }
             if !summary.chapters.isEmpty {
                 ChaptersSection(

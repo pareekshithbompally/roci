@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Agenda › To-dos: sections of rows. Agenda owns the dock's ＋ and the form's pane; this tab adds Show and search.
+/// Agenda › To-dos: sections of rows. Agenda owns the toolbar's ＋ and the form's pane; this tab adds Show and search.
 public struct TodosView: View {
     @Bindable var model: TodosViewModel
 

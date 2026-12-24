@@ -100,7 +100,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         switch placeholder {
         case .rows: PlaceholderRows(.item)
         case .tiles: TileGrid { PlaceholderTiles() }
-        case .turns: PlaceholderRows(.turn)
+        case .turns: PlaceholderRows(.turn, count: Layout.placeholderTurns)
         }
     }
 }

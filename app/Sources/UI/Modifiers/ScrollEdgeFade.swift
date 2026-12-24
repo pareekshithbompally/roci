@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// On a scroll view: content fades under the top edge once scrolled; never at the bottom, under a page's dock.
+    /// On a scroll view: content fades under the top edge once scrolled, and above a page's dock where it has one.
     public func scrollEdgeFade() -> some View {
         modifier(ScrollEdgeFade())
     }

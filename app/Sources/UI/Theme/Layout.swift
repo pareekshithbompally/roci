@@ -61,12 +61,16 @@ public enum Layout {
     /// The faces a banner shows at its end, and the widest its title gets once it is in the toolbar.
     public static let bannerFaces = 5
     public static let bannerToolbarTitle: CGFloat = 200
+    /// The same on a page too narrow for its tabs.
+    public static let bannerToolbarTitleShort: CGFloat = 120
     /// A grid's cards (`CardGrid`): as many of at least this width as fit; the lines a card's words may take.
     public static let cardMinWidth: CGFloat = 260
     public static let cardLines = 2
     /// What a toolbar's title and actions take of the page's width, and what each tab needs of the rest; short of it the
     /// tabs are a menu, so macOS never hides an action behind ».
     public static let toolbarRoom: CGFloat = 400
+    /// The window's buttons and the sidebar's toggle, over the page while the sidebar is hidden.
+    public static let windowControlsRoom: CGFloat = 120
     public static let tabRoom: CGFloat = 75
     /// The label column of a card's facts (`CardFact`).
     public static let cardLabel: CGFloat = 84
@@ -223,7 +227,7 @@ public enum Layout {
     public static let placeholderRows = 8
     /// Placeholder rows under a list while its next page loads (the old app's three).
     public static let placeholderMoreRows = 3
-    /// Placeholder rows standing in for one section (a settings list, a meeting's summary still being written).
+    /// Placeholder rows standing in for one section (a settings list).
     public static let placeholderSectionRows = 6
     /// Placeholder tiles standing in for a grid's first page (`PlaceholderTiles`): three rows of the widest grid.
     public static let placeholderTiles = 18
@@ -231,8 +235,11 @@ public enum Layout {
     public static let placeholderMoreTiles = 6
     /// Placeholder turns above a chat while its older messages load.
     public static let placeholderOlderTurns = 2
-    /// Placeholder turns under a transcript while its next turns load.
-    public static let placeholderMoreTurns = 3
+    /// Placeholder turns standing in for a chat's or a transcript's first page, or under one while its next loads.
+    public static let placeholderTurns = 3
+    /// The lines standing in for text being written, each its share of the column, and a line's height.
+    public static let placeholderLines: [CGFloat] = [1, 0.92, 0.55]
+    public static let placeholderLine: CGFloat = 8
     /// A Markdown page's outline rail shows from this many headings.
     public static let outlineMinHeadings = 3
     /// The rail's top-level tick; each level below is `outlineTickStep` shorter.
