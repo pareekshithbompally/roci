@@ -16,7 +16,7 @@ struct MeetingSection {
     static func turn(_ index: Int) -> String { "turn-\(index)" }
 
     /// Every heading on the page: the summary and its parts, Chapters, then the transcript and each chapter in it.
-    static func outline(_ summary: MeetingSummary?, turns: [Turn]) -> Outline {
+    static func outline(_ summary: MeetingSummary?, turns: [Turn], hasMore: Bool) -> Outline {
         var headings: [Outline.Heading] = []
         if let summary {
             headings.append(Self.summary.heading())
@@ -27,12 +27,12 @@ struct MeetingSection {
             headings += summary.lists.map { $0.section.heading(level: 2) }
             if !summary.chapters.isEmpty { headings.append(chapters.heading()) }
         }
-        if !turns.isEmpty { headings += transcript(turns, chapters: summary?.chapters ?? []) }
+        if !turns.isEmpty { headings += transcript(turns, hasMore: hasMore, chapters: summary?.chapters ?? []) }
         return Outline(headings)
     }
 
     /// A chapter stands at its first turn, which its title heads, and is current while its turns are read.
-    private static func transcript(_ turns: [Turn], chapters: [Chapter]) -> [Outline.Heading] {
+    private static func transcript(_ turns: [Turn], hasMore: Bool, chapters: [Chapter]) -> [Outline.Heading] {
         let read = Dictionary(grouping: turns.indices) { index in
             turns[index].chapter.flatMap { chapters.indices.contains($0) ? $0 : nil }
         }
@@ -40,18 +40,11 @@ struct MeetingSection {
         return [transcript.heading(body: body(nil))]
             + chapters.enumerated().compactMap { index, chapter in
                 let own = body(index)
-                // Read past it and no turn starts in it: nothing to go to.
-                if own.isEmpty, let last = turns.last?.chapter, last > index { return nil }
-                return .init(id: own.first ?? unread(index), level: 2, title: chapter.title, body: own)
+                if let first = own.first { return .init(id: first, level: 2, title: chapter.title, body: own) }
+                // Read past it, or to the end, and no turn starts in it: nothing to go to.
+                guard hasMore, (turns.last?.chapter ?? -1) < index else { return nil }
+                return .init(id: "unread-\(index)", level: 2, title: chapter.title, unread: index)
             }
-    }
-
-    private static let unreadChapter = "unread-chapter-"
-
-    /// A chapter whose turns aren't read yet, and back.
-    private static func unread(_ chapter: Int) -> String { "\(unreadChapter)\(chapter)" }
-    static func unreadChapter(_ id: String) -> Int? {
-        id.hasPrefix(unreadChapter) ? Int(id.dropFirst(unreadChapter.count)) : nil
     }
 
     private func heading(level: Int = 1, body: [String] = []) -> Outline.Heading {

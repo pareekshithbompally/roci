@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Readies a heading picked in the outline, reading its rows first where a page has more to read, and says where it now is.
-public typealias OutlineReach = @MainActor (Outline.Heading.ID) async -> Outline.Heading.ID?
+/// Reads the page's `part`th part, for a heading picked before it was read, and says where it now starts.
+public typealias OutlineReach = @MainActor (_ part: Int) async -> Outline.Heading.ID?
 
 extension View {
     /// Marks a heading's place in its scroll view as `id`; `identified` when the view already carries that id (a row's).
@@ -102,9 +102,9 @@ private struct ScrolledOutline: ViewModifier {
     }
 
     private func pick(_ id: Outline.Heading.ID) {
-        guard let reach else { return select(id) }
+        guard let reach, let part = outline.headings.first(where: { $0.id == id })?.unread else { return select(id) }
         Task {
-            guard let ready = await reach(id) else { return }
+            guard let ready = await reach(part) else { return }
             // Rows just read are laid out first.
             await Task.yield()
             select(ready)

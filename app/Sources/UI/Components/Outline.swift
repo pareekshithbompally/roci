@@ -9,12 +9,15 @@ public struct Outline: Equatable, Sendable {
         public let title: String
         /// Other anchors that are read under it (a question's reply): with no heading on screen, it is the current one.
         public let body: [String]
+        /// Its place among the page's parts when it isn't read yet; the page reads it before going there.
+        public let unread: Int?
 
-        public init(id: String, level: Int, title: String, body: [String] = []) {
+        public init(id: String, level: Int, title: String, body: [String] = [], unread: Int? = nil) {
             self.id = id
             self.level = level
             self.title = title
             self.body = body
+            self.unread = unread
         }
     }
 

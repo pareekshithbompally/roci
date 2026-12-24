@@ -331,8 +331,9 @@ public struct MeetingView: View {
         let canPlay = model.playback.duration > 0
         return ScrollViewReader { proxy in
             DestinationPage(
-                paging: model.turnPaging, outline: MeetingSection.outline(detail.summary, turns: model.turns),
-                reach: reach, place: model.place
+                paging: model.turnPaging,
+                outline: MeetingSection.outline(detail.summary, turns: model.turns, hasMore: model.turnPaging.hasMore),
+                reach: { await model.readChapter($0).map(MeetingSection.turn) }, place: model.place
             ) {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     summarySections(detail, canPlay: canPlay)
@@ -373,12 +374,6 @@ public struct MeetingView: View {
                 }
             }
         }
-    }
-
-    /// A heading of the outline ready to scroll to: a chapter not read yet has its turns read first.
-    private func reach(_ heading: String) async -> String? {
-        guard let chapter = MeetingSection.unreadChapter(heading) else { return heading }
-        return await model.readChapter(chapter).map(MeetingSection.turn)
     }
 
     /// The summary (or its placeholders while Rust writes it) and the chapters.
