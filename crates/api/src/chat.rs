@@ -33,6 +33,7 @@ use roci_ai::tools::chart::ChartTool;
 use roci_ai::tools::held::HeldTool;
 use roci_ai::tools::image::{DrawnImage, ImageGenerator, ImageTool};
 use roci_ai::tools::memory::{MemoryTool, list_memory_lines};
+use roci_ai::tools::people::PeopleTool;
 use roci_ai::tools::routine::RoutineTool;
 use roci_ai::tools::settings::SettingsTool;
 use roci_ai::tools::skill::SkillTool;
@@ -40,6 +41,7 @@ use roci_ai::tools::todo::TodoTool;
 use roci_ai::tools::{
     AgentTool, Approval, ToolContext, ToolData, ToolRegistry, ToolResult, ToolResultMeta, build_lookup_registry,
 };
+use roci_core::knowledge::get_self_profile;
 use roci_core::meetings::MeetingId;
 use roci_core::memories::get_memory_graph;
 use roci_core::models::registry::SettingValues;
@@ -399,6 +401,7 @@ impl Backend {
             )
             .await?;
         let meetings = self.store().read_blocking(count_items).await?.meetings;
+        let profile = self.store().read_blocking(get_self_profile).await?;
         let skills = self.list_skill_lines().await?;
         let system_prompt = make_chat_system_prompt(&ChatPromptOptions {
             tools: &toolset,
@@ -406,7 +409,7 @@ impl Backend {
             has_meetings: meetings > 0,
             time_context: &format_chat_time_context(&TimeZone::system()),
             skills: &skills,
-            personalization: Some(&make_prompt_personalization(&saved, memories)),
+            personalization: Some(&make_prompt_personalization(&saved, profile, memories)),
             app_name: &self.inner.app_name,
             ending: model.ending,
             is_run: run.is_some(),
@@ -1190,6 +1193,11 @@ impl Backend {
         if choices.meetings {
             tools = build_lookup_registry(&data)?;
             toolset.meetings = true;
+            // A run only looks people up: nobody asked it to change their cards.
+            if pick.granted.is_none() {
+                tools.register_tool(Arc::new(PeopleTool::new(data.clone())))?;
+                toolset.people = true;
+            }
         }
         if choices.todos {
             tools.register_tool(Arc::new(TodoTool::new(data.clone())))?;
@@ -1757,11 +1765,10 @@ mod tests {
     async fn what_is_set_is_what_the_model_is_sent() {
         use crate::personalization::PersonalizationChange as C;
         use roci_ai::prompts::personalization::{ResponseFormat, ResponseLength, ResponseTone};
+        use roci_core::knowledge::{EntityEdit, EntityProfile};
         let dir = tempfile::tempdir().unwrap();
         let backend = crate::testing::start_test_backend(dir.path()).await;
         for change in [
-            C::SetName("Ana".into()),
-            C::SetAbout("Runs payments.".into()),
             C::SetLength(ResponseLength::Brief),
             C::SetTone(ResponseTone::Formal),
             C::SetFormat(ResponseFormat::Prose),
@@ -1774,6 +1781,18 @@ mod tests {
         ] {
             assert_eq!(backend.update_personalization(change).await.unwrap(), None);
         }
+        let card = EntityEdit {
+            id: None,
+            entity_type: "person".into(),
+            profile: EntityProfile {
+                name: "Ana".into(),
+                about: Some("Runs payments.".into()),
+                ..EntityProfile::default()
+            },
+            is_self: true,
+            combine: false,
+        };
+        backend.save_entity(card).await.unwrap();
         let mock = MockCompletionModel::from_stream_turns([vec![
             MockStreamEvent::text("Hello."),
             MockStreamEvent::final_response_with_total_tokens(1),

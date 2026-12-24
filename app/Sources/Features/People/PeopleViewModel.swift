@@ -61,12 +61,16 @@ public final class PeopleViewModel {
     // MARK: The list
 
     private var shown: [EntityCard] { found.items }
-    /// The ones Rust calls prominent, a group for each kind there is; then everyone else.
-    var main: [(kind: PeopleShow, cards: [EntityCard])] {
-        let byKind = Dictionary(grouping: shown.filter(\.prominent), by: \.entity.entityType)
-        return PeopleShow.allCases.compactMap { kind in byKind[kind.rawValue].map { (kind, $0) } }
+    /// The user, then the ones Rust calls prominent, a group for each kind there is; then everyone else.
+    var main: [(title: String, count: Int?, cards: [EntityCard])] {
+        let byKind = Dictionary(grouping: shown.filter { $0.prominent && !$0.isSelf }, by: \.entity.entityType)
+        let you = shown.filter(\.isSelf)
+        return (you.isEmpty ? [] : [(PeopleCopy.you, nil, you)])
+            + PeopleShow.allCases.compactMap { kind in
+                byKind[kind.rawValue].map { (PeopleCopy.show(kind), $0.count, $0) }
+            }
     }
-    var others: [EntityCard] { shown.filter { !$0.prominent } }
+    var others: [EntityCard] { shown.filter { !$0.prominent && !$0.isSelf } }
     /// "14 main · 30 in all", or that only the most discussed are listed.
     var count: String {
         shown.count < Self.listLimit

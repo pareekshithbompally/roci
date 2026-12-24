@@ -63,31 +63,10 @@ struct PromptsView: View {
     let model: PersonalizationViewModel
     @State private var editing: PromptTemplate?
     @State private var showingPrompt = false
-    @State private var choosingSelf = false
 
     var body: some View {
         let s = model.settings
         SettingsPage(String(localized: "Prompts"), failure: model.saving.failure) {
-            SettingsSection(
-                String(localized: "About You"), footer: String(localized: "Roci uses this in chat and summaries.")
-            ) {
-                SettingsRow(String(localized: "Name")) {
-                    CommitField(String(localized: "What Roci calls you"), text: s.name, style: .plain) { name in
-                        Task { await model.change(.setName(name)) }
-                    }
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: Layout.settingsField)
-                }
-                SettingsTextRow(
-                    String(localized: "Your Work"),
-                    placeholder: String(localized: "Your role, your team, what you work on"), text: s.about
-                ) { about in Task { await model.change(.setAbout(about)) } }
-                SettingsRow(PeopleCopy.youInMeetings, detail: PeopleCopy.youInMeetingsDetail) {
-                    SettingsValue(model.user?.name ?? PeopleCopy.notChosen)
-                    Button(PeopleCopy.chooseEllipsis) { choosingSelf = true }
-                        .accessibilityLabel(PeopleCopy.youInMeetings)
-                }
-            }
             SettingsSection(
                 String(localized: "Custom Instructions"),
                 footer: String(localized: "Roci follows these in every chat.")
@@ -126,14 +105,6 @@ struct PromptsView: View {
         }
         .sheet(item: $editing) { template in
             TemplateSheet(model: model, template: template) { editing = nil }
-        }
-        .sheet(isPresented: $choosingSelf) {
-            EntityPicker(
-                title: PeopleCopy.youInMeetings, kind: PeopleShow.person.rawValue, client: model.client
-            ) { person in
-                choosingSelf = false
-                if let person { Task { await model.setSelf(person) } }
-            }
         }
         .sheet(isPresented: $showingPrompt) {
             SystemPromptSheet(model: model) { showingPrompt = false }

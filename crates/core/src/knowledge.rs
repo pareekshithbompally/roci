@@ -7,6 +7,7 @@ mod meetings;
 mod names;
 mod overview;
 mod pages;
+mod profiles;
 mod user;
 mod view;
 
@@ -14,7 +15,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 pub use cards::{EntityCard, EntityLine, list_entity_cards};
-pub use entities::{EntityHit, MeetingRef, merge_entities};
+pub use entities::{EntityHit, MeetingRef};
 pub(crate) use entities::{delete_orphans, move_links};
 pub use meetings::{MeetingKnowledge, RelationRef};
 pub(crate) use meetings::{forget_meeting_knowledge, invite_people, record_meeting_knowledge};
@@ -26,6 +27,10 @@ pub use pages::{
     get_meeting_relations, get_self, get_todo_owner, list_meeting_entities, prepare_meeting,
 };
 pub(crate) use pages::{find_hit, list_known_names};
+pub(crate) use profiles::adopt_settings_profile;
+pub use profiles::{
+    EntityEdit, EntityProfile, MAX_ABOUT_CHARS, SavedEntity, find_known, get_self_profile, merge_entities, save_entity,
+};
 pub use user::{SelfQuestion, get_self_question};
 pub use view::{GraphEdge, GraphNode, GraphView, get_knowledge_graph};
 

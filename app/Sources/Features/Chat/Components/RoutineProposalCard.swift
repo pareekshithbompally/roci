@@ -56,7 +56,7 @@ struct RoutineProposalCard: View {
     }
 
     /// One of its facts, with what it was when an update changes it.
-    private func fact(_ label: String, _ value: (RoutineDraft) -> String) -> CardFact {
+    private func fact(_ label: String, _ value: (RoutineDraft) -> String) -> CardFact<Text> {
         let now = value(change.routine)
         guard proposal.action == .update, let before = change.original.map(value), before != now else {
             return CardFact(label, now)

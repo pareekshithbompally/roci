@@ -61,3 +61,7 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
 - The found tools' definitions go with the next request, so the result only names them: sending them in it as well paid
   for each twice, for the rest of the chat.
 - It ranks with the tools' shared `rank_by_words`, which leaves short words out: "an" matched nearly every tool.
+
+## Amendment, 2026-12-25: `roci_people` is loaded when needed
+
+- It changes a card of a person, organization or project, which few chats do. It follows the Meetings & Chats switch, and a routine's run never gets it.

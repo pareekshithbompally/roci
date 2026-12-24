@@ -48,12 +48,13 @@ mod tests {
     use super::chat::make_answer_style_lines;
     use super::personalization::{
         MemoryLine, PromptTemplateId, PromptTemplates, ResponseFormat, ResponseLength, ResponsePreferences,
-        ResponseTone, UserProfile,
+        ResponseTone,
     };
     use super::transcription::Participant;
     use super::*;
     use crate::structured::analysis::{TranscriptionRequestOptions, make_transcription_request};
     use jiff::tz::TimeZone;
+    use roci_core::knowledge::EntityProfile;
     use roci_core::models::registry::spine::Modality;
     use serde_json::Value;
 
@@ -98,9 +99,10 @@ mod tests {
     fn full() -> PromptPersonalization {
         PromptPersonalization {
             terms: vec!["Acme".into(), "Priya Raman".into(), "Q3 Launch".into()],
-            profile: Some(UserProfile {
-                name: Some("  Pari ".into()),
+            profile: Some(EntityProfile {
+                name: "Noor".into(),
                 about: Some("Runs patient programs.".into()),
+                ..EntityProfile::default()
             }),
             responses: Some(ResponsePreferences {
                 length: Some(ResponseLength::Detailed),
@@ -133,6 +135,7 @@ mod tests {
             views: true,
             artifacts: false,
             apps: vec!["Linear".into(), "Exa".into()],
+            people: true,
             memory: true,
             todos: true,
             notes: true,

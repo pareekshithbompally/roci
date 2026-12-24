@@ -2,8 +2,6 @@ import Foundation
 
 /// Settings › Personalization as Rust reads it.
 public struct Personalization: Sendable, Hashable {
-    public var name = ""
-    public var about = ""
     public var length: ResponseLength = .balanced
     public var tone: ResponseTone = .default
     public var format: ResponseFormat = .auto
@@ -91,8 +89,6 @@ public struct VocabularyTerm: Sendable, Hashable, Identifiable {
 
 /// One change to Personalization.
 public enum PersonalizationChange: Sendable, Hashable {
-    case setName(String)
-    case setAbout(String)
     case setLength(ResponseLength)
     case setTone(ResponseTone)
     case setFormat(ResponseFormat)

@@ -975,6 +975,7 @@ public final class MockClient: BackendClient {
                     ?? (detail.belongsTo ?? detail.relations.first).map(EntityCard.Line.relation)
                 return EntityCard(
                     entity: found.entity, prominent: found.prominent, isSelf: found.id == state.selfId,
+                    role: detail.profile.role, organization: detail.profile.organization,
                     lastMeeting: detail.meetings.first, line: line, openTodos: todos.count,
                     lateTodos: todos.count { $0.section == .overdue })
             }
@@ -1036,6 +1037,35 @@ public final class MockClient: BackendClient {
         try enter()
         _ = store.withLock { $0.entities.removeValue(forKey: other) }
         send(.entitiesChanged)
+    }
+
+    public func saveEntity(_ edit: EntityEdit) async throws -> SavedEntity {
+        try enter()
+        let saved: SavedEntity = store.withLock { state in
+            let own = edit.id ?? (edit.isSelf ? state.selfId : nil)
+            let names = Set(([edit.profile.name] + edit.profile.otherNames).map { $0.lowercased() })
+            let same = state.entities.values.map(\.entity).filter {
+                $0.id != own && $0.entityType == edit.entityType && names.contains($0.name.lowercased())
+            }
+            guard same.isEmpty || edit.combine else { return .known(same) }
+            let id = own ?? same.first?.id ?? UUID().uuidString
+            for other in same where other.id != id { state.entities.removeValue(forKey: other.id) }
+            let entity = Entity(
+                id: id, name: edit.profile.name, entityType: edit.entityType,
+                meetings: state.entities[id]?.entity.meetings ?? 0)
+            var detail =
+                state.entities[id]
+                ?? EntityDetail(
+                    entity: entity, profile: edit.profile, facts: [], factCount: 0, openTodos: [], openTodoCount: 0,
+                    yourTodos: [], yourTodoCount: 0, lastMeeting: nil, belongsTo: nil, relations: [], relationCount: 0,
+                    meetings: [])
+            (detail.entity, detail.profile) = (entity, edit.profile)
+            state.entities[id] = detail
+            if edit.isSelf { state.selfId = id }
+            return .saved(id: id)
+        }
+        send(.entitiesChanged)
+        return saved
     }
 
     public func getSelf() async throws -> Entity? {
@@ -1621,8 +1651,6 @@ public final class MockClient: BackendClient {
         return store.withLock { state in
             if let problem = state.personalizationProblem { return problem }
             switch change {
-            case .setName(let v): state.personalization.name = v
-            case .setAbout(let v): state.personalization.about = v
             case .setLength(let v): state.personalization.length = v
             case .setTone(let v): state.personalization.tone = v
             case .setFormat(let v): state.personalization.format = v

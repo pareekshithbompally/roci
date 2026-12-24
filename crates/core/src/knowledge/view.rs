@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::entities::list_meetings_by_id;
 use super::graph::{query_ids, query_rows, run_algorithm};
-use super::pages::match_known;
+use super::pages::known_entity;
 use crate::Result;
 use crate::memories::is_memory_on;
 
@@ -60,8 +60,8 @@ fn list_drawable(conn: &Connection) -> Result<Vec<Drawn>> {
     let mut nodes: Vec<Drawn> = query_rows(
         conn,
         &format!(
-            "{} WHERE e.kind IS NOT NULL RETURN DISTINCT e.id AS id, e.name AS label, e.kind AS kind",
-            match_known(memory_on)
+            "MATCH (e) WHERE {} RETURN DISTINCT e.id AS id, e.name AS label, e.kind AS kind",
+            known_entity(memory_on)
         ),
         json!({}),
     )?;

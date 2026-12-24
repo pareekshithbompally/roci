@@ -1,15 +1,15 @@
 use rusqlite::{Connection, OptionalExtension};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::knowledge::graph::{query_rows, run_cypher};
-use crate::knowledge::{EntityId, EntityRef, PROJECT, move_links, resolve_entity};
+use crate::knowledge::{EntityId, EntityRef, PROJECT, adopt_settings_profile, move_links, resolve_entity};
 use crate::meetings::due::normalize_due;
 use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 33;
+pub const SCHEMA_VERSION: u32 = 34;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +47,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v32 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v33 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=32 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=33 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -184,7 +184,57 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 31 {
         upgrade_to_v32(conn)?;
     }
-    upgrade_to_v33(conn)
+    if version <= 32 {
+        upgrade_to_v33(conn)?;
+    }
+    upgrade_to_v34(conn)
+}
+
+/// v33 → v34: other names keep how they were written, and who the user is moves from Settings to their own card.
+fn upgrade_to_v34(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    if !has_column(&tx, "entity_names", "name")? {
+        tx.execute_batch("ALTER TABLE entity_names ADD COLUMN name TEXT;")?;
+    }
+    move_settings_profile(&tx)?;
+    write_schema_version(&tx, 34)?;
+    tx.commit()?;
+    tracing::info!("Schema v33→v34 (cards the user fills in)");
+    Ok(())
+}
+
+/// Moves `personalization.profile` onto the user's card; settings that can't be read stay as they are.
+fn move_settings_profile(conn: &Connection) -> Result<()> {
+    let Some(mut personalization) = read_personalization_fields(conn)? else {
+        return Ok(());
+    };
+    let Some(profile) = personalization.remove("profile") else {
+        return Ok(());
+    };
+    let text = |key: &str| profile.get(key).and_then(Value::as_str).unwrap_or_default();
+    let (name, about) = (text("name"), text("about"));
+    if !name.trim().is_empty() || !about.trim().is_empty() {
+        adopt_settings_profile(conn, name, about, crate::now_ms())?;
+    }
+    write_personalization_fields(conn, personalization)
+}
+
+/// The stored personalization's fields; none when unset or unreadable.
+fn read_personalization_fields(conn: &Connection) -> Result<Option<Map<String, Value>>> {
+    let stored: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = 'personalization'", [], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(stored.and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+fn write_personalization_fields(conn: &Connection, fields: Map<String, Value>) -> Result<()> {
+    conn.execute(
+        "UPDATE settings SET value = ?1 WHERE key = 'personalization'",
+        [Value::Object(fields).to_string()],
+    )?;
+    Ok(())
 }
 
 /// v32 → v33: routines and their runs, a run's chat, and the routines the app starts with.
@@ -221,12 +271,7 @@ fn upgrade_to_v32(conn: &Connection) -> Result<()> {
 
 /// Moves `personalization.savedPrompts` into `skills`; prompts that can't be read stay where they are.
 fn move_saved_prompts(conn: &Connection) -> Result<()> {
-    let stored: Option<String> = conn
-        .query_row("SELECT value FROM settings WHERE key = 'personalization'", [], |row| {
-            row.get(0)
-        })
-        .optional()?;
-    let Some(mut personalization) = stored.and_then(|text| serde_json::from_str::<Value>(&text).ok()) else {
+    let Some(mut personalization) = read_personalization_fields(conn)? else {
         return Ok(());
     };
     let Some(prompts) = personalization.get("savedPrompts") else {
@@ -250,14 +295,8 @@ fn move_saved_prompts(conn: &Connection) -> Result<()> {
             rusqlite::params![crate::new_id(), free, prompt, now],
         )?;
     }
-    if let Some(fields) = personalization.as_object_mut() {
-        fields.remove("savedPrompts");
-    }
-    conn.execute(
-        "UPDATE settings SET value = ?1 WHERE key = 'personalization'",
-        [personalization.to_string()],
-    )?;
-    Ok(())
+    personalization.remove("savedPrompts");
+    write_personalization_fields(conn, personalization)
 }
 
 /// Each saved prompt's name and text; None when any can't be read.
@@ -442,6 +481,7 @@ const CREATE_ENTITY_NAMES: &str = "
             kind      TEXT NOT NULL,
             name_key  TEXT NOT NULL,
             entity_id TEXT NOT NULL,
+            name      TEXT,
             PRIMARY KEY (kind, name_key)
         );
         CREATE INDEX IF NOT EXISTS idx_entity_names_entity ON entity_names(entity_id);
@@ -1686,6 +1726,40 @@ mod tests {
             })
             .unwrap();
         (skills, kept)
+    }
+
+    // The upgrade to v34 loses who the user said they are, or leaves them apart from the person meetings mention.
+    #[test]
+    fn a_v33_databases_profile_becomes_the_users_card() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            r#"ALTER TABLE entity_names DROP COLUMN name;
+               INSERT INTO settings (key, value, updated_at) VALUES
+                   ('personalization', '{"profile":{"name":"Noor","about":"Runs payments."},"customInstructions":"Be short."}', 1);
+               UPDATE meta SET value = '33' WHERE key = 'schema_version';"#,
+        )
+        .unwrap();
+        run_cypher(
+            &conn,
+            "CREATE (:Meeting {id: 'm'})-[:DISCUSSED {name: 'noor'}]->(:Person {id: 'p', key: 'noor', name: 'Noor', kind: 'person'})",
+            json!({}),
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        assert_eq!(crate::knowledge::get_self(&conn).unwrap().unwrap().id.as_str(), "p");
+        let card = crate::knowledge::get_self_profile(&conn).unwrap().unwrap();
+        assert_eq!(
+            (card.name.as_str(), card.about.as_deref()),
+            ("Noor", Some("Runs payments."))
+        );
+        let kept: String = conn
+            .query_row("SELECT value FROM settings WHERE key = 'personalization'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(kept, r#"{"customInstructions":"Be short."}"#);
     }
 
     // The upgrade to v32 loses a saved prompt, or what is beside it in personalization.

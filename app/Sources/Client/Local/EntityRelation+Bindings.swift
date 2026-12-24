@@ -9,7 +9,7 @@ extension EntityRelation {
             other: value.other,
             otherType: value.otherType,
             outgoing: value.outgoing,
-            meeting: MeetingRef(value.meeting)
+            meeting: value.meeting.map(MeetingRef.init)
         )
     }
 }

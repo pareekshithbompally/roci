@@ -18,7 +18,7 @@ const ACTIONS: [&str; 2] = ["create", "delete"];
 
 const FROM: &str = "the memories in your instructions";
 
-const DESCRIPTION: &str = "Suggest saving or forgetting one memory: only what the user asks you to remember, or a lasting fact about them or the people, organizations and projects in their work (facts about the user go here, not to another tool). Never one-off, secret, health or financial details; at most one per reply; never one already saved. `about` names someone else; `replaces` corrects a saved memory. The user approves it on a card: say you suggested it, never that it is saved.";
+const DESCRIPTION: &str = "Suggest saving or forgetting one memory: only what the user asks you to remember, or a lasting fact about them or the people, organizations and projects in their work (their name, emails, organization and role go to roci_people). Never one-off, secret, health or financial details; at most one per reply; never one already saved. `about` names someone else; `replaces` corrects a saved memory. The user approves it on a card: say you suggested it, never that it is saved.";
 
 /// What a memory change does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

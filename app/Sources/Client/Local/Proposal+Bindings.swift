@@ -17,6 +17,7 @@ extension Proposal {
             meetingTitle: value.meetingTitle,
             aboutName: value.aboutName,
             aboutKind: value.aboutKind,
+            entity: value.entity.map(EntityChange.init),
             event: value.event.map(EventDraft.init),
             settings: value.settings.map(SettingChange.init),
             skill: value.skill.map(SkillText.init),
@@ -63,6 +64,7 @@ extension Proposal.Kind {
         switch value {
         case .todo: self = .todo
         case .memory: self = .memory
+        case .entity: self = .entity
         case .event: self = .event
         case .settings: self = .settings
         case .skill: self = .skill

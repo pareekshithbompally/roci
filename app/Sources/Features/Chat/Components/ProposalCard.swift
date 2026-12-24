@@ -62,7 +62,7 @@ struct ProposalCard: View {
                     proposal: proposal, call: call, answer: answer, place: place,
                     onAnswer: { onAnswer($0, ProposalEdits()) })
             }
-        case .todo, .memory, .event, .skill: card
+        case .todo, .memory, .entity, .event, .skill: card
         }
     }
 
@@ -78,6 +78,7 @@ struct ProposalCard: View {
             if editing, isWaiting {
                 TextField("Text", text: $text, axis: .vertical).textFieldStyle(.roundedBorder)
             }
+            if let change = proposal.entity { EntityChangeFacts(change: change) }
             if let skill = proposal.skill, proposal.action != .delete {
                 Text(skill.description).font(Typography.callout).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -94,13 +95,14 @@ struct ProposalCard: View {
         if proposal.kind == .skill {
             Button(String(localized: "Show Instructions")) { isReading = true }
             Spacer()
-        } else if proposal.action != .delete {
+        } else if proposal.action != .delete, proposal.kind != .entity {
             Button(editing ? "Done Editing" : "Edit") {
                 if !editing { text = proposal.text }
                 editing.toggle()
             }
             Spacer()
         }
+        if proposal.kind == .entity { Spacer() }
         Button(SharedCopy.notNow) { onAnswer(false, ProposalEdits()) }
         Button(words.confirm) { onAnswer(true, ProposalEdits(text: editing && text != proposal.text ? text : nil)) }
             .buttonStyle(.borderedProminent)
@@ -110,6 +112,7 @@ struct ProposalCard: View {
         switch proposal.kind {
         case .todo: .symbol("checklist")
         case .memory: .symbol("brain")
+        case .entity: .symbol(SessionSymbol.of(entityType: proposal.entity?.entityType ?? ""))
         case .event: apps.glyph(.calendar)
         case .skill: .symbol(SkillsCopy.symbol)
         // Each has a card of its own.
@@ -126,6 +129,9 @@ struct ProposalCard: View {
         guard proposal.decision == .committed else { return nil }
         switch (proposal.kind, proposal.action) {
         case (.event, _): return { openDestination(.agenda(.calendar)) }
+        case (.entity, _):
+            guard let id = proposal.entity?.id else { return nil }
+            return { openDestination(.entity(id: id)) }
         case (.todo, .create), (.todo, .update): return { openDestination(.agenda(.todos)) }
         case (.skill, .create), (.skill, .update): return { openSettings(.personalization) }
         default: return nil
@@ -146,6 +152,12 @@ struct ProposalCard: View {
             (String(localized: "Forget"), String(localized: "Forgotten"), String(localized: "Kept"))
         case (.memory, _):
             (String(localized: "Remember"), String(localized: "Remembered"), String(localized: "Not remembered"))
+        case (.entity, .create):
+            (String(localized: "Add Card"), String(localized: "Added to People"), String(localized: "Not added"))
+        case (.entity, _) where proposal.entity?.combined != nil:
+            (String(localized: "Combine"), String(localized: "Combined"), String(localized: "Not combined"))
+        case (.entity, _):
+            (String(localized: "Change Card"), String(localized: "Changed"), String(localized: "Not changed"))
         case (.skill, .delete):
             (String(localized: "Delete Skill"), String(localized: "Deleted"), String(localized: "Not deleted"))
         case (.skill, .update):
@@ -244,6 +256,11 @@ extension Proposal {
                 Proposal(
                     kind: .todo, action: .update, text: "Email Sam", owner: "Sam", cleared: [.dueDate, .reminderAt]),
                 Proposal(kind: .memory, action: .create, text: "Ana leads pricing", aboutName: "Ana"),
+                Proposal(
+                    kind: .entity, action: .update, text: "Sam Rivera",
+                    entity: EntityChange(
+                        id: "sam", entityType: "person", profile: EntityProfile(name: "Sam Rivera", role: "Engineer"),
+                        original: EntityProfile(name: "Sam Rivera"))),
                 Proposal(
                     kind: .skill, action: .create, text: "Customer Digest",
                     skill: SkillText(

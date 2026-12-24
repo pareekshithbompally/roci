@@ -4,8 +4,6 @@ import Foundation
 extension Personalization {
     init(_ v: Bindings.Personalization) {
         self.init()
-        name = v.name
-        about = v.about
         length = ResponseLength(v.length)
         tone = ResponseTone(v.tone)
         format = ResponseFormat(v.format)
@@ -261,8 +259,6 @@ extension TuningChange {
 extension PersonalizationChange {
     var bindings: Bindings.PersonalizationChange {
         switch self {
-        case .setName(let v): .setName(name: v)
-        case .setAbout(let v): .setAbout(about: v)
         case .setLength(let v): .setLength(length: v.bindings)
         case .setTone(let v): .setTone(tone: v.bindings)
         case .setFormat(let v): .setFormat(format: v.bindings)

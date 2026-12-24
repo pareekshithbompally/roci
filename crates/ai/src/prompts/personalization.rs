@@ -1,21 +1,15 @@
 //! Settings › Personalization as prompts state it.
 
+use roci_core::knowledge::EntityProfile;
 use serde::{Deserialize, Serialize};
 
 use super::join_present;
+use crate::tools::knowledge::read::format_card;
 
 /// The most of the vocabulary a prompt states, in characters.
 const VOCABULARY_PROMPT_CHARS: usize = 1000;
 /// The most of the saved memories a chat's system prompt states, in characters; the rest are found with roci_knowledge.
 const MEMORY_PROMPT_CHARS: usize = 2000;
-
-/// Who the user is, as prompts introduce them.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct UserProfile {
-    pub name: Option<String>,
-    pub about: Option<String>,
-}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -96,7 +90,7 @@ pub struct MemoryLine {
 pub struct PromptPersonalization {
     /// The custom vocabulary's terms, in priority order.
     pub terms: Vec<String>,
-    pub profile: Option<UserProfile>,
+    pub profile: Option<EntityProfile>,
     pub responses: Option<ResponsePreferences>,
     pub custom_instructions: Option<String>,
     pub templates: Option<PromptTemplates>,
@@ -179,17 +173,15 @@ fn trimmed(text: Option<&String>) -> Option<&str> {
     text.map(|t| t.trim()).filter(|t| !t.is_empty())
 }
 
-fn make_profile_section(profile: Option<&UserProfile>) -> Option<String> {
-    let profile = profile.cloned().unwrap_or_default();
-    let lines = join_present(
-        [
-            trimmed(profile.name.as_ref())
-                .map(|name| format!("- Name: {name}. In a meeting transcript, \"You\" is them.")),
-            trimmed(profile.about.as_ref()).map(|about| format!("- About them: {about}")),
-        ],
-        "\n",
-    );
-    (!lines.is_empty()).then(|| format!("## About the user\n\n{lines}"))
+/// The user's own card.
+fn make_profile_section(profile: Option<&EntityProfile>) -> Option<String> {
+    let profile = profile?;
+    let card = format_card(profile);
+    Some(format!(
+        "## About the user\n\nName: {}. In a meeting transcript, \"You\" is them.{}{card}",
+        profile.name.trim(),
+        if card.is_empty() { "" } else { "\n" }
+    ))
 }
 
 fn make_instructions_section(text: Option<&String>) -> Option<String> {

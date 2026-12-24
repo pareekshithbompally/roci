@@ -6,6 +6,7 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::memory::MemoryAction;
+use roci_ai::tools::people::EntityAction;
 use roci_ai::tools::routine as ai_routine;
 use roci_ai::tools::settings as ai_settings;
 use roci_ai::tools::skill as ai_skill;
@@ -13,8 +14,8 @@ use roci_ai::tools::todo::TodoAction;
 use roci_core::events as core_events;
 
 use super::{
-    ChatMessageView, EventDraft, McpApprovalRequest, RoutineDraft, SentReference, SettingKey, ToolActivity,
-    ToolArgument, ToolCallPart, convert_all,
+    ChatMessageView, EntityProfile, EventDraft, McpApprovalRequest, RoutineDraft, SentReference, SettingKey,
+    ToolActivity, ToolArgument, ToolCallPart, convert_all,
 };
 use crate::ApiError;
 
@@ -276,6 +277,8 @@ impl From<ai_agent::TokenUsage> for TokenUsage {
 pub enum ProposalKind {
     Todo,
     Memory,
+    /// The card of a person, organization or project.
+    Entity,
     Event,
     Settings,
     Skill,
@@ -438,6 +441,20 @@ impl From<ai_tools::todo::TodoField> for TodoField {
     }
 }
 
+/// A card as a proposal leaves it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EntityChange {
+    /// Its page; none for one not there yet.
+    pub id: Option<String>,
+    pub entity_type: String,
+    pub profile: EntityProfile,
+    /// The card before an update.
+    pub original: Option<EntityProfile>,
+    pub is_self: bool,
+    /// The one combined into it.
+    pub combined: Option<String>,
+}
+
 /// A write a chat tool proposed and what became of it, flat for its card.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProposedWrite {
@@ -458,6 +475,8 @@ pub struct ProposedWrite {
     pub about_name: Option<String>,
     /// A memory's subject: its kind (`person`, `project`, …).
     pub about_kind: Option<String>,
+    /// The card it changes (its name is `text`).
+    pub entity: Option<EntityChange>,
     /// The calendar event as it will be (its title is `text`).
     pub event: Option<EventDraft>,
     /// The settings it changes.
@@ -489,6 +508,7 @@ impl ProposedWrite {
             meeting_title: None,
             about_name: None,
             about_kind: None,
+            entity: None,
             event: None,
             settings: Vec::new(),
             skill: None,
@@ -537,6 +557,24 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                     about_name,
                     about_kind,
                     ..Self::new(ProposalKind::Memory, action, decision, change.text)
+                }
+            }
+            ai_tools::Proposal::Entity(change) => {
+                let action = match change.action {
+                    EntityAction::Create => ProposalAction::Create,
+                    EntityAction::Update | EntityAction::Combine => ProposalAction::Update,
+                };
+                let name = change.edit.profile.name.clone();
+                Self {
+                    entity: Some(EntityChange {
+                        id: change.edit.id.map(|id| id.0),
+                        entity_type: change.edit.entity_type,
+                        profile: change.edit.profile.into(),
+                        original: change.original.map(Into::into),
+                        is_self: change.edit.is_self,
+                        combined: change.other.map(|other| other.name),
+                    }),
+                    ..Self::new(ProposalKind::Entity, action, decision, name)
                 }
             }
             ai_tools::Proposal::Event(draft) => {

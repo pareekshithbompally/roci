@@ -35,6 +35,8 @@ pub struct ChatToolset {
     pub artifacts: bool,
     /// Connected apps (MCP servers) whose tools are sent, by name (loaded on demand).
     pub apps: Vec<String>,
+    /// roci_people.
+    pub people: bool,
     /// roci_memory, while Memory is on.
     pub memory: bool,
     /// apple_notes and apple_calendar.
@@ -57,6 +59,7 @@ pub const NO_TOOLS: ChatToolset = ChatToolset {
     views: false,
     artifacts: false,
     apps: Vec::new(),
+    people: false,
     memory: false,
     notes: false,
     calendar: false,
@@ -134,6 +137,7 @@ fn list_words(modalities: &[Modality]) -> Vec<&'static str> {
 fn list_deferred_tools(tools: &ChatToolset) -> Vec<&str> {
     [
         tools.settings.then_some("the app's settings"),
+        tools.people.then_some("cards of people, organizations and projects"),
         tools.routines.then_some("the user's routines"),
         tools.image.then_some("images"),
         tools.audio.then_some("audio"),

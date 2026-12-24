@@ -5,7 +5,7 @@ extension EntityDetail {
     init(_ value: Bindings.EntityDetail) {
         self.init(
             entity: Entity(value.entity),
-            otherNames: value.otherNames,
+            profile: EntityProfile(value.profile),
             facts: value.facts,
             factCount: Int(value.factCount),
             openTodos: value.openTodos.map(TodoItem.init),

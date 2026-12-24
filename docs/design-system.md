@@ -132,7 +132,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SettingsTextRow`, `CommitField` | Words the user writes sit on the card itself, full width, growing as typed (`.plain`); keys and addresses keep a box (`.bordered`). Both save on Return, on leaving the field and on leaving the page |
 | `ListPage`, `TileGrid` | A list's or a grid's body (`placeholder: .tiles`), a screen's or an item page's tab (`width: .reading`): rows or a `TileGrid` in `PageGroup`s in the page's column; loading, failure, and empty or no match as `EmptyState` centred. Its count, filters and search are its surface's (`pageSurface`) |
 | `ItemRow` (`RowLayout`, `RowFact`, `RowSymbol`) | **The one row of every page**: a 20 glyph (a grey line symbol, a file icon, a tick or a play button), title, context, one fact, when. From 720 one line, 32 high: the title two thirds of the room it shares with its context (half on Routines), the fact 148, when 136 and trailing. Narrower, two lines, 44 high: when ends the first (the fact, if there is no when), the fact the second. The ⓘ stands right before when, so rows end on one edge. A part it lacks leaves its room to the one before; the rest stay in line. The fact is words, or a `StatusBadge` only for a state that needs seeing (running, waiting, wrong, off), never for On or Ready. Its glyph and its end sit on the page's edges; its ground reaches 10 past them. No column titles |
-| `SplitColumns` | Two columns of a wide page (the Overview, a person, a routine): what matters now, five eighths, beside what can wait; under 840, or with one side empty, one under the other |
+| `SplitColumns` | Two columns of a wide page (the Overview): what matters now, five eighths, beside what can wait; under 840, or with one side empty, one under the other |
 | `PageBanner` (`PageSurface.banner`) | Heads an item page (a person, a routine, a meeting): a 72 glass `NameBadge`, the name in `title1`, one line, and the faces it is with. Its colours (`Palette.banner`, a still `MeshGradient`) run to the window's edges behind the toolbar and fade into the page. Scrolling (`Layout.bannerTravel`) fades them out, then the name moves to the toolbar. The page has no subtitle. Lists, chats, documents, images, artifacts and Settings have none |
 | `NameBadge` | Who or what it is about: a person's initials in a circle, anything else's symbol in a square. 24 in a row, 32 on a card, 72 on a banner; grey, glass on a banner |
 | `ItemCard`, `CardGrid` | A person or thing as a card (People): badge, name and when; the one thing to know, two lines kept so cards stand level; its counts, late ones in red. As many of at least 260 as fit, 12 apart |
@@ -144,7 +144,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one action as `.action(.primary)` and optionally a second as `.action(.secondary)` (Keep and Stop) (so its ground shows on the tint); its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
 | `SectionHeading` | The one heading, over a group of rows (`PageGroup`) or a section (`PageSection`): the title in `section` type, primary, then its count in `figure`, secondary. No symbol, no capitals, never coloured |
 | `pageColumn()` | Centres content in the page column (680, or a width given; `DestinationPage` uses it) with the page's gutter: every part of an item page, its bars' controls too. It hands what is inside the page's room (the page inside its gutter, up to the wide column, 1040); `pageOutset(wanting:)` lets a block draw that wide, centred on the column, the column keeping its width |
-| `CardFact` | A labelled value in a card: the label in a column (`Layout.cardLabel`), the value beside it, whole. A routine's page and the cards for a drafted routine and a held call |
+| `CardFact` | A labelled value in a card: the label in a column (`Layout.cardLabel`), the value beside it, whole: text, a field or tokens. A person's and a routine's page, and the cards for a drafted routine, a changed card and a held call |
+| `TokenListField` | Several short texts (other names, emails) typed as macOS's own tokens, `NSTokenField`, without their colour; a comma or Return ends one; read, they are plain words |
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
 | `ActionCard` | One thing the app did or asks to do in a chat, on a `ContentCard`: the app's own icon (24), its title, one line (how it went, then facts), Open on that line, rows under it, and at most two main choices, which go once one worked. To-dos, memories, notes and events all use it |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
@@ -259,20 +260,24 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     ran last first; ＋ opens the form in the side pane, ⋯ pauses them all. A routine is a sections page. A
     result is the chat view, with Stop while it runs and `RunNotice` over the composer when it failed.
   - **Sections pages** (a person, a routine, the Overview, a meeting's Summary): `PageSection` per section (heading and
-    count, flush rows, then a link to all or a note), hidden when empty; all but the Summary stand in two columns
-    (`SplitColumns`); rows that open a page are `DestinationLink`s.
-    - **A person:** what they owe you, what you owe them and the meetings; beside them Remembered and Connections. An
-      organization or a project has one Open To-dos. With none of these: Nothing Open, and Ask.
-    - **A routine:** its newest run on a card (Needs You in its place when something stops it or that run failed), then
-      Earlier Runs; beside them What It Does (what it was asked, else its skill's description) and Set Up. Before
-      its first run: No Runs Yet, when the first is, and Run Now.
+    count, flush rows, then a link to all or a note), hidden when empty, in one column
+    (the Overview stands in two, `SplitColumns`). Each reads: what it is, its details, its activity. Rows that open a page are `DestinationLink`s.
+    - **A person:** their card (`ProfileCard`), what they owe you, what you owe them, the meetings, Connections and
+      Remembered. An organization or a project has one Open To-dos; your own page says Your To-dos. With no to-dos or
+      meetings, one quiet line.
+    - **The card:** every person, organization and project has one, and so do you. Edit turns its rows into fields in
+      place, with Cancel (Esc) and Done (⌘Return) in the toolbar; what is blank isn't shown. A name someone else goes
+      by asks whether they are the same. Your own is also the first row of Settings (`SelfCardView`) and first in People.
+    - **A routine:** What It Does (what it was asked, else its skill's description), Set Up on a card, then Runs with the
+      newest on a card of its own at the top. What stops it, or a failed run, is a notice under the banner. Before its
+      first run, Runs has one quiet line: when the first is.
   - **Which person is you:** `SelfQuestionNotice` asks over People and the Overview, with Rust's guess, until
-    answered or put off (Not Now); Settings can always say.
+    answered or put off (Not Now); your card in Settings can always say.
     This Week's rows name their day. A screen that changes on its own (an offer opening, a
     meeting ending) reads again at Rust's `next_change_at` through one `NextDeadline`; the day turning is a calendar
     change event.
   - **Column:** centred, `Layout.sectionGap` (24) from the edges. The sidebar's screens take `Layout.pageWideColumn`
-    (1040), 16 below the toolbar, as a person and a routine do; pages that are read take `Layout.pageColumn` (680, the chat's). The Calendar and the People
+    (1040), 16 below the toolbar; a person, a routine and pages that are read take `Layout.pageColumn` (680, the chat's). The Calendar and the People
     graph fill the page. No screen sets its own width.
   - **No third column.** The window is sidebar + one page. A list item shows its details in its popover or
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.

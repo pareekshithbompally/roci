@@ -141,6 +141,8 @@ public protocol BackendClient: AnyObject, Sendable {
     /// The Agenda's Overview: today and the week ahead.
     func getOverview() async throws -> Overview
     /// Makes `other` the same entity as `keep`; it can't be undone.
+    /// Saves a card, or says who else goes by one of its names.
+    func saveEntity(_ edit: EntityEdit) async throws -> SavedEntity
     func mergeEntities(keep: String, other: String) async throws
     /// The person the user said they are; nil until they say.
     func getSelf() async throws -> Entity?

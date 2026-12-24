@@ -3,13 +3,14 @@ import Foundation
 import Observation
 import UI
 
-/// One person, organization or project's page: what is known about it, read again as that changes.
+/// One person, organization or project's page, or the user's own card: what is known about it, read again as that changes.
 @Observable @MainActor
 public final class EntityViewModel {
     /// Meetings shown before Show All.
     static let meetingPreview = 5
 
-    public let id: String
+    /// Nil: the user's own, whoever that is.
+    public let id: String?
     private let client: any BackendClient
     /// Nil until it is read, or once nothing mentions it any more.
     public private(set) var detail: EntityDetail?
@@ -20,15 +21,17 @@ public final class EntityViewModel {
     public private(set) var isOpening = true
     /// Its to-dos' actions; the rows are the page's own.
     let todos: TodosViewModel
+    let editor: ProfileEditor
 
-    public init(client: any BackendClient, id: String) {
+    public init(client: any BackendClient, id: String?) {
         self.client = client
         self.id = id
         todos = TodosViewModel(client: client)
+        editor = ProfileEditor(client: client)
     }
 
     /// The entity this page shows: the one `id` was merged into, when it was.
-    private var currentId: String { detail?.entity.id ?? id }
+    private var currentId: String? { detail?.entity.id ?? id }
 
     public var title: String { detail?.entity.name ?? PeopleCopy.title }
 
@@ -44,11 +47,11 @@ public final class EntityViewModel {
 
     func reload() async {
         do {
-            async let detail = client.getEntity(id: id)
-            async let user = client.getSelf()
-            let read = try await (detail: detail, user: user)
-            self.detail = read.detail
-            isSelf = read.user != nil && read.user?.id == read.detail?.entity.id
+            let user = try await client.getSelf()
+            let shown = id ?? user?.id
+            detail = if let shown { try await client.getEntity(id: shown) } else { nil }
+            isSelf = user != nil && user?.id == detail?.entity.id
+            offerOwnCard()
             if failure == PeopleCopy.loadFailed { failure = nil }
         } catch {
             failure = PeopleCopy.loadFailed
@@ -56,13 +59,22 @@ public final class EntityViewModel {
         isOpening = false
     }
 
+    /// No card of their own yet: its fields stand ready, until they say who they are some other way.
+    private func offerOwnCard() {
+        guard id == nil else { return }
+        if detail == nil, !editor.isEditing { editor.beginOwn() }
+        if detail != nil, editor.isBlank { editor.cancel() }
+    }
+
     public func setSelf() async {
-        await attempt { try await self.client.setSelf(person: self.currentId) }
+        guard let person = currentId else { return }
+        await attempt { try await self.client.setSelf(person: person) }
     }
 
     /// Makes `other` the same as this one, for good.
     public func combine(_ other: Entity) async {
-        await attempt { try await self.client.mergeEntities(keep: self.currentId, other: other.id) }
+        guard let kept = currentId else { return }
+        await attempt { try await self.client.mergeEntities(keep: kept, other: other.id) }
     }
 
     private func attempt(_ work: () async throws -> Void) async {

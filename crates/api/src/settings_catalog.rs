@@ -244,8 +244,6 @@ impl Backend {
             })
         };
         let mut rows = vec![
-            text("name", "Your Name", view.name, C::SetName),
-            text("about_you", "About You", view.about, C::SetAbout),
             SettingRow::choice(
                 "reply_length",
                 "Reply Length",

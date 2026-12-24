@@ -18,7 +18,7 @@ public struct HeldCall: Sendable, Hashable {
 /// A to-do, memory, calendar, settings, skill or routine change a chat tool proposed, and what the person made of it.
 public struct Proposal: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
-        case todo, memory, event, settings, skill, routine
+        case todo, memory, entity, event, settings, skill, routine
         /// A call a routine's run held for the user; its tool's name is `text`.
         case call
     }
@@ -53,6 +53,8 @@ public struct Proposal: Sendable, Hashable {
     public var aboutName: String?
     /// A memory's subject: its kind (`person`, `project`, …).
     public var aboutKind: String?
+    /// The card it changes (its name is `text`).
+    public var entity: EntityChange?
     /// The calendar event as it will be (its title is `text`).
     public var event: EventDraft?
     /// The settings it changes.
@@ -79,6 +81,7 @@ public struct Proposal: Sendable, Hashable {
         meetingTitle: String? = nil,
         aboutName: String? = nil,
         aboutKind: String? = nil,
+        entity: EntityChange? = nil,
         event: EventDraft? = nil,
         settings: [SettingChange] = [],
         skill: SkillText? = nil,
@@ -100,6 +103,7 @@ public struct Proposal: Sendable, Hashable {
         self.meetingTitle = meetingTitle
         self.aboutName = aboutName
         self.aboutKind = aboutKind
+        self.entity = entity
         self.event = event
         self.settings = settings
         self.skill = skill

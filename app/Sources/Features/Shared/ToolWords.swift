@@ -19,6 +19,7 @@ enum ToolWords {
         "roci_knowledge": String(localized: "Meetings & Chats"),
         "roci_todo": String(localized: "To-dos"),
         "roci_memory": String(localized: "Memory"),
+        "roci_people": PeopleCopy.title,
         "roci_settings": String(localized: "Settings"),
         "roci_skill": SkillsCopy.title,
         "roci_routine": RoutinesCopy.title,

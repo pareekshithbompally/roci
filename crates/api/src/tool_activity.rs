@@ -7,6 +7,7 @@ use roci_ai::tools::artifact::ARTIFACT_TOOL;
 use roci_ai::tools::chart::CHART_TOOL;
 use roci_ai::tools::knowledge::KNOWLEDGE_TOOL;
 use roci_ai::tools::memory::MEMORY_TOOL;
+use roci_ai::tools::people::PEOPLE_TOOL;
 use roci_ai::tools::routine::ROUTINE_TOOL;
 use roci_ai::tools::settings::SETTINGS_TOOL;
 use roci_ai::tools::skill::SKILL_TOOL;
@@ -18,10 +19,11 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 9] = [
+const MODE_ARGUMENTS: [(&str, &str); 10] = [
     (ARTIFACT_TOOL, "action"),
     (TODO_TOOL, "action"),
     (MEMORY_TOOL, "action"),
+    (PEOPLE_TOOL, "action"),
     (CHART_TOOL, "kind"),
     (APPLE_NOTES_TOOL, "action"),
     (APPLE_CALENDAR_TOOL, "action"),
@@ -108,6 +110,7 @@ pub(crate) fn read_activity(
         // An update names no title: its result carries the artifact's. A read has none.
         ARTIFACT_TOOL => text("title").or_else(|| meta.and_then(|m| m.media.first()).map(|media| media.alt.clone())),
         ROUTINE_TOOL => text("routine").or_else(|| text("name")).or_else(|| text("query")),
+        PEOPLE_TOOL => text("name"),
         SKILL_TOOL => text("skill").or_else(|| text("name")).or_else(|| text("query")),
         _ => text("text").or_else(|| text("title")).or_else(|| text("query")),
     };

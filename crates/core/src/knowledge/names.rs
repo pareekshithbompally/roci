@@ -67,10 +67,12 @@ pub(super) fn find_self(conn: &Connection) -> Result<Option<EntityId>> {
     find_by_other_name(conn, PERSON, SELF_NAME)
 }
 
-/// The other names an entity goes by, as they are matched (that it is the user is no name).
+/// The other names an entity goes by, as they were written (that it is the user is no name).
 pub(super) fn list_other_names(conn: &Connection, id: &EntityId) -> Result<Vec<String>> {
     Ok(conn
-        .prepare("SELECT name_key FROM entity_names WHERE entity_id = ?1 AND name_key <> ?2 ORDER BY name_key")?
+        .prepare(
+            "SELECT COALESCE(name, name_key) FROM entity_names WHERE entity_id = ?1 AND name_key <> ?2 ORDER BY name_key",
+        )?
         .query_map([id.as_str(), SELF_NAME], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -94,8 +96,9 @@ pub(super) fn list_person_names(conn: &Connection) -> Result<Vec<NamedId>> {
 /// Makes `name` another name of the entity; it stops being anyone else's.
 pub(super) fn add_other_name(conn: &Connection, kind: &str, name: &str, id: &EntityId) -> Result<()> {
     conn.execute(
-        "INSERT OR REPLACE INTO entity_names (kind, name_key, entity_id) VALUES (?1, ?2, ?3)",
-        rusqlite::params![kind, normalize_name(name), id],
+        "INSERT INTO entity_names (kind, name_key, entity_id, name) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (kind, name_key) DO UPDATE SET entity_id = excluded.entity_id, name = COALESCE(name, excluded.name)",
+        rusqlite::params![kind, normalize_name(name), id, collapse_spaces(name)],
     )?;
     Ok(())
 }

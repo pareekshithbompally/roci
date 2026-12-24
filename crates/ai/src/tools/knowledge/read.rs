@@ -2,7 +2,7 @@
 
 use crate::prompts::attached::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
-use roci_core::knowledge::{EntityDetail, EntityId, get_entity};
+use roci_core::knowledge::{EntityDetail, EntityId, EntityProfile, get_entity};
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::{MeetingDetail, find_meeting};
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
@@ -373,6 +373,23 @@ pub fn format_chat(session: &ChatSessionResult) -> String {
     lines.join("\n")
 }
 
+/// A card's fields, one a line; those left blank aren't there.
+pub(crate) fn format_card(card: &EntityProfile) -> String {
+    let list = |label: &str, texts: &[String]| (!texts.is_empty()).then(|| format!("{label}: {}", texts.join(", ")));
+    let one = |label: &str, text: &Option<String>| text.as_ref().map(|text| format!("{label}: {text}"));
+    [
+        list("Also called", &card.other_names),
+        list("Email", &card.emails),
+        one("Organization", &card.organization),
+        one("Role", &card.role),
+        one("About", &card.about),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
 /// An entity as the model reads it: its open to-dos, what the user approved, its relations and its meetings.
 pub fn format_entity(detail: &EntityDetail) -> String {
     let entity = &detail.entity;
@@ -383,8 +400,9 @@ pub fn format_entity(detail: &EntityDetail) -> String {
         entity.meetings,
         entity.id.as_str()
     )];
-    if !detail.other_names.is_empty() {
-        sections.push(format!("Also called: {}", detail.other_names.join(", ")));
+    let card = format_card(&detail.profile);
+    if !card.is_empty() {
+        sections.push(card);
     }
     if !detail.open_todos.is_empty() {
         let todos: Vec<String> = detail.open_todos.iter().map(format_todo_line).collect();
@@ -412,7 +430,10 @@ pub fn format_entity(detail: &EntityDetail) -> String {
                 } else {
                     format!("{} {} {}", r.other, r.relation, entity.name)
                 };
-                format!("- {said} (from \"{}\")", r.meeting.title)
+                match &r.meeting {
+                    Some(meeting) => format!("- {said} (from \"{}\")", meeting.title),
+                    None => format!("- {said} (the user said so)"),
+                }
             })
             .collect();
         sections.push(format!(

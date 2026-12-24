@@ -12,6 +12,7 @@ use roci_ai::tools::ScheduleReminder;
 use roci_ai::tools::todo::TodoChange;
 use roci_core::events::Event;
 use roci_core::integrations::notifications::Notifications;
+use roci_core::knowledge::get_self_profile;
 use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
@@ -453,12 +454,18 @@ impl Backend {
     ) -> roci_ai::Result<SummarySaved> {
         let store = self.store();
         let lookup = id.clone();
-        let (meeting, categories, notes, settings) = store
+        let (meeting, categories, notes, settings, profile) = store
             .read_blocking(move |conn| {
                 let meeting = records::get_meeting(conn, &lookup)?;
                 let categories = list_categories(conn)?;
                 let notes = notes::get_meeting_notes(conn, &lookup)?;
-                Ok((meeting, categories, notes, read_setting_values(conn)?))
+                Ok((
+                    meeting,
+                    categories,
+                    notes,
+                    read_setting_values(conn)?,
+                    get_self_profile(conn)?,
+                ))
             })
             .await?;
         let transcript = meeting
@@ -474,7 +481,7 @@ impl Backend {
         let note_lines = notes::list_note_lines(&notes.text);
         let personalization = PromptPersonalization {
             terms: list_terms(&meeting.names),
-            ..make_prompt_personalization(&read_personalization(&settings), None)
+            ..make_prompt_personalization(&read_personalization(&settings), profile, None)
         };
         let input = AnalysisInput {
             transcript,

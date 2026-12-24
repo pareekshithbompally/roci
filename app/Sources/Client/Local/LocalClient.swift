@@ -465,6 +465,10 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.mergeEntities(keep: keep, other: other) }
     }
 
+    @concurrent public func saveEntity(_ edit: EntityEdit) async throws -> SavedEntity {
+        try await ClientError.mapping { try await SavedEntity(backend.saveEntity(edit: edit.bindings)) }
+    }
+
     @concurrent public func getSelf() async throws -> Entity? {
         try await ClientError.mapping { try await backend.getSelf().map(Entity.init) }
     }

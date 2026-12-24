@@ -14,6 +14,7 @@ public struct SettingsPaneView: View {
     @ViewBuilder public var body: some View {
         let header = model.pane.header(appName: model.appName)
         switch model.pane {
+        case .you: SelfCardView(model: model.you)
         case .general: GeneralSettingsView(model: model.general, onDevice: model.onDevice, header: header)
         case .recording:
             RecordingSettingsView(model: model.general, appName: model.appName, system: model.system, header: header)

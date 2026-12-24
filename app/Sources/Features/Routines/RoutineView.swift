@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// One routine on the detail's stack: its last result and the runs before; beside them, what it does.
+/// One routine on the detail's stack: what it does, how it is set up, then its runs, the latest result on top.
 struct RoutineView: View {
     @Bindable var model: RoutineViewModel
     /// The list's model: a routine's actions, form and confirmation are the same wherever it shows.
@@ -39,7 +39,7 @@ struct RoutineView: View {
                 SurfaceAction(
                     Action.run.rawValue, title: RoutinesCopy.runNow, systemImage: "play",
                     isEnabled: routine.status != .running),
-                SurfaceAction(Action.edit.rawValue, title: RoutinesCopy.editEllipsis, systemImage: "pencil"),
+                SurfaceAction(Action.edit.rawValue, title: RoutinesCopy.editEllipsis),
                 SurfaceAction(
                     Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
                     kind: .menu([SurfaceSection(items: [power]), SurfaceSection(items: [delete])])),
@@ -65,41 +65,34 @@ struct RoutineView: View {
 
     private var content: some View {
         DestinationPage(
-            width: .wide, failure: model.failure ?? routines.failure, isLoading: model.isOpening, paging: model.paging
+            failure: model.failure ?? routines.failure, isLoading: model.isOpening, paging: model.paging
         ) {
             if let routine = model.routine {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     LoginOfferNotice()
-                    SplitColumns {
-                        lead(routine)
-                    } aside: {
-                        aside(routine)
-                    }
+                    setUp(routine)
+                    runs(routine)
                 }
             }
         }
+        .pageNotices(isShown: model.needsFixing) { if let routine = model.routine { fix(routine) } }
         .measuresWidthClass()
     }
 
-    /// What it last found, or what it needs; then the runs before.
-    @ViewBuilder private func lead(_ routine: Routine) -> some View {
-        if model.needsFixing {
-            PageSection(AgendaCopy.needsYou) { fix(routine) }
-        } else if let latest = model.latest {
-            PageSection(RoutinesCopy.latest) { LatestRunCard(run: latest) }
-        } else if model.failure == nil {
-            EmptyState(
-                RoutinesCopy.noRuns, systemImage: RoutinesCopy.symbol(routine.trigger),
-                message: RoutinesCopy.firstRun(routine),
-                action: PageAction(RoutinesCopy.runNow) { Task { await routines.run(routine) } })
-        }
-        if model.listedCount > 0 {
-            PageSection(model.latest == nil ? RoutinesCopy.runs : RoutinesCopy.earlierRuns, count: model.listedCount) {
+    /// Its runs, the latest result on top; one that never ran says when it first will.
+    @ViewBuilder private func runs(_ routine: Routine) -> some View {
+        if model.runCount > 0 {
+            PageSection(RoutinesCopy.runs, count: model.runCount) {
+                if let latest = model.latest { LatestRunCard(run: latest).padding(.bottom, Spacing.xSmall) }
                 ForEach(model.listedRuns) { RunRow(run: $0) }
             } footer: {
                 if !model.showsAll, model.listedCount > RoutineViewModel.preview {
                     ShowAllLink(model.listedCount) { model.showsAll = true }
                 }
+            }
+        } else if model.failure == nil {
+            PageSection(RoutinesCopy.runs) {
+                Text(RoutinesCopy.firstRun(routine)).font(Typography.body).foregroundStyle(Palette.secondaryText)
             }
         }
     }
@@ -119,7 +112,7 @@ struct RoutineView: View {
     }
 
     /// What it was asked, and how it is set up.
-    @ViewBuilder private func aside(_ routine: Routine) -> some View {
+    @ViewBuilder private func setUp(_ routine: Routine) -> some View {
         let skill = routines.skills.skills.first { $0.id == routine.skillId }
         if let purpose = routine.request ?? skill?.description, !purpose.isEmpty {
             PageSection(RoutinesCopy.whatItDoes) {
@@ -127,7 +120,7 @@ struct RoutineView: View {
             }
         }
         PageSection(RoutinesCopy.setUp) {
-            VStack(alignment: .leading, spacing: Spacing.small) {
+            ContentCard {
                 HStack(alignment: .firstTextBaseline) {
                     CardFact(RoutinesCopy.skill, routine.skillName)
                     if let skill {

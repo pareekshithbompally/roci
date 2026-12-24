@@ -7,6 +7,8 @@ extension EntityCard {
             entity: Entity(value.entity),
             prominent: value.prominent,
             isSelf: value.isSelf,
+            role: value.role,
+            organization: value.organization,
             lastMeeting: value.lastMeeting.map(MeetingRef.init),
             line: value.line.map(Line.init),
             openTodos: Int(value.openTodos),

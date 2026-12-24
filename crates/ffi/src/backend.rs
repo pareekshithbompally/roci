@@ -196,6 +196,11 @@ impl Backend {
         Ok(self.inner.merge_entities(keep, other).await?)
     }
 
+    /// Saves a card, or says who else goes by one of its names.
+    pub async fn save_entity(&self, edit: EntityEdit) -> Result<SavedEntity, ApiError> {
+        Ok(self.inner.save_entity(edit.into()).await?.into())
+    }
+
     /// The person the user said they are; nil until they say.
     pub async fn get_self(&self) -> Result<Option<EntityHit>, ApiError> {
         Ok(self.inner.get_self().await?.map(Into::into))

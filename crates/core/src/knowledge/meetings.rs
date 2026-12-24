@@ -293,7 +293,10 @@ mod tests {
             "her approved fact and the meeting's relation"
         );
         assert_eq!(
-            (detail.meetings.len(), detail.relations[0].meeting.title.as_str()),
+            (
+                detail.meetings.len(),
+                detail.relations[0].meeting.as_ref().unwrap().title.as_str()
+            ),
             (1, "m1")
         );
 
@@ -393,11 +396,11 @@ mod tests {
         crate::memories::save_memory(&conn, &memory, 3).unwrap();
         let (keep, other) = (find_id(&conn, "P. Raman"), find_id(&conn, "Priya"));
         assert!(
-            merge_entities(&conn, &keep, &find_id(&conn, "Q3 Launch")).is_err(),
+            merge_entities(&conn, &keep, &find_id(&conn, "Q3 Launch"), 2).is_err(),
             "two kinds"
         );
 
-        merge_entities(&conn, &keep, &other).unwrap();
+        merge_entities(&conn, &keep, &other, 2).unwrap();
 
         assert_eq!(list_persons(&conn), [("P. Raman".to_string(), 2)]);
         let detail = get_entity(&conn, &keep).unwrap().unwrap();
@@ -419,7 +422,7 @@ mod tests {
             r#"{"participants":[{"name":"Sam"},{"name":"Sam Lee","email":"sam@x.io"}]}"#,
         ));
         invite_people(&conn, &"m4".into(), &event.unwrap(), 5).unwrap();
-        merge_entities(&conn, &keep, &find_id(&conn, "Sam Lee")).unwrap();
+        merge_entities(&conn, &keep, &find_id(&conn, "Sam Lee"), 2).unwrap();
         assert_eq!(
             find_by_other_name(&conn, PERSON, "sam@x.io").unwrap(),
             Some(keep.clone())
@@ -483,6 +486,10 @@ mod tests {
         forget_meeting_knowledge(&conn, &"m2".into()).unwrap();
         assert_eq!(count_names(), 2, "her email and You");
         forget_meeting_knowledge(&conn, &"m1".into()).unwrap();
-        assert_eq!((list_persons(&conn).len(), count_names()), (0, 0));
+        assert_eq!(
+            (list_persons(&conn).len(), count_names()),
+            (1, 2),
+            "the user stays without a meeting"
+        );
     }
 }

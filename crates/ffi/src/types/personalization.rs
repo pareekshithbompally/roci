@@ -8,8 +8,6 @@ use roci_core::settings::personalization as core_p;
 /// Settings › Personalization.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Personalization {
-    pub name: String,
-    pub about: String,
     pub length: ResponseLength,
     pub tone: ResponseTone,
     pub format: ResponseFormat,
@@ -27,8 +25,6 @@ pub struct Personalization {
 impl From<roci_api::PersonalizationView> for Personalization {
     fn from(view: roci_api::PersonalizationView) -> Self {
         Self {
-            name: view.name,
-            about: view.about,
             length: view.length.into(),
             tone: view.tone.into(),
             format: view.format.into(),
@@ -158,12 +154,6 @@ mirror_enum!(
 /// One change to Personalization.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum PersonalizationChange {
-    SetName {
-        name: String,
-    },
-    SetAbout {
-        about: String,
-    },
     SetLength {
         length: ResponseLength,
     },
@@ -246,8 +236,6 @@ impl From<PersonalizationChange> for roci_api::PersonalizationChange {
     fn from(change: PersonalizationChange) -> Self {
         use PersonalizationChange as P;
         match change {
-            P::SetName { name } => Self::SetName(name),
-            P::SetAbout { about } => Self::SetAbout(about),
             P::SetLength { length } => Self::SetLength(length.into()),
             P::SetTone { tone } => Self::SetTone(tone.into()),
             P::SetFormat { format } => Self::SetFormat(format.into()),

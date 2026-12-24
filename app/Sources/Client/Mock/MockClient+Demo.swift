@@ -182,11 +182,19 @@ extension MockClient {
             asha.id: [relation("works at", crestline)],
             crestline.id: [relation("works at", asha, outgoing: false), relation("is for", launch, outgoing: false)],
         ]
+        let profiles = [
+            sam.id: EntityProfile(
+                name: sam.name, otherNames: ["Sam"], emails: ["sam@example.com"], organization: crestline.name,
+                role: "Engineer"),
+            asha.id: EntityProfile(name: asha.name, organization: crestline.name),
+            launch.id: EntityProfile(name: launch.name, organization: crestline.name),
+        ]
         for entity in everyone {
             let isSam = entity == sam
             let related = relations[entity.id] ?? []
             state.entities[entity.id] = EntityDetail(
-                entity: entity, otherNames: isSam ? ["Sam"] : [], facts: isSam ? ["Prefers Slack over email."] : [],
+                entity: entity, profile: profiles[entity.id] ?? EntityProfile(name: entity.name),
+                facts: isSam ? ["Prefers Slack over email."] : [],
                 factCount: isSam ? 1 : 0, openTodos: isSam ? todos : [], openTodoCount: isSam ? todos.count : 0,
                 yourTodos: isSam ? yours : [], yourTodoCount: isSam ? yours.count : 0,
                 lastMeeting: meetings.first,

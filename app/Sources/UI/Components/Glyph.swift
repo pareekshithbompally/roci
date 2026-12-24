@@ -9,6 +9,8 @@ public enum Glyph {
     case art(Image)
     /// The app's mark (`AppMark`).
     case mark
+    /// A person's initials (`NameBadge`), at a card's size.
+    case person(String)
 
     /// How a list draws its glyphs: one style per list.
     public enum Style {
@@ -41,6 +43,8 @@ public enum Glyph {
             AppMark(size: size, tint: tint)
         case (.logo(let name), _):
             LogoTile(name, size: size)
+        case (.person(let name), _):
+            NameBadge(.person(name))
         case (.mark, _):
             AppMark(size: size)
         case (.art(let image), _):

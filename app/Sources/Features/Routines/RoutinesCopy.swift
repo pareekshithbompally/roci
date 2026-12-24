@@ -137,10 +137,7 @@ enum RoutinesCopy {
 
     static let whatItDoes = String(localized: "What It Does")
     static let setUp = String(localized: "Set Up")
-    static let latest = String(localized: "Latest")
     static let runs = String(localized: "Runs")
-    static let earlierRuns = String(localized: "Earlier Runs")
-    static let noRuns = String(localized: "No Runs Yet")
     static let skill = String(localized: "Skill")
     static let uses = String(localized: "Uses")
     static let alsoTold = String(localized: "Also told")
@@ -177,13 +174,13 @@ enum RoutinesCopy {
         String(localized: "next run \(runDay(date))")
     }
 
-    /// What a routine that never ran says: when it first will, and where its results go.
+    /// What a routine that never ran says: when it first will.
     static func firstRun(_ routine: Routine) -> String {
         guard routine.status == .on, let date = routine.nextRunAt else {
             return String(localized: "Its results will show here.")
         }
         let time = date.formatted(date: .omitted, time: .shortened)
-        return String(localized: "The first is \(runDay(date)) at \(time). Its results will show here.")
+        return String(localized: "First run \(runDay(date)) at \(time).")
     }
 
     private static func runDay(_ date: Date) -> String {

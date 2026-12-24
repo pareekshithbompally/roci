@@ -26,6 +26,9 @@ enum ToolCallTitle {
         "roci_todo.delete": ("Drafting to-do removal", "Drafted to-do removal"),
         "roci_memory.create": ("Drafting memory", "Drafted memory"),
         "roci_memory.delete": ("Drafting memory removal", "Drafted memory removal"),
+        "roci_people.create": ("Drafting card", "Drafted card"),
+        "roci_people.update": ("Drafting card change", "Drafted card change"),
+        "roci_people.combine": ("Drafting combined card", "Drafted combined card"),
         "apple_notes.find": ("Searching notes", "Searched notes"),
         "apple_notes.read": ("Reading note", "Read note"),
         "apple_notes.create": ("Saving to Notes", "Saved to Notes"),
@@ -84,6 +87,7 @@ enum ToolCallTitle {
         "roci_knowledge": String(localized: "Looking up…"),
         "roci_todo": String(localized: "Drafting a to-do…"),
         "roci_memory": String(localized: "Drafting a memory…"),
+        "roci_people": String(localized: "Drafting a card…"),
         "apple_notes": String(localized: "Opening Notes…"),
         "apple_calendar": String(localized: "Opening Calendar…"),
         "roci_settings": String(localized: "Opening settings…"),
@@ -144,6 +148,7 @@ enum ToolCallTitle {
 
     private static let symbols = [
         "roci_knowledge": "magnifyingglass", "roci_todo": "checklist", "roci_memory": "brain",
+        "roci_people": PeopleCopy.symbol,
         "roci_chart": "chart.bar", "roci_image": "photo", "roci_audio": "waveform", "roci_artifact": "macwindow",
         "roci_settings": "gearshape", "roci_skill": SkillsCopy.symbol, "roci_routine": RoutinesCopy.symbol,
         "tool_search": "wrench.and.screwdriver",

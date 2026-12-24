@@ -2,11 +2,12 @@
 
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::knowledge::{
-    self, EntityCard, EntityDetail, EntityHit, EntityId, FoundEntity, GraphView, MeetingRelations, PersonBrief,
-    SelfQuestion, write_entities,
+    self, EntityCard, EntityDetail, EntityEdit, EntityHit, EntityId, FoundEntity, GraphView, MeetingRelations,
+    PersonBrief, SavedEntity, SelfQuestion, write_entities,
 };
 use roci_core::meetings::calendar_meta::make_calendar_meta;
 use roci_core::meetings::{MeetingId, TodoId};
+use roci_core::now_ms;
 
 use crate::{ApiResult, Backend};
 
@@ -62,7 +63,15 @@ impl Backend {
     /// Makes `other` the same entity as `keep`; it can't be undone.
     pub async fn merge_entities(&self, keep: String, other: String) -> ApiResult<()> {
         let (keep, other) = (EntityId(keep), EntityId(other));
-        Ok(write_entities(self.store(), move |conn| knowledge::merge_entities(conn, &keep, &other)).await?)
+        Ok(write_entities(self.store(), move |conn| {
+            knowledge::merge_entities(conn, &keep, &other, now_ms())
+        })
+        .await?)
+    }
+
+    /// Saves a card, or says who else goes by one of its names.
+    pub async fn save_entity(&self, edit: EntityEdit) -> ApiResult<SavedEntity> {
+        Ok(write_entities(self.store(), move |conn| knowledge::save_entity(conn, edit, now_ms())).await?)
     }
 
     /// The person the user said they are; None until they say.

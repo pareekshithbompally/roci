@@ -11,7 +11,7 @@ import UI
 @MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["ROCI_SCREENSHOTS"] != nil))
 struct SettingsScreenshots {
     static let panes: [SettingsPane] = [
-        .providers, .defaultModels, .personalization, .mcp, .storage, .usage, .general, .notifications, .integrations,
+        .you, .providers, .defaultModels, .personalization, .mcp, .storage, .usage, .general, .notifications, .integrations,
         .shortcuts, .about,
     ]
 

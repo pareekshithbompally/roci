@@ -113,7 +113,7 @@ mod tests {
             entity_type: PERSON.into(),
         };
         let other = resolve_entity(&conn, &priya, 1).unwrap();
-        merge_entities(&conn, &find_id(&conn, "Priya Raman"), &other).unwrap();
+        merge_entities(&conn, &find_id(&conn, "Priya Raman"), &other, 2).unwrap();
         assert_eq!(guess("Priya Shah"), None, "Priya Raman is only also called Priya");
 
         conn.execute(

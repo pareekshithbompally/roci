@@ -9,6 +9,7 @@ pub mod held;
 pub mod image;
 pub mod knowledge;
 pub mod memory;
+pub mod people;
 pub mod routine;
 pub mod settings;
 pub mod skill;
@@ -335,6 +336,7 @@ pub(crate) fn access_off(app: AppleApp) -> ToolResult {
 pub enum Proposal {
     Todo(todo::TodoChange),
     Memory(memory::MemoryChange),
+    Entity(Box<people::EntityChange>),
     Event(EventDraft),
     Settings(settings::SettingsChange),
     Skill(skill::SkillChange),
@@ -349,6 +351,7 @@ impl Proposal {
         match self {
             Self::Todo(change) => todo::describe_todo_change(change),
             Self::Memory(change) => format!("{} memory \"{}\"", change.action.as_str(), change.text),
+            Self::Entity(change) => people::describe_entity_change(change),
             Self::Event(draft) => apple_calendar::describe_event_draft(draft),
             Self::Settings(change) => settings::describe_settings_change(change),
             Self::Skill(change) => skill::describe_skill_change(change),
@@ -364,7 +367,7 @@ impl Proposal {
             Self::Todo(change) => change.text = words,
             Self::Memory(change) => change.text = words,
             Self::Event(draft) => draft.title = words,
-            Self::Settings(_) | Self::Skill(_) | Self::Routine(_) | Self::Call(_) => {}
+            Self::Entity(_) | Self::Settings(_) | Self::Skill(_) | Self::Routine(_) | Self::Call(_) => {}
         }
         self
     }
@@ -452,6 +455,7 @@ pub async fn commit_proposal(
     match proposal {
         Proposal::Todo(change) => todo::commit_todo_change(store, change, reminders).await,
         Proposal::Memory(change) => memory::commit_memory_change(store, change).await,
+        Proposal::Entity(change) => people::commit_entity_change(store, change).await,
         Proposal::Event(draft) => {
             let calendar = calendar.ok_or_else(|| roci_core::Error::Unavailable("no calendar here".into()))?;
             apple_calendar::commit_event(calendar, draft).await

@@ -15,6 +15,10 @@ public struct EntityCard: Sendable, Hashable, Identifiable {
     public var prominent: Bool
     /// The user said this is them.
     public var isSelf: Bool
+    /// A person's, as their card has it.
+    public var role: String?
+    /// The organization a person is of.
+    public var organization: String?
     public var lastMeeting: MeetingRef?
     /// Nil when nothing more is known.
     public var line: Line?
@@ -24,12 +28,14 @@ public struct EntityCard: Sendable, Hashable, Identifiable {
     public var id: String { entity.id }
 
     public init(
-        entity: Entity, prominent: Bool, isSelf: Bool = false, lastMeeting: MeetingRef? = nil, line: Line? = nil,
-        openTodos: Int = 0, lateTodos: Int = 0
+        entity: Entity, prominent: Bool, isSelf: Bool = false, role: String? = nil, organization: String? = nil,
+        lastMeeting: MeetingRef? = nil, line: Line? = nil, openTodos: Int = 0, lateTodos: Int = 0
     ) {
         self.entity = entity
         self.prominent = prominent
         self.isSelf = isSelf
+        self.role = role
+        self.organization = organization
         self.lastMeeting = lastMeeting
         self.line = line
         self.openTodos = openTodos

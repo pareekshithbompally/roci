@@ -37,16 +37,6 @@ pub struct VocabularyEntry {
     pub sounds_like: Vec<String>,
 }
 
-/// Who the user is, as prompts introduce them.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct UserProfile {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub about: Option<String>,
-}
-
 /// How chat answers read (`brief`, `default`, `prose` …); unset: the default.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -88,8 +78,6 @@ impl Default for MemorySwitch {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Personalization {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<UserProfile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub responses: Option<ResponsePreferences>,
     #[serde(skip_serializing_if = "Option::is_none")]

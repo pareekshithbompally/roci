@@ -8,10 +8,11 @@ use tokio::sync::broadcast::error::RecvError;
 use roci_ai::prompts::get_prompt_template_default;
 use roci_ai::prompts::personalization::{
     MemoryLine, PromptPersonalization, PromptTemplateId, PromptTemplates, ResponseFormat, ResponseLength,
-    ResponsePreferences, ResponseTone, UserProfile,
+    ResponsePreferences, ResponseTone,
 };
 use roci_ai::providers::audio::get_speech_profile;
 use roci_core::events::Event;
+use roci_core::knowledge::EntityProfile;
 use roci_core::models::catalog::{Kind, LocalModel, MODELS, TermsUse, find_model};
 use roci_core::models::registry::SavedModel;
 use roci_core::models::registry::defaults::is_apple_speech;
@@ -35,8 +36,6 @@ use roci_core::transcription::language::find_language_hint;
 use crate::{ApiResult, Backend};
 
 /// Field limits, in characters.
-const NAME_MAX: usize = 60;
-const ABOUT_MAX: usize = 1_000;
 const INSTRUCTIONS_MAX: usize = 1_500;
 const TEMPLATE_MAX: usize = 3_000;
 const TERM_MAX: usize = 64;
@@ -46,8 +45,6 @@ const TERMS_MAX: usize = 500;
 /// Settings › Personalization, as it shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersonalizationView {
-    pub name: String,
-    pub about: String,
     pub length: ResponseLength,
     pub tone: ResponseTone,
     pub format: ResponseFormat,
@@ -106,8 +103,6 @@ pub struct TemplateView {
 /// One change to Personalization.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PersonalizationChange {
-    SetName(String),
-    SetAbout(String),
     SetLength(ResponseLength),
     SetTone(ResponseTone),
     SetFormat(ResponseFormat),
@@ -381,10 +376,7 @@ fn make_view(saved: &Personalization) -> PersonalizationView {
             default_text,
         }
     };
-    let profile = saved.profile.clone().unwrap_or_default();
     PersonalizationView {
-        name: profile.name.unwrap_or_default(),
-        about: profile.about.unwrap_or_default(),
         length: responses.length.unwrap_or_default(),
         tone: responses.tone.unwrap_or_default(),
         format: responses.format.unwrap_or_default(),
@@ -402,17 +394,15 @@ fn make_view(saved: &Personalization) -> PersonalizationView {
     }
 }
 
-/// The saved setting as prompts state it (`memories`: the saved memories, for a chat while Memory is on).
+/// The saved setting as prompts state it (`profile`: the user's own card; `memories`: the saved memories, for a chat while Memory is on).
 pub(crate) fn make_prompt_personalization(
     saved: &Personalization,
+    profile: Option<EntityProfile>,
     memories: Option<Vec<MemoryLine>>,
 ) -> PromptPersonalization {
     PromptPersonalization {
         terms: saved.vocabulary.iter().map(|entry| entry.term.clone()).collect(),
-        profile: saved.profile.clone().map(|p| UserProfile {
-            name: p.name,
-            about: p.about,
-        }),
+        profile,
         responses: Some(read_responses(saved)),
         custom_instructions: saved.custom_instructions.clone(),
         templates: saved.templates.clone().map(|t| PromptTemplates {
@@ -469,8 +459,6 @@ fn make_patches(saved: &Personalization, change: PersonalizationChange) -> Resul
     use PersonalizationChange as C;
     let key = SettingKey::Personalization;
     Ok(match change {
-        C::SetName(name) => vec![set_or_remove(&["profile", "name"], check_text(&name, NAME_MAX)?)],
-        C::SetAbout(about) => vec![set_or_remove(&["profile", "about"], check_text(&about, ABOUT_MAX)?)],
         C::SetLength(v) => vec![Patch::set_at(key, &["responses", "length"], v)],
         C::SetTone(v) => vec![Patch::set_at(key, &["responses", "tone"], v)],
         C::SetFormat(v) => vec![Patch::set_at(key, &["responses", "format"], v)],
@@ -774,8 +762,6 @@ mod tests {
         };
         use PersonalizationChange as C;
         let cases: Vec<(C, &str)> = vec![
-            (C::SetName("Ana".into()), "profile.name"),
-            (C::SetAbout(String::new()), "profile.about"),
             (C::SetLength(ResponseLength::Brief), "responses.length"),
             (C::SetCustomInstructions("Be short.".into()), "customInstructions"),
             (

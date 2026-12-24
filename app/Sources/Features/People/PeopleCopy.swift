@@ -65,35 +65,69 @@ enum PeopleCopy {
         kind(entity.entityType) + MenuOption.factSeparator + meetingCount(entity.meetings)
     }
 
-    /// A card's second line: "Last met 21 Dec", or that it is the user.
+    /// A card's second line: "Engineer at Crestline", else "Last met 21 Dec".
     static func detail(_ card: EntityCard) -> String? {
-        if card.isSelf { return you }
-        guard let last = card.lastMeeting else { return nil }
         guard card.entity.entityType == PeopleShow.person.rawValue else {
-            return String(localized: "Last discussed \(SharedCopy.day(last.createdAt))")
+            return card.lastMeeting.map { String(localized: "Last discussed \(SharedCopy.day($0.createdAt))") }
         }
-        return lastMet(last.createdAt)
+        return work(role: card.role, organization: card.organization) ?? card.lastMeeting.map { lastMet($0.createdAt) }
     }
     static func todoCount(_ count: Int) -> String {
         count == 1 ? String(localized: "1 open to-do") : String(localized: "\(count) open to-dos")
     }
     static func late(_ count: Int) -> String { String(localized: "\(count) late") }
 
-    /// "Works at Northbank · last met 21 Dec · 5 meetings · also “priya”".
+    /// "Engineer at Crestline · last met 21 Dec".
     static func line(_ detail: EntityDetail, isSelf: Bool) -> String {
-        let entity = detail.entity
-        let isPerson = entity.entityType == PeopleShow.person.rawValue
-        let who = isSelf ? you : detail.belongsTo.map { connection($0, of: entity) } ?? kind(entity.entityType)
-        let last = detail.lastMeeting.map { meeting in
-            let day = SharedCopy.day(meeting.createdAt)
-            return isPerson ? String(localized: "last met \(day)") : String(localized: "last discussed \(day)")
+        let (entity, profile) = (detail.entity, detail.profile)
+        guard entity.entityType == PeopleShow.person.rawValue else {
+            let last = detail.lastMeeting.map { String(localized: "last discussed \(SharedCopy.day($0.createdAt))") }
+            let of = profile.organization.map { String(localized: "For \($0)") } ?? kind(entity.entityType)
+            return [of, last].compactMap(\.self).joined(separator: MenuOption.factSeparator)
         }
-        let names = detail.otherNames.map { String(localized: "“\($0)”") }
-        let also =
-            names.isEmpty ? nil : String(localized: "also \(names.formatted(.list(type: .and, width: .narrow)))")
-        return [who, isSelf ? nil : last, meetingCount(entity.meetings), also].compactMap(\.self)
-            .joined(separator: MenuOption.factSeparator)
+        let work = work(role: profile.role, organization: profile.organization)
+        if isSelf { return [you, work].compactMap(\.self).joined(separator: MenuOption.factSeparator) }
+        let last = detail.lastMeeting.map { String(localized: "last met \(SharedCopy.day($0.createdAt))") }
+        return [work ?? kind(entity.entityType), last].compactMap(\.self).joined(separator: MenuOption.factSeparator)
     }
+
+    /// "Engineer at Crestline", or the one of them there is.
+    static func work(role: String?, organization: String?) -> String? {
+        switch (role, organization) {
+        case (let role?, let organization?): String(localized: "\(role) at \(organization)")
+        case (let role?, nil): role
+        case (nil, let organization?): String(localized: "Works at \(organization)")
+        case (nil, nil): nil
+        }
+    }
+
+    /// A card's fields.
+    static let edit = String(localized: "Edit")
+    static let cancel = String(localized: "Cancel")
+    static let done = String(localized: "Done")
+    static let addDetails = String(localized: "Add Details")
+    static let name = String(localized: "Name")
+    static let alsoCalled = String(localized: "Also called")
+    static let otherNames = String(localized: "Other names, with commas between")
+    static let email = String(localized: "Email")
+    static let emails = String(localized: "Addresses, with commas between")
+    static let worksAt = String(localized: "Works at")
+    static let organization = String(localized: "Organization")
+    static let role = String(localized: "Role")
+    static let rolePrompt = String(localized: "For example: Product lead")
+    static let about = String(localized: "About")
+    static let aboutPrompt = String(localized: "A line or two worth knowing")
+    static func sameQuestion(_ known: [Entity]) -> String {
+        let names = known.map(\.name).formatted(.list(type: .and))
+        return String(localized: "You already have \(names). Is this the same?")
+    }
+    /// "Noor, NK".
+    static func list(_ texts: [String]) -> String { texts.formatted(.list(type: .and, width: .narrow)) }
+    static let removed = String(localized: "Removed")
+    static func combines(_ other: String, into kept: String) -> String {
+        String(localized: "Everything about \(other) moves to \(kept). This can’t be undone.")
+    }
+    static let sameMessage = String(localized: "Combining puts everything on one card. This can’t be undone.")
 
     /// A page's ⋯ menu.
     static let more = String(localized: "More")
@@ -102,6 +136,7 @@ enum PeopleCopy {
     static func openEntity(_ entity: Entity) -> String { String(localized: "Open \(entity.name)") }
 
     /// A page's sections.
+    static let yourTodos = String(localized: "Your To-dos")
     static let openTodos = String(localized: "Open To-dos")
     static func owesYou(_ entity: Entity) -> String { String(localized: "\(firstName(entity)) Owes You") }
     static func youOwe(_ entity: Entity) -> String { String(localized: "You Owe \(firstName(entity))") }
@@ -110,7 +145,6 @@ enum PeopleCopy {
     }
     static let remembered = String(localized: "Remembered")
     static let connections = String(localized: "Connections")
-    static let nothingOpen = String(localized: "Nothing Open")
     static func nothingOpenMessage(_ entity: Entity, isSelf: Bool) -> String {
         isSelf
             ? String(localized: "Your to-dos and meetings will show here.")
@@ -169,8 +203,9 @@ enum PeopleCopy {
         localized: "The people and projects this meeting is about, and other meetings like it, appear here.")
     static let relatedFailed = String(localized: "Couldn’t load what this meeting relates to.")
 
-    /// Settings › Personalization › Prompts.
-    static let youInMeetings = String(localized: "You in Meetings")
-    static let youInMeetingsDetail = String(localized: "Who you are when a meeting mentions you.")
-    static let notChosen = String(localized: "Not chosen")
+    /// Settings › You.
+    static let yourCard = String(localized: "Your card")
+    static let whyYourCard = String(
+        localized: "Roci uses this in chat and summaries, and to tell which guest, speaker and to-dos are you.")
+    static let showYourPage = String(localized: "Show Your To-dos and Meetings")
 }

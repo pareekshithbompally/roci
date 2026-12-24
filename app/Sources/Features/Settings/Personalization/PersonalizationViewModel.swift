@@ -12,8 +12,6 @@ public final class PersonalizationViewModel {
 
     public private(set) var settings = Personalization()
     public private(set) var memories = MemoryGraph(entities: [], memories: [])
-    /// The person the user said they are in meetings.
-    public private(set) var user: Entity?
     public private(set) var tuning = ModelTuningSettings()
     public private(set) var tuningLoaded = false
     public private(set) var restartPending = false
@@ -36,7 +34,6 @@ public final class PersonalizationViewModel {
             self.settings = try await settings
             self.memories = (try? await memories) ?? self.memories
         }
-        await refreshUser()
         await skills.load()
     }
 
@@ -55,7 +52,6 @@ public final class PersonalizationViewModel {
                     await self?.refresh()
                 case .entitiesChanged:
                     await self?.reloadMemories()
-                    await self?.refreshUser()
                 default: break
                 }
             }
@@ -70,17 +66,6 @@ public final class PersonalizationViewModel {
         await refresh()
         if let problem { return PersonalizationWords.problem(problem) }
         return ok ? nil : saving.failure
-    }
-
-    // MARK: You in meetings
-
-    public func setSelf(_ person: Entity) async {
-        await saving.run { try await client.setSelf(person: person.id) }
-        await refreshUser()
-    }
-
-    private func refreshUser() async {
-        user = try? await client.getSelf()
     }
 
     // MARK: Memory

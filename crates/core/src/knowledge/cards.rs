@@ -11,6 +11,7 @@ use super::entities::{MeetingRef, list_meetings_by_id};
 use super::graph::query_rows;
 use super::names::find_self;
 use super::pages::{EntityRelation, FoundEntity, OwnedTodo, due_order, find_among, is_membership, list_owned_todos};
+use super::profiles::USER_SOURCE;
 use crate::Result;
 use crate::meetings::MeetingId;
 use crate::meetings::todos::{TodoSection, TodoWithReminder};
@@ -22,6 +23,10 @@ pub struct EntityCard {
     pub found: FoundEntity,
     /// The user said this is them.
     pub is_self: bool,
+    /// A person's, as their card has it.
+    pub role: Option<String>,
+    /// The organization a person is of.
+    pub organization: Option<String>,
     pub last_meeting: Option<MeetingRef>,
     /// What to say about it; none when nothing more is known.
     pub line: Option<EntityLine>,
@@ -50,20 +55,28 @@ pub fn list_entity_cards(conn: &Connection, query: &str, kind: Option<&str>, lim
     let mut met = list_last_meetings(conn, &shown)?;
     let mut facts = list_last_facts(conn, user.as_ref())?;
     let mut relations = list_main_relations(conn, &shown)?;
+    let mut roles = list_roles(conn)?;
     let mut owned = group_by_owner(&todos);
     Ok(found
         .into_iter()
         .map(|found| {
             let id = &found.entity.id;
             let open = owned.remove(id).unwrap_or_default();
+            let relation = relations.remove(id);
+            let of = relation
+                .as_ref()
+                .filter(|r| is_membership(&found.entity.entity_type, r));
+            let organization = of.map(|r| r.other.clone());
             let next = open.iter().min_by_key(|todo| due_order(todo));
             let line = next
                 .map(|todo| EntityLine::Todo(Box::new((*todo).clone())))
                 .or_else(|| facts.remove(id).map(EntityLine::Fact))
-                .or_else(|| relations.remove(id).map(EntityLine::Relation));
+                .or_else(|| relation.map(EntityLine::Relation));
             let late = open.iter().filter(|todo| todo.section == TodoSection::Overdue).count();
             EntityCard {
                 is_self: user.as_ref() == Some(id),
+                role: roles.remove(id),
+                organization,
                 last_meeting: met.remove(id),
                 line,
                 open_todos: i64::try_from(open.len()).unwrap_or(i64::MAX),
@@ -72,6 +85,22 @@ pub fn list_entity_cards(conn: &Connection, query: &str, kind: Option<&str>, lim
             }
         })
         .collect())
+}
+
+/// The role on each card that has one.
+fn list_roles(conn: &Connection) -> Result<HashMap<EntityId, String>> {
+    #[derive(Deserialize)]
+    struct Held {
+        id: EntityId,
+        role: String,
+    }
+    let held: Vec<Held> = query_rows(
+        conn,
+        "MATCH (e) WHERE e.role IS NOT NULL RETURN e.id AS id, e.role AS role",
+        json!({}),
+    )?;
+    let named = held.into_iter().filter(|held| !held.role.is_empty());
+    Ok(named.map(|held| (held.id, held.role)).collect())
 }
 
 /// The open to-dos of everyone Roci knows.
@@ -170,15 +199,18 @@ fn list_main_relations(conn: &Connection, shown: &HashSet<&EntityId>) -> Result<
     let meetings = read_meetings(conn, stated.iter().map(|s| &s.meeting))?;
     let mut main: HashMap<EntityId, ((bool, i64), EntityRelation)> = HashMap::new();
     let mut keep = |id: EntityId, kind: &str, relation: EntityRelation| {
-        let rank = (is_membership(kind, &relation), relation.meeting.created_at);
+        // What the user said outranks every meeting.
+        let stated_at = relation.meeting.as_ref().map_or(i64::MAX, |meeting| meeting.created_at);
+        let rank = (is_membership(kind, &relation), stated_at);
         if shown.contains(&id) && main.get(&id).is_none_or(|(kept, _)| rank > *kept) {
             main.insert(id, (rank, relation));
         }
     };
     for s in stated {
-        let Some(meeting) = meetings.get(&s.meeting) else {
+        let meeting = meetings.get(&s.meeting).cloned();
+        if meeting.is_none() && s.meeting.as_str() != USER_SOURCE {
             continue;
-        };
+        }
         let relate = |other_id: &EntityId, other: &str, other_type: &str, outgoing: bool| EntityRelation {
             relation: s.relation.clone(),
             other_id: other_id.clone(),

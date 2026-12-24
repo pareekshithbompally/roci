@@ -305,7 +305,7 @@ Rows for iPhone or iPad only are deferred to iOS (ADR 0021); MCP Apps screens ar
 | # | Old feature | New location | Status |
 |---|---|---|---|
 | P211 | Landing list: Prompts, Saved Prompts, Memory, Speech & Vocabulary (with count), Model Tuning | Features/Settings (Personalization) | done |
-| P212 | About You: Name (field), About (multiline field) | Features/Settings (Personalization) | done |
+| P212 | About You: Name (field), About (multiline field) | Features/Settings (You: the user's own card) | done |
 | P213 | Responses: Length (Brief / Balanced / Detailed), Tone (Default / Direct / Friendly / Formal), Format (Prose / Automatic / Structured); disabled when Chat Answer Style is edited | Features/Settings (Personalization) | done |
 | P214 | Custom Instructions (multiline field) | Features/Settings (Personalization) | done |
 | P215 | Prompt Templates: Chat Answer Style, Chat Titles, Meeting Summary Rules; "Edited" badge; editor with Reset to Default and a too-long error | Features/Settings (Personalization) | done |

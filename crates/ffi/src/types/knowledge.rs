@@ -49,6 +49,10 @@ pub struct EntityCard {
     pub prominent: bool,
     /// The user said this is them.
     pub is_self: bool,
+    /// A person's, as their card has it.
+    pub role: Option<String>,
+    /// The organization a person is of.
+    pub organization: Option<String>,
     pub last_meeting: Option<MeetingRef>,
     /// What to say about it; none when nothing more is known.
     pub line: Option<EntityLine>,
@@ -63,6 +67,8 @@ impl From<knowledge::EntityCard> for EntityCard {
             entity: card.found.entity.into(),
             prominent: card.found.prominent,
             is_self: card.is_self,
+            role: card.role,
+            organization: card.organization,
             last_meeting: card.last_meeting.map(Into::into),
             line: card.line.map(Into::into),
             open_todos: card.open_todos,
@@ -106,11 +112,98 @@ impl From<knowledge::SelfQuestion> for SelfQuestion {
     }
 }
 
+/// What a card says.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EntityProfile {
+    pub name: String,
+    pub other_names: Vec<String>,
+    /// A person's.
+    pub emails: Vec<String>,
+    /// Where a person works, or whom a project is for.
+    pub organization: Option<String>,
+    /// A person's.
+    pub role: Option<String>,
+    pub about: Option<String>,
+}
+
+impl From<knowledge::EntityProfile> for EntityProfile {
+    fn from(profile: knowledge::EntityProfile) -> Self {
+        Self {
+            name: profile.name,
+            other_names: profile.other_names,
+            emails: profile.emails,
+            organization: profile.organization,
+            role: profile.role,
+            about: profile.about,
+        }
+    }
+}
+
+impl From<EntityProfile> for knowledge::EntityProfile {
+    fn from(profile: EntityProfile) -> Self {
+        Self {
+            name: profile.name,
+            other_names: profile.other_names,
+            emails: profile.emails,
+            organization: profile.organization,
+            role: profile.role,
+            about: profile.about,
+        }
+    }
+}
+
+/// A card as the user filled it in.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EntityEdit {
+    /// None: a new one (for the user's own card, the person they already are).
+    pub id: Option<String>,
+    pub entity_type: String,
+    pub profile: EntityProfile,
+    pub is_self: bool,
+    /// Others known by one of these names are the same: combine them, which can't be undone.
+    pub combine: bool,
+}
+
+impl From<EntityEdit> for knowledge::EntityEdit {
+    fn from(edit: EntityEdit) -> Self {
+        Self {
+            id: edit.id.map(knowledge::EntityId),
+            entity_type: edit.entity_type,
+            profile: edit.profile.into(),
+            is_self: edit.is_self,
+            combine: edit.combine,
+        }
+    }
+}
+
+/// What came of saving a card.
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum SavedEntity {
+    Saved {
+        id: String,
+    },
+    /// Nothing was saved: these others go by one of its names.
+    Known {
+        others: Vec<EntityHit>,
+    },
+}
+
+impl From<knowledge::SavedEntity> for SavedEntity {
+    fn from(saved: knowledge::SavedEntity) -> Self {
+        match saved {
+            knowledge::SavedEntity::Saved(id) => Self::Saved { id: id.0 },
+            knowledge::SavedEntity::Known(others) => Self::Known {
+                others: convert_all(others),
+            },
+        }
+    }
+}
+
 /// What is known about one entity: the newest of each, and how many there are in all (its meetings, on `entity`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntityDetail {
     pub entity: EntityHit,
-    pub other_names: Vec<String>,
+    pub profile: EntityProfile,
     /// What the user approved; none while Memory is off.
     pub facts: Vec<String>,
     pub fact_count: i64,
@@ -132,7 +225,7 @@ impl From<knowledge::EntityDetail> for EntityDetail {
     fn from(detail: knowledge::EntityDetail) -> Self {
         Self {
             entity: detail.entity.into(),
-            other_names: detail.other_names,
+            profile: detail.profile.into(),
             facts: detail.facts,
             fact_count: detail.fact_count,
             open_todos: convert_all(detail.open_todos),
@@ -216,8 +309,8 @@ pub struct EntityRelation {
     pub other: String,
     pub other_type: String,
     pub outgoing: bool,
-    /// The meeting that stated it.
-    pub meeting: MeetingRef,
+    /// The meeting that stated it; none when the user did.
+    pub meeting: Option<MeetingRef>,
 }
 
 impl From<knowledge::EntityRelation> for EntityRelation {
@@ -228,7 +321,7 @@ impl From<knowledge::EntityRelation> for EntityRelation {
             other: relation.other,
             other_type: relation.other_type,
             outgoing: relation.outgoing,
-            meeting: relation.meeting.into(),
+            meeting: relation.meeting.map(Into::into),
         }
     }
 }

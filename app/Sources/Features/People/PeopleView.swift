@@ -60,8 +60,8 @@ public struct PeopleView: View {
             place: model.place
         ) {
             SelfQuestionNotice()
-            ForEach(model.main, id: \.kind) { group in
-                PageGroup(PeopleCopy.show(group.kind), count: group.cards.count) {
+            ForEach(model.main, id: \.title) { group in
+                PageGroup(group.title, count: group.count) {
                     CardGrid { ForEach(group.cards) { card($0) } }
                         .onGeometryChange(for: Int.self) {
                             CardGrid<EmptyView>.columns(in: $0.size.width)

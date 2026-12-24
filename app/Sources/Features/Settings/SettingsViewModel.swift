@@ -30,6 +30,8 @@ public final class SettingsViewModel {
     public let appName: String
     /// macOS beyond the backend, for the panes that need it (ADR 0026).
     public let system: any SystemServices
+    /// The user's own card.
+    public let you: EntityViewModel
     public let general: GeneralSettingsViewModel
     public let providers: ProvidersViewModel
     public let defaultModels: DefaultModelsViewModel
@@ -48,6 +50,7 @@ public final class SettingsViewModel {
         self.appName = appName
         self.system = system
         self.pane = pane
+        you = EntityViewModel(client: client, id: nil)
         general = GeneralSettingsViewModel(client: client, system: system)
         providers = ProvidersViewModel(client: client)
         defaultModels = DefaultModelsViewModel(client: client, system: system)
@@ -82,6 +85,7 @@ public final class SettingsViewModel {
 extension SettingsPane {
     public var title: String {
         switch self {
+        case .you: PeopleCopy.you
         case .providers: String(localized: "Providers")
         case .defaultModels: String(localized: "Default Models")
         case .personalization: String(localized: "Personalization")
@@ -100,6 +104,7 @@ extension SettingsPane {
     /// What the pane covers, under its name in its header (the old app's words).
     public func description(appName: String) -> String {
         switch self {
+        case .you: PeopleCopy.whyYourCard
         case .providers:
             String(
                 localized:
@@ -125,6 +130,7 @@ extension SettingsPane {
     /// The pane's art (sidebar, header), in the current appearance.
     @MainActor public var art: Image {
         switch self {
+        case .you: Image(systemName: systemImage)
         case .about: Art.appIcon
         case .recording: Art.pane("welcome-talk")
         default: Art.pane(rawValue)
@@ -138,6 +144,7 @@ extension SettingsPane {
 
     public var systemImage: String {
         switch self {
+        case .you: "person.text.rectangle"
         case .providers: "cloud"
         case .defaultModels: "cpu"
         case .personalization: "person.crop.circle"

@@ -2,7 +2,7 @@ import Foundation
 
 public struct EntityDetail: Sendable, Hashable {
     public var entity: Entity
-    public var otherNames: [String]
+    public var profile: EntityProfile
     /// None while Memory is off.
     public var facts: [String]
     /// How many of each there are in all; the lists hold the newest.
@@ -22,7 +22,7 @@ public struct EntityDetail: Sendable, Hashable {
 
     public init(
         entity: Entity,
-        otherNames: [String],
+        profile: EntityProfile,
         facts: [String],
         factCount: Int,
         openTodos: [TodoItem],
@@ -36,7 +36,7 @@ public struct EntityDetail: Sendable, Hashable {
         meetings: [MeetingRef]
     ) {
         self.entity = entity
-        self.otherNames = otherNames
+        self.profile = profile
         self.facts = facts
         self.factCount = factCount
         self.openTodos = openTodos

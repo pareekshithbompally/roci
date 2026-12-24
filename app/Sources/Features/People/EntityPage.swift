@@ -2,14 +2,13 @@ import Client
 import SwiftUI
 import UI
 
-/// A person, organization or project on the detail's stack: what is owed and the meetings; beside them, what is known.
+/// A person, organization or project on the detail's stack: its card, then what is owed, the meetings and what it is linked to.
 struct EntityPage: View {
     @Bindable var model: EntityViewModel
     let client: any BackendClient
     /// Starts the chat about it as Ask opens.
     let onAsk: () -> Void
     let onShowInGraph: (String) -> Void
-    @Environment(\.sidePane) private var sidePane
     @State private var showsAllMeetings = false
     @State private var isChoosing = false
     /// The one picked as the same, and the question about it while it shows.
@@ -52,33 +51,33 @@ struct EntityPage: View {
         }
     }
 
-    /// The page's chrome: its kind and counts, its ⋯ menu, Ask in the dock, its chat or a to-do's form in the pane.
+    /// The page's chrome: who it is, Edit and its ⋯ menu, Ask in the dock, its chat or a to-do's form in the pane.
     private var surface: PageSurface {
         guard let detail = model.detail else {
             return PageSurface(dock: SurfaceDock(hasAsk: true, isReady: false), pane: [.ask])
         }
         let entity = detail.entity
+        return PageSurface(
+            banner: PageBanner(
+                title: entity.name, line: PeopleCopy.line(detail, isSelf: model.isSelf), badge: .of(entity)),
+            actions: model.editor.actions() + (model.editor.isEditing ? [] : [more(entity)]),
+            dock: SurfaceDock(hasAsk: true),
+            pane: detail.openTodos.isEmpty && detail.yourTodos.isEmpty ? [.ask] : [.ask, .form])
+    }
+
+    private func more(_ entity: Entity) -> SurfaceAction {
         var who = [SurfaceAction(Action.same.rawValue, title: PeopleCopy.same(entity))]
         if entity.entityType == PeopleShow.person.rawValue {
             who.insert(
                 SurfaceAction(Action.isMe.rawValue, title: PeopleCopy.thisIsMe, kind: .toggle(isOn: model.isSelf)),
                 at: .zero)
         }
-        return PageSurface(
-            banner: PageBanner(
-                title: entity.name, line: PeopleCopy.line(detail, isSelf: model.isSelf), badge: .of(entity)),
-            actions: [
-                SurfaceAction(
-                    Action.more.rawValue, title: PeopleCopy.more, systemImage: "ellipsis",
-                    kind: .menu([
-                        SurfaceSection(items: [
-                            SurfaceAction(Action.graph.rawValue, title: PeopleCopy.showInGraph)
-                        ]),
-                        SurfaceSection(items: who),
-                    ]))
-            ],
-            dock: SurfaceDock(hasAsk: true),
-            pane: detail.openTodos.isEmpty && detail.yourTodos.isEmpty ? [.ask] : [.ask, .form])
+        return SurfaceAction(
+            Action.more.rawValue, title: PeopleCopy.more, systemImage: "ellipsis",
+            kind: .menu([
+                SurfaceSection(items: [SurfaceAction(Action.graph.rawValue, title: PeopleCopy.showInGraph)]),
+                SurfaceSection(items: who),
+            ]))
     }
 
     /// The page's actions, by their ids in the surface.
@@ -87,7 +86,9 @@ struct EntityPage: View {
     }
 
     private func perform(_ event: SurfaceEvent) {
-        guard case .action(let id) = event, let entity = model.detail?.entity else { return }
+        guard case .action(let id) = event, let entity = model.detail?.entity,
+            !model.editor.perform(id, on: model.detail, isSelf: model.isSelf)
+        else { return }
         switch Action(rawValue: id) {
         case .graph: onShowInGraph(entity.id)
         case .isMe: if !model.isSelf { Task { await model.setSelf() } }
@@ -104,13 +105,13 @@ struct EntityPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             DestinationPage(
-                width: .wide, failure: model.failure ?? model.todos.failure, isLoading: model.isOpening
+                failure: model.failure ?? model.todos.failure, isLoading: model.isOpening
             ) {
                 if let detail = model.detail {
-                    SplitColumns {
-                        lead(detail)
-                    } aside: {
-                        aside(detail)
+                    VStack(alignment: .leading, spacing: Layout.sectionGap) {
+                        ProfileCard(detail: detail, isSelf: model.isSelf, editor: model.editor)
+                        activity(detail)
+                        known(detail)
                     }
                 }
             }
@@ -119,16 +120,16 @@ struct EntityPage: View {
     }
 
     /// What is open both ways, then the meetings.
-    @ViewBuilder private func lead(_ detail: EntityDetail) -> some View {
+    @ViewBuilder private func activity(_ detail: EntityDetail) -> some View {
         if detail.openTodoCount + detail.yourTodoCount + detail.meetings.count == 0 {
-            EmptyState(
-                PeopleCopy.nothingOpen, systemImage: "checklist",
-                message: PeopleCopy.nothingOpenMessage(detail.entity, isSelf: model.isSelf),
-                action: PageAction(SharedCopy.ask) { sidePane?.show(.ask) })
+            Text(PeopleCopy.nothingOpenMessage(detail.entity, isSelf: model.isSelf))
+                .font(Typography.body).foregroundStyle(Palette.secondaryText)
         }
         let isSomeoneElse = detail.entity.entityType == PeopleShow.person.rawValue && !model.isSelf
         section(
-            isSomeoneElse ? PeopleCopy.owesYou(detail.entity) : PeopleCopy.openTodos, detail.openTodoCount,
+            isSomeoneElse
+                ? PeopleCopy.owesYou(detail.entity) : model.isSelf ? PeopleCopy.yourTodos : PeopleCopy.openTodos,
+            detail.openTodoCount,
             shown: detail.openTodos.count
         ) { todoRows(detail.openTodos) }
         section(PeopleCopy.youOwe(detail.entity), detail.yourTodoCount, shown: detail.yourTodos.count) {
@@ -151,21 +152,21 @@ struct EntityPage: View {
         ForEach(todos) { TodoItemRow(item: $0, model: model.todos, offersOwner: false) }
     }
 
-    /// What is remembered, and who and what it is connected to.
-    @ViewBuilder private func aside(_ detail: EntityDetail) -> some View {
-        section(PeopleCopy.remembered, detail.factCount, shown: detail.facts.count) {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                ForEach(detail.facts, id: \.self) { fact in
-                    Text(fact).font(Typography.body).textSelection(.enabled)
-                }
-            }
-        }
+    /// Who and what it is connected to, and what is remembered.
+    @ViewBuilder private func known(_ detail: EntityDetail) -> some View {
         section(PeopleCopy.connections, detail.relationCount, shown: detail.relations.count) {
             ForEach(detail.relations, id: \.self) { relation in
                 DestinationLink(relation.other, when: relation.relation, to: .entity(id: relation.otherId)) {
                     NameBadge(.of(name: relation.other, entityType: relation.otherType), size: .row)
                 }
                 .help(PeopleCopy.connection(relation, of: detail.entity))
+            }
+        }
+        section(PeopleCopy.remembered, detail.factCount, shown: detail.facts.count) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                ForEach(detail.facts, id: \.self) { fact in
+                    Text(fact).font(Typography.body).textSelection(.enabled)
+                }
             }
         }
     }

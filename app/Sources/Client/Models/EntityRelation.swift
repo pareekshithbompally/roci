@@ -6,8 +6,8 @@ public struct EntityRelation: Sendable, Hashable {
     public var other: String
     public var otherType: String
     public var outgoing: Bool
-    /// The newest meeting that stated it.
-    public var meeting: MeetingRef
+    /// The newest meeting that stated it; nil when the user did.
+    public var meeting: MeetingRef?
 
     public init(
         relation: String,
@@ -15,7 +15,7 @@ public struct EntityRelation: Sendable, Hashable {
         other: String,
         otherType: String,
         outgoing: Bool,
-        meeting: MeetingRef
+        meeting: MeetingRef?
     ) {
         self.relation = relation
         self.otherId = otherId

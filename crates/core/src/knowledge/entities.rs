@@ -7,10 +7,11 @@ use serde_json::json;
 use super::EntityId;
 use super::graph::{ABOUT, DISCUSSED, INVITED, RELATES, link_nodes, query_ids, query_rows, run_cypher};
 use super::names::add_other_name;
+use super::profiles::list_kept;
 use crate::meetings::MeetingId;
 use crate::{Error, Result};
 
-/// Removes the entities among `among` that nothing links to any more, with their other names.
+/// Removes the entities among `among` that nothing links to any more, with their other names; a card the user filled in stays.
 pub(crate) fn delete_orphans(conn: &Connection, among: &[String]) -> Result<()> {
     if among.is_empty() {
         return Ok(());
@@ -20,7 +21,12 @@ pub(crate) fn delete_orphans(conn: &Connection, among: &[String]) -> Result<()> 
         "MATCH (e) WHERE e.id IN $ids AND e.kind IS NOT NULL AND NOT (e)--() RETURN e.id AS id",
         json!({ "ids": among }),
     )?;
-    for id in &orphans {
+    let kept = if orphans.is_empty() {
+        Vec::new()
+    } else {
+        list_kept(conn)?
+    };
+    for id in orphans.iter().filter(|id| !kept.contains(id)) {
         run_cypher(conn, "MATCH (e {id: $id}) DELETE e", json!({ "id": id }))?;
         conn.execute("DELETE FROM entity_names WHERE entity_id = ?1", [id])?;
         conn.execute("DELETE FROM merged_entities WHERE entity_id = ?1", [id])?;
@@ -65,43 +71,35 @@ pub(crate) fn move_links(conn: &Connection, from: &EntityId, to: &EntityId) -> R
     Ok(())
 }
 
-/// Makes `other` the same entity as `keep`: its links and names move, and later summaries follow them.
-pub fn merge_entities(conn: &Connection, keep: &EntityId, other: &EntityId) -> Result<()> {
+/// Moves `other`'s links, names and ids to `keep` in the caller's transaction, then removes it.
+pub(super) fn merge_into(conn: &Connection, keep: &EntityId, other: &EntityId) -> Result<()> {
     #[derive(Deserialize)]
     struct Named {
-        key: String,
+        name: String,
         kind: String,
     }
-    let tx = conn.unchecked_transaction()?;
-    let find = |id: &EntityId| -> Result<Named> {
-        query_rows(
-            &tx,
-            "MATCH (e {id: $id}) WHERE e.kind IS NOT NULL RETURN e.key AS key, e.kind AS kind",
-            json!({ "id": id }),
-        )?
-        .pop()
-        .ok_or_else(|| Error::NotFound("That entity is no longer there".into()))
-    };
-    let (kept, merged) = (find(keep)?, find(other)?);
-    if keep == other || kept.kind != merged.kind {
-        return Err(Error::InvalidInput("Only two of the same kind can be the same".into()));
-    }
-    move_links(&tx, other, keep)?;
-    run_cypher(&tx, "MATCH (e {id: $id}) DELETE e", json!({ "id": other }))?;
-    tx.execute(
+    let merged: Named = query_rows(
+        conn,
+        "MATCH (e {id: $id}) WHERE e.kind IS NOT NULL RETURN e.name AS name, e.kind AS kind",
+        json!({ "id": other }),
+    )?
+    .pop()
+    .ok_or_else(|| Error::NotFound("That entity is no longer there".into()))?;
+    move_links(conn, other, keep)?;
+    run_cypher(conn, "MATCH (e {id: $id}) DELETE e", json!({ "id": other }))?;
+    conn.execute(
         "UPDATE entity_names SET entity_id = ?1 WHERE entity_id = ?2",
         rusqlite::params![keep, other],
     )?;
-    add_other_name(&tx, &merged.kind, &merged.key, keep)?;
-    tx.execute(
+    add_other_name(conn, &merged.kind, &merged.name, keep)?;
+    conn.execute(
         "UPDATE merged_entities SET entity_id = ?1 WHERE entity_id = ?2",
         rusqlite::params![keep, other],
     )?;
-    tx.execute(
+    conn.execute(
         "INSERT INTO merged_entities (id, entity_id) VALUES (?1, ?2)",
         rusqlite::params![other, keep],
     )?;
-    tx.commit()?;
     Ok(())
 }
 
