@@ -14,8 +14,8 @@ struct ProfileCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            if let draft = Binding($editor.draft) {
-                ContentCard { fields(draft) }
+            if editor.isEditing {
+                ContentCard { fields($editor.draft) }
                 if let failure = editor.failure { FailureNote(failure) }
             } else if let detail {
                 ContentCard { facts(detail) }

@@ -73,3 +73,8 @@ custom_rules:
     excluded: 'app/Sources/UI/Components/Page\.swift'
     message: "A screen's title and toolbar come from Page (docs/design-system.md §7)."
     severity: error
+  optional_binding_unwrap:
+    name: "No unwrapped bindings"
+    regex: 'Binding\(\s*\$'
+    message: "It crashes when the value goes nil while its view is still up. Keep the value, and a flag for whether it shows."
+    severity: error

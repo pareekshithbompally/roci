@@ -7,8 +7,9 @@ import UI
 /// Edits one card in place: its fields as typed, and what came of saving them.
 @Observable @MainActor
 public final class ProfileEditor {
-    /// Nil while the card is only read.
-    var draft: EntityProfile?
+    /// The fields as typed; kept as the card closes, so a field never reads a draft that's gone.
+    var draft = EntityProfile()
+    private(set) var isEditing = false
     /// Others who go by one of the names typed: asked whether they are the same.
     var known: [Entity] = []
     private(set) var isSaving = false
@@ -20,26 +21,25 @@ public final class ProfileEditor {
 
     init(client: any BackendClient) { self.client = client }
 
-    var isEditing: Bool { draft != nil }
     /// Nothing was typed yet.
-    var isBlank: Bool { draft == EntityProfile() }
+    var isBlank: Bool { isEditing && draft == EntityProfile() }
 
     func begin(_ detail: EntityDetail, isSelf: Bool) {
         (id, entityType, self.isSelf) = (detail.entity.id, detail.entity.entityType, isSelf)
-        (draft, failure) = (detail.profile, nil)
+        (draft, isEditing, failure) = (detail.profile, true, nil)
     }
 
     /// The user's own card, before there is one.
     func beginOwn() {
         (id, entityType, isSelf) = (nil, PeopleShow.person.rawValue, true)
-        (draft, failure) = (EntityProfile(), nil)
+        (draft, isEditing, failure) = (EntityProfile(), true, nil)
     }
 
-    func cancel() { (draft, failure, known) = (nil, nil, []) }
+    func cancel() { (isEditing, failure, known) = (false, nil, []) }
 
     /// `combine`: those already known by one of its names are the same one.
     func save(combine: Bool = false) async {
-        guard let draft, !isSaving else { return }
+        guard isEditing, !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
         do {
@@ -61,7 +61,7 @@ public final class ProfileEditor {
 
     /// Edit; while editing, Cancel (when there is a card to go back to) and Done.
     func actions(canCancel: Bool = true) -> [SurfaceAction] {
-        guard let draft else {
+        guard isEditing else {
             return [SurfaceAction(Action.edit.rawValue, title: PeopleCopy.edit)]
         }
         let isNamed = !draft.name.trimmingCharacters(in: .whitespaces).isEmpty
