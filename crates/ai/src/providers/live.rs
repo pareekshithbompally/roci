@@ -29,6 +29,8 @@ pub(crate) const SESSION_LIMIT: Duration = Duration::from_secs(50 * 60);
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
 /// The final words come moments after a turn ends.
 const FINAL_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a turn that ended without its final words waits for them.
+const LATE_WORDS: Duration = Duration::from_secs(1);
 /// A paused recording sends silence this often: the strictest provider hangs up after 12 s without a message.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
 /// Audio goes in messages of a tenth of a second, a length every provider takes.
@@ -115,6 +117,9 @@ pub(crate) struct Transcript {
     is_ready: bool,
     /// Turns this side ended and the server hasn't answered.
     owed: usize,
+    /// Turns whose final words came before their end, and whose end came before their words (`settle_words`, `end_turn`).
+    unended: usize,
+    unheard: usize,
     said_goodbye: bool,
     /// The connection is gone, and why when it wasn't asked to.
     is_over: bool,
@@ -172,8 +177,37 @@ impl Transcript {
     }
 
     /// The server has nothing more to say about the oldest turn it owes.
-    pub(crate) fn answer_turn(&mut self) {
+    fn answer_turn(&mut self) {
         self.owed = self.owed.saturating_sub(1);
+    }
+
+    /// The open turn's final words, where its end is a message of its own (`end_turn`): the two are one answer.
+    pub(crate) fn settle_words(&mut self, words: String) {
+        self.settle_turn(None, words);
+        match self.unheard.checked_sub(1) {
+            Some(left) => self.unheard = left,
+            None => self.unended += 1,
+        }
+    }
+
+    /// The open turn is over; its final words may still come.
+    pub(crate) fn end_turn(&mut self) {
+        match self.unended.checked_sub(1) {
+            Some(left) => self.unended = left,
+            None => self.unheard += 1,
+        }
+    }
+
+    /// Every turn still owed has ended, so only late words can come.
+    fn awaits_late_words(&self) -> bool {
+        self.owed > 0 && self.owed <= self.unheard
+    }
+
+    /// The late words didn't come: what was heard of those turns is final.
+    fn give_up_late_words(&mut self) {
+        for _ in 0..std::mem::take(&mut self.unheard) {
+            self.finish_turn();
+        }
     }
 
     /// Settled up to the first turn still being heard, so settled text only grows.
@@ -377,10 +411,18 @@ impl LiveSession {
         let waiting = async {
             loop {
                 let changed = self.shared.changed.notified();
-                if let Some(text) = self.shared.transcript.lock().take_final() {
-                    return text;
+                let is_late = {
+                    let mut transcript = self.shared.transcript.lock();
+                    if let Some(text) = transcript.take_final() {
+                        return text;
+                    }
+                    transcript.awaits_late_words()
+                };
+                if !is_late {
+                    changed.await;
+                } else if tokio::time::timeout(LATE_WORDS, changed).await.is_err() {
+                    self.shared.transcript.lock().give_up_late_words();
                 }
-                changed.await;
             }
         };
         tokio::time::timeout(FINAL_TIMEOUT, waiting)
@@ -646,6 +688,59 @@ mod tests {
         assert_eq!(words.unwrap(), " Hello. Bye.");
         // Two half seconds at 16 kHz, 16-bit.
         assert_eq!(audio, 32_000);
+    }
+
+    // One turn's words and its end count as two answers, so the next turn's words are lost at Stop.
+    #[test]
+    fn a_turn_is_answered_once_by_its_words_and_its_end() {
+        let protocol = make_setup("gemini", "gemini-transcribe-live-1", "").protocol;
+        let words = |text: &str| json!({ "serverContent": { "inputTranscription": { "text": text } } });
+        let ends = [
+            json!({ "serverContent": { "generationComplete": true } }),
+            json!({ "serverContent": { "turnComplete": true } }),
+        ];
+        for words_first in [true, false] {
+            let mut transcript = Transcript {
+                owed: 2,
+                ..Transcript::default()
+            };
+            let mut hear = |message: &Value| protocol.read_message(&message.to_string(), &mut transcript).unwrap();
+            if words_first {
+                hear(&words("One."));
+            }
+            ends.iter().for_each(&mut hear);
+            if !words_first {
+                hear(&words("One."));
+            }
+            assert!(transcript.take_final().is_none(), "words first: {words_first}");
+            protocol
+                .read_message(&words("Two.").to_string(), &mut transcript)
+                .unwrap();
+            assert_eq!(transcript.take_final().unwrap().unwrap(), " One. Two.");
+        }
+    }
+
+    // A turn ends before its final words, which never come: what was heard of it is kept.
+    #[tokio::test]
+    async fn a_turn_that_ends_without_its_final_words_keeps_what_was_heard() {
+        let content = |field: &str, value: Value| json!({ "serverContent": { field: value } });
+        let script = Script {
+            greeting: vec![json!({ "setupComplete": {} })],
+            turn_end: "activityEnd",
+            answers: vec![
+                vec![
+                    content("inputTranscription", json!({ "text": "Hello." })),
+                    content("turnComplete", json!(true)),
+                ],
+                vec![
+                    content("interimInputTranscription", json!({ "text": "Bye" })),
+                    content("turnComplete", json!(true)),
+                ],
+            ],
+            goodbye: None,
+        };
+        let (words, _) = speak_two_turns("gemini", "gemini-transcribe-live-1", script).await;
+        assert_eq!(words.unwrap(), " Hello. Bye");
     }
 
     // T3: a refused session reads as a lost connection, so its reason never reaches the user.

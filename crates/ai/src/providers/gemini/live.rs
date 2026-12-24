@@ -39,8 +39,6 @@ struct ServerContent {
     interim_input_transcription: Option<Words>,
     input_transcription: Option<Words>,
     #[serde(default)]
-    generation_complete: bool,
-    #[serde(default)]
     turn_complete: bool,
 }
 
@@ -95,11 +93,12 @@ impl LiveProtocol for GeminiLive {
         if let Some(words) = content.interim_input_transcription {
             transcript.replace_words(words.text);
         }
+        // Google sends a turn's final words and its end in either order.
         if let Some(words) = content.input_transcription {
-            transcript.settle_turn(None, words.text);
-        } else if content.generation_complete || content.turn_complete {
-            // A turn without words ends with this alone.
-            transcript.answer_turn();
+            transcript.settle_words(words.text);
+        }
+        if content.turn_complete {
+            transcript.end_turn();
         }
         Ok(())
     }
