@@ -203,6 +203,31 @@ mod tests {
         assert_eq!(one, expected("chat_one"));
     }
 
+    /// Nobody can answer a routine's run, so only a chat is told to ask.
+    #[test]
+    fn a_run_is_never_told_to_ask() {
+        let make = |is_run| {
+            make_chat_system_prompt(&ChatPromptOptions {
+                app_name: "App",
+                ending: ChatEnding::default(),
+                is_run,
+                result_of: None,
+                tools: &NO_TOOLS,
+                modalities: &ChatModalities {
+                    input: vec![Modality::Text],
+                    output: vec![Modality::Text],
+                },
+                has_meetings: false,
+                time_context: "",
+                skills: &[],
+                personalization: None,
+            })
+        };
+        let ask = "ask one short question";
+        assert_eq!(make(false).matches(ask).count(), 1);
+        assert_eq!(make(true).matches(ask).count(), 0);
+    }
+
     /// The block asks only for what is on, names the chat by the user's own rules, and is left out when both are off.
     #[test]
     fn a_reply_ends_with_only_what_is_on() {

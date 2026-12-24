@@ -5,11 +5,9 @@ use std::sync::Arc;
 use jiff::tz::TimeZone;
 use roci_core::knowledge::{ENTITY_KINDS, MAX_MEETING_ENTITIES, MeetingKnowledge};
 use roci_core::models::Catalog;
-use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::profile::read_profile;
 use roci_core::models::registry::sources::ResolvedModel;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::schema::{Field, make_json_schema};
 use super::{StructuredCall, UsageLog, generate_structured};
@@ -23,8 +21,10 @@ use crate::providers::apple_on_device::{AppleOnDeviceModel, read_status};
 use crate::providers::{ProviderModel, ProviderType, get_provider_type};
 use crate::{Error, Result};
 
-/// Tokens kept free for the model's answer.
-const OUTPUT_TOKENS: u64 = 1_000;
+/// The most tokens kept free for the model's answer.
+const MAX_OUTPUT_TOKENS: u64 = 4_000;
+/// A small window keeps this part of itself (one in so many) for the answer.
+const OUTPUT_PART: u64 = 4;
 /// The opening's share of an excerpt; the rest is the end.
 const HEAD_SHARE: f64 = 0.6;
 /// A second try after "didn't fit" uses this share of the first budget.
@@ -233,16 +233,16 @@ pub fn make_transcription_request(options: &TranscriptionRequestOptions<'_>) -> 
     (prompt, schema)
 }
 
-/// The model's context window in tokens: Apple's reported window, a downloaded model's tuned context.
+/// The model's context window in tokens: Apple's reported window, a downloaded model's `tuned_context`.
 pub fn find_context_tokens(
     resolved: &ResolvedModel,
     catalog: &Catalog,
     apple: Option<&dyn AppleOnDeviceModel>,
-    tuning: Option<&ModelTuning>,
+    tuned_context: Option<i64>,
 ) -> Option<u64> {
     match get_provider_type(&resolved.provider) {
         ProviderType::AppleIntelligence => Some(read_status(apple).context_tokens).filter(|n| *n != 0),
-        ProviderType::OnDevice => tuning.and_then(|t| t.get("ctx-size")).and_then(Value::as_u64),
+        ProviderType::OnDevice => tuned_context.and_then(|n| u64::try_from(n).ok()),
         _ => read_profile(catalog, &resolved.provider, &resolved.model).context_tokens,
     }
 }
@@ -252,10 +252,15 @@ fn count_utf16(text: &str) -> u64 {
     text.encode_utf16().count() as u64
 }
 
+/// Tokens of a `context` window kept free for the model's answer.
+fn reserve_output_tokens(context: u64) -> u64 {
+    (context / OUTPUT_PART).min(MAX_OUTPUT_TOKENS)
+}
+
 /// Characters of transcript that fit beside `instructions`; None when the window is unknown (no trimming).
 pub fn find_transcript_budget(context_tokens: Option<u64>, instructions: &str) -> Option<u64> {
     let tokens = context_tokens.filter(|n| *n != 0)?;
-    Some((tokens.saturating_sub(OUTPUT_TOKENS) * CHARS_PER_TOKEN).saturating_sub(count_utf16(instructions)))
+    Some(((tokens - reserve_output_tokens(tokens)) * CHARS_PER_TOKEN).saturating_sub(count_utf16(instructions)))
 }
 
 /// The transcript within `budget` characters: whole, or opening + `[…]` + end, cut on line breaks.
@@ -393,8 +398,9 @@ mod tests {
     #[test]
     fn the_budget_leaves_room_for_the_answer_and_the_instructions() {
         assert_eq!(find_transcript_budget(Some(4000), "abc"), Some(3000 * 3 - 3));
+        assert_eq!(find_transcript_budget(Some(16_384), ""), Some(37_152));
         assert_eq!(find_transcript_budget(None, "abc"), None);
-        assert_eq!(find_transcript_budget(Some(10), "abc"), Some(0));
+        assert_eq!(find_transcript_budget(Some(1), "abc"), Some(0));
     }
 
     #[tokio::test]

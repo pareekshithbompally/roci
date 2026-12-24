@@ -55,3 +55,9 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
 ## Amendment, 2026-12-21: `roci_artifact` is always ready (ADR 0034)
 
 - The model has to think of an artifact unasked, as it does of a chart, so the tool is sent with every message.
+
+## Amendment, 2026-12-24: `tool_search` answers with names
+
+- The found tools' definitions go with the next request, so the result only names them: sending them in it as well paid
+  for each twice, for the rest of the chat.
+- It ranks with the tools' shared `rank_by_words`, which leaves short words out: "an" matched nearly every tool.

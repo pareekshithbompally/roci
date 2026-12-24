@@ -25,7 +25,6 @@ use roci_ai::providers::{
     ProviderType, ReasoningEffort, TOOL_CONFIG_PARAM, create_model, get_provider_type, get_web_search_tool_config,
     get_web_search_tools, make_chat_settings, resolve_chat_model,
 };
-use roci_ai::structured::find_context_tokens;
 use roci_ai::tools::apple_calendar::AppleCalendarTool;
 use roci_ai::tools::apple_notes::{APPLE_NOTES_TOOL, AppleNotesTool, is_note_write};
 use roci_ai::tools::artifact::ArtifactTool;
@@ -1065,6 +1064,7 @@ impl Backend {
         };
         let runtimes = self.build_runtimes(&resolved).await?;
         let load = LoadWatch::of(&runtimes, &resolved.model_id);
+        let context_tokens = self.read_context_tokens(&resolved, settings);
         let mut model = create_model(&resolved, &options, &runtimes)?;
         let mut settings = model
             .settings
@@ -1078,7 +1078,7 @@ impl Backend {
         }
         model.settings = settings;
         Ok(ChatModel {
-            context_tokens: find_context_tokens(&resolved, &catalog, self.inner.apple_on_device.as_deref(), None),
+            context_tokens,
             model,
             provider: resolved.provider.clone(),
             provider_title: get_provider_title(&resolved.provider, providers),
@@ -1427,6 +1427,8 @@ async fn run_reply(reply: Reply) {
     let mut events = stream_chat(request);
     let mut metadata = json!({ "createdAt": created_at, "provider": provider, "model": model_id });
     let mut wait = ReplyWait::start(&load, &backend.inner.events);
+    // What the reply's finished model calls used; None until one has.
+    let mut used = None;
     let ending = loop {
         let event = tokio::select! {
             event = events.next() => event,
@@ -1448,6 +1450,10 @@ async fn run_reply(reply: Reply) {
         wait.hear(&event);
         let sent = match event {
             AgentEvent::Working => continue,
+            AgentEvent::CallFinished { usage } => {
+                used = Some(usage);
+                continue;
+            }
             AgentEvent::ToolCallPreparing { key, tool_name } => ChatEvent::ToolCallPreparing {
                 key,
                 activity: read_preparing(&tool_name, parts.lock().servers.get(&tool_name).map(String::as_str)),
@@ -1487,7 +1493,6 @@ async fn run_reply(reply: Reply) {
             AgentEvent::Finished {
                 text,
                 ending,
-                usage,
                 context,
                 tokens_per_second,
                 call_limit_reached,
@@ -1496,7 +1501,6 @@ async fn run_reply(reply: Reply) {
                 break Ending::Finished {
                     text,
                     ending,
-                    usage,
                     context,
                     tokens_per_second,
                     call_limit_reached,
@@ -1514,18 +1518,23 @@ async fn run_reply(reply: Reply) {
 
     let store = backend.store().clone();
     let mut failure = None;
+    // Paid for whether the reply finished, failed or was stopped.
+    if let Some(usage) = used {
+        metadata["usage"] = usage_metadata(&usage);
+        if let Some(cost) = log_chat_usage(&backend, &chat.id, &provider, &model_id, &usage).await {
+            metadata["cost"] = json!(cost);
+        }
+    }
     let outcome = match ending {
         Ending::Finished {
             text,
             ending,
-            usage,
             context,
             tokens_per_second,
             call_limit_reached,
             length_limit_reached,
         } => {
             metadata["state"] = json!("complete");
-            metadata["usage"] = usage_metadata(&usage);
             if let Some(speed) = tokens_per_second {
                 metadata["tokensPerSecond"] = json!(speed);
             }
@@ -1537,9 +1546,6 @@ async fn run_reply(reply: Reply) {
             }
             if let Some(context) = &context {
                 metadata["context"] = context_metadata(context);
-            }
-            if let Some(cost) = log_chat_usage(&backend, &chat.id, &provider, &model_id, &usage).await {
-                metadata["cost"] = json!(cost);
             }
             if !ending.suggestions.is_empty() {
                 metadata["suggestions"] = json!(ending.suggestions);
@@ -1628,7 +1634,6 @@ enum Ending {
     Finished {
         text: String,
         ending: roci_ai::agent::ending::Ending,
-        usage: TokenUsage,
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,
         call_limit_reached: bool,
@@ -1834,6 +1839,32 @@ mod tests {
         assert_eq!(message.suggestions, ["More", "Why?", "Thanks"]);
         let chat = backend.get_chat(stream.session_id().to_string()).await.unwrap();
         assert_eq!(chat.title, "Greeting");
+    }
+
+    // The calls a reply made before it failed were paid for: they are in the usage, and in the chat's cost.
+    #[tokio::test]
+    async fn a_failed_reply_logs_the_calls_it_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let mock = MockCompletionModel::from_stream_turns([
+            vec![
+                MockStreamEvent::tool_call("p", "roci_knowledge", json!({ "action": "find", "in": "todos" })),
+                MockStreamEvent::final_response_with_total_tokens(7),
+            ],
+            vec![MockStreamEvent::error("the provider went away")],
+        ]);
+        let (stream, events) = ask(&backend, mock, true).await;
+        assert!(matches!(events.last(), Some(ChatEvent::Failed { .. })), "{events:?}");
+        let logged = roci_core::models::usage::list_session_usage(backend.store(), stream.session_id())
+            .await
+            .unwrap();
+        assert_eq!(logged.len(), 1);
+        // Nothing was used when the first call failed.
+        let (stream, _) = ask_mock(&backend, vec![MockStreamEvent::error("the provider went away")]).await;
+        let logged = roci_core::models::usage::list_session_usage(backend.store(), stream.session_id())
+            .await
+            .unwrap();
+        assert!(logged.is_empty());
     }
 
     /// A failed reply keeps what it did before it failed, and ends with the reply as saved.

@@ -52,6 +52,7 @@ use parking_lot::Mutex;
 use roci_ai::providers::apple_on_device::AppleOnDeviceModel;
 use roci_ai::providers::audio::CloudAudio;
 use roci_ai::providers::{OnDeviceRuntime, ProviderType, Runtimes, get_provider_type};
+use roci_ai::structured::find_context_tokens;
 use roci_core::events::{Event, Events};
 use roci_core::integrations::apple_notes::{NotesStore, NotesWriter};
 use roci_core::integrations::calendar::CalendarSource;
@@ -64,8 +65,9 @@ use roci_core::models::registry::{ModelProvider, SettingValues, read_setting_val
 use roci_core::models::{Models, ModelsDev};
 use roci_core::search::Indexer;
 use roci_core::secrets::Secrets;
-use roci_core::settings::SettingKey;
 use roci_core::settings::notification_prefs::NotificationKind;
+use roci_core::settings::personalization::read_personalization;
+use roci_core::settings::{SettingKey, read_settings};
 use roci_core::speech::{Speech, VoiceRunner};
 use roci_core::store::Store;
 use roci_core::transcription::adapters::SpeechEngines;
@@ -76,6 +78,8 @@ use roci_core::transcription::{AppleSpeech, Transcription};
 use roci_core::{KeychainItem, Paths};
 use serde::Serialize;
 use tokio::sync::broadcast::error::RecvError;
+
+use crate::personalization::{make_engine_tuning, resolve_saved_tuning};
 
 pub use calendar::{UpcomingEvent, UpcomingWeek};
 pub use chat::{ChatAttachment, ChatEvent, ChatInput, ChatStream};
@@ -528,6 +532,18 @@ impl Backend {
         Ok((settings, providers))
     }
 
+    /// `resolved`'s context window in tokens, None when it isn't known: the one lookup for replies, summaries and the ring.
+    pub(crate) fn read_context_tokens(&self, resolved: &ResolvedModel, settings: &SettingValues) -> Option<u64> {
+        let tuned = resolve_saved_tuning(&read_personalization(settings), &resolved.model_id);
+        let catalog = self.inner.models_dev.get_catalog();
+        find_context_tokens(
+            resolved,
+            &catalog,
+            self.inner.apple_on_device.as_deref(),
+            tuned.ctx_size,
+        )
+    }
+
     /// What a model that doesn't call an API runs on: Apple's model, llama-server, or the engine in this process.
     pub(crate) async fn build_runtimes(&self, resolved: &ResolvedModel) -> roci_core::Result<Runtimes> {
         let paths = self.store().paths().clone();
@@ -542,7 +558,7 @@ impl Backend {
             }
             ProviderType::OnDevice => Some(OnDeviceRuntime::InProcess {
                 engine: self.inner.models.engine().clone(),
-                tuning: HashMap::new(),
+                tuning: make_engine_tuning(&read_personalization(&read_settings(self.store()).await?)),
             }),
             _ => None,
         };

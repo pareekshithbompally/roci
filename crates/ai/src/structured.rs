@@ -94,12 +94,13 @@ impl From<Error> for Failed {
     }
 }
 
-/// One call. `schema_in_prompt`: the schema goes into the instructions as well as the request.
+/// One call, its usage recorded even when the reply can't be read. `schema_in_prompt`: the instructions carry the schema too.
 async fn ask(
     call: &StructuredCall<'_>,
     prompt: &str,
     schema_json: &Value,
     schema_in_prompt: bool,
+    log: Option<&UsageLog>,
 ) -> Result<(Value, TokenUsage), Failed> {
     let schema =
         rig_core::schemars::Schema::try_from(schema_json.clone()).map_err(|e| Error::InvalidInput(e.to_string()))?;
@@ -119,6 +120,9 @@ async fn ask(
         error: to_ai_error(error),
     })?;
     let usage = extract_token_usage(&reply.usage);
+    if let Some(log) = log {
+        log.record(&usage).await;
+    }
     let output: Value = json_in_text(&reply.text()).map_err(|e| Error::InvalidOutput(e.to_string()))?;
     if !output.is_object() {
         return Err(Error::InvalidOutput("The model replied without the fields asked for.".into()).into());
@@ -126,25 +130,26 @@ async fn ask(
     Ok((output, usage))
 }
 
-/// The call's reply read against its schema, with its usage recorded in `log` (a call that failed reports none).
+/// The call's reply read against its schema, with the usage of each try recorded in `log` (a refused call reports none).
 pub async fn generate_structured(call: &StructuredCall<'_>, log: Option<&UsageLog>) -> Result<StructuredReply> {
     let schema_json = make_json_schema(call.schema);
     let in_prompt = call.model.schema_in_prompt;
-    let (output, usage) = match ask(call, &call.prompt, &schema_json, in_prompt).await {
+    let (output, usage) = match ask(call, &call.prompt, &schema_json, in_prompt, log).await {
         Ok(reply) => reply,
         Err(failed) if failed.overflow => match call.shorter.as_ref().and_then(|shorter| shorter()) {
-            Some(prompt) => ask(call, &prompt, &schema_json, in_prompt).await.map_err(|f| f.error)?,
+            Some(prompt) => ask(call, &prompt, &schema_json, in_prompt, log)
+                .await
+                .map_err(|f| f.error)?,
             None => return Err(failed.error),
         },
         Err(failed) if failed.unreadable => {
             tracing::warn!("Structured reply unreadable, asking again with the schema in the instructions");
-            ask(call, &call.prompt, &schema_json, true).await.map_err(|f| f.error)?
+            ask(call, &call.prompt, &schema_json, true, log)
+                .await
+                .map_err(|f| f.error)?
         }
         Err(failed) => return Err(failed.error),
     };
-    if let Some(log) = log {
-        log.record(&usage).await;
-    }
     Ok(StructuredReply {
         output: read_reply(call.schema, &output),
         usage,
@@ -281,8 +286,22 @@ mod tests {
             ],
             false,
         );
-        let reply = generate_structured(&ask(&model), None).await;
+        let store = crate::tools::testing::open_test_data().store;
+        let log = UsageLog {
+            store: store.clone(),
+            models_dev: roci_core::models::ModelsDev::new(store.paths(), roci_core::events::Events::new()),
+            category: "analysis".into(),
+            session_id: Some("m1".into()),
+            provider: "openai".into(),
+            model: "mock".into(),
+        };
+        let reply = generate_structured(&ask(&model), Some(&log)).await;
         assert_eq!(reply.map(|r| r.output).ok(), Some(json!({ "title": "Budget" })));
+        // Both replies were paid for.
+        let logged = roci_core::models::usage::list_session_usage(&store, "m1".into())
+            .await
+            .unwrap();
+        assert_eq!(logged.len(), 2);
         let requests = first.requests();
         assert_eq!(system_messages(&requests[0]).len(), 1);
         assert_eq!(system_messages(&requests[1]).len(), 2);

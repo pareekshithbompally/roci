@@ -25,7 +25,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use regex::Regex;
 use reqwest_retry::RetryTransientMiddleware;
 use reqwest_retry::policies::ExponentialBackoff;
 use rig_core::DynModel;
@@ -284,22 +283,9 @@ pub struct ModelLoad {
 
 // ── Failures (errors.ts) ────────────────────────────────────────
 
-/// Providers' words for a prompt that didn't fit.
-static CONTEXT_WORDS: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    Regex::new(r"(?i)context (length|window)|maximum context|too many tokens|prompt is too long|input is too long|exceeds the (model'?s )?context").ok()
-});
-
 /// Whether a call failed because its prompt didn't fit the model (Apple Intelligence says it with its own code).
 pub fn is_context_overflow(error: &ProviderError) -> bool {
-    if apple_on_device::is_context_window_failure(error) {
-        return true;
-    }
-    // Only a provider's own reply says it (a refusal with its body).
-    if error.provider_response().is_none() {
-        return false;
-    }
-    let text = format!("{error} {}", error.provider_response_body().unwrap_or_default());
-    CONTEXT_WORDS.as_ref().is_some_and(|words| words.is_match(&text))
+    apple_on_device::is_context_window_failure(error) || error.report().is_context_overflow()
 }
 
 /// A provider's own words from its JSON error body (`error.message`, `message` or `error`); empty when it gave none.
@@ -580,7 +566,7 @@ pub fn get_web_search_tools(resolved: &ResolvedModel) -> Option<Vec<Value>> {
     match get_provider_type(&resolved.provider) {
         ProviderType::Anthropic => Some(vec![json!({ "type": "web_search_20250305", "name": "web_search" })]),
         ProviderType::Gemini => Some(vec![json!({ "googleSearch": {} })]),
-        ProviderType::Openai => Some(vec![json!({ "type": "web_search_preview" })]),
+        ProviderType::Openai => Some(vec![json!({ "type": "web_search" })]),
         ProviderType::Groq => Some(vec![json!({ "type": "browser_search" })]),
         _ => None,
     }
@@ -771,6 +757,10 @@ mod tests {
             to_ai_error(refusal(400, "This model's maximum context length is 8192 tokens.")).code(),
             "context_too_long"
         );
+        let llama_server = r#"{"error":{"code":400,"message":"request (20000 tokens) exceeds the available context size (16384 tokens), try increasing it","type":"exceed_context_size_error"}}"#;
+        assert_eq!(to_ai_error(refusal(400, llama_server)).code(), "context_too_long");
+        let in_process = ProviderError::Provider("the conversation exceeds the available context size".into());
+        assert_eq!(to_ai_error(in_process).code(), "context_too_long");
         let rejected = to_ai_error(refusal(400, "<html>Bad gateway</html>"));
         assert_eq!(rejected.to_string(), "provider: ");
         let busy = r#"{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}"#;
@@ -831,6 +821,10 @@ mod tests {
         assert_eq!(
             get_web_search_tools(&resolved("anthropic")),
             Some(vec![json!({ "type": "web_search_20250305", "name": "web_search" })])
+        );
+        assert_eq!(
+            get_web_search_tools(&resolved("openai")),
+            Some(vec![json!({ "type": "web_search" })])
         );
         assert_eq!(get_web_search_tools(&resolved("mistral")), None);
     }

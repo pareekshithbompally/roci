@@ -251,7 +251,8 @@ char * llama_shim_chat_reply(llama_shim_chat * chat, const char * request_json, 
         const auto prompt = common_tokenize(vocab, session.prompt().str(), true, true);
         const int  room   = (int) llama_n_ctx(chat->ctx) - (int) prompt.size();
         if (prompt.empty() || room <= 0) {
-            throw std::runtime_error("the conversation is longer than the model's context");
+            // llama-server's words, so both engines' refusals are read as one (`is_context_overflow`).
+            throw std::runtime_error("the conversation exceeds the available context size");
         }
         decode_prompt(chat, prompt);
         const int limit     = std::min(request.value("max_tokens", room), room);

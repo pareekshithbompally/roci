@@ -15,7 +15,7 @@ macos ─► Features ─► Client ─► ffi ─┐
 | Crate | Package | What it is |
 |---|---|---|
 | `crates/core` | `roci-core` | Everything kept and run on-device: the database, search, knowledge, meetings, recording, transcription, read aloud, local models, settings, secrets, integrations. Knows nothing about LLM providers or a UI. |
-| `crates/ai` | `roci-ai` | The LLM layer on Rig 0.47.1 (ADR 0013): providers, the agent loop, tools, MCP, structured output, prompts. |
+| `crates/ai` | `roci-ai` | The LLM layer on Rig 0.47.2 (ADR 0013): providers, the agent loop, tools, MCP, structured output, prompts. |
 | `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
 | `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. The only crate that depends on uniffi. |
 | `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`, `dictate`, `eval`, `retrieval`. |
@@ -61,7 +61,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | Module | Holds |
 |---|---|
 | `providers` | One file per provider: openai, anthropic, gemini, mistral, groq, deepgram, assemblyai and elevenlabs (speech to text alone), ollama, openai_compatible, llama_server (on rig-core's clients), llama_local (a Rig model over core's in-process engine), apple_on_device (a Rig model over the `AppleOnDeviceModel` trait). Provider quirks travel as `CallSettings`. Beside them: `listing` (model lists), `media_client` (the one provider switch for media: Rig's `DynModel` per operation), `media` (image generation, tool files) and `audio` (cloud voices and transcription, ADR 0009). `live` is every provider's live transcription: one `LiveSession` on Rig's WebSocket, told by a provider's `LiveProtocol` how its messages read. |
-| `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
+| `agent` | One chat turn as a rig-agent run. One hook does step_guard (tools off at the tool-call limit or on a repeated call) and context_fit (history trimmed to 70% of the window left after the instructions and tools) per turn through `RequestPatch`, narrows deferred tools (ADR 0014) and carries each provider's body fields. Citations and extras (title, follow-ups) follow the run. |
 | `tools` | roci_knowledge (find and read), roci_todo, roci_memory, roci_chart, roci_artifact, roci_image, roci_audio, roci_settings, roci_skill, roci_routine, apple_notes, apple_calendar, tool_search, named by one rule (ADR 0033); each calls core directly. Writes go through the `Approval` trait; `tools::held` keeps a call for the user instead of making it. |
 | `mcp` | The client (stdio and Streamable HTTP, `list_changed` through rig-rmcp, tools deferred with approval and cancel); the app's own server on a 0600 Unix socket serving the tool registry (ADR 0004); the relay; coding-agent registrations, which write only when asked, back up first and remove exactly their own entry. |
 | `structured` | Schema-checked output with one shorter retry; the meeting analysis. |

@@ -7,7 +7,7 @@ use futures::future::BoxFuture;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
-use super::{AgentTool, Args, ToolContext, ToolRegistry, ToolResult, ToolResultMeta, ok};
+use super::{AgentTool, Args, ToolContext, ToolRegistry, ToolResult, ToolResultMeta, ok, rank_by_words};
 use crate::Result;
 
 pub const TOOL_SEARCH_TOOL: &str = "tool_search";
@@ -17,12 +17,11 @@ const MAX_MATCHES: usize = 5;
 
 const DESCRIPTION: &str = "Find the tools that load only when needed (the app's own and the user's connected apps') by what they do. Give words for the task; the tools found can be called from your next step and stay loaded for the rest of the chat.";
 
-/// One deferred tool as the model is shown it once found.
-#[derive(Debug, Clone, PartialEq)]
+/// One deferred tool and the words it is found by.
+#[derive(Debug)]
 struct Entry {
     name: String,
-    description: String,
-    parameters: Value,
+    text: String,
 }
 
 #[derive(Debug, Default)]
@@ -46,8 +45,7 @@ impl DeferredTools {
             .filter(|t| t.deferred())
             .map(|t| Entry {
                 name: t.name().to_owned(),
-                description: t.description(),
-                parameters: t.parameters(),
+                text: format!("{} {} {}", t.name(), t.name().replace('_', " "), t.description()),
             })
             .collect();
         Self {
@@ -80,21 +78,11 @@ impl DeferredTools {
     }
 
     /// The tools whose name or description has the most of the query's words, best first.
-    fn search_tools(&self, query: &str) -> Vec<Entry> {
-        let lowered = query.to_lowercase();
-        let words: Vec<&str> = lowered.split_whitespace().collect();
+    fn search_tools(&self, query: &str) -> Vec<String> {
         let state = self.state.lock();
-        let mut scored: Vec<(usize, &Entry)> = state
-            .entries
-            .iter()
-            .filter_map(|e| {
-                let haystack = format!("{} {} {}", e.name, e.name.replace('_', " "), e.description).to_lowercase();
-                let score = words.iter().filter(|w| haystack.contains(*w)).count();
-                (score > 0).then_some((score, e))
-            })
-            .collect();
-        scored.sort_by_key(|s| std::cmp::Reverse(s.0));
-        scored.into_iter().take(MAX_MATCHES).map(|(_, e)| e.clone()).collect()
+        let ranked = rank_by_words(state.entries.iter().collect(), query, |entry| entry.text.as_str());
+        let best = ranked.into_iter().take(MAX_MATCHES);
+        best.map(|entry| entry.name.clone()).collect()
     }
 }
 
@@ -138,17 +126,13 @@ impl AgentTool for ToolSearchTool {
             if found.is_empty() {
                 return Ok(ok("No tools match. Try other words.", ToolResultMeta::default()));
             }
-            let names: Vec<String> = found.iter().map(|e| e.name.clone()).collect();
-            self.deferred.reveal_tools(&names);
-            let tools: Vec<Value> = found
-                .iter()
-                .map(|e| json!({ "name": e.name, "description": e.description, "parameters": e.parameters }))
-                .collect();
+            self.deferred.reveal_tools(&found);
+            // Their definitions go with the next request.
             Ok(ok(
-                json!({ "tools": tools }).to_string(),
+                format!("Loaded. Call them from your next step: {}", found.join(", ")),
                 ToolResultMeta {
                     result_count: Some(found.len()),
-                    revealed_tools: names,
+                    revealed_tools: found,
                     ..ToolResultMeta::default()
                 },
             ))
@@ -173,8 +157,13 @@ mod tests {
         let tool = ToolSearchTool::new(deferred.clone());
         let out = run_tool(&tool, json!({"query": "linear issue"}), &chat_context().0, "c").await;
         assert_eq!(out.meta.revealed_tools, vec![AppTool::NAME]);
-        assert!(out.content.contains(&format!("\"name\":\"{}\"", AppTool::NAME)));
+        assert!(out.content.contains(AppTool::NAME));
         assert_eq!(deferred.list_revealed(), vec![AppTool::NAME]);
+        // Its definition goes with the next request, so the result only names it.
+        assert!(!out.content.contains("parameters"), "{}", out.content);
+        // Short words match nearly every description, so they find nothing here.
+        let out = run_tool(&tool, json!({"query": "draw an image"}), &chat_context().0, "c").await;
+        assert_eq!(out.meta.revealed_tools, Vec::<String>::new());
         let out = run_tool(&tool, json!({"query": "zebra"}), &chat_context().0, "c").await;
         assert_eq!(out.content, "No tools match. Try other words.");
         // roci_knowledge is sent whole; only deferred ones are searched.

@@ -6,11 +6,9 @@ use std::sync::Arc;
 use rig_core::message::{AssistantContent, Message, UserContent};
 use serde_json::Value;
 
-use crate::{Error, Result};
-
 /// Characters per token, for every estimate here.
 pub const CHARS_PER_TOKEN: usize = 3;
-/// The share of the window the messages may take; the rest is the reply's room.
+/// The share of the window left after the instructions and tools that the messages may take; the rest is the reply's room.
 pub const PRUNE_ABOVE: f64 = 0.7;
 /// Once past `PRUNE_ABOVE`, the share a cut brings the messages down to.
 pub const PRUNE_TO: f64 = 0.5;
@@ -49,18 +47,20 @@ fn estimate_message_tokens(messages: &[Arc<Message>]) -> usize {
     estimate_tokens(&value.to_string())
 }
 
-/// Tokens the messages may take: `PRUNE_ABOVE` of the window, less what every request carries.
+/// Tokens the messages may take: `PRUNE_ABOVE` of the window left after what every request carries.
 pub fn compute_message_room(context_tokens: Option<u64>, fixed_tokens: usize) -> Option<usize> {
-    let context = context_tokens.filter(|t| *t > 0)?;
+    let context = usize::try_from(context_tokens.filter(|t| *t > 0)?).ok()?;
+    let Some(left) = context.checked_sub(fixed_tokens).filter(|left| *left > 0) else {
+        tracing::warn!("Instructions and tools alone fill the context; history left as it is: {fixed_tokens}");
+        return None;
+    };
     // A token count fits f64 exactly far past any context window.
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-    let share = (context as f64 * PRUNE_ABOVE).floor() as i64;
-    let room = share - i64::try_from(fixed_tokens).unwrap_or(i64::MAX);
-    if room > 0 {
-        return usize::try_from(room).ok();
-    }
-    tracing::warn!("Instructions and tools alone fill the context; history left as it is: {fixed_tokens}");
-    None
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    Some((left as f64 * PRUNE_ABOVE).floor() as usize)
 }
 
 /// A question the user asked: a user message with more than tool results in it.
@@ -94,7 +94,7 @@ fn call_ids(message: &Message) -> Vec<String> {
     }
 }
 
-/// The history without its thinking.
+/// The history without its older tool calls and their results.
 pub fn prune_messages(history: &[Arc<Message>]) -> Vec<Arc<Message>> {
     let keep_from = history.len().saturating_sub(KEEP_TOOL_CALLS_IN_LAST);
     let kept: HashSet<String> = history[keep_from..].iter().flat_map(|m| call_ids(m)).collect();
@@ -109,7 +109,6 @@ pub fn prune_messages(history: &[Arc<Message>]) -> Vec<Arc<Message>> {
                         .content
                         .iter()
                         .filter(|c| match c {
-                            AssistantContent::Reasoning(_) => false,
                             AssistantContent::ToolCall(call) => !old || kept.contains(&call.id.to_string()),
                             _ => true,
                         })
@@ -169,25 +168,22 @@ pub struct Fitted {
     pub kept_from: usize,
 }
 
-/// The call's messages within `room`: none while they fit and nothing was cut yet.
-pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>, held: Option<usize>) -> Result<Option<Fitted>> {
-    let Some(room) = room else { return Ok(None) };
+/// The call's messages within `room`: none while they fit and nothing was cut yet. A turn too big for it goes alone.
+pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>, held: Option<usize>) -> Option<Fitted> {
+    let room = room?;
     if held.is_none() && estimate_message_tokens(messages) <= room {
-        return Ok(None);
+        return None;
     }
     let start = find_turn_start(messages);
     let turn = &messages[start..];
     let turn_tokens = estimate_message_tokens(turn);
-    let Some(history_room) = room.checked_sub(turn_tokens) else {
-        return Err(Error::ContextTooLong(format!(
-            "The latest message and its tool results take about {turn_tokens} tokens; the model has room for {room}"
-        )));
-    };
+    // An estimate never refuses: whether the turn itself fits is the provider's to say.
+    let history_room = room.saturating_sub(turn_tokens);
     let pruned = prune_messages(&messages[..start]);
     let kept_from = match held {
         Some(kept) if kept <= pruned.len() && estimate_message_tokens(&pruned[kept..]) <= history_room => kept,
         _ => {
-            // The room `PRUNE_TO` leaves, scaled from `room` (which is `PRUNE_ABOVE` of the window less the fixed part).
+            // The room `PRUNE_TO` leaves, scaled from `room` (which is `PRUNE_ABOVE` of the window left).
             #[allow(
                 clippy::cast_precision_loss,
                 clippy::cast_possible_truncation,
@@ -203,10 +199,10 @@ pub fn fit_messages(messages: &[Arc<Message>], room: Option<usize>, held: Option
     };
     let mut fitted = pruned[kept_from..].to_vec();
     fitted.extend(turn.iter().cloned());
-    Ok(Some(Fitted {
+    Some(Fitted {
         messages: fitted,
         kept_from,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -248,13 +244,13 @@ pub(crate) mod tests {
         serde_json::to_string(messages).unwrap()
     }
 
-    /// An old turn heavy with a tool result and thinking, then the latest question.
+    /// An old turn heavy with a tool result, then the latest question.
     fn conversation() -> Vec<Arc<Message>> {
         vec![
             user("first"),
             call("c1"),
             result("c1", &big(3_000)),
-            thought(&big(1_000), "old answer"),
+            answer("old answer"),
             user("second"),
             answer("second answer"),
             user("latest"),
@@ -263,28 +259,25 @@ pub(crate) mod tests {
 
     #[test]
     fn room_is_the_share_of_the_window_less_what_every_request_carries() {
-        assert_eq!(compute_message_room(Some(10_000), 1_000), Some(6_000));
+        assert_eq!(compute_message_room(Some(10_000), 1_000), Some(6_300));
         assert_eq!(compute_message_room(None, 1_000), None);
-        assert_eq!(compute_message_room(Some(4_096), 4_000), None);
+        assert_eq!(compute_message_room(Some(4_096), 4_000), Some(67));
+        assert_eq!(compute_message_room(Some(4_096), 4_096), None);
     }
 
     #[test]
     fn leaves_a_conversation_that_fits_as_it_is() {
-        assert_eq!(fit_messages(&conversation(), Some(100_000), None).unwrap(), None);
-        assert_eq!(fit_messages(&conversation(), None, None).unwrap(), None);
+        assert_eq!(fit_messages(&conversation(), Some(100_000), None), None);
+        assert_eq!(fit_messages(&conversation(), None, None), None);
     }
 
     #[test]
-    fn past_the_room_prunes_old_tool_calls_and_thinking_first_keeping_every_turn() {
-        let fitted = fit_messages(&conversation(), Some(700), None)
-            .unwrap()
-            .unwrap()
-            .messages;
+    fn past_the_room_prunes_old_tool_calls_first_keeping_every_turn() {
+        let fitted = fit_messages(&conversation(), Some(700), None).unwrap().messages;
         assert_eq!(fitted.last(), Some(&user("latest")));
         assert_eq!(fitted.first(), Some(&user("first")));
         let text = text_of(&fitted);
         assert!(!text.contains("tool_call") && !text.contains("toolcall"), "{text}");
-        assert!(!text.contains("reasoning"), "{text}");
         assert!(text.contains("old answer"));
     }
 
@@ -297,7 +290,7 @@ pub(crate) mod tests {
             call("c2"),
             result("c2", "found it"),
         ];
-        let fitted = fit_messages(&messages, Some(200), None).unwrap().unwrap().messages;
+        let fitted = fit_messages(&messages, Some(200), None).unwrap().messages;
         assert_eq!(fitted, vec![user("latest"), call("c2"), result("c2", "found it")]);
     }
 
@@ -315,7 +308,7 @@ pub(crate) mod tests {
         ];
         let mut messages = vec![user(&big(3_000)), answer("a1")];
         messages.extend(turn.iter().cloned());
-        let fitted = fit_messages(&messages, Some(600), None).unwrap().unwrap().messages;
+        let fitted = fit_messages(&messages, Some(600), None).unwrap().messages;
         assert_eq!(fitted, turn);
     }
 
@@ -329,7 +322,7 @@ pub(crate) mod tests {
             user("latest"),
         ];
         assert_eq!(
-            fit_messages(&messages, Some(100), None).unwrap().unwrap().messages,
+            fit_messages(&messages, Some(100), None).unwrap().messages,
             vec![user("second"), answer("a2"), user("latest")]
         );
     }
@@ -344,31 +337,20 @@ pub(crate) mod tests {
         }
         messages.push(user("latest"));
         let room = 2_000;
-        let first = fit_messages(&messages, Some(room), None).unwrap().unwrap();
+        let first = fit_messages(&messages, Some(room), None).unwrap();
         // Brought down to about PRUNE_TO of the window, well under the limit.
         assert!(estimate_message_tokens(&first.messages) < room * 6 / 7);
 
         messages.push(call("c1"));
         messages.push(result("c1", &big(300)));
-        let second = fit_messages(&messages, Some(room), Some(first.kept_from))
-            .unwrap()
-            .unwrap();
+        let second = fit_messages(&messages, Some(room), Some(first.kept_from)).unwrap();
         assert_eq!(second.kept_from, first.kept_from);
         assert_eq!(second.messages[..first.messages.len()], first.messages[..]);
 
         messages.push(call("c2"));
         messages.push(result("c2", &big(3_000)));
-        let third = fit_messages(&messages, Some(room), Some(second.kept_from))
-            .unwrap()
-            .unwrap();
+        let third = fit_messages(&messages, Some(room), Some(second.kept_from)).unwrap();
         assert!(third.kept_from > second.kept_from, "past the limit it cuts again");
-    }
-
-    #[test]
-    fn says_plainly_when_the_latest_question_alone_does_not_fit() {
-        let messages = vec![user("first"), answer("a1"), user(&big(3_000))];
-        let error = fit_messages(&messages, Some(100), None).unwrap_err();
-        assert_eq!(error.code(), "context_too_long");
     }
 
     #[test]
@@ -379,6 +361,6 @@ pub(crate) mod tests {
                 UserContent::image_base64(big(100_000), None, None),
             ],
         });
-        assert_eq!(fit_messages(&[file], Some(1_000), None).unwrap(), None);
+        assert_eq!(fit_messages(&[file], Some(1_000), None), None);
     }
 }

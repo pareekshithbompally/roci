@@ -74,7 +74,7 @@ async fn read_engine_run(store: &Store) -> Option<EngineRun> {
     Some(EngineRun {
         engine: read_engine_settings(&saved),
         // Each chat model's options: Model Tuning's, resolved over the maker's and Roci's defaults.
-        tuning: crate::personalization::make_server_tuning(
+        tuning: crate::personalization::make_engine_tuning(
             &roci_core::settings::personalization::read_personalization(&saved),
         ),
     })

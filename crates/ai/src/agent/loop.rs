@@ -16,14 +16,14 @@ use rig_agent::agent::hook::{
     InvalidToolCallAction, InvalidToolCallContext, InvalidToolCallReason, ModelTurnAction, ModelTurnFinished,
     OutcomeAction, OutcomeEvent,
 };
-use rig_agent::agent::{AgentBuilder, MultiTurnStreamItem};
+use rig_agent::agent::{Agent, AgentBuilder, MultiTurnStreamItem};
 use rig_agent::completion::PromptError;
 use rig_agent::run::RequestPatch;
 use rig_agent::streaming::{Item, Part, PartKind, StreamEvent};
 use rig_core::DynModel;
-use rig_core::completion::{CachePoint, FinishReason, ProviderToolDefinition};
+use rig_core::completion::{CachePoint, FinishReason, ProviderToolDefinition, Usage};
 use rig_core::effect::{Answered, EffectKind};
-use rig_core::error::{ErrorKind, ErrorReport};
+use rig_core::error::{ErrorKind, ErrorReport, ProviderError};
 use rig_core::message::{
     AssistantContent, AssistantMessage, AudioMediaType, DocumentMediaType, ImageMediaType, Message, MimeType,
     SourceLocation, ToolName, ToolResult as RigToolResult, ToolResultContent, UserContent, VideoMediaType,
@@ -39,10 +39,10 @@ use super::citations::CitationFilter;
 use super::context_fit::{compute_message_room, estimate_tokens, fit_messages};
 use super::ending::{Ending, EndingFilter};
 use super::step_guard::{CallBudget, CallVerdict, DEFAULT_MAX_TOOL_CALLS, append_final_answer, make_final_step};
-use super::{AgentEvent, ContextTokens, TokenUsage, WebSource};
+use super::{AgentEvent, ContextTokens, WebSource};
 use crate::prompts::attached::{MAX_APP_TOOLS, REFERENCES_PART, ReferenceKind, read_references};
 use crate::prompts::chat_ending::write_follow_ups;
-use crate::providers::{CallSettings, TOOL_CONFIG_PARAM};
+use crate::providers::{CallSettings, TOOL_CONFIG_PARAM, anthropic};
 use crate::tools::knowledge::KNOWLEDGE_TOOL;
 use crate::tools::tool_search::{DeferredTools, TOOL_SEARCH_TOOL, ToolSearchTool};
 use crate::tools::{
@@ -371,7 +371,7 @@ fn tool_output(part: &Value) -> Option<(String, bool)> {
     }
 }
 
-/// A reply as the model sent it, step by step: each step's thinking, text and tool calls, then those calls' results.
+/// A reply as the model sent it, step by step: each step's text and tool calls, then those calls' results; its thinking stays behind.
 fn convert_reply(parts: &[Value]) -> Vec<Message> {
     let mut messages = Vec::new();
     let mut content: Vec<AssistantContent> = Vec::new();
@@ -398,7 +398,6 @@ fn convert_reply(parts: &[Value]) -> Vec<Message> {
                     content.push(AssistantContent::text(text));
                 }
             }
-            "reasoning" => content.push(AssistantContent::reasoning(str_field(part, "text"))),
             _ => {
                 let Some(name) = tool_part_name(part) else { continue };
                 if part.get("providerExecuted").and_then(Value::as_bool) == Some(true) {
@@ -575,10 +574,10 @@ impl ChatRequest {
 struct RunState {
     /// Model calls (by turn) that must answer now: their request gets the final note.
     final_turns: HashSet<usize>,
-    /// Why the hook stopped the run.
-    failure: Option<Error>,
     /// How the last model call ended.
     finish_reason: Option<FinishReason>,
+    /// The last model call only paused: the run goes on with it (`RunStream`).
+    is_paused: bool,
     /// Each finished call's whole result, by call id, until the stream hands it on.
     results: HashMap<String, ToolResult>,
     /// The turn's tool calls against Settings › MCP › Max tool calls per turn; None when the run has no tools.
@@ -600,11 +599,11 @@ pub struct ChatRules {
 
 impl ChatRules {
     /// The patch for one model call, given its history and prompt.
-    fn build_patch(&self, history: &[Arc<Message>], prompt: &Message, turn: usize) -> Result<Option<RequestPatch>> {
+    fn build_patch(&self, history: &[Arc<Message>], prompt: &Message, turn: usize) -> Option<RequestPatch> {
         let mut messages = history.to_vec();
         messages.push(Arc::new(prompt.clone()));
         let held = self.state.lock().kept_from;
-        let fitted = fit_messages(&messages, self.room, held)?.map(|fit| {
+        let fitted = fit_messages(&messages, self.room, held).map(|fit| {
             self.state.lock().kept_from = Some(fit.kept_from);
             let mut messages = fit.messages;
             messages.pop();
@@ -623,7 +622,7 @@ impl ChatRules {
             active.extend(self.deferred.list_revealed());
             patch = patch.active_tools(active);
         }
-        Ok((!patch.is_empty()).then_some(patch))
+        (!patch.is_empty()).then_some(patch)
     }
 
     /// The guard's tools-off patch; a request with its own `toolConfig` can't also set a tool choice: it goes inside.
@@ -641,32 +640,17 @@ impl ChatRules {
 
 impl AgentHook for ChatRules {
     async fn on_completion_call(&self, _ctx: &HookContext, event: CompletionCallEvent<'_>) -> CompletionCallAction {
-        match self.build_patch(event.history, event.prompt, event.turn) {
-            Ok(patch) => {
-                // The provider's body fields go in the turn's patch: Rig lets the tools change only here.
-                let patch = match (patch, self.settings.params.is_empty()) {
-                    (patch, true) => patch,
-                    (patch, false) => {
-                        let mut patch = patch.unwrap_or_default();
-                        let mut params = self.settings.params.clone();
-                        if let Some(Value::Object(own)) = patch.additional_params.take() {
-                            params.extend(own);
-                        }
-                        patch.additional_params = Some(Value::Object(params));
-                        Some(patch)
-                    }
-                };
-                match patch {
-                    Some(patch) => CompletionCallAction::Patch(patch),
-                    None => CompletionCallAction::Continue,
-                }
+        let mut patch = self.build_patch(event.history, event.prompt, event.turn);
+        // The provider's body fields go in the turn's patch: Rig lets the tools change only here.
+        if !self.settings.params.is_empty() {
+            let own = patch.get_or_insert_default();
+            let mut params = self.settings.params.clone();
+            if let Some(Value::Object(set)) = own.additional_params.take() {
+                params.extend(set);
             }
-            Err(error) => {
-                let reason = error.to_string();
-                self.state.lock().failure = Some(error);
-                CompletionCallAction::Stop(reason)
-            }
+            own.additional_params = Some(Value::Object(params));
         }
+        patch.map_or(CompletionCallAction::Continue, CompletionCallAction::Patch)
     }
 
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
@@ -752,7 +736,9 @@ impl AgentHook for ChatRules {
     }
 
     async fn on_model_turn_finished(&self, _ctx: &HookContext, event: ModelTurnFinished<'_>) -> ModelTurnAction {
-        self.state.lock().finish_reason = event.finish_reason.cloned();
+        let mut state = self.state.lock();
+        state.finish_reason = event.finish_reason.cloned();
+        state.is_paused = anthropic::is_paused(event.raw);
         ModelTurnAction::Continue
     }
 
@@ -780,6 +766,8 @@ impl AgentHook for ChatRules {
 fn map_prompt_error(error: PromptError) -> Error {
     match error {
         PromptError::Provider(error) => crate::providers::to_ai_error(error),
+        // A failure inside the stream arrives as its report.
+        PromptError::Report(report) => crate::providers::to_ai_error(ProviderError::Relayed(Box::new(report))),
         PromptError::Cancelled { .. } => Error::Cancelled,
         other => crate::providers::unexplained(&other.to_string()),
     }
@@ -816,7 +804,7 @@ struct EventMapper {
     citations: CitationFilter,
     ending: EndingFilter,
     answer: String,
-    usage: TokenUsage,
+    usage: Usage,
     context: Option<ContextTokens>,
     failed: bool,
     state: Arc<Mutex<RunState>>,
@@ -985,8 +973,13 @@ impl EventMapper {
                     result: Box::new(result),
                 });
             }
+            Ok(MultiTurnStreamItem::CompletionCall(call)) => {
+                self.usage += call.usage;
+                events.push(AgentEvent::CallFinished {
+                    usage: self.usage.into(),
+                });
+            }
             Ok(MultiTurnStreamItem::FinalResponse(response)) => {
-                self.usage = response.usage.into();
                 self.context = response
                     .completion_calls
                     .last()
@@ -995,8 +988,7 @@ impl EventMapper {
             Ok(_) => {}
             Err(error) => {
                 self.failed = true;
-                let failure = self.state.lock().failure.take();
-                events.push(AgentEvent::Failed(failure.unwrap_or_else(|| map_prompt_error(error))));
+                events.push(AgentEvent::Failed(map_prompt_error(error)));
             }
         }
         if received && events.is_empty() {
@@ -1052,7 +1044,6 @@ impl EventMapper {
             } else {
                 self.ending.read()
             },
-            usage: self.usage,
             context: self.context,
             tokens_per_second: self.clock.tokens_per_second(self.timed_tokens()),
             call_limit_reached,
@@ -1082,6 +1073,74 @@ fn estimate_found_tool_tokens(tools: &ToolRegistry, deferred: &DeferredTools) ->
         .iter()
         .filter(|t| found.iter().any(|name| name == t.name()));
     sent.map(|t| estimate_tool_tokens(t.as_ref())).sum()
+}
+
+/// The most times one reply goes on after a pause.
+const MAX_RESUMES: usize = 5;
+
+type RunItem = std::result::Result<MultiTurnStreamItem, PromptError>;
+
+/// A reply's run: when its last model call only paused, another run takes it up from there.
+struct RunStream {
+    agent: Agent,
+    /// What the current run started from, its prompt left out.
+    history: Vec<Message>,
+    max_turns: usize,
+    items: BoxStream<'static, RunItem>,
+    resumes_left: usize,
+    state: Arc<Mutex<RunState>>,
+}
+
+impl RunStream {
+    fn start(
+        agent: Agent,
+        prompt: Message,
+        history: Vec<Message>,
+        max_turns: usize,
+        state: Arc<Mutex<RunState>>,
+    ) -> Self {
+        let items = run_agent(&agent, prompt, &history, max_turns);
+        Self {
+            agent,
+            history,
+            max_turns,
+            items,
+            resumes_left: MAX_RESUMES,
+            state,
+        }
+    }
+
+    /// Goes on from `messages`, what the paused run added: the paused reply is the prompt, unchanged.
+    fn resume(&mut self, messages: &[Message]) {
+        if self.resumes_left == 0 {
+            tracing::warn!("The reply paused more than {MAX_RESUMES} times; it ends here");
+            return;
+        }
+        let Some((paused, before)) = messages.split_last() else {
+            return;
+        };
+        self.resumes_left -= 1;
+        self.history.extend(before.iter().cloned());
+        self.items = run_agent(&self.agent, paused.clone(), &self.history, self.max_turns);
+    }
+
+    fn into_items(self) -> BoxStream<'static, RunItem> {
+        stream::unfold(self, |mut run| async move {
+            let item = run.items.next().await?;
+            if let Ok(MultiTurnStreamItem::FinalResponse(response)) = &item
+                && run.state.lock().is_paused
+            {
+                run.resume(&response.messages);
+            }
+            Some((item, run))
+        })
+        .boxed()
+    }
+}
+
+fn run_agent(agent: &Agent, prompt: Message, history: &[Message], max_turns: usize) -> BoxStream<'static, RunItem> {
+    let run = agent.prompt(prompt).history(history.iter().cloned());
+    run.max_turns(max_turns).stream().boxed()
 }
 
 /// The run, set up: the history converted, the tools bridged, our hook on.
@@ -1164,14 +1223,14 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
     let agent = builder.build();
     // Every model call before the answer makes at least one call, so the turns allow one refusal per call.
     let max_turns = if has_tools { max_tool_calls * 2 + 1 } else { 1 };
-    let run = agent.prompt(prompt).history(history).max_turns(max_turns).stream();
+    let run = RunStream::start(agent, prompt, history, max_turns, Arc::clone(&state));
 
     let mapper = Arc::new(Mutex::new(EventMapper {
         web_search,
         citations: CitationFilter::default(),
         ending: EndingFilter::default(),
         answer: String::new(),
-        usage: TokenUsage::default(),
+        usage: Usage::default(),
         context: None,
         failed: false,
         state,
@@ -1182,6 +1241,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
     }));
     let tail = Arc::clone(&mapper);
     let events = run
+        .into_items()
         .flat_map(move |item| stream::iter(mapper.lock().map_item(item)))
         .chain(stream::once(async move { tail.lock().finish_run() }).filter_map(futures::future::ready));
     Ok(events.boxed())
@@ -1558,10 +1618,23 @@ mod tests {
         );
     }
 
+    /// A failure inside the stream reaches us as Rig's report, not as a provider error.
+    #[tokio::test]
+    async fn a_prompt_too_long_for_the_model_says_so_mid_stream() {
+        let model = MockCompletionModel::from_stream_turns([vec![MockStreamEvent::error(
+            "the conversation exceeds the available context size",
+        )]]);
+        let events: Vec<AgentEvent> = stream_chat(request(&model, ToolRegistry::new())).collect().await;
+        assert!(
+            matches!(events.last(), Some(AgentEvent::Failed(Error::ContextTooLong(_)))),
+            "{events:?}"
+        );
+    }
+
     #[tokio::test]
     async fn cleans_citation_markers_while_web_search_is_on() {
         let model = MockCompletionModel::from_stream_turns([vec![
-            MockStreamEvent::text("Paris[1] is \u{e200}cite\u{e202}tu"),
+            MockStreamEvent::text("Paris is \u{e200}cite\u{e202}tu"),
             MockStreamEvent::text("rn0\u{e201}the capital."),
             MockStreamEvent::final_response_with_total_tokens(1),
         ]]);
@@ -1575,7 +1648,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_history_that_does_not_fit_is_trimmed_and_one_that_cannot_fails() {
+    async fn a_history_that_does_not_fit_is_trimmed_and_a_long_question_still_goes() {
         let model = MockCompletionModel::from_stream_turns([vec![
             MockStreamEvent::text("ok"),
             MockStreamEvent::final_response_with_total_tokens(1),
@@ -1594,15 +1667,18 @@ mod tests {
         let sent = serde_json::to_string(&model.requests()[0].chat_history).unwrap();
         assert!(!sent.contains("first") && sent.contains("latest"), "{sent}");
 
-        let model = MockCompletionModel::from_stream_turns([vec![MockStreamEvent::text("ok")]]);
+        let model = MockCompletionModel::from_stream_turns([vec![
+            MockStreamEvent::text("ok"),
+            MockStreamEvent::final_response_with_total_tokens(1),
+        ]]);
         let mut req = request(&model, ToolRegistry::new());
-        req.messages = vec![question(&"y".repeat(3_000))];
+        let long = "y".repeat(3_000);
+        req.messages = vec![question("first"), question(&long)];
         req.context_tokens = Some(1_000);
         let events: Vec<AgentEvent> = stream_chat(req).collect().await;
-        assert!(
-            matches!(events.last(), Some(AgentEvent::Failed(Error::ContextTooLong(_)))),
-            "{events:?}"
-        );
+        assert!(matches!(events.last(), Some(AgentEvent::Finished { .. })), "{events:?}");
+        let sent = serde_json::to_string(&model.requests()[0].chat_history).unwrap();
+        assert!(!sent.contains("first") && sent.contains(&long), "{sent}");
     }
 
     #[tokio::test]
@@ -1612,6 +1688,7 @@ mod tests {
             provider: Some("openai".into()),
             parts: vec![
                 json!({"type": "step-start"}),
+                json!({"type": "reasoning", "text": "Look at the list first"}),
                 json!({"type": "tool-roci_knowledge", "toolCallId": "a", "state": "output-available", "input": {"in": "todos"}, "output": {"content": "none", "isError": false}}),
                 json!({"type": "tool-gone", "toolCallId": "b", "state": "output-available", "input": {}, "output": {"content": "x", "isError": false}}),
                 json!({"type": "tool-roci_knowledge", "toolCallId": "c", "state": "input-available", "input": {}}),
@@ -1641,7 +1718,10 @@ mod tests {
         assert_eq!(out.len(), 4, "{out:?}");
         let text = serde_json::to_string(&out).unwrap();
         assert!(
-            text.contains("\"none\"") && !text.contains("gone") && !text.contains("half"),
+            text.contains("\"none\"")
+                && !text.contains("gone")
+                && !text.contains("half")
+                && !text.contains("Look at the list first"),
             "{text}"
         );
         assert!(

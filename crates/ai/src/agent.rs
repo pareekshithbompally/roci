@@ -52,14 +52,15 @@ pub enum AgentEvent {
     },
     /// A tool call finished, with its whole result (what the model read, and what only the app shows).
     ToolCallFinished { call_id: String, result: Box<ToolResult> },
+    /// A model call of the reply is done: the tokens the reply has used so far, that call included.
+    CallFinished { usage: TokenUsage },
     /// Web pages the provider's search drew on.
     SourcesFound(Vec<WebSource>),
-    /// The reply is done: its whole answer, the tokens it used, what the window holds now.
+    /// The reply is done: its whole answer, what the window holds now.
     Finished {
         text: String,
         /// The chat's name and the follow-ups the reply ended with.
         ending: ending::Ending,
-        usage: TokenUsage,
         context: Option<ContextTokens>,
         tokens_per_second: Option<f64>,
         /// The turn spent its tool calls: the answer came from a final call with tools off.

@@ -285,7 +285,7 @@ impl Backend {
             .filter(|m| m.kind == Kind::Chat && m.installed)
             .map(|m| {
                 let own = ModelTuning::read(saved.model_tuning.get(m.id));
-                let resolved = resolve_tuning(m.id, own);
+                let resolved = resolve_saved_tuning(&saved, m.id);
                 let profile = read_profile(&catalog, ON_DEVICE_PROVIDER, &SavedModel::new(m.id));
                 TuningModelView {
                     id: m.id.to_string(),
@@ -638,15 +638,17 @@ fn save_term(
     Ok(list)
 }
 
-/// Every catalog chat model's resolved tuning, by id: what the Mac's server loads each with.
-pub(crate) fn make_server_tuning(saved: &Personalization) -> HashMap<String, HashMap<String, Value>> {
+/// What on-device model `model` runs with: the user's tuning over the maker's and Roci's.
+pub(crate) fn resolve_saved_tuning(saved: &Personalization, model: &str) -> ModelTuning {
+    resolve_tuning(model, ModelTuning::read(saved.model_tuning.get(model)))
+}
+
+/// Every catalog chat model's resolved tuning, by id: what the on-device engine loads each with.
+pub(crate) fn make_engine_tuning(saved: &Personalization) -> HashMap<String, HashMap<String, Value>> {
     MODELS
         .iter()
         .filter(|m| m.kind == Kind::Chat)
-        .map(|m| {
-            let own = ModelTuning::read(saved.model_tuning.get(m.id));
-            (m.id.to_string(), resolve_tuning(m.id, own).to_options())
-        })
+        .map(|m| (m.id.to_string(), resolve_saved_tuning(saved, m.id).to_options()))
         .collect()
 }
 
@@ -683,6 +685,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{eventually, start_test_backend};
+    use roci_core::models::registry::ModelProvider;
+    use roci_core::models::registry::sources::resolve_provider_model;
 
     // T1: vocabulary rules: spellings cleaned, a repeat merges, an edit can't take another term's name, limits hold.
     #[test]
@@ -852,27 +856,43 @@ mod tests {
         assert!(held, "the saved term never reached speech recognition");
     }
 
-    // T5: a tuning change resolves into the options the on-device engine loads the model with; Restore goes back.
+    // T5: a tuning change reaches the on-device engine's options and the window replies are fitted to; Restore goes back.
     #[tokio::test]
-    async fn a_tuning_change_reaches_the_engines_options() {
+    async fn a_tuning_change_reaches_the_engine_and_the_context_window() {
         let dir = tempfile::tempdir().unwrap();
         let backend = start_test_backend(dir.path()).await;
         let model = MODELS.iter().find(|m| m.kind == Kind::Chat).unwrap().id;
         let engine_options = || async {
             let saved = read_personalization(&read_settings(backend.store()).await.unwrap());
-            make_server_tuning(&saved).remove(model).unwrap()
+            make_engine_tuning(&saved).remove(model).unwrap()
+        };
+        let resolved = resolve_provider_model(
+            ON_DEVICE_PROVIDER,
+            model,
+            &[ModelProvider {
+                provider: ON_DEVICE_PROVIDER.into(),
+                active: true,
+                ..ModelProvider::default()
+            }],
+        )
+        .unwrap();
+        let read_window = || async {
+            let settings = read_settings(backend.store()).await.unwrap();
+            backend.read_context_tokens(&resolved, &settings)
         };
         let before = engine_options().await;
+        assert_eq!(read_window().await, Some(16_384));
         let tune = |change| PersonalizationChange::Tune {
             model: model.to_string(),
             change,
         };
-        for change in [TuningChange::ReplyTokens(777), TuningChange::ContextTokens(16_384)] {
+        for change in [TuningChange::ReplyTokens(777), TuningChange::ContextTokens(32_768)] {
             assert_eq!(backend.update_personalization(tune(change)).await.unwrap(), None);
         }
         let tuned = engine_options().await;
         assert_eq!(tuned.get("n-predict"), Some(&json!(777)));
-        assert_eq!(tuned.get("ctx-size"), Some(&json!(16_384)));
+        assert_eq!(tuned.get("ctx-size"), Some(&json!(32_768)));
+        assert_eq!(read_window().await, Some(32_768));
         assert_eq!(
             backend
                 .update_personalization(tune(TuningChange::Restore))

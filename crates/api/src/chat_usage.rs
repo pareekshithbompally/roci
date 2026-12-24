@@ -1,6 +1,5 @@
 //! The composer's context ring: how full the chat's context window is, and what the chat has cost.
 
-use roci_ai::structured::find_context_tokens;
 use roci_core::models::usage::list_session_usage;
 use roci_core::sessions::SessionId;
 use roci_core::sessions::chats;
@@ -60,8 +59,7 @@ impl Backend {
         else {
             return Ok(None);
         };
-        let catalog = self.inner.models_dev.get_catalog();
-        let window = find_context_tokens(&resolved, &catalog, self.inner.apple_on_device.as_deref(), None);
+        let window = self.read_context_tokens(&resolved, &settings);
         let Some(window) = window.filter(|w| *w > 0) else {
             return Ok(None);
         };

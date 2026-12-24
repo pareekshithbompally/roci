@@ -7,7 +7,7 @@ use roci_ai::Result as AiResult;
 use roci_ai::prompts::personalization::PromptPersonalization;
 use roci_ai::prompts::transcription::{MeetingContext, Participant, SummaryChange, UserNote};
 use roci_ai::providers::{ModelOptions, create_model};
-use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting, find_context_tokens};
+use roci_ai::structured::{AnalysisInput, UsageLog, analyze_meeting};
 use roci_ai::tools::ScheduleReminder;
 use roci_ai::tools::todo::TodoChange;
 use roci_core::events::Event;
@@ -489,12 +489,7 @@ impl Backend {
                 .collect(),
             change: make_summary_change(choices, same_transcript.then_some(&meeting)),
             personalization,
-            context_tokens: find_context_tokens(
-                &resolved,
-                &self.inner.models_dev.get_catalog(),
-                self.inner.apple_on_device.as_deref(),
-                None,
-            ),
+            context_tokens: self.read_context_tokens(&resolved, &settings),
         };
         let log = UsageLog {
             store: store.clone(),
@@ -739,6 +734,11 @@ impl ScheduleReminder for TodoReminders {
     fn schedule_reminder<'a>(&'a self, change: &'a TodoChange, todo_id: &'a str) -> BoxFuture<'a, AiResult<()>> {
         Box::pin(async move {
             let Some(at) = change.reminder_date_time.as_deref().and_then(read_local_time) else {
+                return Ok(());
+            };
+            self.schedule(todo_id.to_owned(), at).await.map_err(to_reminder_error)
+        })
+    }
 
     fn cancel_reminder<'a>(&'a self, todo_id: &'a str) -> BoxFuture<'a, AiResult<()>> {
         Box::pin(async move { self.cancel(todo_id.to_owned()).await.map_err(to_reminder_error) })
@@ -747,11 +747,6 @@ impl ScheduleReminder for TodoReminders {
 
 fn to_reminder_error(error: ApiError) -> roci_ai::Error {
     roci_ai::Error::Core(roci_core::Error::Internal(error.message))
-                return Ok(());
-            };
-            self.schedule(todo_id.to_owned(), at).await.map_err(to_reminder_error)
-        })
-    }
 }
 
 /// A wall-clock `YYYY-MM-DDTHH:MM` on this Mac, as Unix ms.
@@ -822,6 +817,11 @@ mod tests {
                 .unwrap();
         }
         backend.set_todo_completed("a".into(), true).await.unwrap();
+        backend.remove_todo_reminder("b".into()).await.unwrap();
+        let todos = backend.get_todos(vec!["a".into(), "b".into()]).await.unwrap();
+        assert!(todos.iter().all(|todo| todo.reminder.is_none()));
+    }
+
     // An approved change that clears the reminder takes it away; one that doesn't name it leaves it.
     #[tokio::test]
     async fn an_approved_change_clears_a_reminder_only_when_it_says_so() {
@@ -854,11 +854,6 @@ mod tests {
             let todo = backend.get_todos(vec!["a".into()]).await.unwrap().remove(0);
             assert_eq!(todo.reminder.is_some(), is_kept);
         }
-    }
-
-        backend.remove_todo_reminder("b".into()).await.unwrap();
-        let todos = backend.get_todos(vec!["a".into(), "b".into()]).await.unwrap();
-        assert!(todos.iter().all(|todo| todo.reminder.is_none()));
     }
 
     /// Records what is handed to macOS, and which queued notices are cleared.

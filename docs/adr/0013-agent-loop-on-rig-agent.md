@@ -52,3 +52,19 @@ rig-agent joins rig-core and rig-rmcp as a pinned dependency of crates/ai. If a 
 
 ## Amendment, 2026-12-22: Rig 0.47.2
 The four Rig crates are pinned `=0.47.2`, a patch with no API change for us. 0.48 is a release candidate and waits until it is final.
+
+## Amendment, 2026-12-24: trimming suits a small window, and earlier thinking isn't sent
+- The messages' share (70%) is taken of the window left after the instructions and tools, not of the whole window: with
+  a 16K on-device model those take over half of it, and the old rule left the messages almost nothing.
+- An estimate never refuses. A turn too big for its share goes alone, without the earlier turns; the provider says
+  whether it fits, and Rig's own check (`ErrorReport::is_context_overflow`) turns its refusal into `ContextTooLong`.
+- Earlier replies' thinking is kept for the user and not sent. We save it without its model or signature, so Rig sent
+  it as plain answer text. Thinking inside the reply being written is Rig's, and is sent back as before.
+
+## Amendment, 2026-12-24: a paused reply goes on, and every finished call is counted
+- Claude pauses a long web search (`stop_reason: pause_turn`); Rig ends the run there. `RunStream` starts another run
+  whose prompt is the paused reply, unchanged, at most `MAX_RESUMES` times. The tool-call budget is the reply's, not the run's.
+- `AgentEvent::CallFinished` carries the tokens used so far, so a reply that fails or is stopped logs the calls it
+  finished. The call cut off partway isn't counted: Rig gives no usage for it.
+- Claude keeps `web_search_20250305`: Anthropic's basic search, on every model. The later versions filter results with
+  code execution, which older models refuse and zero data retention excludes by default. OpenAI's is `web_search`.
