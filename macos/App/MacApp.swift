@@ -80,7 +80,7 @@ struct MacApp: App {
     }
 
     /// A menu command with its shortcut from `AppShortcut`.
-    private func menuItem(_ title: LocalizedStringKey, _ shortcut: AppShortcut) -> some View {
+    private func menuItem(_ title: LocalizedStringKey, _ shortcut: Features.AppShortcut) -> some View {
         Button(title) { session.run(shortcut.command) }
             .keyboardShortcut(shortcut.keyboardShortcut)
     }

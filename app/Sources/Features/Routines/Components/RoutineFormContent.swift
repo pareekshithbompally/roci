@@ -22,6 +22,7 @@ struct RoutineFormContent: View {
                 Picker(RoutinesCopy.notifyMe, selection: $model.draft.notify) {
                     ForEach(RoutineNotify.allCases, id: \.self) { Text(RoutinesCopy.notify($0)).tag($0) }
                 }
+                .formMenu()
             }
             uses
             unavailableTools
@@ -36,6 +37,7 @@ struct RoutineFormContent: View {
             Picker(RoutinesCopy.whenColumn, selection: $model.draft.start.animation(Motion.standard)) {
                 ForEach(RoutineFormDraft.Start.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
             }
+            .formMenu()
             switch model.draft.start {
             case .schedule:
                 DayPicker(days: $model.draft.days)
@@ -44,6 +46,7 @@ struct RoutineFormContent: View {
                 Picker(String(localized: "How long before"), selection: $model.draft.leadMinutes) {
                     ForEach(leadMinutes, id: \.self) { Text("\($0) min").tag($0) }
                 }
+                .formMenu()
             case .summaryReady, .byHand: EmptyView()
             }
         }
@@ -69,6 +72,7 @@ struct RoutineFormContent: View {
                 if model.draft.skillId == nil { Text("Choose…").tag(String?.none) }
                 ForEach(model.skills.skills) { Text($0.name).tag(String?.some($0.id)) }
             }
+            .formMenu()
             modelMenu
             TextField(
                 RoutinesCopy.alsoTold, text: $model.draft.request,

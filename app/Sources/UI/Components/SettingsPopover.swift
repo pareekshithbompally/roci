@@ -33,6 +33,8 @@ public struct SettingsPopover<Panel: View>: View {
             VStack(alignment: .leading, spacing: Spacing.medium, content: panel)
                 .frame(width: Layout.settingsField, alignment: .leading)
                 .padding(Spacing.large)
+                // A form's row sets its value's text from the right; the popover's reads from the left.
+                .multilineTextAlignment(.leading)
                 .tint(Palette.accent)
         }
         .onChange(of: isOpen) { _, isOpen in

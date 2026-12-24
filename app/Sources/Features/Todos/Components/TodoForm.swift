@@ -48,6 +48,7 @@ struct TodoForm: View {
                 } label: {
                     Label(TodosCopy.meeting, systemImage: "person.2")
                 }
+                .formMenu()
             }
         }
         .onChange(of: draft.hasDate) { _, on in if !on { draft.hasTime = false } }
