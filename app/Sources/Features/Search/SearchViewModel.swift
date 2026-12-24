@@ -96,15 +96,15 @@ public final class SearchViewModel {
     }
 
     func search(_ text: String) async {
-        async let named = client.findEntities(query: text, kind: nil, limit: Self.peopleCount)
+        async let named = client.findReferences(words: text, group: .people, chatId: nil, skip: 0)
         isWaiting = false
         await found.load { [client] after, limit in
             let page = try await client.search(query: text, kinds: Self.kinds, cursor: after, limit: limit)
             return .init(items: page.hits, next: page.next)
         }
-        let matching = (try? await named) ?? []
+        let matching = (try? await named)?.sections.flatMap(\.rows) ?? []
         guard text == typed else { return }
-        people = matching.map { Self.item($0.entity, matching: text) }
+        people = matching.prefix(Self.peopleCount).map(Self.item)
         selection = items.first?.id
     }
 
@@ -119,16 +119,10 @@ public final class SearchViewModel {
     }
 
     /// A person, organization or project's row: its name over what it is.
-    private static func item(_ entity: Entity, matching text: String) -> PaletteItem {
-        let name = entity.name
-        let match = name.range(of: text, options: .caseInsensitive).map { match in
-            let start = name.utf8.distance(from: name.startIndex, to: match.lowerBound)
-            return start..<(start + name[match].utf8.count)
-        }
-        return PaletteItem(
-            id: "entity:" + entity.id, title: name, titleRanges: [match].compactMap(\.self),
-            detail: PeopleCopy.facts(entity), systemImage: SessionSymbol.of(entity),
-            action: .open(.entity(id: entity.id)))
+    private static func item(_ row: ReferenceRow) -> PaletteItem {
+        PaletteItem(
+            id: "entity:" + row.reference.id, title: row.reference.label, titleRanges: row.labelRanges.map(\.bytes),
+            detail: row.note, systemImage: row.shown.symbol, action: .open(.entity(id: row.reference.id)))
     }
 
     /// A hit's row: its title over its excerpt, or a dictation's excerpt alone (it has no title).

@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import UI
 
 /// One message as the chat shows it.
 public struct ChatTurn: Identifiable, Hashable, Sendable {
@@ -54,6 +55,12 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         parts.flatMap { part -> [ShownReference] in
             if case .references(let references) = part { references } else { [] }
         }
+    }
+
+    /// Its words with what they name as tokens in them.
+    var words: TokenText {
+        let placed = references.compactMap { shown in shown.sent.range.map { (shown.token, $0.bytes) } }
+        return TokenText(text, tokens: placed)
     }
 
     /// Those named beside its words.

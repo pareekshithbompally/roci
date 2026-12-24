@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A sent question: a bubble on the right, what it is about beside its words and its files as chips above it, 6 lines until Show more.
+/// A sent question: a bubble on the right, what it names as tokens in it, what it is about beside its words and its files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
     /// Each sent document's index state, and how far one being read has come, by its app path.
@@ -17,22 +17,23 @@ struct QuestionView: View {
     private var bubble: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
             if !turn.attached.isEmpty || !turn.uploads.isEmpty { chips }
-            ExpandableText(turn.text)
-                .font(Typography.prose)
-                .lineSpacing(Typography.proseLineSpacing)
-                .textSelection(.enabled)
-                .padding(.horizontal, Spacing.large)
-                .padding(.vertical, Spacing.medium)
-                .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
-                .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
+            ExpandableText(turn.words) { token in
+                ShownReference(token).flatMap(\.destination).map { page in { openDestination(page) } }
+            }
+            .font(Typography.prose)
+            .lineSpacing(Typography.proseLineSpacing)
+            .textSelection(.enabled)
+            .padding(.horizontal, Spacing.large)
+            .padding(.vertical, Spacing.medium)
+            .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
+            .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
         }
     }
 
     private var chips: some View {
         HStack(spacing: Spacing.compact) {
             ForEach(turn.attached) { item in
-                let destination = item.isDeleted ? nil : item.sent.reference.destination
-                chip(item.title, symbol: item.symbol, path: item.sent.reference.id, opens: destination)
+                chip(item.title, symbol: item.symbol, path: item.sent.reference.id, opens: item.destination)
                     .help(item.isDeleted ? String(localized: "Deleted") : item.title)
             }
             ForEach(turn.uploads, id: \.path) { file in

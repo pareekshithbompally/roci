@@ -112,16 +112,13 @@ private struct TokenFieldHost: NSViewRepresentable {
 extension TokenTextView {
     /// As tall as its text in `width`, from one line to `Layout.composerMaxLines`.
     fileprivate func height(fitting width: CGFloat) -> CGFloat {
-        let font = Typography.appKitProse
-        let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        let gap = Typography.proseLineSpacing
-        let tallest = CGFloat(Layout.composerMaxLines) * (line + gap) - gap
+        let tallest = Self.height(ofLines: Layout.composerMaxLines)
         let words = NSMutableAttributedString(attributedString: attributedString())
         // An empty last line is measured only once something is on it.
         if string.isEmpty || string.last?.isNewline == true {
             words.append(NSAttributedString(string: " ", attributes: typingAttributes))
         }
-        return min(max(words.size(fitting: width, tallest: tallest).height, line), tallest)
+        return min(max(words.size(fitting: width, tallest: tallest).height, Self.height(ofLines: 1)), tallest)
     }
 }
 

@@ -181,7 +181,7 @@ struct ChatComposer: View {
     private func menu(of item: ShownReference, remove: @escaping @MainActor () -> Void) -> [MenuEntry] {
         let reference = item.sent.reference
         if reference.kind == .file { return menu(ofFile: reference.id, name: reference.label, remove: remove) }
-        let open = reference.destination.map { destination in
+        let open = item.destination.map { destination in
             MenuEntry.action(String(localized: "Open")) { openDestination(destination) }
         }
         return [open, open == nil ? nil : .divider, removal(remove)].compactMap(\.self)

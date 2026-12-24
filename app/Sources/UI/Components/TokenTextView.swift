@@ -73,6 +73,13 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
         ]
     }
 
+    /// How tall `lines` lines of its prose are.
+    static func height(ofLines lines: Int) -> CGFloat {
+        let font = Typography.appKitProse
+        let line = (font.ascender - font.descender + font.leading).rounded(.up)
+        return CGFloat(lines) * (line + Typography.proseLineSpacing) - Typography.proseLineSpacing
+    }
+
     // MARK: Its text
 
     var value: TokenText { read(NSRange(location: 0, length: textLength)) }

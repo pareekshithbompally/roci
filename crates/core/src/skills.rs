@@ -1,4 +1,4 @@
-//! Skills: named documents that say how to do a job, picked by chat from their description or by the user with "/".
+//! Skills: named documents that say how to do a job, picked by chat from their description or by the user with "@" or "/".
 
 mod app_skills;
 pub mod document;
@@ -38,7 +38,7 @@ pub enum SkillSource {
 pub struct Skill {
     pub id: SkillId,
     pub name: String,
-    /// What it does and when to use it; empty: chat never picks it, only "/" offers it.
+    /// What it does and when to use it; empty: chat never picks it, only "@" and "/" offer it.
     pub description: String,
     pub body: String,
     pub source: SkillSource,
@@ -258,7 +258,7 @@ pub fn write_skill(
     Ok(Ok(id))
 }
 
-/// Turns a skill on or off: one turned off isn't offered by chat or "/".
+/// Turns a skill on or off: one turned off isn't offered by chat, "@" or "/".
 pub fn set_skill_enabled(conn: &Connection, id: &SkillId, enabled: bool) -> Result<()> {
     conn.execute("UPDATE skills SET enabled = ?2 WHERE id = ?1", params![id, enabled])?;
     Ok(())

@@ -36,6 +36,9 @@ extension ShownReference {
 
     var symbol: String { sent.reference.symbol(sort: sort) }
 
+    /// Its page, while it is there.
+    var destination: Destination? { isDeleted ? nil : sent.reference.destination }
+
     /// Its name, or what is left of one deleted before names were kept.
     var title: String {
         sent.reference.label.isEmpty ? String(localized: "Deleted") : sent.reference.label
@@ -56,6 +59,7 @@ extension ShownReference {
         let parts = token.id.split(separator: Self.separator, maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count == 3, let kind = Reference.Kind(rawValue: String(parts[0])) else { return nil }
         self.init(kind, id: String(parts[2]), label: token.title, sort: String(parts[1]))
+        isDeleted = token.note != nil
     }
 }
 

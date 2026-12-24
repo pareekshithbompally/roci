@@ -2,22 +2,28 @@ import SwiftUI
 
 /// Long text shown to `lines` lines with Show more ⌄, unfolded in place and folded back with Show less ⌃ (Messages' way).
 public struct ExpandableText: View {
-    private let text: String
+    private let text: TokenText
     private let lines: Int
+    private let open: (TextToken) -> (() -> Void)?
     @State private var isExpanded = false
     /// The fold hides some of it, for VoiceOver and clicks; the layout decides for itself what shows.
     @State private var isFolding = false
 
-    public init(_ text: String, lines: Int = Layout.collapsedLines) {
+    /// `open`: what a click on a token in it does; nil for one with nothing to open.
+    public init(
+        _ text: TokenText, lines: Int = Layout.collapsedLines,
+        open: @escaping (TextToken) -> (() -> Void)? = { _ in nil }
+    ) {
         self.text = text
         self.lines = lines
+        self.open = open
     }
 
     public var body: some View {
         FoldLayout(isExpanded: isExpanded, spacing: Spacing.compact) {
-            Text(text).lineLimit(isExpanded ? nil : lines)
+            words(lines: isExpanded ? nil : lines)
             // The whole text, unseen, to learn whether the clamp hides any of it.
-            Text(text).hidden()
+            words(lines: nil).hidden()
             toggle
                 .frame(minHeight: .zero, maxHeight: .infinity, alignment: .top)
                 .clipped()
@@ -30,6 +36,15 @@ public struct ExpandableText: View {
                 .accessibilityHidden(!isFolding)
         }
         .motion(Motion.standard, value: isExpanded)
+    }
+
+    /// SwiftUI's own text, and the system text view only where there are tokens to draw.
+    @ViewBuilder private func words(lines: Int?) -> some View {
+        if text.tokens.isEmpty {
+            Text(text.plain).lineLimit(lines)
+        } else {
+            TokenProse(text: text, lines: lines, open: open)
+        }
     }
 
     private var toggle: some View {
@@ -79,8 +94,19 @@ private struct FoldLayout: SwiftUI.Layout {
 }
 
 #Preview("Expandable text") {
-    ExpandableText(String(repeating: "A long sent message that runs on for many lines to show the fold. ", count: 14))
-        .font(Typography.prose)
+    ExpandableText(
+        TokenText(String(repeating: "A long sent message that runs on for many lines to show the fold. ", count: 14))
+    )
+    .font(Typography.prose)
+    .padding(Spacing.large)
+    .frame(width: Layout.chatColumn * Layout.bubbleMaxShare)
+    .background(Palette.page)
+}
+
+#Preview("Expandable text, tokens") {
+    let atlas = TokenText.Piece.token(TextToken(id: "atlas", title: "Atlas", systemImage: "folder"))
+    let pieces = Array(repeating: [atlas, .text(" slipped, so compare it with what we planned. ")], count: 14)
+    ExpandableText(TokenText(pieces.flatMap(\.self))) { _ in {} }
         .padding(Spacing.large)
         .frame(width: Layout.chatColumn * Layout.bubbleMaxShare)
         .background(Palette.page)

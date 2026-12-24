@@ -105,6 +105,12 @@ final class ProseTextView: NSTextView, NSTextViewDelegate {
         return menu
     }
 
+    /// With no action of its own and nothing selected, the menu is that of the view around it (a bubble's Copy).
+    override func rightMouseDown(with event: NSEvent) {
+        guard action == nil, selectedRange().length == 0 else { return super.rightMouseDown(with: event) }
+        nextResponder?.rightMouseDown(with: event)
+    }
+
     /// Off while its popover is open: that one is about other words, and may hold what the person typed.
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         guard item.action == #selector(pickSelection) else { return super.validateUserInterfaceItem(item) }
