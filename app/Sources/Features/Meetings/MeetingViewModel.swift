@@ -497,18 +497,32 @@ public final class MeetingViewModel {
 
     /// Opens Correct Name, on ⌘F's words when it is finding.
     public func openCorrectName() {
-        correcting = makeCorrection(of: findQuery)
+        correcting = CorrectNameViewModel(client: client, id: id, heard: findQuery)
     }
 
-    /// Correct Name's form for `heard`: from ⋯, or at the words themselves.
-    func makeCorrection(of heard: String) -> CorrectNameViewModel {
-        CorrectNameViewModel(client: client, id: id, heard: heard)
+    /// Correct Name's form for `words` picked from the text.
+    func makeCorrection(of words: String) -> CorrectNameViewModel {
+        CorrectNameViewModel(client: client, id: id, picked: words)
     }
 
     /// Closes Correct Name once the name is right everywhere.
-    public func finishCorrecting() {
+    public func finishCorrecting() async {
         correcting = nil
-        dropLaterTurns()
+        await rereadLaterTurns()
+    }
+
+    /// Reads the later pages again in place, so the page keeps where the reader is; if one can't be read, they go.
+    private func rereadLaterTurns() async {
+        var from = detail?.turns.count ?? 0
+        while from < turns.count {
+            let page = try? await client.getMeetingTurns(id: id, from: from, limit: Paging.transcriptPageSize)
+            guard let page, !page.turns.isEmpty, page.total == turnCount, from < turns.count else {
+                return dropLaterTurns()
+            }
+            let end = min(from + page.turns.count, turns.count)
+            turns.replaceSubrange(from..<end, with: page.turns.prefix(end - from))
+            from = end
+        }
     }
 
     /// Lets the pages read on go, to be read again: their words changed, though not how many there are.

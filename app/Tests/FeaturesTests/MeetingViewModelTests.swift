@@ -143,7 +143,48 @@ import Testing
     // Words taken from the text find the name everywhere: "Brightcard’s" is Brightcard, and a full stop isn't part of it.
     @Test(arguments: [("Brightcard’s", "Brightcard"), (" Priya Shah, ", "Priya Shah"), ("O'Neil", "O'Neil")])
     func aNameIsReadOutOfTheWordsPicked(words: String, name: String) {
-        #expect(CorrectNameViewModel(client: MockClient.demo(), id: "meeting-standup", heard: words).heard == name)
+        #expect(CorrectNameViewModel(client: MockClient.demo(), id: "meeting-standup", picked: words).heard == name)
+    }
+
+    // A right name that ends in the ’s or full stop picked with the wrong one doesn't get a second.
+    @Test(arguments: [
+        ("Macdonald’s", "McDonald's", "McDonald's"), ("Macdonald’s.", "McDonald’s", "McDonald’s."),
+        ("Akme Inc.", "Acme Inc.", "Acme Inc."), ("Brightcard’s", "BrightCart", "BrightCart’s"),
+    ])
+    func aNamesOwnEndingIsNotDoubled(picked: String, right: String, reads: String) async {
+        let client = MockClient.demo()
+        client.update { $0.meetings["meeting-standup"]?.turns[0].text = picked }
+        let model = CorrectNameViewModel(client: client, id: "meeting-standup", picked: picked)
+        model.name.query = right
+        await model.readCount()
+        #expect(model.canCorrect)
+        #expect(await model.correct())
+        #expect(client.state.meetings["meeting-standup"]?.turns[0].text == reads)
+    }
+
+    // Corrected far down a long transcript, every page read on stays, with its words right.
+    @Test func aCorrectionKeepsThePagesReadOn() async throws {
+        let client = MockClient.demo()
+        client.update {
+            $0.meetings["meeting-standup"]?.turns = (0..<250).map {
+                Turn(speaker: "You", startMs: $0, text: "Akme \($0)")
+            }
+        }
+        let model = MeetingViewModel(client: client, id: "meeting-standup")
+        await model.reload()
+        await model.loadTurns(through: 249)
+        #expect(model.turns.count == 250)
+        _ = try await client.correctName(meetingId: "meeting-standup", heard: "Akme", name: "Acme", remember: false)
+        await model.finishCorrecting()
+        #expect(model.turns.count == 250 && model.turns[249].text == "Acme 249")
+    }
+
+    // ⌘F's words are the person's own: nothing is taken off them.
+    @Test func wordsBeingFoundAreCorrectedAsTyped() {
+        let model = MeetingViewModel(client: MockClient.demo(), id: "meeting-standup")
+        model.findQuery = "C#"
+        model.openCorrectName()
+        #expect(model.correcting?.heard == "C#")
     }
 
     // T6: with the recording gone, only the summary can be done again.

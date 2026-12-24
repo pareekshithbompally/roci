@@ -49,7 +49,7 @@ public struct MeetingView: View {
         }
         .sheet(item: Bindable(model).correcting) { correcting in
             CorrectNameSheet(
-                model: correcting, onCancel: { model.correcting = nil }, onCorrected: model.finishCorrecting)
+                model: correcting, onCancel: { model.correcting = nil }, onCorrected: finishCorrecting)
         }
         .measuresWidthClass($widthClass)
         .fileExporter(
@@ -183,6 +183,10 @@ public struct MeetingView: View {
         case .newTodo: model.todos.isFormOpen = true
         case .more, .export: break
         }
+    }
+
+    private func finishCorrecting() {
+        Task { await model.finishCorrecting() }
     }
 
     /// Writes the meeting in `format` to the save panel.
@@ -360,7 +364,7 @@ public struct MeetingView: View {
             .textAction(MeetingCopy.correctNameEllipsis, isEnabled: detail.isTextSettled) { words, close in
                 CorrectNameHere(model: model.makeCorrection(of: words), onCancel: close) {
                     close()
-                    model.finishCorrecting()
+                    finishCorrecting()
                 }
             }
             // A match: its pages read first (`revealCurrentMatch`), then the scroll, once the rows exist.

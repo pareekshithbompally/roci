@@ -343,7 +343,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - Correct Name… opens `CorrectNameSheet` (a `FormSheet`): what was heard (⌘F's words when finding) with how many times
       it is found, what it should be (`NameField`, the same field Redo adds names with, People & Projects as the system's text suggestions), and Remember for future meetings.
       In the summary, chapters or transcript, right-click a wrong name (or select two words first) and choose Correct Name… at the
-      top of the Mac's own menu: the same form opens as a popover at those words, what was heard filled in (`textAction`).
+      top of the Mac's own menu: the same form opens as a popover at those words, what was heard filled in (`textAction`), without a ’s or the marks round it, and
+      the page keeps its place once it is corrected.
       People & Projects aren't renamed: two of the same are merged on their own page.
     - Restore Previous Version swaps the meeting with what its last redo replaced; choosing it again swaps back.
     - Side pane: Ask (the meeting's chat), or the to-do form (⋯'s New To-do, a row's Edit), filed under the meeting.

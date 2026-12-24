@@ -113,8 +113,10 @@ final class ProseTextView: NSTextView, NSTextViewDelegate {
         return menu
     }
 
+    /// Off while its popover is open: that one is about other words, and may hold what the person typed.
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        item.action == #selector(pickSelection) ? action?.isEnabled == true : super.validateUserInterfaceItem(item)
+        guard item.action == #selector(pickSelection) else { return super.validateUserInterfaceItem(item) }
+        return action?.isEnabled == true && !keepsSelection
     }
 
     @objc private func pickSelection() {
