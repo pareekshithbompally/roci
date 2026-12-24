@@ -105,7 +105,7 @@ impl Item {
     }
 }
 
-/// Which items a read covers: both kinds, or one, inside an optional time window and with every word in the title.
+/// Which items a read covers: both kinds, or one, inside an optional time window.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ItemFilter {
@@ -114,8 +114,6 @@ pub struct ItemFilter {
     pub since: Option<i64>,
     /// Epoch ms, exclusive.
     pub until: Option<i64>,
-    /// Words the title must all contain (any case).
-    pub words: Option<Vec<String>>,
     /// Meetings in one of these statuses (meetings only).
     pub statuses: Option<Vec<String>>,
     /// Meetings recorded from this calendar event (meetings only).
@@ -128,8 +126,8 @@ impl ItemFilter {
         self.kind.is_none_or(|k| k == kind) && !(meetings_only && kind == ItemKind::Chat)
     }
 
-    /// `AND`-joined conditions over one table's time and title columns, numbered after the cursor (?1, ?2) and limit (?3).
-    fn build_conditions(&self, time: &str, title: &str) -> (String, Vec<Value>) {
+    /// `AND`-joined conditions over one table's time column, numbered after the cursor (?1, ?2) and limit (?3).
+    fn build_conditions(&self, time: &str) -> (String, Vec<Value>) {
         let mut sql = String::new();
         let mut values = Vec::new();
         let mut add = |clause: String, value: Value| {
@@ -145,12 +143,6 @@ impl ItemFilter {
         if let Some(until) = self.until {
             add(format!("{time} < #"), Value::Integer(until));
         }
-        for word in self.words.iter().flatten().map(|w| w.trim()).filter(|w| !w.is_empty()) {
-            add(
-                format!("{title} LIKE '%' || # || '%' ESCAPE '!'"),
-                Value::Text(escape_like(word)),
-            );
-        }
         if let Some(statuses) = &self.statuses {
             add(
                 "m.status IN (SELECT value FROM json_each(#))".into(),
@@ -162,11 +154,6 @@ impl ItemFilter {
         }
         (sql, values)
     }
-}
-
-/// A word as a LIKE pattern matches it literally: its `%`, `_` and the escape mark `!` are escaped with `!`.
-fn escape_like(word: &str) -> String {
-    word.replace('!', "!!").replace('%', "!%").replace('_', "!_")
 }
 
 /// The chats (`c`) lists show: with messages, and a routine's result only once the user replied in it.
@@ -206,7 +193,7 @@ pub fn list_items(
     let base = [at, id, Value::Integer(i64::from(limit))];
     let mut items = Vec::new();
     if filter.wants(ItemKind::Meeting) {
-        let (extra, values) = filter.build_conditions("m.created_at", "m.title");
+        let (extra, values) = filter.build_conditions("m.created_at");
         let tail = format!(
             "WHERE (?1 IS NULL OR m.created_at < ?1 OR (m.created_at = ?1 AND m.id < ?2)){extra}
              ORDER BY m.created_at DESC, m.id DESC LIMIT ?3"
@@ -219,7 +206,7 @@ pub fn list_items(
         );
     }
     if filter.wants(ItemKind::Chat) {
-        let (extra, values) = filter.build_conditions("c.last_message_at", "c.title");
+        let (extra, values) = filter.build_conditions("c.last_message_at");
         let tail = format!(
             "WHERE {}
                AND (?1 IS NULL OR c.last_message_at < ?1 OR (c.last_message_at = ?1 AND c.id < ?2)){extra}
@@ -326,7 +313,7 @@ mod tests {
     }
 
     #[test]
-    fn items_are_found_by_kind_time_title_and_id_and_counted() {
+    fn items_are_found_by_kind_time_and_id_and_counted() {
         let conn = open_test_db();
         for (id, title, at) in [("m1", "Budget review", 10), ("m2", "Launch plan 100%", 20)] {
             seed_meeting(&conn, id);
@@ -353,29 +340,6 @@ mod tests {
                 ..Default::default()
             }),
             vec!["m2", "m1"]
-        );
-        assert_eq!(
-            ids(ItemFilter {
-                words: Some(vec!["BUDGET".into()]),
-                ..Default::default()
-            }),
-            vec!["c1", "m1"],
-            "any case, both kinds"
-        );
-        assert_eq!(
-            ids(ItemFilter {
-                words: Some(vec!["100%".into()]),
-                ..Default::default()
-            }),
-            vec!["m2"],
-            "% is matched as itself"
-        );
-        assert_eq!(
-            ids(ItemFilter {
-                words: Some(vec!["1%0".into()]),
-                ..Default::default()
-            }),
-            Vec::<String>::new()
         );
         assert_eq!(
             ids(ItemFilter {

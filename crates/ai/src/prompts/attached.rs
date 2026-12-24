@@ -70,15 +70,16 @@ pub fn read_references(part: &Value) -> Vec<Reference> {
 /// Between two things a question names.
 const SEPARATOR: &str = "\n\n---\n\n";
 
-/// What `references` say to the model: what to read, then what to use. One that is gone is said to be; empty for none.
+/// What `references` say to the model: what to read, then what to use. One that is gone, or a tool or app that isn't `is_usable`, is said to be; empty for none.
 pub async fn load_references(
     store: &Store,
     references: &[Reference],
+    is_usable: impl Fn(&Reference) -> bool,
     live_tail: impl Fn(&str, usize) -> Option<String>,
 ) -> Result<String> {
     let (mut to_read, mut to_use) = (Vec::new(), Vec::new());
     for reference in references {
-        let text = read_reference(store, reference, &live_tail).await?;
+        let text = read_reference(store, reference, &is_usable, &live_tail).await?;
         let text = text.unwrap_or_else(|| make_gone_text(reference));
         if is_for_use(reference.kind) {
             to_use.push(text);
@@ -101,6 +102,7 @@ fn is_for_use(kind: ReferenceKind) -> bool {
 async fn read_reference(
     store: &Store,
     reference: &Reference,
+    is_usable: impl Fn(&Reference) -> bool,
     live_tail: impl Fn(&str, usize) -> Option<String>,
 ) -> Result<Option<String>> {
     let id = reference.id.clone();
@@ -110,8 +112,8 @@ async fn read_reference(
             let read = store.read_blocking(move |conn| get_skill(conn, &SkillId(id))).await;
             keep_found(read)?.map(|skill| format!("Follow the skill \"{}\":\n\n{}", skill.name, skill.body))
         }
-        ReferenceKind::Tool => Some(format!("Use {label} (the tool {id}).")),
-        ReferenceKind::App => Some(format!("Use the tools of the connected app {label}.")),
+        ReferenceKind::Tool => is_usable(reference).then(|| format!("Use {label} (the tool {id}).")),
+        ReferenceKind::App => is_usable(reference).then(|| format!("Use the tools of the connected app {label}.")),
         ReferenceKind::Meeting => read_meeting(store, MeetingId(id), live_tail).await?,
         ReferenceKind::Entity => {
             let read = store.read_blocking(move |conn| get_entity(conn, &EntityId(id))).await?;
@@ -166,8 +168,12 @@ fn make_gone_text(reference: &Reference) -> String {
         ReferenceKind::File => "file",
         ReferenceKind::Chat => "chat",
     };
+    let gone = match reference.kind {
+        ReferenceKind::Tool | ReferenceKind::App => "can't be used right now",
+        _ => "was deleted",
+    };
     format!(
-        "The {what} \"{}\" was deleted. Say so if the answer needs it.",
+        "The {what} \"{}\" {gone}. Say so if the answer needs it.",
         reference.label
     )
 }
@@ -237,16 +243,23 @@ mod tests {
             refer(ReferenceKind::Meeting, "m1", "Live"),
             refer(ReferenceKind::Meeting, "gone", "Atlas kickoff"),
             refer(ReferenceKind::Skill, "gone", "Weekly Review"),
+            refer(ReferenceKind::Tool, "roci_todos", "To-dos"),
+            refer(ReferenceKind::App, "Linear", "Linear"),
         ];
-        let text = load_references(&data.store, &references, |id, _| {
-            (id == "m1").then(|| "[00:01] You: hi".into())
-        })
-        .await
-        .unwrap();
+        let is_usable = |one: &Reference| one.kind == ReferenceKind::Tool;
+        let live = |id: &str, _| (id == "m1").then(|| "[00:01] You: hi".into());
+        let text = load_references(&data.store, &references, is_usable, live)
+            .await
+            .unwrap();
         let (read, used) = text.split_once("## What the user asks you to use").unwrap();
         assert!(read.contains("## Meeting: Live\n"), "{text}");
         assert!(read.contains("\n[00:01] You: hi"), "{text}");
         assert!(read.contains("The meeting \"Atlas kickoff\" was deleted."), "{text}");
         assert!(used.contains("The skill \"Weekly Review\" was deleted."), "{text}");
+        assert!(used.contains("Use To-dos (the tool roci_todos)."), "{text}");
+        assert!(
+            used.contains("The connected app \"Linear\" can't be used right now."),
+            "{text}"
+        );
     }
 }

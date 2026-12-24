@@ -67,14 +67,6 @@ pub(super) fn find_self(conn: &Connection) -> Result<Option<EntityId>> {
     find_by_other_name(conn, PERSON, SELF_NAME)
 }
 
-/// The entities with another name that contains `query` (normalized).
-pub(super) fn find_ids_by_other_name(conn: &Connection, query: &str) -> Result<Vec<String>> {
-    Ok(conn
-        .prepare("SELECT DISTINCT entity_id FROM entity_names WHERE instr(name_key, ?1) > 0")?
-        .query_map([query], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
 /// The other names an entity goes by, as they are matched (that it is the user is no name).
 pub(super) fn list_other_names(conn: &Connection, id: &EntityId) -> Result<Vec<String>> {
     Ok(conn

@@ -23,8 +23,7 @@ public struct Row<Trailing: View>: View {
     private let trailing: Trailing
     @State private var isHovered = false
 
-    /// `ranges`: a search's matched words in the title; `detail`: a search hit's excerpt, on a quieter line under it;
-    /// `note`: what it is, quieter beside it, cut before the title is.
+    /// `ranges`: matched words in the title; `detail`: an excerpt on a line under it; `note`: what it is, beside it.
     public init(
         _ title: String, ranges: [Range<Int>] = [], detail: HighlightedText? = nil, note: String? = nil, glyph: Glyph?,
         tint: Color = Palette.secondaryText, size: Size = .regular, isSelected: Bool = false, lines: Int = 1,

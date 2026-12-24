@@ -728,7 +728,9 @@ impl Backend {
         };
         question.parts.extend(self.save_attachments(&attachments).await?);
         let own_meeting = chat.meeting_id.clone().map(MeetingId);
-        let context = self.read_reference_context(&references, own_meeting.as_ref()).await?;
+        let context = self
+            .read_reference_context(&references, input.session_id.as_deref(), own_meeting.as_ref())
+            .await?;
         if !context.is_empty() || !references.is_empty() {
             question.parts.push(json!({
                 "type": REFERENCES_PART,
@@ -966,7 +968,7 @@ impl Backend {
         replies.iter().find(|r| r.id == reply_id).map(|r| r.parts.clone())
     }
 
-    /// Each attachment as its message part.
+    /// Each attachment as its message part; the same file twice is one part, sent whole if either was.
     async fn save_attachments(&self, attachments: &[ChatAttachment]) -> ApiResult<Vec<Value>> {
         let mut parts = Vec::with_capacity(attachments.len());
         for attachment in attachments {
@@ -981,16 +983,19 @@ impl Backend {
                 self.copy_file(source, name, media_type, attachment.keep, attachment.pictures)
                     .await?
             };
-            let mut part = json!({
-                "type": "file",
-                "mediaType": attachment.media_type,
-                "filename": attachment.filename,
-                "url": path,
+            let known = parts.iter().position(|part: &Value| part["url"] == path.as_str());
+            let at = known.unwrap_or_else(|| {
+                parts.push(json!({
+                    "type": "file",
+                    "mediaType": attachment.media_type,
+                    "filename": attachment.filename,
+                    "url": path,
+                }));
+                parts.len() - 1
             });
             if attachment.send_whole {
-                part["providerMetadata"] = json!({ ATTACHMENT_SEND_KEY: { "send": "whole" } });
+                parts[at]["providerMetadata"] = json!({ ATTACHMENT_SEND_KEY: { "send": "whole" } });
             }
-            parts.push(part);
         }
         Ok(parts)
     }
@@ -1927,6 +1932,15 @@ mod tests {
         );
         let input = ChatInput {
             text: "Summarize it".into(),
+            references: vec![SentReference {
+                reference: Reference {
+                    kind: ReferenceKind::File,
+                    id: kept.clone(),
+                    label: "paper.md".into(),
+                },
+                range: None,
+                send_whole: true,
+            }],
             attachments: vec![ChatAttachment {
                 path: source,
                 media_type: "text/markdown".into(),
@@ -1936,17 +1950,11 @@ mod tests {
             ..ChatInput::default()
         };
         let posted = backend.post_question(&input, None).await.unwrap();
-        let file = posted
-            .chat
-            .messages
-            .last()
-            .unwrap()
-            .parts
-            .iter()
-            .find(|p| p["type"] == "file")
-            .unwrap()
-            .clone();
-        assert_eq!(file["url"], json!(kept));
+        let parts = &posted.chat.messages.last().unwrap().parts;
+        let files: Vec<_> = parts.iter().filter(|p| p["type"] == "file").collect();
+        assert_eq!(files.len(), 1, "attached and named, it is one file");
+        assert_eq!(files[0]["providerMetadata"][ATTACHMENT_SEND_KEY]["send"], "whole");
+        assert_eq!(files[0]["url"], json!(kept));
     }
 
     #[tokio::test]

@@ -78,7 +78,7 @@ struct SkillSheet: View {
                 TextField(String(localized: "Customer Digest"), text: $name).textFieldStyle(.roundedBorder)
             }
             SheetField(
-                SkillsCopy.whenLabel, footnote: String(localized: "Leave empty to use it only with /.")
+                SkillsCopy.whenLabel, footnote: String(localized: "Leave empty to use it only with @ or /.")
             ) {
                 TextField(
                     String(localized: "What it does, and when chat should use it"), text: $description, axis: .vertical

@@ -53,7 +53,7 @@ impl From<core_items::ItemKind> for ItemKind {
     }
 }
 
-/// Which items a read covers: both kinds, or one, inside an optional time window and with every word in the title.
+/// Which items a read covers: both kinds, or one, inside an optional time window.
 #[derive(Debug, Clone, Default, uniffi::Record)]
 pub struct ItemFilter {
     pub kind: Option<ItemKind>,
@@ -61,7 +61,6 @@ pub struct ItemFilter {
     pub since: Option<i64>,
     /// Epoch ms, exclusive.
     pub until: Option<i64>,
-    pub words: Option<Vec<String>>,
     /// Meetings in one of these statuses (meetings only).
     pub statuses: Option<Vec<String>>,
     /// Meetings recorded from this calendar event (meetings only).
@@ -74,7 +73,6 @@ impl From<ItemFilter> for core_items::ItemFilter {
             kind: filter.kind.map(Into::into),
             since: filter.since,
             until: filter.until,
-            words: filter.words,
             statuses: filter.statuses,
             calendar_event: filter.calendar_event,
         }

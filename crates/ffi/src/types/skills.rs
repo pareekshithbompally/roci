@@ -14,7 +14,7 @@ pub enum SkillSource {
 pub struct Skill {
     pub id: String,
     pub name: String,
-    /// What it does and when to use it; empty: only "/" offers it.
+    /// What it does and when to use it; empty: only "@" and "/" offer it.
     pub description: String,
     pub body: String,
     pub source: SkillSource,

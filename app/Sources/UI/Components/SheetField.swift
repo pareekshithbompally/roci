@@ -26,7 +26,7 @@ public struct SheetField<Field: View>: View {
 }
 
 #Preview("Sheet field", traits: .fixedLayout(width: Layout.sheetWidth, height: Layout.previewShort)) {
-    SheetField("When to use it", footnote: "Leave empty to use it only with /.") {
+    SheetField("When to use it", footnote: "Leave empty to use it only with @ or /.") {
         TextField("What it does", text: .constant("")).textFieldStyle(.roundedBorder)
     }
     .padding(Spacing.large)

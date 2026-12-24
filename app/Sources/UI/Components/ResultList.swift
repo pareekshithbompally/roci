@@ -107,7 +107,11 @@ public struct ResultList<Item: ResultItem, Trailing: View>: View {
                     PhasedList(phase, empty: empty, noMatch: noMatch, retry: retry) {
                         ForEach(groups) { group in
                             if let title = group.title { SidebarSectionLabel(title) }
-                            ForEach(group.items) { row($0) }
+                            ForEach(group.items) { item in
+                                ResultRow(
+                                    item: item, selection: $selection, pointer: $pointer, onChoose: onChoose,
+                                    trailing: trailing)
+                            }
                         }
                     }
                 }
@@ -133,8 +137,17 @@ public struct ResultList<Item: ResultItem, Trailing: View>: View {
             SidebarSectionLabel(header.title)
         }
     }
+}
 
-    private func row(_ item: Item) -> some View {
+/// One row of a `ResultList`. It reads the highlight itself, so one already shown lets go of it when a group comes in above.
+private struct ResultRow<Item: ResultItem, Trailing: View>: View {
+    let item: Item
+    @Binding var selection: Item.ID?
+    @Binding var pointer: CGPoint?
+    let onChoose: (Item) -> Void
+    let trailing: (Item) -> Trailing
+
+    var body: some View {
         Button {
             onChoose(item)
         } label: {
@@ -186,7 +199,8 @@ struct PreviewResult: ResultItem {
             title: "Meetings",
             items: [
                 PreviewResult(id: "standup", title: "Weekly standup", systemImage: "waveform"),
-                PreviewResult(id: "launch", title: "Launch review", systemImage: "waveform"),
+                PreviewResult(id: "launch", title: "Launch review", note: "Tuesday", systemImage: "waveform"),
+                PreviewResult(id: "search", title: "Web Search", systemImage: "globe", isEnabled: false),
             ]),
         ResultGroup(
             title: "Knowledge",
@@ -194,9 +208,12 @@ struct PreviewResult: ResultItem {
         ),
     ]
     ResultList(
-        groups, phase: .loaded, empty: ListNote("Nothing yet"), noMatch: ListNote("No matches"),
+        groups, phase: .loaded, header: ResultHeader("Everything") {}, empty: ListNote("Nothing yet"),
+        noMatch: ListNote("No matches"),
         maxHeight: Layout.pickerMaxHeight, selection: $selection, onChoose: { _ in }
-    )
+    ) { item in
+        if !item.isEnabled { Text("Not available") }
+    }
     .floatingSurface(cornerRadius: Radius.card)
     .padding(Spacing.xLarge)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

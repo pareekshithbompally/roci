@@ -1,8 +1,7 @@
 /// Something a question names with "@": what it is, which one, and its name when it was picked.
 public struct Reference: Sendable, Hashable {
-    /// What it points to: `tool` is one of the app's own, `app` a connected MCP server, `entity` a person,
-    /// organization or project.
-    public enum Kind: String, Sendable, Hashable, CaseIterable {
+    /// `tool`: one of the app's own; `app`: a connected MCP server; `entity`: a person, organization or project.
+    public enum Kind: String, Sendable, Hashable {
         case skill, tool, app, meeting, entity, file, chat
     }
 

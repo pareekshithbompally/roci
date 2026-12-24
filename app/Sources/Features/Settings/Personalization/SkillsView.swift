@@ -44,7 +44,7 @@ struct SkillsView: View {
         EditableList(
             footer: String(
                 localized:
-                    "Chat picks a skill when it fits, or type / in the chat box. Roci’s own skills can be turned off, not deleted."
+                    "Chat picks a skill when it fits, or name one with @ or / in the chat box. Roci’s own skills can be turned off, not deleted."
             ),
             items: model.skills, searchPrompt: String(localized: "Search Skills"),
             addHelp: String(localized: "Add Skill"), removeHelp: String(localized: "Delete Skill"),

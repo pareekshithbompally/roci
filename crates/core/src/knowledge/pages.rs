@@ -4,13 +4,12 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::entities::{EntityHit, MeetingRef, list_meetings_by_id};
 use super::graph::{query_ids, query_rows};
 use super::names::{
-    SELF_NAME, find_current_id, find_entity, find_ids_by_other_name, find_self, list_other_names, list_person_names,
-    normalize_name,
+    SELF_NAME, find_current_id, find_entity, find_self, list_other_names, list_person_names, normalize_name,
 };
 use super::{EntityId, MAX_INVITED, PERSON};
 use crate::Result;
@@ -18,7 +17,7 @@ use crate::meetings::calendar_meta::CalendarMeta;
 use crate::meetings::todos::{TodoWithReminder, list_todos_with_reminders};
 use crate::meetings::{MeetingId, TodoId};
 use crate::memories::is_memory_on;
-use crate::search::list_related_sources;
+use crate::search::{NameKind, find_names, list_related_sources};
 use crate::sessions::items::ItemKind;
 
 /// Most entities one find returns.
@@ -191,22 +190,28 @@ pub(crate) fn list_known_names(conn: &Connection) -> Result<Vec<KnownNames>> {
     Ok(known)
 }
 
-/// Entities (of `kind`, when given) one of whose names contains `query` (all when empty), most discussed first, then newest.
+/// Entities (of `kind`, when given): those `query` names, the closest first; with no query the most discussed, then newest.
 pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<FoundEntity>> {
-    let query = normalize_name(query);
+    let limit = limit.clamp(1, MAX_FOUND);
     let memory_on = is_memory_on(conn)?;
-    let of_kind = if kind.is_some() { "= $kind" } else { "IS NOT NULL" };
-    let found: Vec<EntityHit> = query_rows(
-        conn,
-        &format!(
-            "{} WHERE e.kind {of_kind} AND (e.key CONTAINS $query OR e.id IN $named)
-             OPTIONAL MATCH (m:Meeting)-[:DISCUSSED]->(e)
-             RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings, e.updated_at AS updated_at
-             ORDER BY meetings DESC, updated_at DESC LIMIT $limit",
-            match_known(memory_on)
-        ),
-        json!({ "query": query, "kind": kind, "named": find_ids_by_other_name(conn, &query)?, "limit": limit.clamp(1, MAX_FOUND) }),
-    )?;
+    let found = if normalize_name(query).is_empty() {
+        let of_kind = if kind.is_some() {
+            "e.kind = $kind"
+        } else {
+            "e.kind IS NOT NULL"
+        };
+        list_hits(conn, of_kind, json!({ "kind": kind, "limit": limit }), memory_on)?
+    } else {
+        let named = find_names(conn, query, &[NameKind::Entity])?.into_iter();
+        let ids: Vec<String> = named
+            .filter(|hit| kind.is_none_or(|kind| hit.sort == kind))
+            .map(|hit| hit.id)
+            .take(usize::try_from(limit).unwrap_or(usize::MAX))
+            .collect();
+        let mut hits = list_hits(conn, "e.id IN $ids", json!({ "ids": ids, "limit": limit }), memory_on)?;
+        hits.sort_by_key(|hit| ids.iter().position(|id| *id == hit.id.0));
+        hits
+    };
     let mut active: HashSet<EntityId> = list_owned_todos(conn)?.into_iter().filter_map(|t| t.owner).collect();
     if memory_on {
         let remembered = query_ids(
@@ -223,6 +228,20 @@ pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: 
             entity,
         })
         .collect())
+}
+
+/// The known entities `condition` keeps, most discussed first, then newest.
+fn list_hits(conn: &Connection, condition: &str, params: Value, memory_on: bool) -> Result<Vec<EntityHit>> {
+    query_rows(
+        conn,
+        &format!(
+            "{} WHERE {condition} OPTIONAL MATCH (m:Meeting)-[:DISCUSSED]->(e)
+             RETURN e.id AS id, e.name AS name, e.kind AS entity_type, count(DISTINCT m) AS meetings, e.updated_at AS updated_at
+             ORDER BY meetings DESC, updated_at DESC LIMIT $limit",
+            match_known(memory_on)
+        ),
+        params,
+    )
 }
 
 /// The first `MAX_LISTED` of `items`, and how many there were.

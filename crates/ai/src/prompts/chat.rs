@@ -359,11 +359,9 @@ pub fn make_unreadable_file_text(name: &str) -> String {
     format!("(The user attached \"{name}\", which you can't read. If it matters to the answer, say so.)")
 }
 
-/// Meetings attached to a question, as the question carries them on every turn after.
+/// What a question names or has attached, as the question carries them on every turn after.
 pub fn make_attached_context_text(context: &str) -> String {
-    format!(
-        "## What the user attached\n\nAnswer from this first, and name the meeting each fact comes from.\n\n{context}"
-    )
+    format!("## What the user attached\n\nAnswer from this first, and name what each fact comes from.\n\n{context}")
 }
 
 pub fn make_chat_system_prompt(options: &ChatPromptOptions<'_>) -> String {

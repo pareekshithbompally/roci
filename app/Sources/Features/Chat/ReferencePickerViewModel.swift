@@ -202,14 +202,14 @@ public final class ReferencePickerViewModel {
     }
 
     private func show(_ group: ReferenceGroup?) {
-        (openGroup, missed) = (group, nil)
+        openGroup = group
         read()
     }
 
     private func read() {
         guard let words = word?.query else { return }
         reads += 1
-        isReading = true
+        (isReading, missed) = (true, nil)
         let (list, group, chatId, read) = (found, openGroup, chatId, reads)
         Task { [client] in
             await list.load { skip, _ in

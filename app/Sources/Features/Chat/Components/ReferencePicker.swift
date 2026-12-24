@@ -39,7 +39,11 @@ struct ReferencePicker: View {
             if let words = row.state.reason ?? (row.isLive ? String(localized: "Recording now") : nil)
                 ?? row.at?.formatted(.relative(presentation: .named))
             {
-                Text(words).font(Typography.callout).foregroundStyle(Palette.tertiaryText).fixedSize()
+                Text(words)
+                    .font(Typography.callout)
+                    // A greyed row dims its words too: they still have to be read.
+                    .foregroundStyle(option.isEnabled ? Palette.tertiaryText : Palette.primaryText)
+                    .fixedSize()
             }
         }
     }

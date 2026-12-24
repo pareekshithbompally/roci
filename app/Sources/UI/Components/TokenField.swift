@@ -28,8 +28,7 @@ public struct TokenField: View {
     private let onKey: (TokenFieldKey) -> Bool
     private let menu: (TextToken, @escaping @MainActor () -> Void) -> [MenuEntry]
 
-    /// `word`: the "@" or "/" word being typed; `onKey`: whether the owner took a key; `menu`: what a clicked
-    /// token offers, given how to take it out.
+    /// `word`: the "@" or "/" word being typed; `onKey`: whether the owner took a key; `menu`: a clicked token's.
     public init(
         _ placeholder: String, text: Binding<TokenText>, word: Binding<TypedWord?>, isFocused: Binding<Bool>,
         editor: TokenEditor, onKey: @escaping (TokenFieldKey) -> Bool,

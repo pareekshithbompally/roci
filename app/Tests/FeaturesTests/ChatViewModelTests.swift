@@ -477,6 +477,25 @@ import UI
     }
 }
 
+@MainActor @Suite struct RefusedQuestionTests {
+    /// One Rust refuses (too many things named) is back in the composer, nothing to write again.
+    @Test func aRefusedQuestionComesBackToTheComposer() async {
+        let client = MockClient.demo()
+        let model = ChatViewModel(client: client)
+        client.update { $0.failures["streamChat"] = ClientError(code: .invalidInput, detail: "Too many") }
+        let standup = ShownReference(.meeting, id: "meeting-standup", label: "Weekly standup")
+        let words = TokenText([.text("Read "), .token(standup.token)])
+        model.draft = words
+        model.attach([URL(filePath: "/tmp/shot.png")])
+        model.send()
+        while model.isStreaming { await Task.yield() }
+        #expect(model.draft == words)
+        #expect(model.attachments.map(\.filename) == ["shot.png"])
+        #expect(model.turns.isEmpty && model.failure != nil)
+        model.stop()
+    }
+}
+
 @MainActor @Suite struct ChatOpeningTests {
     // T1: a saved chat is loading from its first frame, so it never draws the landing page.
     @Test func aSavedChatIsNeverTheLanding() async {

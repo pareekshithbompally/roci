@@ -1,11 +1,11 @@
-/// A document that says how to do a job, picked by chat from its description or by the user with "/".
+/// A document that says how to do a job, picked by chat from its description or by the user with "@" or "/".
 public struct Skill: Sendable, Hashable, Identifiable {
     /// Whose it is; the app's own can be turned off, not edited or deleted.
     public enum Source: Sendable, Hashable { case app, user }
 
     public var id: String
     public var name: String
-    /// What it does and when to use it; empty: only "/" offers it.
+    /// What it does and when to use it; empty: only "@" and "/" offer it.
     public var description: String
     public var body: String
     public var source: Source

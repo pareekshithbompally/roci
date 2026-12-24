@@ -283,7 +283,8 @@ impl Backend {
     }
 
     async fn find_tools(&self, words: &str, chat_id: Option<&str>) -> ApiResult<Vec<Candidate>> {
-        let menu = self.get_chat_tools(chat_id.map(str::to_owned)).await?;
+        let next = self.read_next_reply(chat_id.map(str::to_owned)).await?;
+        let menu = self.list_chat_tools(&next).await?;
         let built_in = BUILT_IN_TOOLS.iter().filter_map(|tool| {
             let state = read_tool_state(tool, &menu)?;
             let mut found = Candidate::find(ReferenceKind::Tool, tool.key, tool.title, words)?;
@@ -342,10 +343,11 @@ impl Backend {
         }
     }
 
-    /// The text the model reads for `sent`, and for the chat's own meeting while it records.
+    /// The text the model reads for `sent` in chat `chat_id`, and for the chat's own meeting while it records.
     pub(crate) async fn read_reference_context(
         &self,
         sent: &[SentReference],
+        chat_id: Option<&str>,
         own_meeting: Option<&MeetingId>,
     ) -> ApiResult<String> {
         let live = &self.inner.meeting_live;
@@ -363,7 +365,25 @@ impl Backend {
             });
         }
         let tail = |id: &str, chars: usize| live.get_running_transcript(id, Some(chars));
-        Ok(load_references(self.store(), &references, tail).await?)
+        let usable = self.list_usable(&references, chat_id).await?;
+        let is_usable = |one: &Reference| usable.contains(&(one.kind, one.id.clone()));
+        Ok(load_references(self.store(), &references, is_usable, tail).await?)
+    }
+
+    /// The tools and apps the next reply in `chat_id` can use, by kind and id; none are read when `references` has none.
+    async fn list_usable(
+        &self,
+        references: &[Reference],
+        chat_id: Option<&str>,
+    ) -> ApiResult<HashSet<(ReferenceKind, String)>> {
+        if !references.iter().any(is_tool) {
+            return Ok(HashSet::new());
+        }
+        let found = self.find_tools("", chat_id).await?.into_iter().map(|c| c.row);
+        Ok(found
+            .filter(|row| matches!(row.state, ReferenceState::Ready | ReferenceState::OffInTools))
+            .map(|row| (row.reference.kind, row.reference.id))
+            .collect())
     }
 
     /// Fills in what `page`'s references point to now: their sort, a name for one kept without, and whether it is gone.
@@ -402,8 +422,8 @@ impl Backend {
             keep(ReferenceKind::Tool, tool.key.to_owned(), tool.title.to_owned());
         }
         if is_among(ReferenceKind::App) {
-            for server in self.list_mcp_servers().await {
-                keep(ReferenceKind::App, server.name.clone(), server.name);
+            for server in self.get_mcp_settings().await?.servers {
+                keep(ReferenceKind::App, server.row.name.clone(), server.row.name);
             }
         }
         if is_among(ReferenceKind::Skill) {
@@ -512,10 +532,10 @@ fn read_app_state(server: &McpServerTools, takes_tools: bool) -> Option<Referenc
 
 /// `sent` with each place moved as `typed` became `kept`; one that no longer holds its label is left without a place.
 pub(crate) fn place_references(sent: &[SentReference], typed: &str, kept: &str) -> ApiResult<Vec<SentReference>> {
-    if sent.len() > MAX_REFERENCES {
+    if list_once(sent).len() > MAX_REFERENCES {
         return Err(ApiError::new(
             "invalid_input",
-            format!("A message takes at most {MAX_REFERENCES} references"),
+            format!("A message can name at most {MAX_REFERENCES} things"),
         ));
     }
     let trimmed = typed.len() - typed.trim_start().len();
@@ -539,9 +559,12 @@ pub(crate) fn place_references(sent: &[SentReference], typed: &str, kept: &str) 
 /// What a message's parts name to use: its tools and apps.
 pub(crate) fn list_named_tools(parts: &[Value]) -> Vec<Reference> {
     let named = parts.iter().flat_map(read_references);
-    named
-        .filter(|r| matches!(r.kind, ReferenceKind::Tool | ReferenceKind::App))
-        .collect()
+    named.filter(is_tool).collect()
+}
+
+/// Whether it is one of the app's own tools or a connected app.
+const fn is_tool(reference: &Reference) -> bool {
+    matches!(reference.kind, ReferenceKind::Tool | ReferenceKind::App)
 }
 
 #[cfg(test)]

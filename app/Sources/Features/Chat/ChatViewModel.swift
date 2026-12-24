@@ -56,7 +56,7 @@ public final class ChatViewModel {
     /// The run Try It started, by its proposal's `stepKey(turn:step:)`.
     public private(set) var triedRuns: [String: RoutineRun] = [:]
     /// Questions sent and not saved yet, by turn: Try Again sends the same again.
-    private var unsaved: [String: ChatInput] = [:]
+    private var unsaved: [String: Unsaved] = [:]
     /// The question sent last from this view: the conversation puts it at the top once, its reply writing below.
     public private(set) var sentQuestion: String?
     /// The model this chat keeps, from Rust (`Chat.model`); nil until a reply has gone through.
@@ -275,9 +275,8 @@ public final class ChatViewModel {
 
     public func send() {
         guard canSend else { return }
-        let words = draft.trimmed
+        sendWithComposerContext(draft.trimmed)
         draft = TokenText()
-        sendWithComposerContext(words)
     }
 
     /// Answers `failed`'s question again (the reply, or the question if none was kept): the last saved one in place.
@@ -294,9 +293,9 @@ public final class ChatViewModel {
         failure = nil
         guard let sessionId, question.messageId != nil, asked == turns.lastIndex(where: \.isUser) else {
             // Never saved (it failed before reaching the chat): it goes again as itself, not as a second copy.
-            if let input = unsaved[question.id] {
+            if let kept = unsaved[question.id] {
                 turns.removeSubrange(asked...)
-                ask(question, with: input)
+                ask(question, with: kept.input, from: kept.composed)
             } else {
                 ask(question.copied(), with: makeInput(from: question))
             }
@@ -353,8 +352,20 @@ public final class ChatViewModel {
             return file
         }
         let input = makeInput(from: question, attachments: files)
+        let composed = Composed(words: words, attached: attached, attachments: attachments, wholeFiles: wholeFiles)
         (attached, attachments, wholeFiles) = ([], [], [])
-        ask(question, with: input)
+        ask(question, with: input, from: composed)
+    }
+
+    /// Puts a question Rust refused back in the composer, to be changed and sent again, unless another is begun there.
+    private func takeBack(_ turnId: String) {
+        guard let composed = unsaved[turnId]?.composed, draft.isEmpty, attached.isEmpty, attachments.isEmpty else {
+            return
+        }
+        turns.removeAll { $0.id == turnId }
+        unsaved[turnId] = nil
+        (draft, attached) = (composed.words, composed.attached)
+        (attachments, wholeFiles) = (composed.attachments, composed.wholeFiles)
     }
 
     /// `question` as the backend takes it; `attachments`: its files when they aren't in the app yet.
@@ -372,13 +383,13 @@ public final class ChatViewModel {
                 })
     }
 
-    private func ask(_ question: ChatTurn, with input: ChatInput) {
+    private func ask(_ question: ChatTurn, with input: ChatInput, from composed: Composed? = nil) {
         failure = nil
         turns.append(question)
         sentQuestion = question.id
         var input = input
         input.sessionId = sessionId
-        unsaved[question.id] = input
+        unsaved[question.id] = Unsaved(input: input, composed: composed)
         let turnIds = (question: question.id, reply: startReplyTurn())
         let readsBack = !input.attachments.isEmpty || !input.references.isEmpty
         Task { [weak self] in
@@ -564,6 +575,7 @@ public final class ChatViewModel {
             }
         } catch let error as ClientError {
             endUnsaved(turnIds.reply)
+            if error.code == .invalidInput { takeBack(turnIds.question) }
             if !error.isCancellation { failure = error }
         } catch is CancellationError {
             endUnsaved(turnIds.reply)
@@ -959,4 +971,18 @@ public enum ProposalAnswer: Hashable, Sendable {
         guard case .failed(let reason) = self else { return nil }
         return reason ?? String(localized: "Couldn’t save it. Nothing was changed.")
     }
+}
+
+/// What the composer held when a question was sent.
+private struct Composed {
+    let words: TokenText
+    let attached: [ShownReference]
+    let attachments: [ChatAttachment]
+    let wholeFiles: Set<String>
+}
+
+/// A question that isn't saved yet: as the backend takes it, and as it was written.
+private struct Unsaved {
+    let input: ChatInput
+    let composed: Composed?
 }

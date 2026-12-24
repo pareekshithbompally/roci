@@ -269,7 +269,6 @@ public final class MockClient: BackendClient {
             let chats = state.listedChats.map { SessionItem.chat(Self.summary($0, in: state)) }
             return meetings + chats
         }
-        let words = filter.words?.map { $0.lowercased() } ?? []
         return
             all
             .filter { item in
@@ -278,7 +277,6 @@ public final class MockClient: BackendClient {
                 default: false
                 }
             }
-            .filter { item in words.allSatisfy { item.title.lowercased().contains($0) } }
             .sorted { ($0.at, $0.id) > ($1.at, $1.id) }
             .filter { item in before.map { (item.at, item.cursor.id) < ($0.at, $0.id) } ?? true }
             .prefix(limit)
@@ -355,15 +353,16 @@ public final class MockClient: BackendClient {
 
     /// Everything "@" offers, by group, newest first.
     private static func referenceRows(_ state: MockState, chatId: String?) -> [ReferenceGroup: [ReferenceRow]] {
-        let tools = [
-            ("web_search", "Web Search", state.chatTools.webSearch), ("roci_todo", "To-dos", state.chatTools.todos),
-            ("apple_calendar", "Calendar", state.chatTools.appleCalendar),
-            ("roci_image", "Images", state.chatTools.imageGeneration),
+        let tools: [(String, String, ChatToolsMenu.BuiltIn, unavailable: ReferenceState)] = [
+            ("web_search", "Web Search", state.chatTools.webSearch, .modelHasNoWebSearch),
+            ("roci_todo", "To-dos", state.chatTools.todos, .modelTakesNoTools),
+            ("apple_calendar", "Calendar", state.chatTools.appleCalendar, .modelTakesNoTools),
+            ("roci_image", "Images", state.chatTools.imageGeneration, .needsImageModel),
         ]
-        let builtIn = tools.map { key, title, tool in
+        let builtIn = tools.map { key, title, tool, unavailable in
             ReferenceRow(
                 Reference(kind: .tool, id: key, label: title),
-                state: tool.available ? (tool.on ? .ready : .offInTools) : .modelTakesNoTools)
+                state: tool.available ? (tool.on ? .ready : .offInTools) : unavailable)
         }
         let apps = state.chatTools.servers.map {
             ReferenceRow(
@@ -386,7 +385,7 @@ public final class MockClient: BackendClient {
                 return ReferenceRow(
                     Reference(kind: .file, id: $0.path, label: file.name), detail: file.mediaType, at: $0.createdAt)
             },
-            .chats: state.chats.values.filter { $0.id != chatId }.sorted { $0.lastMessageAt > $1.lastMessageAt }.map {
+            .chats: state.listedChats.filter { $0.id != chatId }.sorted { $0.lastMessageAt > $1.lastMessageAt }.map {
                 ReferenceRow(Reference(kind: .chat, id: $0.id, label: $0.title), at: $0.lastMessageAt)
             },
         ]

@@ -38,7 +38,7 @@ Task {
         let counts = try await backend.countItems()
         let meetings = try await backend.listItems(
             before: nil, limit: 5,
-            filter: ItemFilter(kind: .meeting, since: nil, until: nil, words: nil, statuses: nil, calendarEvent: nil))
+            filter: ItemFilter(kind: .meeting, since: nil, until: nil, statuses: nil, calendarEvent: nil))
         print("counts: meetings \(counts.meetings), chats \(counts.chats); listed \(meetings.count) meeting(s)")
         await backend.shutdown()
         if meetings.count != Int(min(counts.meetings, 5)) {

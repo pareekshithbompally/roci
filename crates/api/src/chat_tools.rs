@@ -111,7 +111,7 @@ pub(crate) const WEB_SEARCH_TOOL: &str = "web_search";
 pub(crate) struct NamedTool {
     pub(crate) key: &'static str,
     pub(crate) title: &'static str,
-    /// Its switch in the Tools menu and the setting chat changes it by; none for one that isn't switched there.
+    /// Its switch, and the setting chat changes it by; none for one only the user may switch.
     pub(crate) switch: Option<(&'static str, ChatTool)>,
 }
 
@@ -123,7 +123,7 @@ const fn name_tool(key: &'static str, title: &'static str, setting: &'static str
     }
 }
 
-const fn name_unswitched_tool(key: &'static str, title: &'static str) -> NamedTool {
+const fn name_user_switched_tool(key: &'static str, title: &'static str) -> NamedTool {
     NamedTool {
         key,
         title,
@@ -152,8 +152,8 @@ pub(crate) const BUILT_IN_TOOLS: [NamedTool; 11] = [
     name_tool(AUDIO_TOOL, "Audio", "tool_audio", ChatTool::AudioGeneration),
     name_tool(CHART_TOOL, "Charts & Tables", "tool_charts", ChatTool::ResultViews),
     name_tool(ARTIFACT_TOOL, "Artifacts", "tool_artifacts", ChatTool::Artifacts),
-    name_unswitched_tool(MEMORY_TOOL, "Memory"),
-    name_unswitched_tool(SETTINGS_TOOL, "Settings"),
+    name_user_switched_tool(MEMORY_TOOL, "Memory"),
+    name_user_switched_tool(SETTINGS_TOOL, "Settings"),
 ];
 
 /// The built-in tools a routine may use, in the order its form lists them: never the app's settings, skills or routines.
@@ -331,11 +331,36 @@ impl Backend {
     /// The Tools menu for chat `chat_id`'s next reply (a new chat's when none).
     pub async fn get_chat_tools(&self, chat_id: Option<String>) -> ApiResult<ChatToolsMenu> {
         let next = self.read_next_reply(chat_id).await?;
+        let menu = self.list_chat_tools(&next).await?;
+        // The totals are the reply's own: the tools it would be sent, as `start_run` sends them.
+        let searches = menu.web_search.on && menu.web_search.available;
+        // The menu only counts the tools: none runs, so nothing reads its approvals.
+        let (unread, _) = tokio::sync::mpsc::channel(1);
+        let (sent, _, _) = self
+            .build_chat_tools(
+                menu.takes_tools,
+                searches,
+                &next.settings,
+                is_memory_on(&next.settings),
+                ToolPick::default(),
+                unread,
+            )
+            .await?;
+        let tools_on = sent.list_tools().len() + usize::from(searches);
+        Ok(ChatToolsMenu {
+            tools_on: u32::try_from(tools_on).unwrap_or(u32::MAX),
+            tokens_each_message: count(estimate_sent_tool_tokens(&sent)),
+            ..menu
+        })
+    }
+
+    /// Every tool and app with whether `next` can use it; the totals are left at zero.
+    pub(crate) async fn list_chat_tools(&self, next: &NextReply) -> ApiResult<ChatToolsMenu> {
         let NextReply {
             settings,
             providers,
             model,
-        } = &next;
+        } = next;
         let takes_tools = next.takes_tools();
         let choices = read_tool_choices(settings);
 
@@ -412,30 +437,14 @@ impl Backend {
         };
 
         let servers = self.list_server_tools(&choices.disabled_mcp_tools).await?;
-
-        // The totals are the reply's own: the tools it would be sent, as `start_run` sends them.
-        let searches = web_search.on && web_search.available;
-        // The menu only counts the tools: none runs, so nothing reads its approvals.
-        let (unread, _) = tokio::sync::mpsc::channel(1);
-        let (sent, _, _) = self
-            .build_chat_tools(
-                takes_tools,
-                searches,
-                settings,
-                is_memory_on(settings),
-                ToolPick::default(),
-                unread,
-            )
-            .await?;
-        let tools_on = sent.list_tools().len() + usize::from(searches);
         Ok(ChatToolsMenu {
             model: model
                 .as_ref()
                 .map(|(resolved, _)| resolved.model.display_name().to_owned()),
             takes_tools,
             ask_before_running: !self.inner.mcp.client.load_mcp_settings().await.allow_all_tools,
-            tools_on: u32::try_from(tools_on).unwrap_or(u32::MAX),
-            tokens_each_message: count(estimate_sent_tool_tokens(&sent)),
+            tools_on: 0,
+            tokens_each_message: 0,
             web_search,
             image_generation,
             audio_generation,
