@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Agenda › People: the main ones, then the others; or the same as a graph (Show › View). Its chrome joins Agenda's tabs.
+/// Agenda › People: the main ones as cards by kind, then the others as rows; or the same as a graph (Show › View). Its chrome joins Agenda's tabs.
 public struct PeopleView: View {
     @Bindable var model: PeopleViewModel
     @Environment(\.openDestination) private var openDestination
@@ -56,20 +56,36 @@ public struct PeopleView: View {
     private var list: some View {
         ListPage(
             phase: model.phase, empty: Self.emptyNote,
-            noMatch: ListNote(PeopleCopy.noMatch, systemImage: "magnifyingglass"), place: model.place
+            noMatch: ListNote(PeopleCopy.noMatch, systemImage: "magnifyingglass"), failure: model.todos.failure,
+            place: model.place
         ) {
-            group(PeopleCopy.main, model.main)
-            group(PeopleCopy.others, model.others)
-        }
-        .listKeys(model.selection.selectedId, move: model.move, open: { openDestination(.entity(id: $0)) })
-    }
-
-    @ViewBuilder private func group(_ title: String, _ entities: [FoundEntity]) -> some View {
-        if !entities.isEmpty {
-            PageGroup(title, count: entities.count) {
-                ForEach(entities) { row($0.entity) }
+            SelfQuestionNotice()
+            ForEach(model.main, id: \.kind) { group in
+                PageGroup(PeopleCopy.show(group.kind), count: group.cards.count) {
+                    CardGrid { ForEach(group.cards) { card($0) } }
+                        .onGeometryChange(for: Int.self) {
+                            CardGrid<EmptyView>.columns(in: $0.size.width)
+                        } action: {
+                            model.columns = $0
+                        }
+                }
+            }
+            if !model.others.isEmpty {
+                PageGroup(PeopleCopy.others, count: model.others.count) {
+                    ForEach(model.others) { row($0.entity) }
+                }
             }
         }
+        .listKeys(
+            model.selection.selectedId, move: model.moveRow, across: model.move,
+            open: { openDestination(.entity(id: $0)) })
+    }
+
+    private func card(_ card: EntityCard) -> some View {
+        EntityCardView(card: card, isSelected: model.selection.selectedId == card.id) { todo in
+            Task { await model.finish(todo, of: card) }
+        }
+        .modifier(opens(card.entity))
     }
 
     private func row(_ entity: Entity) -> some View {
@@ -77,14 +93,27 @@ public struct PeopleView: View {
             entity.name, systemImage: SessionSymbol.of(entity), context: PeopleCopy.kind(entity.entityType),
             when: PeopleCopy.meetingCount(entity.meetings), isSelected: model.selection.selectedId == entity.id
         )
-        .onTapGesture {
+        .modifier(opens(entity))
+    }
+
+    private func opens(_ entity: Entity) -> OpensOnClick {
+        OpensOnClick {
             model.select(entity.id)
             openDestination(.entity(id: entity.id))
         }
-        .contextMenu {
-            ItemAction(SharedCopy.open, systemImage: "arrow.up.forward") { openDestination(.entity(id: entity.id)) }
-        }
-        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A click, or Open in its menu, opens it.
+private struct OpensOnClick: ViewModifier {
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onTapGesture(perform: open)
+            .contextMenu { ItemAction(SharedCopy.open, systemImage: "arrow.up.forward", action: open) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, open)
     }
 }
 

@@ -136,8 +136,11 @@ enum RoutinesCopy {
     // MARK: A routine
 
     static let whatItDoes = String(localized: "What It Does")
+    static let setUp = String(localized: "Set Up")
+    static let latest = String(localized: "Latest")
     static let runs = String(localized: "Runs")
-    static let noRuns = String(localized: "It hasn’t run yet.")
+    static let earlierRuns = String(localized: "Earlier Runs")
+    static let noRuns = String(localized: "It hasn’t run yet. Its results will show here.")
     static let skill = String(localized: "Skill")
     static let uses = String(localized: "Uses")
     static let alsoTold = String(localized: "Also told")
@@ -166,7 +169,28 @@ enum RoutinesCopy {
         }
     }
 
+    /// "Weekdays at 8:30 AM · next run tomorrow", or how it stands when it isn't simply on.
+    static func line(_ routine: Routine) -> String {
+        let state = routine.status == .on ? routine.nextRunAt.map(nextRun) : status(routine.status).title
+        return [when(routine.trigger), state].compactMap(\.self).joined(separator: MenuOption.factSeparator)
+    }
+
+    private static func nextRun(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return String(localized: "next run today") }
+        if calendar.isDateInTomorrow(date) { return String(localized: "next run tomorrow") }
+        return String(localized: "next run \(CalendarCopy.day(date))")
+    }
+
     // MARK: A run
+
+    /// "Today at 8:30 AM · 41 s · $0.02".
+    static func ran(_ run: RoutineRun) -> String {
+        let time = run.createdAt.formatted(date: .omitted, time: .shortened)
+        let isToday = Calendar.current.isDateInToday(run.createdAt)
+        let at = String(localized: "\(isToday ? SharedCopy.today : SharedCopy.day(run.createdAt)) at \(time)")
+        return [at, facts(run)].compactMap(\.self).joined(separator: MenuOption.factSeparator)
+    }
 
     static func headline(_ run: RoutineRun) -> String {
         switch run.status {

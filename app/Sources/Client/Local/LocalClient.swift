@@ -431,6 +431,14 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func listEntityCards(
+        query: String, kind: String?, limit: Int
+    ) async throws -> [EntityCard] {
+        try await ClientError.mapping {
+            try await backend.listEntityCards(query: query, kind: kind, limit: Int64(limit)).map(EntityCard.init)
+        }
+    }
+
     @concurrent public func getEntity(id: String) async throws -> EntityDetail? {
         try await ClientError.mapping { try await backend.getEntity(id: id).map(EntityDetail.init) }
     }
@@ -459,6 +467,12 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func getSelf() async throws -> Entity? {
         try await ClientError.mapping { try await backend.getSelf().map(Entity.init) }
+    }
+
+    @concurrent public func getSelfQuestion() async throws -> SelfQuestion? {
+        try await ClientError.mapping {
+            try await backend.getSelfQuestion(accountName: NSFullUserName()).map(SelfQuestion.init)
+        }
     }
 
     @concurrent public func getTodoOwner(id: String) async throws -> Entity? {

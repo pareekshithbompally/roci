@@ -36,17 +36,34 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     @State private var isFinding = false
     /// How many tabs the page has room for beside its title and actions.
     @State private var tabsThatFit = Int.max
+    /// How far the page's banner has scrolled away.
+    @State private var bannerScroll = BannerScroll()
 
     func body(content: Content) -> some View {
         // Read here, where SwiftUI tracks it: the toolbar's items redraw only with this body (measured).
         let isPaneShowing = sidePane?.isShowing ?? false
+        let isTitleInToolbar = bannerScroll.isTitleInToolbar
         let foldsTabs = (surface.tabs?.tabs.count ?? .zero) > tabsThatFit
         content
+            .environment(\.pageBanner, surface.banner)
+            .environment(\.bannerScroll, surface.banner == nil ? nil : bannerScroll)
+            .background(alignment: .top) { if surface.banner != nil { BannerGround(scroll: bannerScroll) } }
             .safeAreaInset(edge: .top, spacing: .zero) { findBar }
             .motion(Motion.quick, value: isFinding)
             .modifier(DockLayer(dock: surface.dock, sidePane: sidePane, perform: perform))
             .navigationSubtitle(surface.narrowedSubtitle)
-            .toolbar { toolbar(isPaneShowing: isPaneShowing, foldsTabs: foldsTabs) }
+            .toolbar(removing: surface.banner == nil ? nil : .title)
+            .toolbar {
+                if let banner = surface.banner {
+                    ToolbarItem(placement: .navigation) {
+                        BannerToolbarTitle(title: banner.title, isShown: isTitleInToolbar)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                    // With the system's title gone, only this keeps the actions at the window's edge.
+                    if surface.tabs == nil { ToolbarSpacer(.flexible) }
+                }
+                toolbar(isPaneShowing: isPaneShowing, foldsTabs: foldsTabs)
+            }
             .modifier(SearchFieldLayer(prompt: fieldPrompt, query: query))
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minX

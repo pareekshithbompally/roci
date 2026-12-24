@@ -2,6 +2,8 @@ import SwiftUI
 
 /// A screen's chrome as data, drawn by `pageSurface` alike on every screen.
 public struct PageSurface: Equatable {
+    /// What heads an item's page (a person, a routine, a meeting); it names the page, so its subtitle stays empty.
+    public var banner: PageBanner?
     /// The page's second line, as the window subtitle ("Mon, 14 Dec · 30 min", "101 files").
     public var subtitle: String?
     /// The page's views, as the segmented control in the toolbar's centre.
@@ -16,9 +18,11 @@ public struct PageSurface: Equatable {
     public var pane: Set<SurfacePane>
 
     public init(
-        subtitle: String? = nil, tabs: SurfaceTabs? = nil, filters: [SurfaceFilter] = [], actions: [SurfaceAction] = [],
+        banner: PageBanner? = nil, subtitle: String? = nil, tabs: SurfaceTabs? = nil, filters: [SurfaceFilter] = [],
+        actions: [SurfaceAction] = [],
         search: SurfaceSearch? = nil, dock: SurfaceDock? = nil, pane: Set<SurfacePane> = []
     ) {
+        self.banner = banner
         self.subtitle = subtitle
         self.tabs = tabs
         self.filters = filters

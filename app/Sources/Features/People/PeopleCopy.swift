@@ -32,8 +32,7 @@ enum PeopleCopy {
         }
     }
 
-    /// The list's groups.
-    static let main = String(localized: "Main")
+    /// Under the main ones' cards.
     static let others = String(localized: "Others")
     static func count(main: Int, all: Int) -> String { String(localized: "\(main) main · \(all) in all") }
 
@@ -66,12 +65,34 @@ enum PeopleCopy {
         kind(entity.entityType) + MenuOption.factSeparator + meetingCount(entity.meetings)
     }
 
-    /// "Person · 6 meetings · also “priya”".
-    static func subtitle(_ detail: EntityDetail) -> String {
+    /// A card's second line: "Last met 21 Dec", or that it is the user.
+    static func detail(_ card: EntityCard) -> String? {
+        if card.isSelf { return you }
+        guard let last = card.lastMeeting else { return nil }
+        guard card.entity.entityType == PeopleShow.person.rawValue else {
+            return String(localized: "Last discussed \(SharedCopy.day(last.createdAt))")
+        }
+        return lastMet(last.createdAt)
+    }
+    static func todoCount(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 open to-do") : String(localized: "\(count) open to-dos")
+    }
+    static func late(_ count: Int) -> String { String(localized: "\(count) late") }
+
+    /// "Works at Northbank · last met 21 Dec · 5 meetings · also “priya”".
+    static func line(_ detail: EntityDetail, isSelf: Bool) -> String {
+        let entity = detail.entity
+        let isPerson = entity.entityType == PeopleShow.person.rawValue
+        let who = isSelf ? you : detail.belongsTo.map { connection($0, of: entity) } ?? kind(entity.entityType)
+        let last = detail.lastMeeting.map { meeting in
+            let day = SharedCopy.day(meeting.createdAt)
+            return isPerson ? String(localized: "last met \(day)") : String(localized: "last discussed \(day)")
+        }
         let names = detail.otherNames.map { String(localized: "“\($0)”") }
-        guard !names.isEmpty else { return facts(detail.entity) }
-        return facts(detail.entity) + MenuOption.factSeparator
-            + String(localized: "also \(names.formatted(.list(type: .and, width: .narrow)))")
+        let also =
+            names.isEmpty ? nil : String(localized: "also \(names.formatted(.list(type: .and, width: .narrow)))")
+        return [who, isSelf ? nil : last, meetingCount(entity.meetings), also].compactMap(\.self)
+            .joined(separator: MenuOption.factSeparator)
     }
 
     /// A page's ⋯ menu.
@@ -82,6 +103,11 @@ enum PeopleCopy {
 
     /// A page's sections.
     static let openTodos = String(localized: "Open To-dos")
+    static func owesYou(_ entity: Entity) -> String { String(localized: "\(firstName(entity)) Owes You") }
+    static func youOwe(_ entity: Entity) -> String { String(localized: "You Owe \(firstName(entity))") }
+    private static func firstName(_ entity: Entity) -> String {
+        entity.name.split(separator: " ").first.map(String.init) ?? entity.name
+    }
     static let remembered = String(localized: "Remembered")
     static let connections = String(localized: "Connections")
     static let showAll = String(localized: "Show All")
@@ -118,9 +144,16 @@ enum PeopleCopy {
     static func lastMet(_ date: Date) -> String { String(localized: "Last met \(SharedCopy.day(date))") }
     /// A to-do of the user's own: "You · Yesterday".
     static func yours(_ due: String) -> String {
-        let you = String(localized: "You")
-        return due.isEmpty ? you : you + MenuOption.factSeparator + due
+        due.isEmpty ? you : you + MenuOption.factSeparator + due
     }
+
+    /// Which person the user is.
+    static let you = String(localized: "You")
+    static func isThisYou(_ guess: Entity) -> String { String(localized: "Is \(guess.name) you?") }
+    static let whichIsYou = String(localized: "Which one is you?")
+    static let whyWhoYouAre = String(localized: "Then Roci knows which to-dos are yours and which you’re waiting on.")
+    static let someoneElse = String(localized: "Someone Else")
+    static let thatsMe = String(localized: "That’s Me")
 
     /// A meeting's Related section.
     static let related = String(localized: "Related")

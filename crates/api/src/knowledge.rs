@@ -2,7 +2,8 @@
 
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::knowledge::{
-    self, EntityDetail, EntityHit, EntityId, FoundEntity, GraphView, MeetingRelations, PersonBrief, write_entities,
+    self, EntityCard, EntityDetail, EntityHit, EntityId, FoundEntity, GraphView, MeetingRelations, PersonBrief,
+    SelfQuestion, write_entities,
 };
 use roci_core::meetings::calendar_meta::make_calendar_meta;
 use roci_core::meetings::{MeetingId, TodoId};
@@ -15,6 +16,19 @@ impl Backend {
         Ok(self
             .store()
             .read_blocking(move |conn| knowledge::find_entities(conn, &query, kind.as_deref(), limit))
+            .await?)
+    }
+
+    /// `find_entities`, each as its card.
+    pub async fn list_entity_cards(
+        &self,
+        query: String,
+        kind: Option<String>,
+        limit: i64,
+    ) -> ApiResult<Vec<EntityCard>> {
+        Ok(self
+            .store()
+            .read_blocking(move |conn| knowledge::list_entity_cards(conn, &query, kind.as_deref(), limit))
             .await?)
     }
 
@@ -54,6 +68,14 @@ impl Backend {
     /// The person the user said they are; None until they say.
     pub async fn get_self(&self) -> ApiResult<Option<EntityHit>> {
         Ok(self.store().read_blocking(knowledge::get_self).await?)
+    }
+
+    /// Who the user might be, to ask them; None once they said. `account_name`: this Mac's user.
+    pub async fn get_self_question(&self, account_name: String) -> ApiResult<Option<SelfQuestion>> {
+        Ok(self
+            .store()
+            .read_blocking(move |conn| knowledge::get_self_question(conn, &account_name))
+            .await?)
     }
 
     /// Whose an open to-do is; None when no one known goes by its owner's name.

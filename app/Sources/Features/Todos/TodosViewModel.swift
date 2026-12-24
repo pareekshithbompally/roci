@@ -190,6 +190,7 @@ public final class TodosViewModel {
 
     /// Ticks a to-do done or open again at once; Rust's reload puts it in its section, a failure puts it back.
     public func setDone(_ item: TodoItem, _ done: Bool) async {
+        failure = nil
         list.update(item.id) {
             $0.completed = done
             if done { $0.reminder = nil }

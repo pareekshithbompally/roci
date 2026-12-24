@@ -1,16 +1,19 @@
 //! The knowledge graph: the people, organizations and projects in the user's work, on GraphQLite.
 
+mod cards;
 mod entities;
 pub(crate) mod graph;
 mod meetings;
 mod names;
 mod overview;
 mod pages;
+mod user;
 mod view;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+pub use cards::{EntityCard, EntityLine, list_entity_cards};
 pub use entities::{EntityHit, MeetingRef, merge_entities};
 pub(crate) use entities::{delete_orphans, move_links};
 pub use meetings::{MeetingKnowledge, RelationRef};
@@ -23,6 +26,7 @@ pub use pages::{
     get_meeting_relations, get_self, get_todo_owner, list_meeting_entities, prepare_meeting,
 };
 pub(crate) use pages::{find_hit, list_known_names};
+pub use user::{SelfQuestion, get_self_question};
 pub use view::{GraphEdge, GraphNode, GraphView, get_knowledge_graph};
 
 use crate::events::Event;

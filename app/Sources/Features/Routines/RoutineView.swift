@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// One routine on the detail's stack: what it does, then its runs.
+/// One routine on the detail's stack: its last result and the runs before; beside them, what it does.
 struct RoutineView: View {
     @Bindable var model: RoutineViewModel
     /// The list's model: a routine's actions, form and confirmation are the same wherever it shows.
@@ -32,8 +32,9 @@ struct RoutineView: View {
             Action.power.rawValue, title: routine.enabled ? RoutinesCopy.turnOff : RoutinesCopy.turnOn)
         let delete = SurfaceAction(Action.delete.rawValue, title: SharedCopy.deleteEllipsis, role: .destructive)
         return PageSurface(
-            subtitle: RoutinesCopy.when(routine.trigger) + MenuOption.factSeparator
-                + RoutinesCopy.status(routine.status).title,
+            banner: PageBanner(
+                title: routine.name, line: RoutinesCopy.line(routine),
+                badge: .symbol(RoutinesCopy.symbol(routine.trigger))),
             actions: [
                 SurfaceAction(
                     Action.run.rawValue, title: RoutinesCopy.runNow, systemImage: "play",
@@ -64,47 +65,75 @@ struct RoutineView: View {
 
     private var content: some View {
         DestinationPage(
-            failure: model.failure ?? routines.failure, isLoading: model.isOpening, paging: model.paging
+            width: .wide, failure: model.failure ?? routines.failure, isLoading: model.isOpening, paging: model.paging
         ) {
             if let routine = model.routine {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     LoginOfferNotice()
-                    facts(routine)
-                    runs
+                    SplitColumns {
+                        lead(routine)
+                    } aside: {
+                        aside(routine)
+                    }
+                }
+            }
+        }
+        .measuresWidthClass()
+    }
+
+    /// What it last found, or what it needs; then the runs before.
+    @ViewBuilder private func lead(_ routine: Routine) -> some View {
+        if model.needsFixing {
+            PageSection(AgendaCopy.needsYou) { fix(routine) }
+        } else if let latest = model.latest {
+            PageSection(RoutinesCopy.latest) { LatestRunCard(run: latest) }
+        } else {
+            Text(RoutinesCopy.noRuns).font(Typography.body).foregroundStyle(Palette.secondaryText)
+        }
+        if model.listedCount > 0 {
+            PageSection(model.latest == nil ? RoutinesCopy.runs : RoutinesCopy.earlierRuns, count: model.listedCount) {
+                ForEach(model.listedRuns) { RunRow(run: $0) }
+            } footer: {
+                if !model.showsAll, model.listedCount > RoutineViewModel.preview {
+                    Button(RoutinesCopy.all(model.listedCount)) { model.showsAll = true }
+                        .buttonStyle(.link)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }
     }
 
-    private func facts(_ routine: Routine) -> some View {
-        PageSection(RoutinesCopy.whatItDoes) {
-            ContentCard {
-                ForEach(routine.missing, id: \.self) { FailureNote(RoutinesCopy.missing($0)) }
-                fact(RoutinesCopy.whenLabel, RoutinesCopy.when(routine.trigger))
-                HStack {
-                    fact(RoutinesCopy.skill, routine.skillName)
+    /// What stops it, fixed in its form; else its last run's failure, to try again.
+    private func fix(_ routine: Routine) -> UI.Notice {
+        let status = RoutinesCopy.status(routine.missing.isEmpty ? .failed : .cantRun)
+        guard routine.missing.isEmpty else {
+            return Notice(
+                status.title, message: routine.missing.map(RoutinesCopy.missing).joined(separator: "\n"),
+                systemImage: status.symbol, tone: status.tone,
+                action: PageAction(RoutinesCopy.editEllipsis) { routines.edit(routine) })
+        }
+        return Notice(
+            RoutinesCopy.failedTitle, message: routine.lastRun.map(RoutinesCopy.headline), systemImage: status.symbol,
+            tone: status.tone, action: PageAction(SharedCopy.tryAgain) { Task { await routines.run(routine) } })
+    }
+
+    /// What it was asked, and how it is set up.
+    @ViewBuilder private func aside(_ routine: Routine) -> some View {
+        if let request = routine.request {
+            PageSection(RoutinesCopy.whatItDoes) {
+                Text(request).font(Typography.body).foregroundStyle(Palette.primaryText).textSelection(.enabled)
+            }
+        }
+        PageSection(RoutinesCopy.setUp) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                HStack(alignment: .firstTextBaseline) {
+                    CardFact(RoutinesCopy.skill, routine.skillName)
                     if let shown = routines.skills.skills.first(where: { $0.id == routine.skillId }) {
                         Button(RoutinesCopy.showSkill) { skill = .open(shown) }.buttonStyle(.link)
                     }
                 }
-                if let request = routine.request { fact(RoutinesCopy.alsoTold, request) }
-                fact(RoutinesCopy.uses, RoutinesCopy.uses(routine.tools))
-                fact(RoutinesCopy.notifyMe, RoutinesCopy.notify(routine.notify))
-            }
-        }
-    }
-
-    private func fact(_ label: String, _ value: String) -> some View { CardFact(label, value) }
-
-    private var runs: some View {
-        PageSection(RoutinesCopy.runs, count: model.runCount) {
-            if model.runCount == 0 { ListNote(RoutinesCopy.noRuns) }
-            ForEach(model.shownRuns) { RunRow(run: $0) }
-        } footer: {
-            if !model.showsAll, model.runCount > RoutineViewModel.preview {
-                Button(RoutinesCopy.all(model.runCount)) { model.showsAll = true }
-                    .buttonStyle(.link)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                CardFact(RoutinesCopy.uses, RoutinesCopy.uses(routine.tools))
+                CardFact(RoutinesCopy.notifyMe, RoutinesCopy.notify(routine.notify))
             }
         }
     }

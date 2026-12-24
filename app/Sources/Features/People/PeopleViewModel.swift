@@ -10,7 +10,7 @@ public enum PeopleShow: String, CaseIterable, Sendable {
     func includes(_ kind: String) -> Bool { self == .all || rawValue == kind }
 }
 
-/// People & Projects: everyone and everything the meetings and memories mention, as a list and as a graph.
+/// People & Projects: everyone and everything the meetings and memories mention, as cards and rows, and as a graph.
 @Observable @MainActor
 public final class PeopleViewModel {
     /// How it is drawn, from the Show menu's View section.
@@ -18,7 +18,7 @@ public final class PeopleViewModel {
         case list, graph
     }
 
-    typealias Entities = PagedList<FoundEntity, Int, Void>
+    typealias Entities = PagedList<EntityCard, Int, Void>
 
     /// As many as Rust lists, and as many as it draws.
     static let listLimit = 500
@@ -47,22 +47,31 @@ public final class PeopleViewModel {
     public var lit: String?
     /// The row the keys act on.
     public private(set) var selection = ListSelection()
+    /// The cards' to-dos: a tick, and what it says when that fails.
+    let todos: TodosViewModel
+    /// How many cards stand side by side, as the page lays them out.
+    @ObservationIgnored var columns = 1
     private let typing = TypingPause()
 
     public init(client: any BackendClient) {
         self.client = client
+        todos = TodosViewModel(client: client)
     }
 
     // MARK: The list
 
-    var shown: [FoundEntity] { found.items }
-    /// The ones Rust calls prominent, then everyone else.
-    var main: [FoundEntity] { shown.filter(\.prominent) }
-    var others: [FoundEntity] { shown.filter { !$0.prominent } }
+    private var shown: [EntityCard] { found.items }
+    /// The ones Rust calls prominent, a group for each kind there is; then everyone else.
+    var main: [(kind: PeopleShow, cards: [EntityCard])] {
+        let byKind = Dictionary(grouping: shown.filter(\.prominent), by: \.entity.entityType)
+        return PeopleShow.allCases.compactMap { kind in byKind[kind.rawValue].map { (kind, $0) } }
+    }
+    var others: [EntityCard] { shown.filter { !$0.prominent } }
     /// "14 main · 30 in all", or that only the most discussed are listed.
     var count: String {
         shown.count < Self.listLimit
-            ? PeopleCopy.count(main: main.count, all: shown.count) : PeopleCopy.mostDiscussed(Self.listLimit)
+            ? PeopleCopy.count(main: shown.count(where: \.prominent), all: shown.count)
+            : PeopleCopy.mostDiscussed(Self.listLimit)
     }
 
     public var phase: ListPhase { found.phase(matching: show != .all || !query.isEmpty) }
@@ -87,7 +96,7 @@ public final class PeopleViewModel {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let kind = show == .all ? nil : show.rawValue
         await found.load { [client] _, _ in
-            let entities = try await client.findEntities(query: text, kind: kind, limit: Self.listLimit)
+            let entities = try await client.listEntityCards(query: text, kind: kind, limit: Self.listLimit)
             return .init(items: entities, next: nil)
         }
     }
@@ -97,7 +106,31 @@ public final class PeopleViewModel {
     }
 
     public func select(_ id: String) { selection.select(id) }
-    public func move(_ step: Int) { selection.move(step, in: (main + others).map(\.id)) }
+    public func move(_ step: Int) { selection.move(step, in: (main.flatMap(\.cards) + others).map(\.id)) }
+
+    /// ↑↓: the card above or below, in the same place across; the rows after the cards stand one by one.
+    func moveRow(_ step: Int) {
+        let cards = main.flatMap { group in
+            stride(from: 0, to: group.cards.count, by: columns).map { start in
+                group.cards.dropFirst(start).prefix(columns).map(\.id)
+            }
+        }
+        let rows = cards + others.map { [$0.id] }
+        guard let selected = selection.selectedId, let row = rows.firstIndex(where: { $0.contains(selected) }),
+            let place = rows[row].firstIndex(of: selected)
+        else { return move(step) }
+        let next = rows[min(max(row + step, 0), rows.count - 1)]
+        selection.select(next[min(place, next.count - 1)])
+    }
+
+    /// Ticks the to-do a card shows at once; the read that follows says the next thing, or puts it back.
+    func finish(_ todo: TodoItem, of card: EntityCard) async {
+        var done = todo
+        done.completed = true
+        found.update(card.id) { [done] in $0.line = .todo(done) }
+        await todos.setDone(todo, true)
+        if todos.failure != nil { await readList() }
+    }
 
     // MARK: The graph
 

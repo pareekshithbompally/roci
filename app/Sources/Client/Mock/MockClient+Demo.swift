@@ -162,6 +162,7 @@ extension MockClient {
 
     /// Who and what the demo's meetings are about: their pages, the graph, a brief and each meeting's relations.
     private static func addDemoEntities(to state: inout MockState, standup: MeetingDetail, review: MeetingDetail) {
+        state.meetings[standup.id]?.guests = ["Sam Rivera", "Asha Rao"]
         let meetings = [standup, review].map { MeetingRef(id: $0.id, title: $0.title, createdAt: $0.createdAt) }
         let sam = Entity(id: "entity-sam", name: "Sam Rivera", entityType: "person", meetings: 2)
         let asha = Entity(id: "entity-asha", name: "Asha Rao", entityType: "person", meetings: 1)
@@ -169,6 +170,7 @@ extension MockClient {
         let launch = Entity(id: "entity-launch", name: "Beta Launch", entityType: "project", meetings: 2)
         let everyone = [sam, launch, asha, crestline]
         let todos = state.todos.values.filter { $0.owner == "Sam" }
+        let yours = state.todos.values.filter { ($0.owner ?? "You") == "You" && $0.meetingId != nil && !$0.completed }
         func relation(_ words: String, _ other: Entity, outgoing: Bool = true) -> EntityRelation {
             EntityRelation(
                 relation: words, otherId: other.id, other: other.name, otherType: other.entityType, outgoing: outgoing,
@@ -186,8 +188,12 @@ extension MockClient {
             state.entities[entity.id] = EntityDetail(
                 entity: entity, otherNames: isSam ? ["Sam"] : [], facts: isSam ? ["Prefers Slack over email."] : [],
                 factCount: isSam ? 1 : 0, openTodos: isSam ? todos : [], openTodoCount: isSam ? todos.count : 0,
+                yourTodos: isSam ? yours : [], yourTodoCount: isSam ? yours.count : 0,
+                lastMeeting: meetings.first,
+                belongsTo: entity.entityType == "person" ? related.first { $0.otherType == "organization" } : nil,
                 relations: related, relationCount: related.count, meetings: Array(meetings.prefix(entity.meetings)))
         }
+        state.selfGuess = asha.id
         state.personBriefs = [
             PersonBrief(
                 person: sam, theirTodos: todos, yourTodos: [], lastMeeting: meetings[0],

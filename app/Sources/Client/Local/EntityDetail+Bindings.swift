@@ -10,6 +10,10 @@ extension EntityDetail {
             factCount: Int(value.factCount),
             openTodos: value.openTodos.map(TodoItem.init),
             openTodoCount: Int(value.openTodoCount),
+            yourTodos: value.yourTodos.map(TodoItem.init),
+            yourTodoCount: Int(value.yourTodoCount),
+            lastMeeting: value.lastMeeting.map(MeetingRef.init),
+            belongsTo: value.belongsTo.map(EntityRelation.init),
             relations: value.relations.map(EntityRelation.init),
             relationCount: Int(value.relationCount),
             meetings: value.meetings.map(MeetingRef.init)

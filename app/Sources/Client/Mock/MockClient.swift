@@ -964,6 +964,23 @@ public final class MockClient: BackendClient {
         }
     }
 
+    public func listEntityCards(query: String, kind: String?, limit: Int) async throws -> [EntityCard] {
+        let found = try await findEntities(query: query, kind: kind, limit: limit)
+        return store.withLock { state in
+            found.compactMap { found in
+                guard let detail = state.entities[found.id] else { return nil }
+                let todos = detail.openTodos.filter { state.todos[$0.id]?.completed != true }
+                let line =
+                    todos.first.map(EntityCard.Line.todo) ?? detail.facts.first.map(EntityCard.Line.fact)
+                    ?? (detail.belongsTo ?? detail.relations.first).map(EntityCard.Line.relation)
+                return EntityCard(
+                    entity: found.entity, prominent: found.prominent, isSelf: found.id == state.selfId,
+                    lastMeeting: detail.meetings.first, line: line, openTodos: todos.count,
+                    lateTodos: todos.count { $0.section == .overdue })
+            }
+        }
+    }
+
     public func getEntity(id: String) async throws -> EntityDetail? {
         try enter()
         return store.withLock { $0.entities[id] }
@@ -1024,6 +1041,14 @@ public final class MockClient: BackendClient {
     public func getSelf() async throws -> Entity? {
         try enter()
         return store.withLock { state in state.selfId.flatMap { state.entities[$0]?.entity } }
+    }
+
+    public func getSelfQuestion() async throws -> SelfQuestion? {
+        try enter()
+        return store.withLock { state in
+            guard state.selfId == nil, !state.entities.isEmpty else { return nil }
+            return SelfQuestion(guess: state.selfGuess.flatMap { state.entities[$0]?.entity })
+        }
     }
 
     public func getTodoOwner(id: String) async throws -> Entity? {

@@ -48,8 +48,8 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 
 ## 3. Layout
 
-- **Page column:** item pages centre in `Layout.pageColumn`; the sidebar's screens (lists, grids, the Overview) in
-  `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
+- **Page column:** item pages centre in `Layout.pageColumn`; the sidebar's screens (lists, grids, the Overview), a person
+  and a routine in `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
 - **Toolbar groups:** a toolbar's own actions are one `ToolbarItemGroup`, so they share one glass capsule with no gap
   (a page's ⋯ and 🔍, the side pane's tabs and actions). The sidebar has one button, New Chat, so nothing of it is

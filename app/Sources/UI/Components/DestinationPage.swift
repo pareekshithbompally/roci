@@ -25,6 +25,8 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     @State private var spot: PagePlace.Spot
     @Environment(\.widthClass) private var widthClass
     @Environment(\.pageLoadDelay) private var loadDelay
+    @Environment(\.pageBanner) private var banner
+    @Environment(\.bannerScroll) private var bannerScroll
 
     /// `newest`: a live page opens at its end and keeps to it as that changes (`followsEnd`); `lead`: what stands over
     /// the rows, laid out whole.
@@ -49,13 +51,6 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         self.content = content()
     }
 
-    private var maxWidth: CGFloat {
-        switch width {
-        case .reading: Layout.pageColumn
-        case .wide: Layout.pageWideColumn
-        }
-    }
-
     // One position, the page's own: a live page's follows the newest through it.
     public var body: some View {
         if let newest {
@@ -68,7 +63,13 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: .zero) {
-                lead.leadsPlace()
+                VStack(alignment: .leading, spacing: .zero) {
+                    PageHead(holdsNotices: newest != nil)
+                    lead
+                }
+                .leadsPlace()
+                // A notice kept in view stands over the rows passing under it.
+                .zIndex(1)
                 LazyVStack(alignment: .leading, spacing: Spacing.hairline, pinnedViews: .sectionHeaders) {
                     if let failure { FailureNote(failure) }
                     LoadingGate(isLoading: isLoading, delay: loadDelay) { show in
@@ -78,15 +79,21 @@ public struct DestinationPage<Lead: View, Content: View>: View {
                 .scrollTargetLayout(isEnabled: place?.holdsRows == true)
             }
             .padding(.bottom, widthClass.gutter)
-            .padding(.top, width == .wide ? Spacing.large : widthClass.gutter)
-            .pageColumn(maxWidth, alignment: .leading)
+            .padding(.top, topPadding)
+            .pageColumn(width.column, alignment: .leading)
         }
+        .onScrollSettled { bannerScroll?.moved(to: $0.contentOffset.y + $0.contentInsets.top) }
         .keepsPlace(place)
         // Again once the rows around it have their real heights, before anything is drawn.
         .onAppear { spot.scroll(&position) }
         .loadsMore(paging ?? Paging(hasMore: false, isLoading: false) {})
         .scrollEdgeFade()
         .outlineRail(outline, position: $position)
+    }
+
+    private var topPadding: CGFloat {
+        guard banner == nil else { return .zero }
+        return width == .wide ? Spacing.large : widthClass.gutter
     }
 
     @ViewBuilder private var placeholderView: some View {
@@ -117,6 +124,7 @@ public struct PageGroup<Content: View>: View {
     private let title: String
     private let count: Int?
     private let content: Content
+    @Environment(\.pageBanner) private var banner
 
     /// `count`: only where the list holds the whole group; a list still reading on doesn't know it.
     public init(_ title: String, count: Int? = nil, @ViewBuilder content: () -> Content) {
@@ -132,10 +140,21 @@ public struct PageGroup<Content: View>: View {
             SectionHeading(title, count: count)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // As wide as the rows' grounds, so none shows beside it as they pass under.
-                .background { Palette.page.padding(.horizontal, -Spacing.snug) }
+                .background { ground.padding(.horizontal, -Spacing.snug) }
         } footer: {
             // The list's own spacing stands on both sides of it.
             Color.clear.frame(height: Layout.sectionGap - 2 * Spacing.hairline)
+        }
+    }
+
+    /// The page, so rows pass under a pinned heading; on a banner only once it is pinned, never a box on the colours.
+    @ViewBuilder private var ground: some View {
+        if banner == nil {
+            Palette.page
+        } else {
+            Palette.page.visualEffect { content, proxy in
+                content.opacity(proxy.frame(in: .scrollView(axis: .vertical)).minY > Spacing.pixel ? 0 : 1)
+            }
         }
     }
 }

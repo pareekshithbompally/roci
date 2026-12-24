@@ -55,6 +55,15 @@ public enum Layout {
     public static let splitBelow: CGFloat = 840
     public static let splitGap: CGFloat = 40
     public static let splitLeadShare: CGFloat = 5 / 8
+    /// An item page's banner (`PageBanner`): how far down its colours reach, faded out, and the scroll that puts it away.
+    public static let bannerHeight: CGFloat = 233
+    public static let bannerTravel: CGFloat = 110
+    /// The faces a banner shows at its end, and the widest its title gets once it is in the toolbar.
+    public static let bannerFaces = 5
+    public static let bannerToolbarTitle: CGFloat = 320
+    /// A grid's cards (`CardGrid`): as many of at least this width as fit; the lines a card's words may take.
+    public static let cardMinWidth: CGFloat = 260
+    public static let cardLines = 2
     /// The page's width a toolbar tab needs beside the title and the page's actions; short of it the tabs are a menu.
     public static let tabRoom: CGFloat = 170
     /// The label column of a card's facts (`CardFact`).

@@ -16,6 +16,8 @@ public struct MockState: Sendable {
     public var entities: [String: EntityDetail] = [:]
     /// The entity the user said they are.
     public var selfId: String?
+    /// Who the user is asked whether they are.
+    public var selfGuess: String?
     public var personBriefs: [PersonBrief] = []
     public var meetingRelations: [String: MeetingRelations] = [:]
     public var dictations: [String: Dictation] = [:]

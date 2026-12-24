@@ -59,6 +59,7 @@ public struct ShellView: View {
         .environment(\.openDestination) { model.open($0) }
         .environment(\.appleApps, model.appleApps)
         .environment(\.loginOffer, model.loginOffer)
+        .environment(\.selfQuestion, model.selfQuestion)
         .environment(\.saveToKnowledge) { title, text in await model.knowledge.saveToKnowledge(title: title, text: text)
         }
         .environment(\.saveSpeech) { text in await model.gallery.saveSpeech(text) }

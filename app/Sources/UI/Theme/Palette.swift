@@ -104,6 +104,24 @@ public enum Palette {
     public static let dotRest = role(light: Overlay.black(0.12), dark: Overlay.white(0.1))
     public static let dotLit = accent
 
+    // MARK: Banner (an item page's ground, `PageBanner`)
+
+    /// The banner's sweep, leading to trailing, already at the strength it is drawn: copper, coral, magenta, violet, blue.
+    static let banner: [Color] = [
+        bannerRole(light: 0xFFB27A, dark: 0xE0702C),
+        bannerRole(light: 0xFF9A9E, dark: 0xE2405F),
+        bannerRole(light: 0xF3A0DC, dark: 0xB32FAE),
+        bannerRole(light: 0xC3A6FF, dark: 0x6B3DF0),
+        bannerRole(light: 0x9CC4FF, dark: 0x2472EA),
+    ]
+    /// The line under a banner's title: the text, a touch back; secondary text is too faint on the colours.
+    public static let bannerText = role(
+        light: textColor(dark: false).withAlphaComponent(0.9), dark: textColor(dark: true).withAlphaComponent(0.9))
+
+    private static func bannerRole(light: Int, dark: Int) -> Color {
+        role(light: hex(light).withAlphaComponent(0.8), dark: hex(dark).withAlphaComponent(0.72))
+    }
+
     // MARK: Horizon (dictation's voice line, tokens.css `--horizon-*`)
 
     /// Copper ribbons for your voice: low, mid and the hiss of "s" and "sh".

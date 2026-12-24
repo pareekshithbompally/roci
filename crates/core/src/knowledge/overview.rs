@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use super::EntityId;
 use super::entities::EntityHit;
 use super::names::normalize_name;
-use super::pages::{OwnedTodo, get_hit, list_meeting_entities, list_owned_todos};
+use super::pages::{OwnedTodo, due_order, get_hit, list_meeting_entities, list_owned_todos};
 use crate::Result;
 use crate::meetings::MeetingId;
 use crate::meetings::records::MeetingRow;
@@ -19,9 +19,6 @@ use crate::sessions::items::{Item, ItemFilter, list_items};
 const MAX_FAILED: u32 = 5;
 /// Most names listed as discussed.
 const MAX_DISCUSSED: usize = 6;
-
-/// A to-do's place by due: dated before undated, then soonest first.
-type DueOrder = (bool, Option<((i32, u32, u32), (u32, u32))>);
 
 /// What the Overview lists, each in the order shown; the calendar is read beside it.
 #[derive(Debug)]
@@ -59,10 +56,6 @@ pub fn read_overview(conn: &Connection, since: i64) -> Result<Overview> {
         waiting: group_waiting(conn, theirs)?,
         discussed: list_discussed(conn, since)?,
     })
-}
-
-fn due_order(todo: &TodoWithReminder) -> DueOrder {
-    (todo.due.is_none(), todo.due.map(|due| due.sort_key()))
 }
 
 /// The to-dos in `section`, by due.

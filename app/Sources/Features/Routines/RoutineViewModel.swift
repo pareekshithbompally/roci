@@ -31,7 +31,16 @@ public final class RoutineViewModel {
 
     public var title: String { routine?.name ?? RoutinesCopy.title }
     var isGone: Bool { routine == nil && !isOpening && failure == nil }
-    var shownRuns: [RoutineRun] { showsAll ? runs.items : Array(runs.items.prefix(Self.preview)) }
+    /// The newest run, on its own card, unless it went wrong: then what to do about it stands there.
+    var latest: RoutineRun? { needsFixing ? nil : runs.items.first }
+    /// Something stops it, or its last run failed.
+    var needsFixing: Bool { routine?.missing.isEmpty == false || runs.items.first?.status == .failed }
+    /// The runs under the card.
+    var listedRuns: [RoutineRun] {
+        let listed = latest == nil ? runs.items : Array(runs.items.dropFirst())
+        return showsAll ? listed : Array(listed.prefix(Self.preview))
+    }
+    var listedCount: Int { runCount - (latest == nil ? 0 : 1) }
     var runCount: Int { runs.summary ?? 0 }
     var paging: Paging? { showsAll ? runs.paging() : nil }
 

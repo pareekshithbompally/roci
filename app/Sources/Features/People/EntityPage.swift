@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A person, organization or project on the detail's stack: open to-dos, what is remembered, meetings and connections.
+/// A person, organization or project on the detail's stack: what is owed and the meetings; beside them, what is known.
 struct EntityPage: View {
     @Bindable var model: EntityViewModel
     let client: any BackendClient
@@ -64,7 +64,8 @@ struct EntityPage: View {
                 at: .zero)
         }
         return PageSurface(
-            subtitle: PeopleCopy.subtitle(detail),
+            banner: PageBanner(
+                title: entity.name, line: PeopleCopy.line(detail, isSelf: model.isSelf), badge: .of(entity)),
             actions: [
                 SurfaceAction(
                     Action.more.rawValue, title: PeopleCopy.more, systemImage: "ellipsis",
@@ -75,7 +76,8 @@ struct EntityPage: View {
                         SurfaceSection(items: who),
                     ]))
             ],
-            dock: SurfaceDock(hasAsk: true), pane: detail.openTodos.isEmpty ? [.ask] : [.ask, .form])
+            dock: SurfaceDock(hasAsk: true),
+            pane: detail.openTodos.isEmpty && detail.yourTodos.isEmpty ? [.ask] : [.ask, .form])
     }
 
     /// The page's actions, by their ids in the surface.
@@ -100,24 +102,30 @@ struct EntityPage: View {
             EmptyState(PeopleCopy.title, systemImage: PeopleCopy.symbol, message: PeopleCopy.gone)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            DestinationPage(failure: model.failure ?? model.todos.failure, isLoading: model.isOpening) {
+            DestinationPage(
+                width: .wide, failure: model.failure ?? model.todos.failure, isLoading: model.isOpening
+            ) {
                 if let detail = model.detail {
-                    VStack(alignment: .leading, spacing: Layout.sectionGap) { sections(detail) }
+                    SplitColumns {
+                        lead(detail)
+                    } aside: {
+                        aside(detail)
+                    }
                 }
             }
+            .measuresWidthClass()
         }
     }
 
-    @ViewBuilder private func sections(_ detail: EntityDetail) -> some View {
-        section(PeopleCopy.openTodos, detail.openTodoCount, shown: detail.openTodos.count) {
-            ForEach(detail.openTodos) { todo in
-                TodoItemRow(item: todo, model: model.todos, offersOwner: false)
-            }
-        }
-        section(PeopleCopy.remembered, detail.factCount, shown: detail.facts.count) {
-            ForEach(detail.facts, id: \.self) { fact in
-                Text(fact).font(Typography.body).textSelection(.enabled)
-            }
+    /// What is open both ways, then the meetings.
+    @ViewBuilder private func lead(_ detail: EntityDetail) -> some View {
+        let isSomeoneElse = detail.entity.entityType == PeopleShow.person.rawValue && !model.isSelf
+        section(
+            isSomeoneElse ? PeopleCopy.owesYou(detail.entity) : PeopleCopy.openTodos, detail.openTodoCount,
+            shown: detail.openTodos.count
+        ) { todoRows(detail.openTodos) }
+        section(PeopleCopy.youOwe(detail.entity), detail.yourTodoCount, shown: detail.yourTodos.count) {
+            todoRows(detail.yourTodos)
         }
         section(PeopleCopy.meetings, detail.meetings.count, shown: detail.meetings.count) {
             let shown = showsAllMeetings ? detail.meetings.count : EntityViewModel.meetingPreview
@@ -132,11 +140,27 @@ struct EntityPage: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+
+    private func todoRows(_ todos: [TodoItem]) -> some View {
+        ForEach(todos) { TodoItemRow(item: $0, model: model.todos, offersOwner: false) }
+    }
+
+    /// What is remembered, and who and what it is connected to.
+    @ViewBuilder private func aside(_ detail: EntityDetail) -> some View {
+        section(PeopleCopy.remembered, detail.factCount, shown: detail.facts.count) {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                ForEach(detail.facts, id: \.self) { fact in
+                    Text(fact).font(Typography.body).textSelection(.enabled)
+                }
+            }
+        }
         section(PeopleCopy.connections, detail.relationCount, shown: detail.relations.count) {
             ForEach(detail.relations, id: \.self) { relation in
-                DestinationLink(
-                    PeopleCopy.connection(relation, of: detail.entity), context: relation.meeting.title,
-                    systemImage: PeopleCopy.symbol, to: .entity(id: relation.otherId))
+                DestinationLink(relation.other, when: relation.relation, to: .entity(id: relation.otherId)) {
+                    NameBadge(.of(name: relation.other, entityType: relation.otherType), size: .row)
+                }
+                .help(PeopleCopy.connection(relation, of: detail.entity))
             }
         }
     }

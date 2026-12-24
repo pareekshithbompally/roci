@@ -25,6 +25,7 @@ struct OverviewView: View {
             DestinationPage(
                 width: .wide, failure: model.failure ?? model.todos.failure, isLoading: model.isOpening
             ) {
+                SelfQuestionNotice()
                 if let overview = model.overview {
                     SplitColumns {
                         lead(overview)

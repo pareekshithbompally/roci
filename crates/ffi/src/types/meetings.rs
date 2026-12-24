@@ -28,6 +28,8 @@ pub struct MeetingDetail {
     pub calendar_event_id: Option<String>,
     /// The calendar event's participants by name or address, when it was recorded from one.
     pub participants: Vec<String>,
+    /// Those of them who were coming, without the user.
+    pub guests: Vec<String>,
     /// The names it is told as it is transcribed and summarized.
     pub names: Vec<String>,
     pub created_at: i64,
@@ -62,6 +64,9 @@ impl From<records::MeetingDetail> for MeetingDetail {
                 .as_ref()
                 .and_then(|transcript| parse_model_key(transcript.model.as_deref()?))
                 .map(Into::into),
+            guests: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
+                .map(|meta| meta.list_guest_labels())
+                .unwrap_or_default(),
             participants: roci_core::meetings::calendar_meta::CalendarMeta::read(meeting.calendar_meta.as_deref())
                 .map(|meta| meta.list_participant_labels())
                 .unwrap_or_default(),

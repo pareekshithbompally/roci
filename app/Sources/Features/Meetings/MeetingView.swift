@@ -3,14 +3,13 @@ import Client
 import SwiftUI
 import UI
 
-/// A meeting's page (design-system §7): its notices, then the tab, all in the page column; its dock at the bottom.
+/// A meeting's page (design-system §7): its banner and notices over the tab, all in the page column; its dock at the bottom.
 public struct MeetingView: View {
     @Bindable var model: MeetingViewModel
     private let openSettings: (SettingsPane) -> Void
     private let onRename: (SessionItem) -> Void
     private let onDelete: (SessionItem) -> Void
     private let onAsk: () -> Void
-    @State private var widthClass = WidthClass.regular
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
     @State private var exporting: TextFile?
@@ -30,44 +29,44 @@ public struct MeetingView: View {
 
     public var body: some View {
         // The body crossfades once per stage (docs/UI.md §6-7); the notices own their crossfade.
-        VStack(spacing: .zero) {
-            notices
-            tab.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .motion(Motion.standard, value: model.bodyStage)
-        .pageSurface(surface, query: $model.findQuery, perform: perform)
-        .askPane(about: model.detail?.id, start: onAsk)
-        // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
-        .formPane(isOpen: Bindable(model.todos).isFormOpen)
-        .modifier(TodoDeleteConfirmation(model: model.todos))
-        .sheet(
-            item: Binding(
-                get: { model.isRedoOpen ? model.redo : nil },
-                set: { if $0 == nil, model.isRedoOpen { model.cancelRedo() } })
-        ) { redo in
-            RedoSheet(model: redo, onCancel: model.cancelRedo) { Task { await model.runRedo() } }
-        }
-        .sheet(item: Bindable(model).correcting) { correcting in
-            CorrectNameSheet(
-                model: correcting, onCancel: { model.correcting = nil }, onCorrected: finishCorrecting)
-        }
-        .measuresWidthClass($widthClass)
-        .fileExporter(
-            isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
-            document: exporting,
-            contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
-        ) { result in
-            exporting = nil
-            if case .failure = result { model.failure = MeetingCopy.actionFailed }
-        }
-        .task { await model.load() }
-        .onDisappear { model.playback.pause() }
+        tab.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .motion(Motion.standard, value: model.bodyStage)
+            .pageNotices(isShown: hasNotices) { notices }
+            .pageSurface(surface, query: $model.findQuery, perform: perform)
+            .askPane(about: model.detail?.id, start: onAsk)
+            // New To-do and a row's Edit open the form in the pane; saved or closed, the pane closes with it.
+            .formPane(isOpen: Bindable(model.todos).isFormOpen)
+            .modifier(TodoDeleteConfirmation(model: model.todos))
+            .sheet(
+                item: Binding(
+                    get: { model.isRedoOpen ? model.redo : nil },
+                    set: { if $0 == nil, model.isRedoOpen { model.cancelRedo() } })
+            ) { redo in
+                RedoSheet(model: redo, onCancel: model.cancelRedo) { Task { await model.runRedo() } }
+            }
+            .sheet(item: Bindable(model).correcting) { correcting in
+                CorrectNameSheet(
+                    model: correcting, onCancel: { model.correcting = nil }, onCorrected: finishCorrecting)
+            }
+            .measuresWidthClass()
+            .fileExporter(
+                isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }),
+                document: exporting,
+                contentType: exporting?.contentType ?? .plainText, defaultFilename: model.detail?.title
+            ) { result in
+                exporting = nil
+                if case .failure = result { model.failure = MeetingCopy.actionFailed }
+            }
+            .task { await model.load() }
+            .onDisappear { model.playback.pause() }
     }
 
     /// The page's chrome: its tabs, ⋯, Find, the dock and what the side pane holds.
     private var surface: PageSurface {
         PageSurface(
-            subtitle: model.detail.map(MeetingCopy.subtitle),
+            banner: PageBanner(
+                title: model.title, line: model.detail.map(MeetingCopy.subtitle),
+                badge: .symbol(SessionSymbol.meeting), faces: model.detail?.guests ?? []),
             tabs: SurfaceTabs(model.tabs.map { .init($0.surfaceID, title: title($0)) }, selected: model.tab.surfaceID),
             actions: [more],
             search: model.canFind
@@ -204,38 +203,32 @@ public struct MeetingView: View {
     }
 
     /// The last failed action, the recording's notices and Rust's phase with its one action: placed once, over every tab.
-    @ViewBuilder private var notices: some View {
-        // A stop by the recording check says so in the phase notice's place.
-        let stoppedBySilence = model.notices.contains { if case .stoppedBySilence = $0 { true } else { false } }
-        let notice =
-            stoppedBySilence
-            ? nil
-            : model.detail.flatMap { detail in
-                MeetingCopy.notice(detail.phase, progress: model.progress, hasTranscript: detail.turnCount > 0)
-                    .map { (detail.phase, $0.0, $0.1) }
-            }
-        // A group, so the notices' own crossfade covers the block appearing too, and no block adds no gap.
-        Group {
-            if model.failure != nil || model.notes.failure != nil || model.todos.failure != nil || notice != nil
-                || !model.notices.isEmpty
-            {
-                VStack(alignment: .leading, spacing: Spacing.small) {
-                    if let failure = model.failure { FailureNote(failure) }
-                    if let failure = model.notes.failure { FailureNote(failure) }
-                    if let failure = model.todos.failure { FailureNote(failure) }
-                    ForEach(model.notices) { recordingNotice($0) }
-                    if let (phase, title, message) = notice {
-                        Notice(
-                            title, message: message, systemImage: phase.systemImage, tone: phase.noticeTone,
-                            isWorking: phase == .transcribing || phase == .summarizing, action: noticeAction(phase)
-                        )
-                    }
-                }
-                .pageColumn()
-                .padding(.top, widthClass.gutter)
+    private var notices: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            ForEach(failures, id: \.self) { FailureNote($0) }
+            ForEach(model.notices) { recordingNotice($0) }
+            if let (phase, title, message) = phaseNotice {
+                Notice(
+                    title, message: message, systemImage: phase.systemImage, tone: phase.noticeTone,
+                    isWorking: phase == .transcribing || phase == .summarizing, action: noticeAction(phase)
+                )
             }
         }
         .motion(Motion.standard, value: model.notices)
+    }
+
+    private var failures: [String] {
+        [model.failure, model.notes.failure, model.todos.failure].compactMap(\.self)
+    }
+
+    private var hasNotices: Bool { !failures.isEmpty || !model.notices.isEmpty || phaseNotice != nil }
+
+    /// Rust's phase in words; a stop by the recording check says so in its place.
+    private var phaseNotice: (phase: MeetingPhase, title: String, message: String?)? {
+        let stoppedBySilence = model.notices.contains { if case .stoppedBySilence = $0 { true } else { false } }
+        guard !stoppedBySilence, let detail = model.detail else { return nil }
+        return MeetingCopy.notice(detail.phase, progress: model.progress, hasTranscript: detail.turnCount > 0)
+            .map { (detail.phase, $0.0, $0.1) }
     }
 
     /// One of the recording's notices (spec recording-ux §2): quiet, in the page, never on the dock.
@@ -416,9 +409,9 @@ public struct MeetingView: View {
         if model.detail == nil {
             loading
         } else {
-            EmptyState(title, systemImage: systemImage, message: message, tint: tint)
-                .symbolActivity(activity)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            StillPage {
+                EmptyState(title, systemImage: systemImage, message: message, tint: tint).symbolActivity(activity)
+            }
         }
     }
 

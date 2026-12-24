@@ -132,7 +132,11 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SettingsTextRow`, `CommitField` | Words the user writes sit on the card itself, full width, growing as typed (`.plain`); keys and addresses keep a box (`.bordered`). Both save on Return, on leaving the field and on leaving the page |
 | `ListPage`, `TileGrid` | A list's or a grid's body (`placeholder: .tiles`), a screen's or an item page's tab (`width: .reading`): rows or a `TileGrid` in `PageGroup`s in the page's column; loading, failure, and empty or no match as `EmptyState` centred. Its count, filters and search are its surface's (`pageSurface`) |
 | `ItemRow` (`RowLayout`, `RowFact`, `RowSymbol`) | **The one row of every page**: a 20 glyph (a grey line symbol, a file icon, a tick or a play button), title, context, one fact, when. From 720 one line, 32 high: the title two thirds of the room it shares with its context (half on Routines), the fact 148, when 136 and trailing. Narrower, two lines, 44 high: when ends the first (the fact, if there is no when), the fact the second. The ⓘ stands right before when, so rows end on one edge. A part it lacks leaves its room to the one before; the rest stay in line. The fact is words, or a `StatusBadge` only for a state that needs seeing (running, waiting, wrong, off), never for On or Ready. Its glyph and its end sit on the page's edges; its ground reaches 10 past them. No column titles |
-| `SplitColumns` | Two columns of a wide page (the Overview): what matters now, five eighths, beside what can wait; under 840, or with one side empty, one under the other |
+| `SplitColumns` | Two columns of a wide page (the Overview, a person, a routine): what matters now, five eighths, beside what can wait; under 840, or with one side empty, one under the other |
+| `PageBanner` (`PageSurface.banner`) | Heads an item page (a person, a routine, a meeting): a 72 glass `NameBadge`, the name in `title1`, one line, and the faces it is with. Its colours (`Palette.banner`, a still `MeshGradient`) run to the window's edges behind the toolbar and fade into the page. Scrolling (`Layout.bannerTravel`) fades them out, then the name moves to the toolbar. The page has no subtitle. Lists, chats, documents, images, artifacts and Settings have none |
+| `NameBadge` | Who or what it is about: a person's initials in a circle, anything else's symbol in a square. 24 in a row, 32 on a card, 72 on a banner; grey, glass on a banner |
+| `ItemCard`, `CardGrid` | A person or thing as a card (People): badge, name and when; the one thing to know, two lines kept so cards stand level; its counts, late ones in red. As many of at least 260 as fit, 12 apart |
+| `StillPage`, `pageNotices()` | A page with nothing to scroll (an empty tab), its banner still on top; the notices of a whole page, under its banner on every tab; a live page holds them under the toolbar as it scrolls |
 | `PlayButton` | A recording's row glyph: play or pause, its progress running round it once loaded |
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
 | `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled copper), others `.secondary` (bordered); always regular size — `small` is for dense lists only |
@@ -252,13 +256,20 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   - **Routines:** one `ListPage` (name · last result, or what stops it · schedule, or its state · last run) in Rust's sections (Needs You, On, Off), in each the one that
     ran last first; ＋ in the dock opens the form in the side pane, ⋯ pauses them all. A routine is a sections page. A
     result is the chat view, with Stop while it runs and `RunNotice` over the composer when it failed.
-  - **Sections pages** (a person, the Overview, a meeting's Summary): `PageSection` per section (heading and count,
-    flush rows, then a link to all or a note), hidden when empty; the Overview's stand in two columns (`SplitColumns`); rows that open a page are `DestinationLink`s.
+  - **Sections pages** (a person, a routine, the Overview, a meeting's Summary): `PageSection` per section (heading and
+    count, flush rows, then a link to all or a note), hidden when empty; all but the Summary stand in two columns
+    (`SplitColumns`); rows that open a page are `DestinationLink`s.
+    - **A person:** what they owe you, what you owe them and the meetings; beside them Remembered and Connections. An
+      organization or a project has one Open To-dos.
+    - **A routine:** its newest run on a card (Needs You in its place when something stops it or that run failed), then
+      Earlier Runs; beside them What It Does and Set Up.
+  - **Which person is you:** `SelfQuestionNotice` asks over People and the Overview, with Rust's guess, until
+    answered or put off (Not Now); Settings can always say.
     This Week's rows name their day. A screen that changes on its own (an offer opening, a
     meeting ending) reads again at Rust's `next_change_at` through one `NextDeadline`; the day turning is a calendar
     change event.
   - **Column:** centred, `Layout.sectionGap` (24) from the edges. The sidebar's screens take `Layout.pageWideColumn`
-    (1040), 16 below the toolbar; item pages take `Layout.pageColumn` (680, the chat's). The Calendar and the People
+    (1040), 16 below the toolbar, as a person and a routine do; pages that are read take `Layout.pageColumn` (680, the chat's). The Calendar and the People
     graph fill the page. No screen sets its own width.
   - **No third column.** The window is sidebar + one page. A list item shows its details in its popover or
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
@@ -288,21 +299,21 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     | Overview | the day · N need you | two columns, 5 to 3, one under the other below 840. Needs You (results to approve, late to-dos, failed meetings: the sidebar's count), Today (the next meeting's `ContentCard`: the event, Record, its people's briefs; then the rest of the day), New Results (`RunRow`). Beside them Waiting On, This Week, Most Discussed (chips). A next meeting on a later day stands under that day; a to-do section shows 5, then All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
     | To-dos | N open · N done | rows in due sections | Show | ＋ New To-do (form) |
     | Calendar | this week's range | time grid (week; day on iPhone) | Calendars | none |
-    | People | N main · N in all | rows in Main and Others, or the graph (Show › View); drills in | Show | none |
+    | People | N main · N in all | the main ones as cards by kind and Others as rows, or the graph (Show › View); drills in | Show | none |
     | Knowledge | N files | rows in date groups; drills in | Show | ＋ Add files (picker) |
     | Gallery | N items | Images: grid in date groups (a click opens). Audio and Artifacts: rows in date groups (an artifact's title, tags, chat and time; a click opens its page) | Kind as tabs; Tag on Artifacts | none |
     | Artifact (item) | none | the running page or its source (`ArtifactPane`, the same view the chat's side pane shows); Preview / Code tabs; Save and ⋯ (Reload, Edit Details, Versions, Export, Delete) | none | none |
     | Dictations | N dictations | rows in date groups; a click shows the details | none | none |
-    | Person, organization, project (item) | kind · N meetings · other names | sections in the page column; ⋯ menu | none | ✦ Ask |
+    | Person, organization, project (item) | banner: their organization or kind · last met · N meetings · other names | sections in two columns; ⋯ menu | none | ✦ Ask |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
-    | Meeting (item) | date · length | tabs, all in the page column, notices over them; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
+    | Meeting (item) | banner: date · length, who it was with | tabs, all in the page column, notices under the banner; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,
     the chat's width), on every tab and in every bar: the notice, the content, the empty states, the bars' controls.
     A meeting's To-dos tab too: the To-dos screen's list in the column (`ListPage(width: .reading)`). Text is
     the chat's size and spacing (`prose`): `MarkdownView` for what the AI writes, `MarkdownReader` and `NotesEditor`
     for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never from new colours.
   - **Meeting page**:
-    - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the tabs centred (a menu when narrow): while recording
+    - Banner: title, "Wed 9 Dec · 32 min" and who was coming. Toolbar: the tabs centred (a menu when narrow): while recording
       **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Correct Name…, Redo…, Restore Previous Version,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
       under the toolbar; then, set apart, the side pane's toggle.

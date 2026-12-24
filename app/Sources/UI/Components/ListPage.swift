@@ -34,8 +34,8 @@ public struct ListPage<Rows: View>: View {
     public var body: some View {
         ZStack {
             switch phase.stage {
-            case .empty: empty.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
-            case .noMatch: noMatch.frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            case .empty: StillPage(width: width) { empty }.transition(.opacity)
+            case .noMatch: StillPage(width: width) { noMatch }.transition(.opacity)
             case .loading, .content:
                 DestinationPage(
                     width: width, failure: failure ?? failedMessage, isLoading: phase.stage == .loading,

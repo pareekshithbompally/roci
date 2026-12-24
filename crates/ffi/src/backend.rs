@@ -161,6 +161,16 @@ impl Backend {
         Ok(convert_all(self.inner.find_entities(query, kind, limit).await?))
     }
 
+    /// `find_entities`, each as its card.
+    pub async fn list_entity_cards(
+        &self,
+        query: String,
+        kind: Option<String>,
+        limit: i64,
+    ) -> Result<Vec<EntityCard>, ApiError> {
+        Ok(convert_all(self.inner.list_entity_cards(query, kind, limit).await?))
+    }
+
     /// Everything known about one entity; nil when it is gone.
     pub async fn get_entity(&self, id: String) -> Result<Option<EntityDetail>, ApiError> {
         Ok(self.inner.get_entity(id).await?.map(Into::into))
@@ -189,6 +199,11 @@ impl Backend {
     /// The person the user said they are; nil until they say.
     pub async fn get_self(&self) -> Result<Option<EntityHit>, ApiError> {
         Ok(self.inner.get_self().await?.map(Into::into))
+    }
+
+    /// Who the user might be, to ask them; nil once they said. `account_name`: this Mac's user.
+    pub async fn get_self_question(&self, account_name: String) -> Result<Option<SelfQuestion>, ApiError> {
+        Ok(self.inner.get_self_question(account_name).await?.map(Into::into))
     }
 
     /// Whose an open to-do is; nil when no one known goes by its owner's name.

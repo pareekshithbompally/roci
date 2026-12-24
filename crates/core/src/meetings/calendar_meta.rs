@@ -59,16 +59,20 @@ impl MetaParticipant {
         matches!(self, Self::Person { status: Some(status), .. } if status == "declined")
     }
 
-    /// Someone else who hasn't declined.
-    pub fn is_coming_guest(&self) -> bool {
-        let is_user = matches!(
+    /// The user, as their calendar marks them.
+    pub fn is_user(&self) -> bool {
+        matches!(
             self,
             Self::Person {
                 is_current_user: Some(true),
                 ..
             }
-        );
-        !is_user && !self.has_declined()
+        )
+    }
+
+    /// Someone else who hasn't declined.
+    pub fn is_coming_guest(&self) -> bool {
+        !self.is_user() && !self.has_declined()
     }
 
     /// The name, else the address; None when both are blank.
@@ -116,6 +120,16 @@ impl CalendarMeta {
             .filter_map(MetaParticipant::name)
             .filter(|name| !name.trim().is_empty() && !name.contains('@'))
             .take(MAX_NAMES)
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Who else was coming, by name or address (a meeting's banner).
+    pub fn list_guest_labels(&self) -> Vec<String> {
+        self.participants
+            .iter()
+            .filter(|guest| guest.is_coming_guest())
+            .filter_map(MetaParticipant::label)
             .map(str::to_string)
             .collect()
     }

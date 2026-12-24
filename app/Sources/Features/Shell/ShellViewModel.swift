@@ -69,6 +69,8 @@ public final class ShellViewModel {
     public let routines: RoutinesViewModel
     /// Open at Login, offered with the first routine turned on.
     public let loginOffer: LoginOffer
+    /// Which person the user is, asked until they say.
+    let selfQuestion: SelfQuestionModel
 
     /// Settings, open in the window (the sidebar shows its panes); nil while the app is showing.
     public private(set) var settings: SettingsViewModel? {
@@ -117,6 +119,7 @@ public final class ShellViewModel {
         todos = TodosViewModel(client: client)
         overview = OverviewViewModel(client: client)
         loginOffer = LoginOffer(system: system)
+        selfQuestion = SelfQuestionModel(client: client)
         routines = RoutinesViewModel(client: client, loginOffer: loginOffer)
         voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
     }
@@ -130,12 +133,13 @@ public final class ShellViewModel {
         _ = try? await client.recoverMeetings()
         await readGeneral()
         guard listening == nil else { return }
-        followingAgenda = Task { [overview, todos, upcoming, people] in
+        followingAgenda = Task { [overview, todos, upcoming, people, selfQuestion] in
             await withDiscardingTaskGroup { group in
                 group.addTask { await overview.follow() }
                 group.addTask { await todos.load() }
                 group.addTask { await upcoming.load() }
                 group.addTask { await people.follow() }
+                group.addTask { await selfQuestion.follow() }
             }
         }
         let events = client.events()

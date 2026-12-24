@@ -23,6 +23,8 @@ public enum IconSize {
     public static let medium: CGFloat = 20
     public static let large: CGFloat = 24
     public static let xLarge: CGFloat = 40
+    /// A page's own badge, on its banner (`NameBadge`).
+    public static let banner: CGFloat = 72
     /// The column every row's leading glyph sits in (sidebars, menus, settings rows), so titles line up.
     public static let rowGlyph: CGFloat = medium
     /// A symbol's share of its tile (`SymbolTile`).

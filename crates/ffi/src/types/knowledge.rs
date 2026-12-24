@@ -41,6 +41,71 @@ impl From<knowledge::FoundEntity> for FoundEntity {
     }
 }
 
+/// An entity as its card shows it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EntityCard {
+    pub entity: EntityHit,
+    /// One of the main ones, as `FoundEntity` has it.
+    pub prominent: bool,
+    /// The user said this is them.
+    pub is_self: bool,
+    pub last_meeting: Option<MeetingRef>,
+    /// What to say about it; none when nothing more is known.
+    pub line: Option<EntityLine>,
+    pub open_todos: i64,
+    /// Those of them past their day.
+    pub late_todos: i64,
+}
+
+impl From<knowledge::EntityCard> for EntityCard {
+    fn from(card: knowledge::EntityCard) -> Self {
+        Self {
+            entity: card.found.entity.into(),
+            prominent: card.found.prominent,
+            is_self: card.is_self,
+            last_meeting: card.last_meeting.map(Into::into),
+            line: card.line.map(Into::into),
+            open_todos: card.open_todos,
+            late_todos: card.late_todos,
+        }
+    }
+}
+
+/// The one thing a card says: their open to-do due soonest, else a memory, else a relation.
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum EntityLine {
+    Todo { todo: TodoWithReminder },
+    Fact { text: String },
+    Relation { relation: EntityRelation },
+}
+
+impl From<knowledge::EntityLine> for EntityLine {
+    fn from(line: knowledge::EntityLine) -> Self {
+        match line {
+            knowledge::EntityLine::Todo(todo) => Self::Todo { todo: (*todo).into() },
+            knowledge::EntityLine::Fact(text) => Self::Fact { text },
+            knowledge::EntityLine::Relation(relation) => Self::Relation {
+                relation: relation.into(),
+            },
+        }
+    }
+}
+
+/// What to ask while no one has said which person the user is.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SelfQuestion {
+    /// Who it looks like; none when nothing points to one person.
+    pub guess: Option<EntityHit>,
+}
+
+impl From<knowledge::SelfQuestion> for SelfQuestion {
+    fn from(question: knowledge::SelfQuestion) -> Self {
+        Self {
+            guess: question.guess.map(Into::into),
+        }
+    }
+}
+
 /// What is known about one entity: the newest of each, and how many there are in all (its meetings, on `entity`).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntityDetail {
@@ -51,6 +116,12 @@ pub struct EntityDetail {
     pub fact_count: i64,
     pub open_todos: Vec<TodoWithReminder>,
     pub open_todo_count: i64,
+    /// The user's own, from meetings with this person.
+    pub your_todos: Vec<TodoWithReminder>,
+    pub your_todo_count: i64,
+    pub last_meeting: Option<MeetingRef>,
+    /// The organization a person is of.
+    pub belongs_to: Option<EntityRelation>,
     pub relations: Vec<EntityRelation>,
     pub relation_count: i64,
     /// Newest first.
@@ -66,6 +137,10 @@ impl From<knowledge::EntityDetail> for EntityDetail {
             fact_count: detail.fact_count,
             open_todos: convert_all(detail.open_todos),
             open_todo_count: detail.open_todo_count,
+            your_todos: convert_all(detail.your_todos),
+            your_todo_count: detail.your_todo_count,
+            last_meeting: detail.last_meeting.map(Into::into),
+            belongs_to: detail.belongs_to.map(Into::into),
             relations: convert_all(detail.relations),
             relation_count: detail.relation_count,
             meetings: convert_all(detail.meetings),

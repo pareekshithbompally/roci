@@ -18,6 +18,8 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
     public var calendarEventId: String?
     /// The calendar event's participants by name or address, when it was recorded from one.
     public var participants: [String]
+    /// Those of them who were coming, without the user.
+    public var guests: [String]
     /// The names it is told as it is transcribed and summarized.
     public var names: [String]
     public var createdAt: Date
@@ -46,6 +48,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         transcriptModel: ModelRef? = nil,
         calendarEventId: String? = nil,
         participants: [String] = [],
+        guests: [String] = [],
         names: [String] = [],
         createdAt: Date,
         updatedAt: Date,
@@ -69,6 +72,7 @@ public struct MeetingDetail: Sendable, Hashable, Identifiable {
         self.transcriptModel = transcriptModel
         self.calendarEventId = calendarEventId
         self.participants = participants
+        self.guests = guests
         self.names = names
         self.createdAt = createdAt
         self.updatedAt = updatedAt

@@ -132,6 +132,8 @@ public protocol BackendClient: AnyObject, Sendable {
 
     /// `kind`: person, organization or project only; nil for all.
     func findEntities(query: String, kind: String?, limit: Int) async throws -> [FoundEntity]
+    /// `findEntities`, each as its card.
+    func listEntityCards(query: String, kind: String?, limit: Int) async throws -> [EntityCard]
     func getEntity(id: String) async throws -> EntityDetail?
     /// The known people `event` is with, and what is open between them and the user.
     func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief]
@@ -142,6 +144,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func mergeEntities(keep: String, other: String) async throws
     /// The person the user said they are; nil until they say.
     func getSelf() async throws -> Entity?
+    /// Who the user might be, to ask them; nil once they said, or while Roci knows no people.
+    func getSelfQuestion() async throws -> SelfQuestion?
     /// Whose an open to-do is; nil when no one known goes by its owner's name.
     func getTodoOwner(id: String) async throws -> Entity?
     /// Says which person the user is.

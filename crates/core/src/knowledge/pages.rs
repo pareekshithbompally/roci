@@ -11,7 +11,7 @@ use super::graph::{query_ids, query_rows};
 use super::names::{
     SELF_NAME, find_current_id, find_entity, find_self, list_other_names, list_person_names, normalize_name,
 };
-use super::{EntityId, MAX_INVITED, PERSON};
+use super::{EntityId, MAX_INVITED, ORGANIZATION, PERSON};
 use crate::Result;
 use crate::meetings::calendar_meta::CalendarMeta;
 use crate::meetings::todos::{TodoWithReminder, list_todos_with_reminders};
@@ -39,7 +39,7 @@ pub struct FoundEntity {
 }
 
 /// A relation of an entity's, seen from it: `outgoing` when it is the subject ("Priya leads Q3 Launch").
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct EntityRelation {
     pub relation: String,
@@ -62,6 +62,13 @@ pub struct EntityDetail {
     pub fact_count: i64,
     pub open_todos: Vec<TodoWithReminder>,
     pub open_todo_count: i64,
+    /// The user's own, from meetings with this person.
+    pub your_todos: Vec<TodoWithReminder>,
+    pub your_todo_count: i64,
+    /// The newest it came up in; for a person, one they were invited to counts.
+    pub last_meeting: Option<MeetingRef>,
+    /// The organization a person is of, as the newest meeting that said so put it.
+    pub belongs_to: Option<EntityRelation>,
     pub relations: Vec<EntityRelation>,
     pub relation_count: i64,
     /// All of them, newest first.
@@ -142,6 +149,13 @@ pub(super) fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
         .collect())
 }
 
+/// A to-do's place by due: dated before undated, then soonest first.
+type DueOrder = (bool, Option<((i32, u32, u32), (u32, u32))>);
+
+pub(super) fn due_order(todo: &TodoWithReminder) -> DueOrder {
+    (todo.due.is_none(), todo.due.map(|due| due.sort_key()))
+}
+
 /// The to-dos `keep` picks.
 fn pick_todos(todos: &[OwnedTodo], keep: impl Fn(&OwnedTodo) -> bool) -> Vec<TodoWithReminder> {
     todos.iter().filter(|t| keep(t)).map(|t| t.todo.clone()).collect()
@@ -192,6 +206,17 @@ pub(crate) fn list_known_names(conn: &Connection) -> Result<Vec<KnownNames>> {
 
 /// Entities (of `kind`, when given): those `query` names, the closest first; with no query the most discussed, then newest.
 pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<FoundEntity>> {
+    find_among(conn, query, kind, limit, &list_owned_todos(conn)?)
+}
+
+/// `find_entities`, with the open to-dos already read.
+pub(super) fn find_among(
+    conn: &Connection,
+    query: &str,
+    kind: Option<&str>,
+    limit: i64,
+    todos: &[OwnedTodo],
+) -> Result<Vec<FoundEntity>> {
     let limit = limit.clamp(1, MAX_FOUND);
     let memory_on = is_memory_on(conn)?;
     let found = if normalize_name(query).is_empty() {
@@ -212,7 +237,7 @@ pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: 
         hits.sort_by_key(|hit| ids.iter().position(|id| *id == hit.id.0));
         hits
     };
-    let mut active: HashSet<EntityId> = list_owned_todos(conn)?.into_iter().filter_map(|t| t.owner).collect();
+    let mut active: HashSet<EntityId> = todos.iter().filter_map(|t| t.owner.clone()).collect();
     if memory_on {
         let remembered = query_ids(
             conn,
@@ -310,6 +335,29 @@ pub(crate) fn find_hit(conn: &Connection, id: &EntityId) -> Result<Option<Entity
     get_hit(conn, &find_current_id(conn, id)?, is_memory_on(conn)?)
 }
 
+/// Every meeting a person was invited to or came up in, newest first.
+fn list_met(conn: &Connection, id: &EntityId) -> Result<Vec<MeetingRef>> {
+    let met = query_ids(
+        conn,
+        "MATCH (m:Meeting)-->({id: $id}) RETURN DISTINCT m.id AS id",
+        json!({ "id": id }),
+    )?;
+    list_meetings_by_id(conn, &met)
+}
+
+/// The user's own open to-dos from the meetings `met`.
+fn pick_yours(todos: &[OwnedTodo], met: &[MeetingRef]) -> Vec<TodoWithReminder> {
+    let met: HashSet<&MeetingId> = met.iter().map(|m| &m.id).collect();
+    pick_todos(todos, |t| {
+        t.yours && t.todo.meeting_id.as_ref().is_some_and(|id| met.contains(id))
+    })
+}
+
+/// Whether a relation says which organization a person is of.
+pub(super) fn is_membership(kind: &str, relation: &EntityRelation) -> bool {
+    kind == PERSON && relation.outgoing && relation.other_type == ORGANIZATION
+}
+
 /// What is known about the entity with this id, or the one it was merged into; none when there is no such entity.
 pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetail>> {
     #[derive(Deserialize)]
@@ -358,9 +406,22 @@ pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetai
             meeting,
         })
     });
-    let (relations, relation_count) = take_listed(relations.collect());
+    let relations: Vec<EntityRelation> = relations.collect();
+    let belongs_to = relations
+        .iter()
+        .find(|r| is_membership(&entity.entity_type, r))
+        .cloned();
+    let (relations, relation_count) = take_listed(relations);
     let (facts, fact_count) = take_listed(list_facts(conn, id, memory_on)?);
     let todos = list_owned_todos(conn)?;
+    let is_someone_else = entity.entity_type == PERSON && find_self(conn)?.as_ref() != Some(id);
+    let met = if is_someone_else {
+        list_met(conn, id)?
+    } else {
+        Vec::new()
+    };
+    let (your_todos, your_todo_count) = take_listed(pick_yours(&todos, &met));
+    let last_meeting = met.first().or(meetings.first()).cloned();
     let (open_todos, open_todo_count) = take_listed(pick_todos(&todos, |t| t.owner.as_ref() == Some(id)));
     Ok(Some(EntityDetail {
         entity,
@@ -369,6 +430,10 @@ pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetai
         fact_count,
         open_todos,
         open_todo_count,
+        your_todos,
+        your_todo_count,
+        last_meeting,
+        belongs_to,
         relations,
         relation_count,
         meetings,
@@ -399,17 +464,11 @@ pub fn prepare_meeting(conn: &Connection, event: &CalendarMeta) -> Result<Vec<Pe
         let Some(person) = get_hit(conn, &id, memory_on)? else {
             continue;
         };
-        let met = query_ids(
-            conn,
-            "MATCH (m:Meeting)-->({id: $id}) RETURN DISTINCT m.id AS id",
-            json!({ "id": id }),
-        )?;
-        let met = list_meetings_by_id(conn, &met)?;
-        let is_with_them = |t: &OwnedTodo| met.iter().any(|m| Some(&m.id) == t.todo.meeting_id.as_ref());
+        let met = list_met(conn, &id)?;
         briefs.push(PersonBrief {
             person,
             their_todos: take_listed(pick_todos(&todos, |t| t.owner.as_ref() == Some(&id))).0,
-            your_todos: take_listed(pick_todos(&todos, |t| t.yours && is_with_them(t))).0,
+            your_todos: take_listed(pick_yours(&todos, &met)).0,
             last_meeting: met.into_iter().next(),
             facts: take_listed(list_facts(conn, &id, memory_on)?).0,
         });
