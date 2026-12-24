@@ -116,7 +116,6 @@ enum PeopleCopy {
             ? String(localized: "Your to-dos and meetings will show here.")
             : String(localized: "To-dos and meetings about \(entity.name) will show here.")
     }
-    static let ask = String(localized: "Ask")
     static func newest(_ count: Int) -> String { String(localized: "The newest \(count) are shown.") }
 
     /// A connection as a sentence: "Leads Q3 Launch", or from its other end "Dana Ortiz works with Priya Raman".

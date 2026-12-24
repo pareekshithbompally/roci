@@ -53,6 +53,8 @@ private struct AskChip: View {
             }
             .font(Typography.body)
             .foregroundStyle(isOn ? Palette.accent : Palette.primaryText)
+            // Its whole word, whatever the player beside it takes.
+            .fixedSize()
             .frame(minHeight: Control.small)
             .contentShape(.capsule)
         }
@@ -137,6 +139,7 @@ private struct PageDockPlacement: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.fadesUnderDock, true)
             .onPreferenceChange(WritingDocument.self) { writing = $0 }
             .safeAreaInset(edge: .bottom, spacing: .zero) {
                 PageDock(audio: audio, writing: writing, isAsking: isAsking)

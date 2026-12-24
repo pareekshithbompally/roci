@@ -82,7 +82,7 @@ struct TranscriptTab: View {
                     .font(Typography.label)
                     .foregroundStyle(isPlaying ? Palette.accent : Palette.secondaryText)
                 Button(MeetingCopy.time(startMs)) { onPlay(startMs) }
-                    .buttonStyle(.textLink)
+                    .buttonStyle(.quietTextLink)
                     .font(Typography.figure)
                     .disabled(!canPlay)
             }

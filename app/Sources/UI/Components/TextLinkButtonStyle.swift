@@ -2,23 +2,30 @@ import SwiftUI
 
 /// The one look of words that act as a link: the accent, a little heavier than the text beside them, dimmed under the pointer.
 public struct TextLinkButtonStyle: ButtonStyle {
-    public init() {}
+    private let isQuiet: Bool
+
+    /// `isQuiet`: grey until the pointer is on it, for a link repeated down a page (a transcript's times).
+    public init(isQuiet: Bool = false) {
+        self.isQuiet = isQuiet
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
-        TextLinkLabel(label: configuration.label, isPressed: configuration.isPressed)
+        TextLinkLabel(label: configuration.label, isPressed: configuration.isPressed, isQuiet: isQuiet)
     }
 
     private struct TextLinkLabel<Label: View>: View {
         let label: Label
         let isPressed: Bool
+        let isQuiet: Bool
         @State private var isHovered = false
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
+            let isLit = isEnabled && (isHovered || isPressed)
             label
-                .fontWeight(Typography.mediumWeight)
-                .foregroundStyle(isEnabled ? Palette.accent : Palette.tertiaryText)
-                .opacity(isEnabled && (isHovered || isPressed) ? Palette.hoverDim : 1)
+                .fontWeight(isQuiet ? nil : Typography.mediumWeight)
+                .foregroundStyle(isEnabled && (!isQuiet || isLit) ? Palette.accent : Palette.tertiaryText)
+                .opacity(isLit && !isQuiet ? Palette.hoverDim : 1)
                 .contentShape(.rect)
                 .onHover { isHovered = $0 }
         }
@@ -27,6 +34,7 @@ public struct TextLinkButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == TextLinkButtonStyle {
     public static var textLink: TextLinkButtonStyle { TextLinkButtonStyle() }
+    public static var quietTextLink: TextLinkButtonStyle { TextLinkButtonStyle(isQuiet: true) }
 }
 
 /// What ends a section that shows only its first rows: "Show All 24", with a › when it opens another page or tab.
@@ -60,8 +68,7 @@ public struct ShowAllLink: View {
 #Preview("Text links") {
     VStack(alignment: .leading, spacing: Spacing.medium) {
         Button("Show") {}
-        Button("4:31") {}.font(Typography.figure)
-        Button("4:31") {}.font(Typography.figure).disabled(true)
+        Button("4:31") {}.font(Typography.figure).buttonStyle(.quietTextLink)
         ShowAllLink(24) {}
         ShowAllLink(12, opensPage: true) {}
     }

@@ -60,12 +60,14 @@ public enum Layout {
     public static let bannerTravel: CGFloat = 110
     /// The faces a banner shows at its end, and the widest its title gets once it is in the toolbar.
     public static let bannerFaces = 5
-    public static let bannerToolbarTitle: CGFloat = 320
+    public static let bannerToolbarTitle: CGFloat = 200
     /// A grid's cards (`CardGrid`): as many of at least this width as fit; the lines a card's words may take.
     public static let cardMinWidth: CGFloat = 260
     public static let cardLines = 2
-    /// The page's width a toolbar tab needs beside the title and the page's actions; short of it the tabs are a menu.
-    public static let tabRoom: CGFloat = 170
+    /// What a toolbar's title and actions take of the page's width, and what each tab needs of the rest; short of it the
+    /// tabs are a menu, so macOS never hides an action behind ».
+    public static let toolbarRoom: CGFloat = 400
+    public static let tabRoom: CGFloat = 75
     /// The label column of a card's facts (`CardFact`).
     public static let cardLabel: CGFloat = 84
     /// A graph (`GraphCanvas`): its margin, a node's radius from least to most central, and how far round it a click lands.
@@ -243,8 +245,8 @@ public enum Layout {
     /// The outline panel's width and tallest height before it scrolls.
     public static let outlinePanelWidth: CGFloat = 260
     public static let outlinePanelMaxHeight: CGFloat = 420
-    /// The player in a page's dock.
-    public static let dockPlayerWidth: CGFloat = 440
+    /// The player in a page's dock: beside Ask, it fits the narrowest page (`pageMinWidth`).
+    public static let dockPlayerWidth: CGFloat = 400
     /// A find bar's field, at its widest.
     public static let findFieldWidth: CGFloat = 420
 }

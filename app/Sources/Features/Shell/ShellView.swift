@@ -221,10 +221,10 @@ public struct ShellView: View {
         todos.draft.isNew ? TodosCopy.newTodo : TodosCopy.editTodo
     }
 
-    /// An Ask chat's title, or what it asks about until it has one ("Ask · Weekly standup").
+    /// An Ask chat's title; until it has one, Ask alone: its composer already names what it is about.
     private func askTitle(_ chat: ChatViewModel?) -> String {
-        if let title = chat?.title, !title.isEmpty { return title }
-        return chat?.context.map { SharedCopy.askAbout($0.title) } ?? SharedCopy.ask
+        guard let title = chat?.title, !title.isEmpty else { return SharedCopy.ask }
+        return title
     }
 
     /// The stack's root: the destination, or for a pushed page (a document, an image) the screen it was opened from.

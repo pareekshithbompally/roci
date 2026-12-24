@@ -124,7 +124,7 @@ struct EntityPage: View {
             EmptyState(
                 PeopleCopy.nothingOpen, systemImage: "checklist",
                 message: PeopleCopy.nothingOpenMessage(detail.entity, isSelf: model.isSelf),
-                action: PageAction(PeopleCopy.ask) { sidePane?.show(.ask) })
+                action: PageAction(SharedCopy.ask) { sidePane?.show(.ask) })
         }
         let isSomeoneElse = detail.entity.entityType == PeopleShow.person.rawValue && !model.isSelf
         section(

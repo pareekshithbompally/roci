@@ -71,7 +71,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 sidePane?.sidebarResized(to: $0)
             }
             .onGeometryChange(for: Int.self) {
-                Int($0.size.width / Layout.tabRoom)
+                Int(max($0.size.width - Layout.toolbarRoom, .zero) / Layout.tabRoom)
             } action: {
                 tabsThatFit = $0
             }

@@ -77,6 +77,7 @@ struct BannerToolbarTitle: View {
             .foregroundStyle(Palette.primaryText)
             .lineLimit(1)
             .frame(maxWidth: Layout.bannerToolbarTitle)
+            .padding(.trailing, Spacing.small)
             .opacity(isShown ? 1 : 0)
             .motion(Motion.quick, value: isShown)
             .accessibilityHidden(!isShown)

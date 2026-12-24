@@ -7,7 +7,13 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// The page has a dock: its content fades out behind it, so no line shows cut off beneath.
+    @Entry var fadesUnderDock = false
+}
+
 private struct ScrollEdgeFade: ViewModifier {
+    @Environment(\.fadesUnderDock) private var fadesUnderDock
     /// Content lies above the top edge.
     @State private var isScrolled = false
 
@@ -25,6 +31,10 @@ private struct ScrollEdgeFade: ViewModifier {
                         )
                         .frame(height: Layout.scrollFade)
                         Rectangle()
+                        if fadesUnderDock {
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: proxy.safeAreaInsets.bottom)
+                        }
                     }
                     .ignoresSafeArea()
                 }

@@ -50,7 +50,7 @@ struct ChapterStart: View {
                 Text(MeetingCopy.time(startMs))
             }
         }
-        .buttonStyle(.textLink)
+        .buttonStyle(.quietTextLink)
         .font(Typography.figure)
     }
 }
