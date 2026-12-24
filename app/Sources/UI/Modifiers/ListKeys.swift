@@ -3,8 +3,8 @@ import SwiftUI
 extension View {
     /// A list's keys: the arrows along `axis` move the selection, the other two `across` a grid's rows; Return, Space and Delete act on the selected row, where the list has them.
     public func listKeys<Item>(
-        _ selected: Item?, along axes: Axis.Set = .vertical, move: @escaping (Int) -> Void,
-        open: @escaping (Item) -> Void,
+        _ selected: Item?, along axis: Axis = .vertical, move: @escaping (Int) -> Void,
+        across: ((Int) -> Void)? = nil, open: @escaping (Item) -> Void,
         space: ((Item) -> Void)? = nil, delete: ((Item) -> Void)? = nil
     ) -> some View {
         func act(_ action: ((Item) -> Void)?) -> KeyPress.Result {
