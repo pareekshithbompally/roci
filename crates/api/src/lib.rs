@@ -115,7 +115,7 @@ pub use references::{
 };
 pub use roci_ai::prompts::attached::{Reference, ReferenceKind};
 pub use routines::needs::{Missing, RoutineBuiltIn, RoutineTools};
-pub use routines::{NextRoutineRun, RoutinePage, RoutineRow, RoutineStatus, RoutinesShow, RunPage};
+pub use routines::{NextRoutineRun, RoutinePage, RoutineRow, RoutineSection, RoutineStatus, RoutinesShow, RunPage};
 pub use sessions::SessionItem;
 pub use settings::{
     DefaultSetReview, DefaultSetRow, JobChoice, JobOption, JobReview, NotificationKindOffer, NotificationSettings,

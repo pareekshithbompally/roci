@@ -2,8 +2,10 @@ import Foundation
 
 /// The Agenda's Overview, every section as Rust decided and ordered it.
 public struct Overview: Sendable, Hashable {
-    /// Routines' new results, and those that wait for the user, newest first.
-    public var results: [RoutineRun]
+    /// Routines' results with something to approve, newest first.
+    public var toApprove: [RoutineRun]
+    /// Their other results not opened yet, newest first.
+    public var newResults: [RoutineRun]
     /// The user's open to-dos past their day, the oldest first.
     public var late: [TodoItem]
     /// The user's open to-dos due today, those with a time first.
@@ -27,12 +29,14 @@ public struct Overview: Sendable, Hashable {
     public var nextChangeAt: Date?
 
     public init(
-        results: [RoutineRun] = [], late: [TodoItem] = [], dueToday: [TodoItem] = [], failed: [Meeting] = [],
+        toApprove: [RoutineRun] = [], newResults: [RoutineRun] = [], late: [TodoItem] = [],
+        dueToday: [TodoItem] = [], failed: [Meeting] = [],
         waiting: [WaitingOn] = [], discussed: [Entity] = [], needsYou: Int = 0, calendar: CalendarReach = .shown,
         next: NextUp? = nil,
         laterToday: [UpcomingEvent] = [], thisWeek: [UpcomingEvent] = [], nextChangeAt: Date? = nil
     ) {
-        self.results = results
+        self.toApprove = toApprove
+        self.newResults = newResults
         self.late = late
         self.dueToday = dueToday
         self.failed = failed
@@ -75,10 +79,13 @@ public struct WaitingOn: Sendable, Hashable, Identifiable {
 /// The next meeting and the people Roci knows in it.
 public struct NextUp: Sendable, Hashable {
     public var meeting: UpcomingEvent
+    /// It starts today, or is under way.
+    public var isToday: Bool
     public var briefs: [PersonBrief]
 
-    public init(meeting: UpcomingEvent, briefs: [PersonBrief] = []) {
+    public init(meeting: UpcomingEvent, isToday: Bool, briefs: [PersonBrief] = []) {
         self.meeting = meeting
+        self.isToday = isToday
         self.briefs = briefs
     }
 }

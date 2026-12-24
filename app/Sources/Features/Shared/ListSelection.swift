@@ -8,13 +8,13 @@ public struct ListSelection: Equatable, Sendable {
 
     public init() {}
 
-    /// A click: selects the row; a popover open on another row closes.
+    /// A row that opens a page: selects it; a popover open on another row closes.
     public mutating func select(_ id: String) {
         selectedId = id
         if detailsId != id { detailsId = nil }
     }
 
-    /// ⓘ, Return or a double-click: selects the row and shows its details; again on the same row closes them.
+    /// A click, ⓘ or Return: selects the row and shows its details; again on the same row closes them.
     public mutating func toggleDetails(_ id: String) {
         selectedId = id
         detailsId = detailsId == id ? nil : id
@@ -31,9 +31,9 @@ public struct ListSelection: Equatable, Sendable {
         detailsId = id
     }
 
-    /// The popover closed (Esc, a click away).
-    public mutating func closeDetails() {
-        detailsId = nil
+    /// `id`'s popover closed (Esc, a click away); one a click just opened on another row stays.
+    public mutating func closeDetails(_ id: String) {
+        if detailsId == id { detailsId = nil }
     }
 
     /// ↑↓ over `ids` (the rows shown, in order): the next or previous row, the first when none is; details close.
@@ -51,9 +51,9 @@ public struct ListSelection: Equatable, Sendable {
     }
 
     /// Whether `id`'s details show, as its popover's binding: dismissing the popover calls `close`.
-    public func details(of id: String, close: @escaping @MainActor () -> Void) -> Binding<Bool> {
+    public func details(of id: String, close: @escaping @MainActor (String) -> Void) -> Binding<Bool> {
         let shown = detailsId == id
-        return Binding(get: { shown }, set: { if !$0 { close() } })
+        return Binding(get: { shown }, set: { if !$0 { close(id) } })
     }
 
     /// Everything cleared (another folder, a new search).

@@ -48,14 +48,15 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 
 ## 3. Layout
 
-- **Page column:** item pages centre in `Layout.pageColumn`; list screens use the full width with the page gutter;
-  grids use `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
+- **Page column:** item pages centre in `Layout.pageColumn`; the sidebar's screens (lists, grids, the Overview) in
+  `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
 - **Toolbar groups:** a toolbar's own actions are one `ToolbarItemGroup`, so they share one glass capsule with no gap
   (a page's ⋯ and 🔍, the side pane's tabs and actions). The sidebar has one button, New Chat, so nothing of it is
   pushed behind the toolbar's overflow arrow when the sidebar is hidden; Record is in the composer's + menu. Only the side pane's toggle is
   set apart (`ToolbarSpacer(.fixed)`), and the system search field is always its own capsule.
-- **Toolbars:** title and count (as the window subtitle) on the left, filter menu and `.searchable` on the right, the
+- **Toolbars:** title and count (as the window subtitle) on the left, tabs in the centre (a menu where the page is too
+  narrow for them, `Layout.tabRoom` a tab), filter menu and `.searchable` on the right, the
   page's actions in its ⋯ menu.
 - **Chrome as data:** every screen declares its subtitle, tabs, actions, search, dock and side pane as its surface
   (`pageSurface`); the kit draws them alike. Create is ＋ in the dock; forms and Ask open
@@ -71,7 +72,9 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Popovers** anchor at the control that opened them (a row's ⓘ owns its details through `RowDetails`); Esc and a
   click outside close them; an action that opens something else closes them first.
 - **Menus** for choices; a control shows its current value as text, sized to that value, not to its longest option.
-- **Lists:** one shape for every list screen (column rows, day groups, ⓘ, Return, double-click).
+- **Lists:** one shape for every list screen (`ItemRow` under one heading; dates in `DayGroup`s: Today, Yesterday, Previous 7 Days,
+  Previous 30 Days, then months). One click or Return opens a row: its page, or its details where it has no page (ⓘ too).
+  Nothing in a list needs a double-click.
 
 ## 5. Colour, type and state
 
@@ -109,7 +112,8 @@ The rules behind the table:
   turns, model and code colours; a meeting: its recorder and to-dos too). Nothing arrives late above what is read.
 - **A page opens where it was left** (`PagePlace`); a chat with something newer opens at its end. One owner
   sets the scroll position, before the page draws.
-- A size that depends on the width is settled by a `Layout`, never measured into state and drawn again.
+- A size that depends on the width is settled by a `Layout`, never measured into state and drawn again. A toolbar has
+  no `Layout` of the page's: only how many tabs fit is kept, so it redraws when that changes, not at every width.
 - Show something as soon as possible (HIG, Loading), but don't flash a placeholder for a load that finishes at once.
   A placeholder that appears for a moment reads as a glitch.
 - Placeholders mirror the real layout, so nothing shifts when content replaces them.
@@ -147,7 +151,7 @@ Every changed screen is checked against this table:
 | Live dictation words (the overlay) | A live text plate: one line, newest word at the end, settled words full and settling ones dimmer; each word is its own view, so a new word comes in at the end and pushes the line along on `Motion.Voice.push`, never crossfaded; a revised word fades in where it stands. Changing sides fades out of one side and into the other, never across the pill |
 | The overlay dragged | The system's window drag; on release it settles inside the screen and its words line up with the near edge |
 | The work line's words changing (a reply's wait → thinking → a tool); the model's line above it never moves | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |
-| Indexing progress (a sent document's chip, Knowledge's Index Status) | The ring fills and the percent counts over (`numericText`); the words go once it is read |
+| Indexing progress (a sent document's chip, Knowledge's rows) | The ring fills and the percent counts over (`numericText`); the words go once it is read |
 | A reply's part arriving (its work, text, a card) | Fades in as the rest make room, `Motion.standard` |
 | Paging between images (a swipe, ←→, the ‹ › over its sides) | The system's paging scroll (`scrollTargetBehavior(.paging)`); arrows `Motion.quick` on hover (`PagerArrows`) |
 | A page arriving (older messages, more turns or rows) | None: rows insert in place; the view doesn't move |

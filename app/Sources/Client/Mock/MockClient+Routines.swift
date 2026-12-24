@@ -11,18 +11,28 @@ extension MockClient {
     ) async throws -> RoutinePage {
         try enter()
         let shown = store.withLock { state in
-            state.routines.filter { Self.isShown($0, show) }
+            let found = state.routines.map(Self.placed)
+                .filter { Self.isShown($0, show) }
                 .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            return RoutineSection.allCases.flatMap { section in found.filter { $0.section == section } }
         }
         let start = shown.firstIndex { $0.id == after }.map { $0 + 1 } ?? 0
         let page = Array(shown[start...].prefix(limit))
         return RoutinePage(routines: page, next: start + page.count < shown.count ? page.last?.id : nil)
     }
 
+    /// `routine` in the section its state puts it in, as Rust does.
+    private static func placed(_ routine: Routine) -> Routine {
+        var placed = routine
+        let needsYou = [.cantRun, .needsApproval, .failed].contains(routine.status)
+        placed.section = needsYou ? .needsYou : routine.enabled ? .on : .off
+        return placed
+    }
+
     private static func isShown(_ routine: Routine, _ show: RoutinesShow) -> Bool {
         switch show {
         case .all: true
-        case .needsYou: [.cantRun, .needsApproval, .failed].contains(routine.status)
+        case .needsYou: routine.section == .needsYou
         case .on: routine.enabled
         case .off: !routine.enabled
         }
@@ -30,7 +40,7 @@ extension MockClient {
 
     public func countRoutines(show: RoutinesShow) async throws -> Int {
         try enter()
-        return store.withLock { $0.routines.count { Self.isShown($0, show) } }
+        return store.withLock { $0.routines.map(Self.placed).count { Self.isShown($0, show) } }
     }
 
     public func getNextRoutineRun() async throws -> NextRoutineRun? {
@@ -47,7 +57,7 @@ extension MockClient {
     public func getRoutine(id: String) async throws -> Routine {
         try enter()
         guard let routine = store.withLock({ $0.routines.first { $0.id == id } }) else { throw notFound("routine") }
-        return routine
+        return Self.placed(routine)
     }
 
     public func saveRoutine(_ draft: RoutineDraft) async throws -> String {
@@ -75,7 +85,8 @@ extension MockClient {
         store.withLock { state in
             guard let index = state.routines.firstIndex(where: { $0.id == id }) else { return }
             state.routines[index].enabled = enabled
-            state.routines[index].status = enabled ? .on : .off
+            // What waits for approval still waits while it is off, as Rust has it.
+            if state.routines[index].status != .needsApproval { state.routines[index].status = enabled ? .on : .off }
         }
         send(.routinesChanged)
     }

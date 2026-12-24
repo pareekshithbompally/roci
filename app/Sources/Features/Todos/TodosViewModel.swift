@@ -160,7 +160,6 @@ public final class TodosViewModel {
 
     // MARK: Rows
 
-    public func select(_ id: String) { selection.select(id) }
     public func toggleDetails(_ id: String) {
         selection.toggleDetails(id)
         Task { await findOwner() }
@@ -168,7 +167,7 @@ public final class TodosViewModel {
     public func toggleSelectedDetails() {
         if let id = selection.selectedId { toggleDetails(id) }
     }
-    public func closeDetails() { selection.closeDetails() }
+    public func closeDetails(_ id: String) { selection.closeDetails(id) }
 
     /// Whose `item` is, once its details are open.
     func owner(of item: TodoItem) -> Entity? {
@@ -260,7 +259,7 @@ public final class TodosViewModel {
     /// Opens the ＋ form on `item`.
     public func startEdit(_ item: TodoItem) {
         // The form takes over from the details: they close as it opens.
-        selection.closeDetails()
+        selection.closeDetails(item.id)
         draft = TodoDraft(item)
         formOpen = true
         Task { await loadMeetings() }

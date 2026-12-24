@@ -3,7 +3,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Dictations on the list page: days of rows, one open in place with its words, Copy and Delete.
+/// Dictations on the list page: dated rows, each showing its words, Copy and Delete in its details.
 public struct DictationsView: View {
     @Bindable var model: DictationsViewModel
 
@@ -28,7 +28,6 @@ public struct DictationsView: View {
 
     @ViewBuilder private var content: some View {
         ListPage(
-            columns: Self.columns,
             phase: model.phase,
             empty: ListNote(DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty),
             noMatch: ListNote(DictationsCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
@@ -47,16 +46,7 @@ public struct DictationsView: View {
         .onCopyCommand { model.selected?.dictation.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
     }
 
-    /// Words, then length, model and time.
-    private static let columns = ListColumns(
-        name: DictationsCopy.wordsColumn,
-        columns: [
-            .init(DictationsCopy.lengthColumn, width: Layout.listColumnNarrow, alignment: .trailing),
-            .init(DictationsCopy.modelColumn, width: Layout.listColumnBadge),
-            .init(DictationsCopy.timeColumn, width: Layout.listColumnRegular, alignment: .trailing),
-        ])
-
-    /// A dictation's details, as its ⓘ shows them: its words in full, its facts and actions.
+    /// A dictation's details, as a click or its ⓘ shows them: its words in full, its facts and actions.
     private func details(_ entry: DictationsViewModel.Entry) -> RowDetails {
         RowDetails(
             isPresented: model.selection.details(of: entry.id, close: model.closeDetails),
@@ -72,23 +62,21 @@ public struct DictationsView: View {
     @ViewBuilder private func actions(_ entry: DictationsViewModel.Entry) -> some View {
         if let dictation = entry.dictation { CopyButton(dictation.text, title: DictationsCopy.copy) }
         DeleteAction {
-            model.closeDetails()
+            model.closeDetails(entry.id)
             model.deleting = entry
         }
     }
 
-    /// A dictation's row (a hit shows its excerpt, matched words strong); ⓘ, Return or a double-click shows its details.
+    /// A dictation's row (a hit shows its excerpt, matched words strong); a click, ⓘ or Return shows its details.
     private func row(_ entry: DictationsViewModel.Entry) -> some View {
-        ColumnRow(
-            entry.text, ranges: entry.ranges, columns: Self.columns,
+        ItemRow(
+            entry.text, ranges: entry.ranges, context: entry.dictation?.model?.label,
+            fact: .text(DictationsCopy.length(entry)), when: SharedCopy.when(entry.at),
             isSelected: model.selection.selectedId == entry.id, details: details(entry)
         ) {
-            Text(DictationsCopy.length(entry))
-            if let credit = entry.dictation?.model { ModelBadge(credit) } else { Text(verbatim: "") }
-            Text(entry.at.formatted(date: .omitted, time: .shortened))
+            RowSymbol(SessionSymbol.dictation)
         }
-        .onTapGesture(count: 2) { model.toggleDetails(entry.id) }
-        .onTapGesture { model.select(entry.id) }
+        .onTapGesture { model.toggleDetails(entry.id) }
         .contextMenu { actions(entry) }
         .accessibilityAddTraits(.isButton)
     }

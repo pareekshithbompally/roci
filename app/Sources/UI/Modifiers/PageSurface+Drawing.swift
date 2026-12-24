@@ -34,33 +34,43 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     let accessory: Accessory?
     @Environment(\.sidePane) private var sidePane
     @State private var isFinding = false
+    /// How many tabs the page has room for beside its title and actions.
+    @State private var tabsThatFit = Int.max
 
     func body(content: Content) -> some View {
         // Read here, where SwiftUI tracks it: the toolbar's items redraw only with this body (measured).
         let isPaneShowing = sidePane?.isShowing ?? false
+        let foldsTabs = (surface.tabs?.tabs.count ?? .zero) > tabsThatFit
         content
             .safeAreaInset(edge: .top, spacing: .zero) { findBar }
             .motion(Motion.quick, value: isFinding)
             .modifier(DockLayer(dock: surface.dock, sidePane: sidePane, perform: perform))
-            .navigationSubtitle(surface.subtitle ?? "")
-            .toolbar { toolbar(isPaneShowing: isPaneShowing) }
+            .navigationSubtitle(surface.narrowedSubtitle)
+            .toolbar { toolbar(isPaneShowing: isPaneShowing, foldsTabs: foldsTabs) }
             .modifier(SearchFieldLayer(prompt: fieldPrompt, query: query))
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minX
             } action: {
                 sidePane?.sidebarResized(to: $0)
             }
+            .onGeometryChange(for: Int.self) {
+                Int($0.size.width / Layout.tabRoom)
+            } action: {
+                tabsThatFit = $0
+            }
             .onChange(of: surface.pane, initial: true) { sidePane?.offer(surface.pane) }
     }
 
-    @ToolbarContentBuilder private func toolbar(isPaneShowing: Bool) -> some ToolbarContent {
+    @ToolbarContentBuilder private func toolbar(isPaneShowing: Bool, foldsTabs: Bool) -> some ToolbarContent {
         if let tabs = surface.tabs {
-            ToolbarItem(placement: .principal) { SurfaceTabsPicker(tabs: tabs, perform: perform) }
+            ToolbarItem(placement: .principal) {
+                SurfaceTabsPicker(tabs: tabs, isFolded: foldsTabs, perform: perform)
+            }
         }
         // The page's own actions in one group, one glass capsule; a document's Find ends it.
-        if !surface.actions.isEmpty || findPrompt != nil || accessory != nil {
+        if !surface.toolbarActions.isEmpty || findPrompt != nil || accessory != nil {
             ToolbarItemGroup {
-                ForEach(surface.actions) { SurfaceActionView(action: $0, perform: perform) }
+                ForEach(surface.toolbarActions) { SurfaceActionView(action: $0, perform: perform) }
                 if let accessory { accessory.systemIcons() }
                 if let findPrompt {
                     Button(findPrompt, systemImage: "magnifyingglass") {
@@ -166,18 +176,22 @@ private struct SearchFieldLayer: ViewModifier {
     }
 }
 
-/// A page's or a pane's tabs: the system's segmented choice.
+/// A page's or a pane's tabs: the system's segmented choice; a page too narrow for it has a menu of them.
 struct SurfaceTabsPicker: View {
     let tabs: SurfaceTabs
+    var isFolded = false
     let perform: (SurfaceEvent) -> Void
 
     var body: some View {
+        if isFolded { picker.pickerStyle(.menu) } else { picker.pickerStyle(.segmented) }
+    }
+
+    private var picker: some View {
         Picker(selection: Binding(get: { tabs.selected }, set: { perform(.tab($0)) })) {
             ForEach(tabs.tabs) { Text($0.title).tag($0.id) }
         } label: {
-            EmptyView()
+            Text("View")
         }
-        .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
     }

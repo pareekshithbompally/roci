@@ -164,7 +164,7 @@ enum MeetingCopy {
 
     /// "Wed 9 Dec · 32 min".
     static func subtitle(_ detail: MeetingDetail) -> String {
-        let day = detail.createdAt.formatted(.dateTime.weekday(.abbreviated).day().month())
+        let day = CalendarCopy.day(detail.createdAt)
         guard let seconds = detail.recordings.first?.durationSeconds, seconds > 0 else { return day }
         let minutes = max(Int((seconds / 60).rounded()), 1)
         return "\(day) · " + String(localized: "\(minutes) min")

@@ -10,18 +10,15 @@ struct RunRow: View {
 
     var body: some View {
         if let chat = run.chatId {
-            DestinationLink(title, detail: detail, systemImage: mark.symbol, tint: mark.tint, to: .result(chatId: chat))
-            {
-                fact
-            }
-            .fontWeight(isNew ? Typography.strongWeight : nil)
+            DestinationLink(
+                title, context: context, systemImage: mark.symbol, tint: mark.tint, fact: fact, when: when,
+                isNew: isNew,
+                to: .result(chatId: chat))
         } else {
-            Row(
-                title, detail: detail.map { HighlightedText(text: $0) }, systemImage: mark.symbol, tint: mark.tint,
-                hovers: false
-            ) {
-                fact.font(Typography.figure).foregroundStyle(Palette.secondaryText)
-            }
+            ItemRow(
+                title, systemImage: mark.symbol, tint: mark.tint, context: context, fact: fact, when: when,
+                isNew: isNew,
+                hovers: false)
         }
     }
 
@@ -37,16 +34,16 @@ struct RunRow: View {
         }
     }
 
-    private var detail: String? {
+    private var context: String? {
         guard namesRoutine else { return RoutinesCopy.facts(run) }
         return [run.routineName, run.meetingTitle].compactMap { $0 }.joined(separator: MenuOption.factSeparator)
     }
 
-    @ViewBuilder private var fact: some View {
-        if run.waiting > 0 {
-            Text(RoutinesCopy.toApprove(run.waiting)).foregroundStyle(Palette.accent)
-        } else {
-            Text(RoutinesCopy.when(run.createdAt))
-        }
+    private var when: String { RoutinesCopy.when(run.createdAt) }
+
+    /// What waits in it for an answer.
+    private var fact: RowFact? {
+        guard run.waiting > 0 else { return nil }
+        return .state(RoutinesCopy.toApprove(run.waiting), tone: .active, systemImage: "hand.raised")
     }
 }

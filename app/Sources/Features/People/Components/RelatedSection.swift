@@ -8,24 +8,23 @@ struct RelatedSection: View {
 
     var body: some View {
         if !relations.isEmpty {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionHeading(PeopleCopy.related, systemImage: PeopleCopy.symbol)
-                if !relations.entities.isEmpty { EntityChips(entities: relations.entities) }
-                VStack(alignment: .leading, spacing: .zero) {
-                    ForEach(relations.shared) {
-                        link($0.meeting, $0.names.formatted(.list(type: .and, width: .narrow)))
-                    }
-                    ForEach(relations.similar) { link($0, PeopleCopy.similar) }
+            PageSection(PeopleCopy.related) {
+                if !relations.entities.isEmpty {
+                    EntityChips(entities: relations.entities).padding(.bottom, Spacing.compact)
                 }
+                ForEach(relations.shared) {
+                    link($0.meeting, $0.names.formatted(.list(type: .and, width: .narrow)))
+                }
+                ForEach(relations.similar) { link($0, PeopleCopy.similar) }
             }
         }
     }
 
-    /// Another meeting, why it is here under its title.
+    /// Another meeting, why it is here beside its title.
     private func link(_ meeting: MeetingRef, _ why: String) -> some View {
-        DestinationLink(meeting.title, detail: why, systemImage: SessionSymbol.meeting, to: .meeting(id: meeting.id)) {
-            Text(PeopleCopy.day(meeting.createdAt))
-        }
+        DestinationLink(
+            meeting.title, context: why, systemImage: SessionSymbol.meeting, when: SharedCopy.day(meeting.createdAt),
+            to: .meeting(id: meeting.id))
     }
 }
 

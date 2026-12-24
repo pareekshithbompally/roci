@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// The one frame every sidebar screen sits in, inside `Page`.
+/// The shape a page loads in.
 public enum PagePlaceholder {
-    case rows(ListColumns?)
+    case rows
     case tiles
     /// A meeting's or chat's turns.
     case turns
 }
 
+/// The one frame every sidebar screen sits in, inside `Page`.
 public struct DestinationPage<Lead: View, Content: View>: View {
     private let width: PageWidth
-    private let isUnderHeader: Bool
     private let failure: String?
     private let isLoading: Bool
     private let placeholder: PagePlaceholder
@@ -26,16 +26,15 @@ public struct DestinationPage<Lead: View, Content: View>: View {
     @Environment(\.widthClass) private var widthClass
     @Environment(\.pageLoadDelay) private var loadDelay
 
-    /// `isUnderHeader`: a list's column titles stand over it; `newest`: a live page opens at its end and keeps to it
-    /// as that changes (`followsEnd`); `lead`: what stands over the rows, laid out whole.
+    /// `newest`: a live page opens at its end and keeps to it as that changes (`followsEnd`); `lead`: what stands over
+    /// the rows, laid out whole.
     public init(
-        width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
-        placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
+        width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
+        placeholder: PagePlaceholder = .rows, paging: Paging? = nil, outline: Outline = Outline(),
         place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder lead: () -> Lead,
         @ViewBuilder content: () -> Content
     ) {
         self.width = width
-        self.isUnderHeader = isUnderHeader
         self.failure = failure
         self.isLoading = isLoading
         self.placeholder = placeholder
@@ -54,7 +53,6 @@ public struct DestinationPage<Lead: View, Content: View>: View {
         switch width {
         case .reading: Layout.pageColumn
         case .wide: Layout.pageWideColumn
-        case .full: .infinity
         }
     }
 
@@ -80,7 +78,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
                 .scrollTargetLayout(isEnabled: place?.holdsRows == true)
             }
             .padding(.bottom, widthClass.gutter)
-            .padding(.top, width == .full || isUnderHeader ? Spacing.small : widthClass.gutter)
+            .padding(.top, width == .wide ? Spacing.large : widthClass.gutter)
             .pageColumn(maxWidth, alignment: .leading)
         }
         .keepsPlace(place)
@@ -93,7 +91,7 @@ public struct DestinationPage<Lead: View, Content: View>: View {
 
     @ViewBuilder private var placeholderView: some View {
         switch placeholder {
-        case .rows(let columns): PlaceholderRows(columns.map(PlaceholderShape.columns) ?? .row)
+        case .rows: PlaceholderRows(.item)
         case .tiles: TileGrid { PlaceholderTiles() }
         case .turns: PlaceholderRows(.turn)
         }
@@ -103,24 +101,27 @@ public struct DestinationPage<Lead: View, Content: View>: View {
 extension DestinationPage where Lead == EmptyView {
     /// A page of rows alone.
     public init(
-        width: PageWidth = .reading, isUnderHeader: Bool = false, failure: String? = nil, isLoading: Bool = false,
-        placeholder: PagePlaceholder = .rows(nil), paging: Paging? = nil, outline: Outline = Outline(),
+        width: PageWidth = .reading, failure: String? = nil, isLoading: Bool = false,
+        placeholder: PagePlaceholder = .rows, paging: Paging? = nil, outline: Outline = Outline(),
         place: PagePlace? = nil, newest: AnyHashable? = nil, @ViewBuilder content: () -> Content
     ) {
         self.init(
-            width: width, isUnderHeader: isUnderHeader, failure: failure, isLoading: isLoading,
+            width: width, failure: failure, isLoading: isLoading,
             placeholder: placeholder, paging: paging, outline: outline, place: place, newest: newest,
             lead: { EmptyView() }, content: content)
     }
 }
 
-/// A group on a destination page: its rows under its label, the next group the chat's turn gap below.
+/// A group on a destination page: its rows under its heading, pinned while they scroll, a section's gap after them.
 public struct PageGroup<Content: View>: View {
     private let title: String
+    private let count: Int?
     private let content: Content
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+    /// `count`: only where the list holds the whole group; a list still reading on doesn't know it.
+    public init(_ title: String, count: Int? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.count = count
         self.content = content()
     }
 
@@ -128,52 +129,29 @@ public struct PageGroup<Content: View>: View {
         Section {
             content
         } header: {
-            PageSectionLabel(title)
+            SectionHeading(title, count: count)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // As wide as the rows' grounds, so none shows beside it as they pass under.
+                .background { Palette.page.padding(.horizontal, -Spacing.snug) }
         } footer: {
-            Color.clear.frame(height: Layout.pageGroupGap)
+            // The list's own spacing stands on both sides of it.
+            Color.clear.frame(height: Layout.sectionGap - 2 * Spacing.hairline)
         }
     }
 }
 
-/// A group's label on a destination page.
-public struct PageSectionLabel: View {
-    private let title: String
-
-    public init(_ title: String) {
-        self.title = title
-    }
-
-    public var body: some View {
-        Text(title)
-            .font(Typography.captionStrong)
-            .foregroundStyle(Palette.secondaryText)
-            .textCase(.uppercase)
-            .padding(.horizontal, Spacing.snug)
-            .padding(.vertical, Spacing.xSmall)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.page)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 #Preview("Destination page", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
-    let columns = ListColumns(
-        name: "Words", columns: [.init("Time", width: Layout.listColumnRegular, alignment: .trailing)])
     Page(title: "Dictations") {
-        DestinationPage {
-            PageGroup("Today") {
-                ColumnRow("Draft the Crestline update email with the new meter numbers.", columns: columns) {
-                    Text("2:41 PM")
-                }
-                ColumnRow(
-                    "Ask Priya whether the meter shipment can move to Thursday.", columns: columns, isSelected: true,
-                    details: .preview
-                ) {
-                    Text("11:02 AM")
-                }
+        DestinationPage(width: .wide) {
+            PageGroup("Today", count: 2) {
+                ItemRow(
+                    "Draft the Crestline update email with the new meter numbers.", systemImage: "mic", when: "2:41 PM")
+                ItemRow(
+                    "Ask Priya whether the meter shipment can move to Thursday.", systemImage: "mic", when: "11:02 AM",
+                    isSelected: true)
             }
-            PageGroup("Yesterday") {
-                ColumnRow("Remind the team about the launch review on Friday.", columns: columns) { Text("6:15 PM") }
+            PageGroup("Yesterday", count: 1) {
+                ItemRow("Remind the team about the launch review on Friday.", systemImage: "mic", when: "6:15 PM")
             }
         }
     }

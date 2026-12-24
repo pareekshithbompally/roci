@@ -13,7 +13,7 @@ struct RoutineFormContent: View {
             canSubmit: model.draft.saved != nil && !model.isSaving, failure: model.formFailure,
             onSubmit: { Task { await model.saveDraft() } }
         ) {
-            TextField(RoutinesCopy.nameColumn, text: $model.draft.name, prompt: Text(RoutinesCopy.nameColumn))
+            TextField(RoutinesCopy.nameLabel, text: $model.draft.name, prompt: Text(RoutinesCopy.nameLabel))
                 .labelsHidden()
                 .focused($nameFocused)
             when
@@ -34,7 +34,7 @@ struct RoutineFormContent: View {
 
     private var when: some View {
         Section {
-            Picker(RoutinesCopy.whenColumn, selection: $model.draft.start.animation(Motion.standard)) {
+            Picker(RoutinesCopy.whenLabel, selection: $model.draft.start.animation(Motion.standard)) {
                 ForEach(RoutineFormDraft.Start.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
             }
             .formMenu()

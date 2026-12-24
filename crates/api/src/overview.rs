@@ -17,8 +17,10 @@ const DAY_MS: i64 = 86_400_000;
 #[derive(Debug)]
 pub struct Overview {
     pub lists: knowledge::Overview,
-    /// The routines' results not opened yet, or with something to approve, newest first.
-    pub results: Vec<Run>,
+    /// The routines' results with something to approve, newest first.
+    pub to_approve: Vec<Run>,
+    /// The other results not opened yet, newest first.
+    pub new_results: Vec<Run>,
     /// Late to-dos, meetings that failed and results with something to approve: the sidebar's count.
     pub needs_you: u32,
     pub calendar: CalendarReach,
@@ -46,6 +48,8 @@ pub enum CalendarReach {
 #[derive(Debug)]
 pub struct NextUp {
     pub meeting: UpcomingEvent,
+    /// It starts today, or is under way.
+    pub is_today: bool,
     pub briefs: Vec<PersonBrief>,
 }
 
@@ -58,8 +62,8 @@ impl Backend {
             .store()
             .read_blocking(move |conn| Ok((knowledge::read_overview(conn, since)?, list_new_results(conn)?)))
             .await?;
-        let waiting = results.iter().filter(|run| run.waiting > 0).count();
-        let needs_you = u32::try_from(lists.late.len() + lists.failed.len() + waiting).unwrap_or(u32::MAX);
+        let (to_approve, new_results): (Vec<_>, Vec<_>) = results.into_iter().partition(|run| run.waiting > 0);
+        let needs_you = u32::try_from(lists.late.len() + lists.failed.len() + to_approve.len()).unwrap_or(u32::MAX);
         let (calendar, week) = match self.list_upcoming(days.today, days.end).await {
             Ok(week) if week.enabled => (CalendarReach::Shown, week),
             Ok(week) => (CalendarReach::Off, week),
@@ -73,19 +77,21 @@ impl Backend {
             .events
             .into_iter()
             .filter(|upcoming| is_meeting(&upcoming.event) && upcoming.event.end_ms > now);
+        let is_today = |upcoming: &UpcomingEvent| (upcoming.event.start_ms as i64) < days.tomorrow;
         let next = meetings.next();
-        let (later_today, this_week): (Vec<_>, Vec<_>) =
-            meetings.partition(|upcoming| (upcoming.event.start_ms as i64) < days.tomorrow);
+        let (later_today, this_week): (Vec<_>, Vec<_>) = meetings.partition(is_today);
         let next = match next {
             Some(meeting) => Some(NextUp {
                 briefs: self.prepare_meeting(meeting.event.clone()).await?,
+                is_today: is_today(&meeting),
                 meeting,
             }),
             None => None,
         };
         Ok(Overview {
             lists,
-            results,
+            to_approve,
+            new_results,
             needs_you,
             calendar,
             next,

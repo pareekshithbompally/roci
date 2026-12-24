@@ -21,20 +21,20 @@ struct SummaryTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.sectionGap) {
             MarkdownView(summary.overview, anchor: Self.anchor)
-            items(MeetingCopy.keyPoints, systemImage: "text.alignleft", summary.keyPoints)
-            items(MeetingCopy.decisions, systemImage: "checkmark.seal", summary.decisions)
+            items(MeetingCopy.keyPoints, summary.keyPoints)
+            items(MeetingCopy.decisions, summary.decisions)
             todoPreview
-            items(MeetingCopy.nextSteps, systemImage: "arrow.forward.circle", summary.nextSteps)
+            items(MeetingCopy.nextSteps, summary.nextSteps)
             items(
-                MeetingCopy.filledNotes, systemImage: "note.text",
+                MeetingCopy.filledNotes,
                 summary.filledNotes.map { "**\($0.note)** — \($0.text)" })
         }
         .textSelection(.enabled)
     }
 
-    @ViewBuilder private func items(_ title: String, systemImage: String, _ items: [String]) -> some View {
+    @ViewBuilder private func items(_ title: String, _ items: [String]) -> some View {
         if !items.isEmpty {
-            PageSection(title, systemImage: systemImage, count: items.count) {
+            PageSection(title, count: items.count) {
                 // One bullet per item: an item's own line breaks fold into it, so it never splits into more blocks.
                 MarkdownView(
                     items.map { "- \($0.split(whereSeparator: \.isNewline).joined(separator: " "))" }.joined(
@@ -47,9 +47,9 @@ struct SummaryTab: View {
     @ViewBuilder private var todoPreview: some View {
         let shown = Array(todos.items.prefix(Self.todoPreview))
         if !shown.isEmpty {
-            PageSection(TodosCopy.title, systemImage: "checklist", count: todos.openCount) {
+            PageSection(TodosCopy.title, count: todos.openCount) {
                 ForEach(shown) { item in
-                    TodoItemRow(item: item, model: todos, columns: Self.todoColumns)
+                    TodoItemRow(item: item, model: todos)
                 }
             } footer: {
                 if todos.total > shown.count {
@@ -58,14 +58,8 @@ struct SummaryTab: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
+            // Rows to click, not text to select.
+            .textSelection(.disabled)
         }
     }
-
-    /// The preview's columns: due and owner (a reminder is set on the To-dos tab).
-    private static let todoColumns = ListColumns(
-        name: TodosCopy.todoColumn, hasGlyph: true,
-        columns: [
-            .init(TodosCopy.dueColumn, width: Layout.listColumnWide),
-            .init(TodosCopy.ownerColumn, width: Layout.listColumnBadge),
-        ])
 }

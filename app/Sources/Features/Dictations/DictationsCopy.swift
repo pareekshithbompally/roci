@@ -14,11 +14,9 @@ enum DictationsCopy {
     static let deleteFailed = String(localized: "Couldn’t delete the dictation")
     static let loadFailed = String(localized: "Couldn’t load the dictations")
 
-    /// The list's columns.
-    static let wordsColumn = String(localized: "Words")
-    static let lengthColumn = String(localized: "Length")
-    static let modelColumn = String(localized: "Model")
-    static let timeColumn = String(localized: "Time")
+    /// What a dictation's facts are called.
+    static let lengthLabel = String(localized: "Length")
+    static let modelLabel = String(localized: "Model")
     static let when = String(localized: "When")
 
     /// How many dictations are listed; "50+ dictations" while more pages wait.
@@ -29,15 +27,14 @@ enum DictationsCopy {
     /// A dictation's details: when, how long, and the model that wrote it.
     static func facts(_ entry: DictationsViewModel.Entry) -> [Fact] {
         let when = Fact(Self.when, entry.at.formatted(date: .abbreviated, time: .shortened))
-        let length = length(entry).isEmpty ? nil : Fact(lengthColumn, length(entry))
-        let model = entry.dictation?.model.map { Fact(modelColumn, $0.label) }
+        let length = length(entry).isEmpty ? nil : Fact(lengthLabel, length(entry))
+        let model = entry.dictation?.model.map { Fact(modelLabel, $0.label) }
         return [when, length, model].compactMap(\.self)
     }
 
     /// A dictation's length ("0:42"); empty when it has none.
     static func length(_ entry: DictationsViewModel.Entry) -> String {
         guard let ms = entry.dictation?.durationMs else { return "" }
-        let seconds = ms / 1000
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        return SharedCopy.length(ms / 1000)
     }
 }

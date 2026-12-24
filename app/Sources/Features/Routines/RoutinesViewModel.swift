@@ -21,7 +21,7 @@ public final class RoutinesViewModel {
     /// The skills the form picks from, and the sheet a routine's skill opens in.
     let skills: SkillsViewModel
     let loginOffer: LoginOffer
-    /// The routines `show` and the search pick, the one that ran last first, a page at a time.
+    /// The routines `show` and the search pick, by section, a page at a time.
     private let list: Listed
     public var query = "" {
         didSet { if query != oldValue { scheduleSearch() } }
@@ -68,6 +68,13 @@ public final class RoutinesViewModel {
     private var isNarrowed: Bool { show != .all || !words.isEmpty }
 
     var items: [Routine] { list.items }
+
+    /// The rows under their sections, in Rust's section order.
+    var groups: [(section: RoutineSection, routines: [Routine])] {
+        let bySection = Dictionary(grouping: items, by: \.section)
+        return RoutineSection.allCases.compactMap { section in bySection[section].map { (section, $0) } }
+    }
+
     var phase: ListPhase { list.phase(matching: isNarrowed) }
     var paging: Paging { list.paging(matching: isNarrowed) }
 
@@ -99,7 +106,8 @@ public final class RoutinesViewModel {
     }
 
     private func reload() async {
-        await list.refresh()
+        // Read afresh: a change can move a routine to another section, across pages a refresh would keep.
+        await reopen()
         next = try? await client.getNextRoutineRun()
         if let settings = try? await client.getRoutineSettings() { isPaused = settings.paused }
     }

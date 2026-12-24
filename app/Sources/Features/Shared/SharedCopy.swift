@@ -5,11 +5,32 @@ import UI
 enum SharedCopy {
     static let today = String(localized: "Today")
     static let yesterday = String(localized: "Yesterday")
+    static let lastWeek = String(localized: "Previous 7 Days")
+    static let lastMonth = String(localized: "Previous 30 Days")
+
+    /// A recording's length: "0:42".
+    static func length(_ seconds: Int) -> String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
+
+    /// A date on a row: "7 Dec", with its year once it isn't this one.
+    static func day(_ date: Date) -> String {
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+        return date.formatted(sameYear ? style : style.year())
+    }
+
+    /// A row's when under `DayGroup`s: the time today and yesterday, where the heading says the day, else the day.
+    static func when(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let isNear = calendar.isDateInToday(date) || calendar.isDateInYesterday(date)
+        return isNear ? date.formatted(date: .omitted, time: .shortened) : day(date)
+    }
+
     static let ask = String(localized: "Ask")
     static func askAbout(_ subject: String) -> String { String(localized: "Ask · \(subject)") }
     static let newChat = String(localized: "New Chat")
     static let tryAgain = String(localized: "Try Again")
     static let notNow = String(localized: "Not Now")
+    static let open = String(localized: "Open")
     static let delete = String(localized: "Delete")
     static let renameEllipsis = String(localized: "Rename…")
     static let chatActions = String(localized: "Chat Actions")

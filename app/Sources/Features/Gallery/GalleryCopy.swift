@@ -5,7 +5,6 @@ import UI
 /// Every word the Gallery shows.
 enum GalleryCopy {
     static let title = String(localized: "Gallery")
-    static let kindLabel = String(localized: "Kind")
     static let loadFailed = String(localized: "Couldn’t load the gallery")
     static let deleteFailed = String(localized: "Couldn’t delete it. Nothing was removed.")
     static let noMatch = String(localized: "Nothing here")
@@ -41,12 +40,8 @@ enum GalleryCopy {
         }
     }
 
-    static let titleColumn = String(localized: "Title")
-    static let tagsColumn = String(localized: "Tags")
-    static let chatColumn = String(localized: "Chat")
     static let tagFilter = String(localized: "Tag")
     static let allTags = String(localized: "All")
-    static let open = String(localized: "Open")
 
     /// A folder's empty state: its title and what fills it.
     static func empty(_ kind: GalleryKind) -> (title: String, message: String) {
@@ -78,7 +73,7 @@ enum GalleryCopy {
     /// A recording's length ("0:42"); empty when it has none.
     static func length(_ item: GalleryItem) -> String {
         guard let seconds = item.durationSeconds.map({ Int($0.rounded()) }) else { return "" }
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        return SharedCopy.length(seconds)
     }
 
     /// A recording's details: the chat it came from, the voice that spoke it, and when it was made.

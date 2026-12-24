@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Every routine, the one that ran last first; ↑↓ move, Return opens, Delete asks first.
+/// Every routine in Rust's sections, in each the one that ran last first; ↑↓ move, Return opens, Delete asks first.
 struct RoutinesView: View {
     @Bindable var model: RoutinesViewModel
     @Environment(\.openDestination) private var openDestination
@@ -21,11 +21,11 @@ struct RoutinesView: View {
             Action.pause.rawValue, title: model.isPaused ? RoutinesCopy.resumeAll : RoutinesCopy.pauseAll)
         return PageSurface(
             subtitle: model.subtitle,
+            filters: [show],
             actions: [
-                .filters([show]),
                 SurfaceAction(
                     Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
-                    kind: .menu([SurfaceSection(items: [pause])])),
+                    kind: .menu([SurfaceSection(items: [pause])]))
             ],
             search: .field(prompt: RoutinesCopy.search),
             dock: SurfaceDock(actions: [
@@ -38,7 +38,7 @@ struct RoutinesView: View {
         SurfaceFilter(
             "show", title: RoutinesCopy.showLabel,
             options: RoutinesShow.allCases.map { .init($0.surfaceID, title: RoutinesCopy.show($0)) },
-            selected: model.show.surfaceID)
+            selected: model.show.surfaceID, standard: RoutinesShow.all.surfaceID)
     }
 
     /// The page's actions, by their ids in the surface.
@@ -59,13 +59,17 @@ struct RoutinesView: View {
 
     private var content: some View {
         ListPage(
-            columns: Self.columns, phase: model.phase,
+            phase: model.phase,
             empty: ListNote(RoutinesCopy.title, systemImage: RoutinesCopy.symbol, message: RoutinesCopy.empty),
             noMatch: ListNote(RoutinesCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
             paging: model.paging, place: model.place
         ) {
             LoginOfferNotice()
-            ForEach(model.items) { row($0) }
+            ForEach(model.groups, id: \.section) { group in
+                PageGroup(RoutinesCopy.section(group.section)) {
+                    ForEach(group.routines) { row($0) }
+                }
+            }
         }
         .listKeys(
             model.selected, move: model.move, open: open,
@@ -73,50 +77,33 @@ struct RoutinesView: View {
         )
     }
 
-    /// Name, when and status always show; the last run goes first, then its result.
-    private static let columns = ListColumns(
-        name: RoutinesCopy.nameColumn, hasGlyph: true,
-        columns: [
-            .init(RoutinesCopy.whenColumn, width: Layout.listColumnBadge),
-            .init(RoutinesCopy.resultColumn, width: nil, leaves: 2),
-            .init(RoutinesCopy.lastRunColumn, width: Layout.listColumnRegular, leaves: 1),
-            .init(RoutinesCopy.statusColumn, width: Layout.listColumnWide),
-        ])
-
     private func row(_ routine: Routine) -> some View {
-        ColumnRow(
-            routine.name, columns: Self.columns, isSelected: model.selection.selectedId == routine.id
-        ) {
-            SymbolTile(RoutinesCopy.symbol(routine.trigger))
-        } cells: {
-            Text(RoutinesCopy.when(routine.trigger))
-            Text(RoutinesCopy.lastResult(routine)).help(RoutinesCopy.lastResult(routine))
-            Text(routine.lastRun.map { RoutinesCopy.when($0.createdAt) } ?? RoutinesCopy.none)
-            RoutineBadge(status: routine.status)
-        }
+        ItemRow(
+            routine.name, systemImage: RoutinesCopy.symbol(routine.trigger), context: RoutinesCopy.lastResult(routine),
+            fact: fact(routine), when: routine.lastRun.map { RoutinesCopy.when($0.createdAt) },
+            isSelected: model.selection.selectedId == routine.id, share: .even
+        )
+        .help(RoutinesCopy.lastResult(routine) ?? "")
         .onTapGesture {
             model.select(routine.id)
             open(routine)
         }
         .contextMenu {
-            ItemAction(RoutinesCopy.open, systemImage: "arrow.up.forward") { open(routine) }
+            ItemAction(SharedCopy.open, systemImage: "arrow.up.forward") { open(routine) }
             RoutineActions(routine: routine, model: model)
         }
         .accessibilityAddTraits(.isButton)
     }
 
+    /// Its schedule while it is on and well, else how it stands.
+    private func fact(_ routine: Routine) -> RowFact {
+        guard routine.status != .on else { return .text(RoutinesCopy.when(routine.trigger)) }
+        let words = RoutinesCopy.status(routine.status)
+        return .state(words.title, tone: words.tone, systemImage: words.symbol)
+    }
+
     private func open(_ routine: Routine) {
         openDestination(.routine(id: routine.id))
-    }
-}
-
-/// A routine's one status.
-struct RoutineBadge: View {
-    let status: RoutineStatus
-
-    var body: some View {
-        let words = RoutinesCopy.status(status)
-        StatusBadge(words.title, tone: words.tone, systemImage: words.symbol)
     }
 }
 

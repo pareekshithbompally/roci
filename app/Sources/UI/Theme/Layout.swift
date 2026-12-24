@@ -8,10 +8,9 @@ public enum Layout {
     public static let compactWidth: CGFloat = 560
     /// A facts popover's width (a reply's details, the context window).
     public static let factsPanelWidth: CGFloat = 300
-    /// A destination's column: the chat's, so every screen reads at the same width; grids take the wide one.
+    /// An item page's column: the chat's, so everything read is one width. The sidebar's screens take the wide one.
     public static let pageColumn: CGFloat = chatColumn
     public static let pageWideColumn: CGFloat = 1040
-    public static let pageGroupGap: CGFloat = 32
     /// A week grid (`WeekGrid`): an hour, the hour labels' gutter, the all-day row, an event's least height and edge.
     public static let weekHour: CGFloat = 48
     public static let weekGutter: CGFloat = 56
@@ -40,20 +39,24 @@ public enum Layout {
     public static let imagePageSide: CGFloat = 1600
     /// The lines an image page's prompt shows under the picture; the rest is in its tooltip.
     public static let imageCaptionLines = 3
-    /// A recording's words in a list (`AudioRow`).
-    public static let audioRowLines = 2
     /// Lines a follow-up suggestion may wrap to, so it reads whole.
     public static let suggestionLines = 2
     /// The page under the notes' text: a click there writes on (Apple Notes' page goes on below the words).
     public static let notesPageBelow: CGFloat = 240
-    /// A list page's fact columns (`ListColumns`): a short figure, a date or a state, a kind, a badge.
-    public static let listColumnNarrow: CGFloat = 64
-    public static let listColumnRegular: CGFloat = 96
-    public static let listColumnWide: CGFloat = 128
-    public static let listColumnBadge: CGFloat = 160
-    /// The least room for a column that shares the name's, and for the name itself.
-    public static let listColumnFlexible: CGFloat = 160
-    public static let listNameMin: CGFloat = 140
+    /// A page's row (`ItemRow`): one line from this width up, two below it; the places its fact and its when keep.
+    public static let rowStacksBelow: CGFloat = 720
+    public static let rowTwoLineHeight: CGFloat = 44
+    public static let rowFactWidth: CGFloat = 148
+    public static let rowWhenWidth: CGFloat = 136
+    /// The title's part of the room it shares with its context (`RowShare`).
+    public static let rowTitleShare: CGFloat = 2 / 3
+    public static let rowEvenShare: CGFloat = 1 / 2
+    /// Two columns on a wide page (`SplitColumns`): one above the other below this width; the gap, and the first one's share.
+    public static let splitBelow: CGFloat = 840
+    public static let splitGap: CGFloat = 40
+    public static let splitLeadShare: CGFloat = 5 / 8
+    /// The page's width a toolbar tab needs beside the title and the page's actions; short of it the tabs are a menu.
+    public static let tabRoom: CGFloat = 170
     /// The label column of a card's facts (`CardFact`).
     public static let cardLabel: CGFloat = 84
     /// A graph (`GraphCanvas`): its margin, a node's radius from least to most central, and how far round it a click lands.

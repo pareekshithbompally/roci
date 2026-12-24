@@ -1,17 +1,18 @@
 import Foundation
 
-/// Items under their day (Today, Yesterday, then dates): every screen that lists by day groups with it.
+/// Items under when they are from (Today, Yesterday, the last week, the last month, then months): every dated list
+/// groups with it, and its rows say theirs with `SharedCopy.when`.
 public struct DayGroup<Item: Sendable>: Identifiable, Sendable {
     public let title: String
     public let items: [Item]
     public var id: String { title }
 
-    /// `items` grouped by the day `date` gives each, newest first, or soonest first for what is to come.
+    /// `items` grouped by the date `date` gives each, newest first.
     public static func group(
-        _ items: [Item], by date: (Item) -> Date, soonestFirst: Bool = false, now: Date = .now,
+        _ items: [Item], by date: (Item) -> Date, now: Date = .now,
         calendar: Calendar = .current
     ) -> [DayGroup] {
-        let sorted = items.sorted { soonestFirst ? date($0) < date($1) : date($0) > date($1) }
+        let sorted = items.sorted { date($0) > date($1) }
         var groups: [DayGroup] = []
         for item in sorted {
             let title = title(of: date(item), now: now, calendar: calendar)
@@ -25,14 +26,18 @@ public struct DayGroup<Item: Sendable>: Identifiable, Sendable {
     }
 
     private static func title(of date: Date, now: Date, calendar: Calendar) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return SharedCopy.today }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-            calendar.isDate(date, inSameDayAs: yesterday)
-        {
-            return SharedCopy.yesterday
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+        ).day
+        switch days ?? .zero {
+        case ...0: return SharedCopy.today
+        case 1: return SharedCopy.yesterday
+        case ...7: return SharedCopy.lastWeek
+        case ...30: return SharedCopy.lastMonth
+        default:
+            let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+            let style = Date.FormatStyle(calendar: calendar).month(.wide)
+            return date.formatted(sameYear ? style : style.year())
         }
-        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
-        let style = Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.wide)
-        return date.formatted(sameYear ? style : style.year())
     }
 }

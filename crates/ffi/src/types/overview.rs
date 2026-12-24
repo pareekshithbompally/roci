@@ -7,8 +7,10 @@ use super::{EntityHit, MeetingRow, PersonBrief, RoutineRun, TodoWithReminder, Up
 /// What the Overview shows.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Overview {
-    /// Routines' new results, and those that wait for the user, newest first.
-    pub results: Vec<RoutineRun>,
+    /// Routines' results with something to approve, newest first.
+    pub to_approve: Vec<RoutineRun>,
+    /// Their other results not opened yet, newest first.
+    pub new_results: Vec<RoutineRun>,
     /// The user's open to-dos past their day, the oldest first.
     pub late: Vec<TodoWithReminder>,
     /// The user's open to-dos due today, those with a time first.
@@ -36,7 +38,8 @@ impl From<roci_api::Overview> for Overview {
     fn from(overview: roci_api::Overview) -> Self {
         let lists = overview.lists;
         Self {
-            results: convert_all(overview.results),
+            to_approve: convert_all(overview.to_approve),
+            new_results: convert_all(overview.new_results),
             late: convert_all(lists.late),
             due_today: convert_all(lists.due_today),
             failed: convert_all(lists.failed),
@@ -96,6 +99,8 @@ impl From<knowledge::WaitingOn> for WaitingOn {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct NextUp {
     pub meeting: UpcomingEvent,
+    /// It starts today, or is under way.
+    pub is_today: bool,
     pub briefs: Vec<PersonBrief>,
 }
 
@@ -103,6 +108,7 @@ impl From<roci_api::NextUp> for NextUp {
     fn from(next: roci_api::NextUp) -> Self {
         Self {
             meeting: next.meeting.into(),
+            is_today: next.is_today,
             briefs: convert_all(next.briefs),
         }
     }

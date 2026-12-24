@@ -88,6 +88,16 @@ extension RoutineStatus {
     }
 }
 
+extension RoutineSection {
+    init(_ value: Bindings.RoutineSection) {
+        switch value {
+        case .needsYou: self = .needsYou
+        case .on: self = .on
+        case .off: self = .off
+        }
+    }
+}
+
 extension RoutineMissing {
     init(_ value: Bindings.RoutineMissing) {
         switch value {
@@ -117,8 +127,8 @@ extension Routine {
             request: value.request, trigger: value.trigger.map(RoutineTrigger.init), model: value.model,
             tools: value.tools?.mapValues(ToolGrant.init), notify: RoutineNotify(value.notify),
             enabled: value.enabled, nextRunAt: value.nextRunAt.map(Date.init(unixMs:)),
-            status: RoutineStatus(value.status), missing: value.missing.map(RoutineMissing.init),
-            lastRun: value.lastRun.map(RoutineRun.init))
+            status: RoutineStatus(value.status), section: RoutineSection(value.section),
+            missing: value.missing.map(RoutineMissing.init), lastRun: value.lastRun.map(RoutineRun.init))
     }
 }
 

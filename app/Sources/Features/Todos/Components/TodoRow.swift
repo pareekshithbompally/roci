@@ -2,11 +2,10 @@ import Client
 import SwiftUI
 import UI
 
-/// One to-do on a list: the tick, the to-do, `TodoList.columns`' facts, and its ⓘ; right-click for its actions.
+/// One to-do on a list: the tick, the to-do, where it came from, its reminder and due, and its ⓘ; right-click for its actions.
 struct TodoRow: View {
     let item: TodoItem
-    let columns: ListColumns
-    /// A meeting's own list shows the owner in place of the meeting and the reminder.
+    /// A meeting's own list shows the owner in place of the meeting.
     let showsOwner: Bool
     let isSelected: Bool
     let onDone: (Bool) -> Void
@@ -14,24 +13,19 @@ struct TodoRow: View {
     let actions: TodoActions
 
     var body: some View {
-        ColumnRow(item.text, columns: columns, isSelected: isSelected, details: details) {
+        ItemRow(
+            item.text, context: showsOwner ? item.owner : item.meetingTitle, fact: reminder, when: TodosCopy.due(item),
+            isLate: item.section == .overdue, isSelected: isSelected, details: details
+        ) {
             CheckCircle(isOn: item.completed, label: TodosCopy.done) { onDone(!item.completed) }
-        } cells: {
-            Text(TodosCopy.due(item))
-                .foregroundStyle(item.section == .overdue ? Palette.failure : Palette.secondaryText)
-            if showsOwner {
-                Text(item.owner ?? "")
-            } else {
-                Text(item.meetingTitle ?? "")
-                if item.reminder != nil && !item.completed {
-                    Label(TodosCopy.reminder(item), systemImage: "bell.fill").labelStyle(.titleAndIcon)
-                } else {
-                    Text(verbatim: "")
-                }
-            }
         }
         .opacity(item.completed ? Palette.hoverDim : 1)
         .contextMenu { actions }
+    }
+
+    private var reminder: RowFact? {
+        guard item.reminder != nil, !item.completed else { return nil }
+        return .text(TodosCopy.reminder(item), systemImage: "bell.fill")
     }
 }
 

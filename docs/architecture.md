@@ -124,8 +124,8 @@ granted tools, the ones set to Ask Me wrapped in `HeldTool`, the tool-call limit
 line gives the run's headline; none means nothing to report. What a run is told (`make_run_task`) is its skill, the
 routine's request, the last result it builds on (`runs::find_last_result`) and what started it; search leaves it out. The run's end is saved, sent as `RunChanged`, and told in a
 notification as the routine says (`notices::make_run_notice`), which opens the result.
-A result is its chat (`Chat.run`): the chat list shows it only once the user replies. `list_routines` pages and filters in
-`api::routines`, which gives each routine its one status.
+A result is its chat (`Chat.run`): the chat list shows it only once the user replies. `list_routines` filters, sorts
+by section and pages in `api::routines`, which gives each routine its one status and the section it sits in.
 
 ## A meeting
 

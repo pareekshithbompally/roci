@@ -321,9 +321,9 @@ public struct MeetingView: View {
             }
         case .todos:
             // The To-dos screen's own list, filtered to this meeting, in the page column as every tab is.
-            ColumnList(
-                columns: TodoList.columns(showsOwner: true), width: .reading, phase: model.todos.phase,
-                empty: TodoList.empty(meeting: true), noMatch: TodoList.noMatch, paging: model.todos.paging
+            ListPage(
+                width: .reading, phase: model.todos.phase, empty: TodoList.empty(meeting: true),
+                noMatch: TodoList.noMatch, paging: model.todos.paging
             ) {
                 TodoList(model: model.todos)
             }
@@ -342,7 +342,7 @@ public struct MeetingView: View {
                 VStack(alignment: .leading, spacing: Layout.sectionGap) {
                     summarySections(detail, canPlay: canPlay)
                     if let relations = model.relations { RelatedSection(relations: relations) }
-                    if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript, systemImage: "text.bubble") }
+                    if !model.turns.isEmpty { SectionHeading(MeetingCopy.transcript) }
                 }
                 .padding(.bottom, Spacing.small)
             } content: {
@@ -381,14 +381,12 @@ public struct MeetingView: View {
     /// The summary (or its placeholders while Rust writes it) and the chapters.
     @ViewBuilder private func summarySections(_ detail: MeetingDetail, canPlay: Bool) -> some View {
         if detail.summary == nil && detail.phase == .summarizing {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
+            PageSection(MeetingCopy.summary) {
                 PlaceholderRows(.turn, count: Layout.placeholderSectionRows)
             }
         }
         if let summary = detail.summary {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                SectionHeading(MeetingCopy.summary, systemImage: "doc.text")
+            PageSection(MeetingCopy.summary) {
                 SummaryTab(summary: summary, todos: model.todos) { model.tab = .todos }
             }
             if !summary.chapters.isEmpty {

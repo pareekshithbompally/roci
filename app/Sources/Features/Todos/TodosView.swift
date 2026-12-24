@@ -12,9 +12,8 @@ public struct TodosView: View {
 
     public var body: some View {
         ListPage(
-            columns: TodoList.columns(showsOwner: false), phase: model.phase, empty: TodoList.empty(meeting: false),
-            noMatch: TodoList.noMatch, failure: model.failure,
-            paging: model.paging, place: model.place
+            phase: model.phase, empty: TodoList.empty(meeting: false), noMatch: TodoList.noMatch,
+            failure: model.failure, paging: model.paging, place: model.place
         ) {
             TodoList(model: model)
         }
@@ -25,7 +24,9 @@ public struct TodosView: View {
     /// The tab's chrome: the count, Show and search.
     var surface: PageSurface {
         PageSurface(
-            subtitle: TodosCopy.count(open: model.openCount, done: model.doneCount), actions: [.filters([show])],
+            subtitle: model.show == .all
+                ? TodosCopy.count(open: model.openCount, done: model.doneCount) : TodosCopy.count(model.total),
+            filters: [show],
             search: .field(prompt: TodosCopy.search))
     }
 
@@ -33,7 +34,7 @@ public struct TodosView: View {
         SurfaceFilter(
             "show", title: TodosCopy.show,
             options: TodoShow.allCases.map { .init($0.surfaceID, title: TodosCopy.show($0)) },
-            selected: model.show.surfaceID)
+            selected: model.show.surfaceID, standard: TodoShow.all.surfaceID)
     }
 
     func perform(_ event: SurfaceEvent) {

@@ -11,7 +11,6 @@ enum KnowledgeCopy {
     static let search = String(localized: "Search Knowledge")
     static let add = String(localized: "Add files")
     static let addFailed = String(localized: "Couldn’t add that file.")
-    static let open = String(localized: "Open")
     static let openWithApp = String(localized: "Open with its app")
 
     static let deleteQuestion = String(localized: "Delete this file?")
@@ -20,23 +19,13 @@ enum KnowledgeCopy {
     static let missing = String(localized: "This file isn’t in Knowledge any more.")
     static let notSaved = String(localized: "Your changes aren’t saved yet. They’ll be saved again as you write.")
     static let placeholder = String(localized: "Write")
-    static let ready = String(localized: "Ready")
     static let notSearched = String(localized: "Not searched")
     static func indexingPictures(_ file: KnowledgeFile) -> String {
-        String(localized: "Indexing pictures \(file.picturesDone) of \(file.picturesTotal)")
+        String(localized: "Pictures \(file.picturesDone) of \(file.picturesTotal)")
     }
 
     static let scopeLabel = String(localized: "Show")
     static let loadFailed = String(localized: "Couldn’t load Knowledge.")
-
-    /// The list's columns.
-    static let nameColumn = String(localized: "Name")
-    static let kindColumn = String(localized: "Kind")
-    static let pagesColumn = String(localized: "Pages")
-    static let addedColumn = String(localized: "Added")
-    static let stateColumn = String(localized: "Index Status")
-    /// A fact the file doesn't have (a spreadsheet's pages).
-    static let none = "—"
 
     static func count(_ count: Int, more: Bool) -> String {
         more ? String(localized: "\(count)+ files") : String(localized: "\(count) files")
@@ -47,11 +36,10 @@ enum KnowledgeCopy {
         file.isNote ? String(localized: "Note") : kind(of: file.mediaType)
     }
 
-    static func pages(_ file: KnowledgeFile) -> String { file.pages.map { "\($0)" } ?? none }
-
-    /// When a file was added ("28 Nov, 14:02").
-    static func added(_ file: KnowledgeFile) -> String {
-        file.addedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+    /// "PDF document · 24 pages".
+    static func facts(_ file: KnowledgeFile) -> String {
+        [kind(file), file.pages.map(SharedCopy.pageCount)].compactMap(\.self).joined(
+            separator: MenuOption.factSeparator)
     }
 
     /// A media type as the Mac names it ("PDF document"); "File" when it doesn't know it.

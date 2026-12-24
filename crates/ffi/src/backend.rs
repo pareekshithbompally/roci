@@ -710,7 +710,7 @@ impl Backend {
 
     // ── Routines ──
 
-    /// One page of the routines `show` picks, the one that ran last first, after the id `after`.
+    /// One page of the routines `show` picks by section, in each the one that ran last first, after the id `after`.
     pub async fn list_routines(
         &self,
         show: RoutinesShow,

@@ -168,7 +168,7 @@ public protocol BackendClient: AnyObject, Sendable {
 
     // MARK: Routines
 
-    /// One page of the routines `show` picks, the one that ran last first, `limit` after the id `after`.
+    /// One page of the routines `show` picks by section, in each the one that ran last first, `limit` after the id `after`.
     func listRoutines(show: RoutinesShow, after: String?, limit: Int) async throws -> RoutinePage
     /// `listRoutines`, only those that hold every word of `query`.
     func searchRoutines(query: String, show: RoutinesShow, after: String?, limit: Int) async throws -> RoutinePage

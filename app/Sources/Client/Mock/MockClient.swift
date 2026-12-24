@@ -995,12 +995,14 @@ public final class MockClient: BackendClient {
             let late = mine.filter { $0.section == .overdue }
             let results = state.routineRuns.filter { $0.chatId != nil && (!$0.seen || $0.waiting > 0) }
             return Overview(
-                results: results, late: late, dueToday: mine.filter { $0.section == .today }, failed: failed,
+                toApprove: results.filter { $0.waiting > 0 }, newResults: results.filter { $0.waiting == 0 },
+                late: late,
+                dueToday: mine.filter { $0.section == .today }, failed: failed,
                 waiting: theirs.keys.sorted().map { WaitingOn(owner: $0, todos: theirs[$0] ?? []) },
                 discussed: Array(state.entities.values.map(\.entity).sorted { $0.meetings > $1.meetings }.prefix(6)),
                 needsYou: late.count + failed.count + results.count { $0.waiting > 0 },
                 calendar: week.enabled ? .shown : .off,
-                next: next.map { NextUp(meeting: $0, briefs: briefs) },
+                next: next.map { NextUp(meeting: $0, isToday: $0.event.startMs < tomorrow, briefs: briefs) },
                 laterToday: meetings.filter { $0.event.startMs < tomorrow },
                 thisWeek: meetings.filter { $0.event.startMs >= tomorrow })
         }

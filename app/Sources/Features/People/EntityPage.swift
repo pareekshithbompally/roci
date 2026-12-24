@@ -109,20 +109,22 @@ struct EntityPage: View {
     }
 
     @ViewBuilder private func sections(_ detail: EntityDetail) -> some View {
-        section(PeopleCopy.openTodos, "checklist", detail.openTodoCount, shown: detail.openTodos.count) {
+        section(PeopleCopy.openTodos, detail.openTodoCount, shown: detail.openTodos.count) {
             ForEach(detail.openTodos) { todo in
-                TodoItemRow(item: todo, model: model.todos, columns: TodoList.sectionColumns, offersOwner: false)
+                TodoItemRow(item: todo, model: model.todos, offersOwner: false)
             }
         }
-        section(PeopleCopy.remembered, SessionSymbol.memory, detail.factCount, shown: detail.facts.count) {
+        section(PeopleCopy.remembered, detail.factCount, shown: detail.facts.count) {
             ForEach(detail.facts, id: \.self) { fact in
-                Text(fact).font(Typography.body).textSelection(.enabled).padding(.horizontal, Spacing.snug)
+                Text(fact).font(Typography.body).textSelection(.enabled)
             }
         }
-        section(PeopleCopy.meetings, SessionSymbol.meeting, detail.meetings.count, shown: detail.meetings.count) {
+        section(PeopleCopy.meetings, detail.meetings.count, shown: detail.meetings.count) {
             let shown = showsAllMeetings ? detail.meetings.count : EntityViewModel.meetingPreview
             ForEach(detail.meetings.prefix(shown)) { meeting in
-                DestinationLink(meeting.title, to: .meeting(id: meeting.id)) { Text(PeopleCopy.day(meeting.createdAt)) }
+                DestinationLink(
+                    meeting.title, systemImage: SessionSymbol.meeting, when: SharedCopy.day(meeting.createdAt),
+                    to: .meeting(id: meeting.id))
             }
             if detail.meetings.count > shown {
                 Button(PeopleCopy.showAll) { showsAllMeetings = true }
@@ -130,29 +132,25 @@ struct EntityPage: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        section(
-            PeopleCopy.connections, "point.3.connected.trianglepath.dotted", detail.relationCount,
-            shown: detail.relations.count
-        ) {
+        section(PeopleCopy.connections, detail.relationCount, shown: detail.relations.count) {
             ForEach(detail.relations, id: \.self) { relation in
-                DestinationLink(PeopleCopy.connection(relation, of: detail.entity), to: .entity(id: relation.otherId)) {
-                    Text(relation.meeting.title).lineLimit(1)
-                }
+                DestinationLink(
+                    PeopleCopy.connection(relation, of: detail.entity), context: relation.meeting.title,
+                    systemImage: PeopleCopy.symbol, to: .entity(id: relation.otherId))
             }
         }
     }
 
     /// One section, saying so when only the newest of its `count` are `shown`; nothing when it has none.
     @ViewBuilder private func section(
-        _ title: String, _ systemImage: String, _ count: Int, shown: Int, @ViewBuilder rows: () -> some View
+        _ title: String, _ count: Int, shown: Int, @ViewBuilder rows: () -> some View
     ) -> some View {
         if count > 0 {
-            PageSection(title, systemImage: systemImage, count: count, rows: rows) {
+            PageSection(title, count: count, rows: rows) {
                 if shown < count {
                     Text(PeopleCopy.newest(shown))
                         .font(Typography.callout)
                         .foregroundStyle(Palette.secondaryText)
-                        .padding(.horizontal, Spacing.snug)
                 }
             }
         }

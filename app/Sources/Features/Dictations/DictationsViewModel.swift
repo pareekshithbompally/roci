@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// Dictations: every dictation kept, newest first under its day and paged as it scrolls.
+/// Dictations: every dictation kept, newest first under its date and paged as it scrolls.
 @Observable @MainActor
 public final class DictationsViewModel {
     /// Where its list was left.
@@ -19,7 +19,7 @@ public final class DictationsViewModel {
         public let dictation: Dictation?
     }
 
-    /// A day's rows, newest first.
+    /// A date's rows, newest first.
     public typealias Day = DayGroup<Entry>
     typealias Rows = PagedList<Entry, String, Void>
 
@@ -120,10 +120,9 @@ public final class DictationsViewModel {
         }
     }
 
-    public func select(_ id: String) { selection.select(id) }
     public func toggleDetails(_ id: String) { selection.toggleDetails(id) }
     public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
-    public func closeDetails() { selection.closeDetails() }
+    public func closeDetails(_ id: String) { selection.closeDetails(id) }
 
     /// Shows `id`'s details, from outside the screen (a notice's link, ⌘K), clearing a search that would hide it.
     public func reveal(_ id: String) {

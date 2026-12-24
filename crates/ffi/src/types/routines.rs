@@ -198,6 +198,25 @@ impl From<roci_api::RoutineStatus> for RoutineStatus {
     }
 }
 
+/// Where a routine sits in the list, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RoutineSection {
+    NeedsYou,
+    On,
+    Off,
+}
+
+impl From<roci_api::RoutineSection> for RoutineSection {
+    fn from(section: roci_api::RoutineSection) -> Self {
+        use roci_api::RoutineSection as Api;
+        match section {
+            Api::NeedsYou => Self::NeedsYou,
+            Api::On => Self::On,
+            Api::Off => Self::Off,
+        }
+    }
+}
+
 /// Something a routine needs that isn't there.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum RoutineMissing {
@@ -261,6 +280,7 @@ pub struct RoutineRow {
     /// When its schedule next comes due (Unix ms), on or off.
     pub next_run_at: Option<i64>,
     pub status: RoutineStatus,
+    pub section: RoutineSection,
     pub missing: Vec<RoutineMissing>,
     pub last_run: Option<RoutineRun>,
 }
@@ -281,6 +301,7 @@ impl From<roci_api::RoutineRow> for RoutineRow {
             enabled: routine.enabled,
             next_run_at: routine.next_run_at,
             status: row.status.into(),
+            section: row.section.into(),
             missing: convert_all(row.missing),
             last_run: row.last_run.map(Into::into),
         }

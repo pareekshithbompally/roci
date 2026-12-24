@@ -27,7 +27,7 @@ public final class KnowledgeViewModel {
     private var searched = ""
     private let typing = TypingPause()
     /// The row the keys act on.
-    public private(set) var selectedId: String?
+    public private(set) var selection = ListSelection()
     /// The last failed action, over the list.
     public var failure: String?
     /// Asked before it's deleted.
@@ -253,17 +253,14 @@ public final class KnowledgeViewModel {
         return true
     }
 
-    public func select(_ id: String) { selectedId = id }
+    public func select(_ id: String) { selection.select(id) }
 
-    /// Selects the next (`step` 1) or previous (-1) row shown, or the first when none is.
+    /// ↑↓ over the rows shown.
     public func move(_ step: Int) {
-        let ids = days.flatMap(\.items).map(\.id)
-        guard !ids.isEmpty else { return }
-        let next = selectedId.flatMap { ids.firstIndex(of: $0) }.map { ids[min(max($0 + step, 0), ids.count - 1)] }
-        selectedId = next ?? ids.first
+        selection.move(step, in: days.flatMap(\.items).map(\.id))
     }
 
-    public var selected: KnowledgeFile? { selectedId.flatMap(item(id:)) }
+    public var selected: KnowledgeFile? { selection.selectedId.flatMap(item(id:)) }
 
     /// Deletes `item` at once; a failure brings the list back, with a note.
     public func delete(_ item: KnowledgeFile) async {
@@ -271,7 +268,7 @@ public final class KnowledgeViewModel {
         listed.remove { $0.id == item.id }
         found.remove { $0.id == item.id }
         opened[item.path] = nil
-        if selectedId == item.id { selectedId = nil }
+        selection.forget(item.id)
         do {
             try await client.deleteAsset(id: item.id)
         } catch {

@@ -19,7 +19,7 @@ public struct ContentCard<Content: View>: View {
 
 #Preview("Content card", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewShort)) {
     VStack(alignment: .leading, spacing: Spacing.small) {
-        SectionHeading("Decisions", systemImage: "checkmark.seal", count: 1)
+        SectionHeading("Decisions", count: 1)
         ContentCard { Text("Go for a 15 December start.").font(Typography.prose) }
     }
     .padding(Layout.sectionGap)

@@ -21,11 +21,9 @@ enum TodosCopy {
     static let editTodo = String(localized: "Edit To-do")
     static let add = String(localized: "Add")
     static let save = String(localized: "Save")
-    static let close = String(localized: "Close")
     static let done = String(localized: "Done")
     static let markDone = String(localized: "Mark as Done")
     static let markNotDone = String(localized: "Mark as Not Done")
-    static let edit = String(localized: "Edit")
     static let editEllipsis = String(localized: "Edit…")
     static let deleteQuestion = String(localized: "Delete this to-do?")
     static let deleteMessage = String(localized: "It’s deleted from this Mac, and from Reminders when it syncs there.")
@@ -59,12 +57,10 @@ enum TodosCopy {
         }
     }
 
-    /// The list's columns.
-    static let todoColumn = String(localized: "To-do")
-    static let dueColumn = String(localized: "Due")
-    static let meetingColumn = String(localized: "Meeting")
-    static let ownerColumn = String(localized: "Owner")
-    static let reminderColumn = String(localized: "Reminder")
+    /// What a to-do's facts are called.
+    static let dueLabel = String(localized: "Due")
+    static let ownerLabel = String(localized: "Owner")
+    static let reminderLabel = String(localized: "Reminder")
 
     static func section(_ section: TodoSection) -> String {
         switch section {
@@ -81,6 +77,11 @@ enum TodosCopy {
         String(localized: "\(open) open · \(done) done")
     }
 
+    /// The count under a filter: "3 to-dos".
+    static func count(_ total: Int) -> String {
+        total == 1 ? String(localized: "1 to-do") : String(localized: "\(total) to-dos")
+    }
+
     /// When a to-do is due: "Today", "Tomorrow, 4:00 PM", "Mon, 7 Dec"; old text as it is; empty with no date.
     static func due(_ item: TodoItem) -> String {
         guard let due = item.due, let day = due.date else { return item.dueText ?? "" }
@@ -91,7 +92,7 @@ enum TodosCopy {
             : calendar.isDateInTomorrow(day)
                 ? String(localized: "Tomorrow")
                 : calendar.isDateInYesterday(day)
-                    ? String(localized: "Yesterday") : day.formatted(.dateTime.weekday(.abbreviated).day().month())
+                    ? String(localized: "Yesterday") : CalendarCopy.day(day)
         guard due.time != nil else { return name }
         return "\(name), \(day.formatted(date: .omitted, time: .shortened))"
     }
@@ -99,8 +100,8 @@ enum TodosCopy {
     /// A to-do's details: due, reminder, then the owner and the meeting it came from, each when it has one.
     static func facts(_ item: TodoItem, showsOwner: Bool) -> [Fact] {
         let entries: [(String, String?)] = [
-            (dueColumn, due(item)), (reminderColumn, reminder(item)), (ownerColumn, item.owner),
-            (meetingColumn, showsOwner ? nil : item.meetingTitle),
+            (dueLabel, due(item)), (reminderLabel, reminder(item)), (ownerLabel, item.owner),
+            (meeting, showsOwner ? nil : item.meetingTitle),
         ]
         return entries.compactMap { label, value in
             guard let value, !value.isEmpty else { return nil }

@@ -6,6 +6,8 @@ public struct PageSurface: Equatable {
     public var subtitle: String?
     /// The page's views, as the segmented control in the toolbar's centre.
     public var tabs: SurfaceTabs?
+    /// What narrows the page's list: one menu leading its actions, filled and named in the subtitle while one is on.
+    public var filters: [SurfaceFilter]
     /// The page's own actions: one toolbar group, one glass capsule.
     public var actions: [SurfaceAction]
     public var search: SurfaceSearch?
@@ -14,16 +16,25 @@ public struct PageSurface: Equatable {
     public var pane: Set<SurfacePane>
 
     public init(
-        subtitle: String? = nil, tabs: SurfaceTabs? = nil, actions: [SurfaceAction] = [], search: SurfaceSearch? = nil,
-        dock: SurfaceDock? = nil, pane: Set<SurfacePane> = []
+        subtitle: String? = nil, tabs: SurfaceTabs? = nil, filters: [SurfaceFilter] = [], actions: [SurfaceAction] = [],
+        search: SurfaceSearch? = nil, dock: SurfaceDock? = nil, pane: Set<SurfacePane> = []
     ) {
         self.subtitle = subtitle
         self.tabs = tabs
+        self.filters = filters
         self.actions = actions
         self.search = search
         self.dock = dock
         self.pane = pane
     }
+
+    /// The subtitle as drawn, led by the filters that are on: "Notes · 12 files".
+    var narrowedSubtitle: String {
+        (filters.compactMap(\.narrowedTo) + [subtitle].compactMap(\.self)).joined(separator: MenuOption.factSeparator)
+    }
+
+    /// The toolbar's actions, the filter menu first.
+    var toolbarActions: [SurfaceAction] { (filters.isEmpty ? [] : [.filters(filters)]) + actions }
 }
 
 /// What the person did on a surface, for its screen's one handler.
@@ -167,12 +178,21 @@ public struct SurfaceFilter: Equatable {
     public let title: String
     public let options: [Option]
     public let selected: Option.ID
+    /// The choice that narrows nothing; nil for a way of viewing (a list or a graph), which never does.
+    public let standard: Option.ID?
 
-    public init(_ id: String, title: String, options: [Option], selected: Option.ID) {
+    public init(_ id: String, title: String, options: [Option], selected: Option.ID, standard: Option.ID? = nil) {
         self.id = id
         self.title = title
         self.options = options
         self.selected = selected
+        self.standard = standard
+    }
+
+    /// The choice's title while it narrows the list; nil on the standard one.
+    var narrowedTo: String? {
+        guard let standard, selected != standard else { return nil }
+        return options.first { $0.id == selected }?.title
     }
 
     /// The option an action picked in this filter, when it is one of its.
@@ -185,11 +205,12 @@ public struct SurfaceFilter: Equatable {
 extension SurfaceFilter.Option: Identifiable {}
 
 extension SurfaceAction {
-    /// A list's filter menu, as Mail and Finder show theirs.
-    @MainActor public static func filters(_ filters: [SurfaceFilter]) -> SurfaceAction {
+    /// A list's filter menu, as Mail and Finder show theirs: its symbol filled while one is on.
+    static func filters(_ filters: [SurfaceFilter]) -> SurfaceAction {
         SurfaceAction(
             "filters", title: filters.map(\.title).joined(separator: MenuOption.factSeparator),
-            systemImage: "line.3.horizontal.decrease",
+            systemImage: filters.contains { $0.narrowedTo != nil }
+                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease",
             kind: .menu(
                 filters.map { filter in
                     SurfaceSection(

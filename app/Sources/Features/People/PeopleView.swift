@@ -18,7 +18,7 @@ public struct PeopleView: View {
     /// The tab's chrome: the counts, Show (View, then kinds) and search.
     var surface: PageSurface {
         PageSurface(
-            subtitle: model.count, actions: [.filters([display, show])], search: .field(prompt: PeopleCopy.search))
+            subtitle: model.count, filters: [display, show], search: .field(prompt: PeopleCopy.search))
     }
 
     private var display: SurfaceFilter {
@@ -32,7 +32,7 @@ public struct PeopleView: View {
         SurfaceFilter(
             "show", title: PeopleCopy.show,
             options: PeopleShow.allCases.map { .init($0.surfaceID, title: PeopleCopy.show($0)) },
-            selected: model.show.surfaceID)
+            selected: model.show.surfaceID, standard: PeopleShow.all.surfaceID)
     }
 
     func perform(_ event: SurfaceEvent) {
@@ -55,7 +55,7 @@ public struct PeopleView: View {
 
     private var list: some View {
         ListPage(
-            columns: Self.columns, phase: model.phase, empty: Self.emptyNote,
+            phase: model.phase, empty: Self.emptyNote,
             noMatch: ListNote(PeopleCopy.noMatch, systemImage: "magnifyingglass"), place: model.place
         ) {
             group(PeopleCopy.main, model.main)
@@ -64,31 +64,25 @@ public struct PeopleView: View {
         .listKeys(model.selection.selectedId, move: model.move, open: { openDestination(.entity(id: $0)) })
     }
 
-    private static let columns = ListColumns(
-        name: PeopleCopy.nameColumn, hasGlyph: true,
-        columns: [
-            .init(PeopleCopy.kindColumn, width: Layout.listColumnWide),
-            .init(PeopleCopy.meetingsColumn, width: Layout.listColumnRegular, alignment: .trailing),
-        ])
-
     @ViewBuilder private func group(_ title: String, _ entities: [FoundEntity]) -> some View {
         if !entities.isEmpty {
-            PageGroup(title) {
+            PageGroup(title, count: entities.count) {
                 ForEach(entities) { row($0.entity) }
             }
         }
     }
 
     private func row(_ entity: Entity) -> some View {
-        ColumnRow(entity.name, columns: Self.columns, isSelected: model.selection.selectedId == entity.id) {
-            Image(systemName: SessionSymbol.of(entity)).foregroundStyle(Palette.secondaryText)
-        } cells: {
-            Text(PeopleCopy.kind(entity.entityType))
-            Text(entity.meetings, format: .number)
-        }
+        ItemRow(
+            entity.name, systemImage: SessionSymbol.of(entity), context: PeopleCopy.kind(entity.entityType),
+            when: PeopleCopy.meetingCount(entity.meetings), isSelected: model.selection.selectedId == entity.id
+        )
         .onTapGesture {
             model.select(entity.id)
             openDestination(.entity(id: entity.id))
+        }
+        .contextMenu {
+            ItemAction(SharedCopy.open, systemImage: "arrow.up.forward") { openDestination(.entity(id: entity.id)) }
         }
         .accessibilityAddTraits(.isButton)
     }

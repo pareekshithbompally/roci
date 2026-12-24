@@ -32,12 +32,9 @@ enum PeopleCopy {
         }
     }
 
-    /// The list's groups and columns.
+    /// The list's groups.
     static let main = String(localized: "Main")
     static let others = String(localized: "Others")
-    static let nameColumn = String(localized: "Name")
-    static let kindColumn = String(localized: "Kind")
-    static let meetingsColumn = String(localized: "Meetings")
     static func count(main: Int, all: Int) -> String { String(localized: "\(main) main · \(all) in all") }
 
     static func mostDiscussed(_ limit: Int) -> String { String(localized: "The \(limit) most discussed") }
@@ -96,8 +93,6 @@ enum PeopleCopy {
         return relation.relation.prefix(1).localizedUppercase + relation.relation.dropFirst() + " " + relation.other
     }
 
-    static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
-
     /// Same Person As…
     static func same(_ entity: Entity) -> String {
         switch entity.entityType {
@@ -120,7 +115,7 @@ enum PeopleCopy {
     }
 
     /// Before a meeting.
-    static func lastMet(_ date: Date) -> String { String(localized: "Last met \(day(date))") }
+    static func lastMet(_ date: Date) -> String { String(localized: "Last met \(SharedCopy.day(date))") }
     /// A to-do of the user's own: "You · Yesterday".
     static func yours(_ due: String) -> String {
         let you = String(localized: "You")

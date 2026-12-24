@@ -15,24 +15,18 @@ import UI
         Dictation(id: id, text: "Words \(id)", createdAt: date)
     }
 
-    // T1: dictations sit under Today, Yesterday, then their dates, newest first.
-    @Test func dictationsGroupByDayNewestFirst() {
+    // T1: a date falls in the wrong group at an edge: a day, a week, a month or a year back.
+    @Test func datesGroupByHowLongAgo() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
-        let now = Date(timeIntervalSince1970: 1_796_688_000)  // 8 Dec 2026, 00:00 UTC
-        let hour: TimeInterval = 3_600
-        let items = [
-            dictation("a", now.addingTimeInterval(-30 * hour)),
-            dictation("b", now.addingTimeInterval(hour)),
-            dictation("c", now.addingTimeInterval(-hour)),
-            dictation("d", now.addingTimeInterval(2 * hour)),
-        ]
-        let days = DayGroup.group(items, by: \.createdAt, now: now.addingTimeInterval(3 * hour), calendar: calendar)
-        #expect(days.map(\.title).prefix(2) == ["Today", "Yesterday"])
-        #expect(days.count == 3)
-        #expect(days[0].items.map(\.id) == ["d", "b"])
-        #expect(days[1].items.map(\.id) == ["c"])
-        #expect(days[2].items.map(\.id) == ["a"])
+        let now = Date(timeIntervalSince1970: 1_796_698_800)  // 8 Dec 2026, 03:00 UTC
+        let items = try [31, 8, 1, 0, 7, 30, 400, 2].map { days in
+            dictation("\(days)", try #require(calendar.date(byAdding: .day, value: -days, to: now)))
+        }
+        let groups = DayGroup.group(items, by: \.createdAt, now: now, calendar: calendar)
+        #expect(groups.map { $0.items.map(\.id) } == [["0"], ["1"], ["2", "7"], ["8", "30"], ["31"], ["400"]])
+        #expect(groups.prefix(4).map(\.title) == ["Today", "Yesterday", "Previous 7 Days", "Previous 30 Days"])
+        #expect(groups[5].title.contains("2025"))
     }
 
     // T2: a delete that fails puts the dictation back and says so.

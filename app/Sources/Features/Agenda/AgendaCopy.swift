@@ -35,8 +35,6 @@ enum AgendaCopy {
         localized: "Routine results, late to-dos, your next meeting and what others owe you appear here.")
     static let newResults = String(localized: "New Results")
     static let needsYou = String(localized: "Needs You")
-    static let nextUp = String(localized: "Next Up")
-    static let laterToday = String(localized: "Later Today")
     static let waitingOn = String(localized: "Waiting On")
     static let thisWeek = String(localized: "This Week")
     static let discussed = String(localized: "Most Discussed")
@@ -52,7 +50,7 @@ enum AgendaCopy {
 
     /// "Mon 21 Dec · 3 need you".
     static func subtitle(_ day: Date, needsYou: Int) -> String {
-        let date = day.formatted(.dateTime.weekday(.abbreviated).day().month())
+        let date = CalendarCopy.day(day)
         return needsYou > 0 ? date + MenuOption.factSeparator + needCount(needsYou) : date
     }
 

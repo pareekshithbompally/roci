@@ -51,11 +51,6 @@ public final class OverviewViewModel {
         isOpening = false
     }
 
-    /// The week's meetings under their days, soonest first.
-    var thisWeek: [DayGroup<UpcomingEvent>] {
-        DayGroup.group(overview?.thisWeek ?? [], by: { $0.event.start }, soonestFirst: true)
-    }
-
     /// Why the meetings aren't here, when they aren't (the Calendar tab says what to do).
     var calendarNote: String? {
         switch overview?.calendar {
@@ -68,7 +63,8 @@ public final class OverviewViewModel {
     /// Nothing to show at all.
     var isClear: Bool {
         guard let overview, calendarNote == nil else { return false }
-        return overview.needsYou == 0 && overview.results.isEmpty && overview.next == nil && overview.dueToday.isEmpty
+        return overview.needsYou == 0 && overview.newResults.isEmpty && overview.next == nil
+            && overview.dueToday.isEmpty
             && overview.laterToday.isEmpty && overview.thisWeek.isEmpty && overview.waiting.isEmpty
             && overview.discussed.isEmpty
     }

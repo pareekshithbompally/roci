@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The shape placeholder rows take: a `Row`, a `ColumnRow` in a list screen's columns, or a turn.
+/// The shape placeholder rows take: a `Row` (the sidebar), a page's `ItemRow`, or a turn.
 public enum PlaceholderShape {
     case row
-    case columns(ListColumns)
+    case item
     /// A short name bar over two text lines, a turn's gap apart.
     case turn
 }
@@ -25,12 +25,9 @@ public struct PlaceholderRows: View {
                 switch shape {
                 case .row:
                     Row(Self.sample, systemImage: Self.sampleSymbol)
-                case .columns(let columns):
-                    ColumnRow(Self.sample, columns: columns) {
-                        Image(systemName: Self.sampleSymbol)
-                    } cells: {
-                        ForEach(columns.columns.indices, id: \.self) { _ in Text(Self.sample) }
-                    }
+                case .item:
+                    ItemRow(
+                        Self.sample, systemImage: Self.sampleSymbol, context: Self.sample, when: Self.sampleName)
                 case .turn:
                     VStack(alignment: .leading, spacing: Spacing.xSmall) {
                         Text(Self.sampleName).font(Typography.label)
@@ -49,8 +46,11 @@ public struct PlaceholderRows: View {
 
     /// Rows sit flush; turns sit a turn's gap apart, as the conversation and transcript do.
     private var spacing: CGFloat {
-        if case .turn = shape { return Layout.turnGap }
-        return .zero
+        switch shape {
+        case .row: .zero
+        case .item: Spacing.hairline
+        case .turn: Layout.turnGap
+        }
     }
 
     /// The text and symbol the bars take their shape from; never shown.

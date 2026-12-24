@@ -31,12 +31,20 @@ pub enum RoutineStatus {
     Off,
 }
 
+/// Where a routine sits in the list, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RoutineSection {
+    /// Can't run, needs approval or failed.
+    NeedsYou,
+    On,
+    Off,
+}
+
 /// The list's Show filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoutinesShow {
     #[default]
     All,
-    /// Can't run, needs approval or failed.
     NeedsYou,
     On,
     Off,
@@ -47,6 +55,7 @@ pub enum RoutinesShow {
 pub struct RoutineRow {
     pub routine: Routine,
     pub status: RoutineStatus,
+    pub section: RoutineSection,
     pub missing: Vec<Missing>,
     pub last_run: Option<Run>,
 }
@@ -88,13 +97,18 @@ fn find_status(routine: &Routine, missing: &[Missing], runs: &RunsSummary, is_pa
     found.map_or(RoutineStatus::Off, |(_, status)| status)
 }
 
+fn find_section(status: RoutineStatus, is_on: bool) -> RoutineSection {
+    match status {
+        RoutineStatus::CantRun | RoutineStatus::NeedsApproval | RoutineStatus::Failed => RoutineSection::NeedsYou,
+        _ if is_on => RoutineSection::On,
+        _ => RoutineSection::Off,
+    }
+}
+
 fn is_shown(row: &RoutineRow, show: RoutinesShow) -> bool {
     match show {
         RoutinesShow::All => true,
-        RoutinesShow::NeedsYou => matches!(
-            row.status,
-            RoutineStatus::CantRun | RoutineStatus::NeedsApproval | RoutineStatus::Failed
-        ),
+        RoutinesShow::NeedsYou => row.section == RoutineSection::NeedsYou,
         RoutinesShow::On => row.routine.enabled,
         RoutinesShow::Off => !row.routine.enabled,
     }
@@ -122,7 +136,7 @@ fn take_page(rows: Vec<RoutineRow>, after: Option<&str>, limit: u32) -> RoutineP
 }
 
 impl Backend {
-    /// The routines `show` picks, the one that ran last first, `limit` at a time after the id `after`.
+    /// The routines `show` picks by section, in each the one that ran last first, `limit` at a time after the id `after`.
     pub async fn list_routines(&self, show: RoutinesShow, after: Option<String>, limit: u32) -> ApiResult<RoutinePage> {
         self.search_routines(String::new(), show, after, limit).await
     }
@@ -137,6 +151,7 @@ impl Backend {
     ) -> ApiResult<RoutinePage> {
         let mut rows = self.read_routine_rows().await?;
         rows.retain(|row| is_shown(row, show) && matches_words(&row.routine, &query));
+        rows.sort_by_key(|row| row.section);
         Ok(take_page(rows, after.as_deref(), limit))
     }
 
@@ -186,8 +201,10 @@ impl Backend {
         let rows = routines.into_iter().map(|routine| {
             let missing = tools.list_missing(&routine);
             let summary = summaries.remove(&routine.id).unwrap_or_default();
+            let status = find_status(&routine, &missing, &summary, is_paused);
             RoutineRow {
-                status: find_status(&routine, &missing, &summary, is_paused),
+                status,
+                section: find_section(status, routine.enabled),
                 missing,
                 last_run: summary.last,
                 routine,
@@ -406,5 +423,61 @@ impl Backend {
             Ok(None) => {}
             Err(error) => tracing::warn!("routines: a message's run not read: {error}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // R2: a routine that needs the user is filed under On or Off, where it is missed.
+    #[test]
+    fn what_needs_the_user_comes_before_on_and_off() {
+        use RoutineStatus::*;
+        for status in [CantRun, NeedsApproval, Failed] {
+            assert_eq!(find_section(status, true), RoutineSection::NeedsYou);
+            assert_eq!(find_section(status, false), RoutineSection::NeedsYou);
+        }
+        for (status, is_on, section) in [
+            (Running, true, RoutineSection::On),
+            (Running, false, RoutineSection::Off),
+            (Paused, true, RoutineSection::On),
+            (On, true, RoutineSection::On),
+            (Off, false, RoutineSection::Off),
+        ] {
+            assert_eq!(find_section(status, is_on), section);
+        }
+    }
+
+    // R1: a routine is skipped or shown twice, or a section comes back, as the list is read a page at a time.
+    #[tokio::test]
+    async fn pages_keep_the_sections_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let all = backend
+            .list_routines(RoutinesShow::All, None, u32::MAX)
+            .await
+            .unwrap()
+            .rows;
+        assert!(all.len() > 1);
+        let last = &all[all.len() - 1].routine;
+        backend
+            .set_routine_enabled(last.id.to_string(), !last.enabled)
+            .await
+            .unwrap();
+
+        let (mut read, mut after) = (Vec::new(), None);
+        loop {
+            let page = backend.list_routines(RoutinesShow::All, after, 1).await.unwrap();
+            read.extend(page.rows);
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        let ids: std::collections::HashSet<_> = read.iter().map(|row| row.routine.id.to_string()).collect();
+        assert_eq!((ids.len(), read.len()), (all.len(), all.len()));
+        assert!(read.is_sorted_by_key(|row| row.section));
+        assert_ne!(read[0].section, read[read.len() - 1].section);
     }
 }

@@ -2,10 +2,8 @@ import SwiftUI
 
 /// How wide a page's content runs.
 public enum PageWidth: Sendable {
-    /// Text: lists, documents, an item page.
+    /// Item pages: a meeting, a person, a routine, a document.
     case reading
-    /// Grids: images, files.
+    /// The sidebar's screens: lists, grids, the Overview.
     case wide
-    /// A list page (`ListPage`): the whole width, under its header.
-    case full
 }

@@ -3,7 +3,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Knowledge's files under their days; ↑↓ move, Return opens, ⌘C copies, Delete asks first.
+/// Knowledge's files under their dates; ↑↓ move, Return opens, ⌘C copies, Delete asks first.
 public struct KnowledgeView: View {
     @Bindable var model: KnowledgeViewModel
     @Environment(\.openDestination) private var openDestination
@@ -38,7 +38,7 @@ public struct KnowledgeView: View {
     /// The page's chrome: the count, Show, search and Add in the dock.
     private var surface: PageSurface {
         PageSurface(
-            subtitle: KnowledgeCopy.count(model.count, more: model.countIsPartial), actions: [.filters([show])],
+            subtitle: KnowledgeCopy.count(model.count, more: model.countIsPartial), filters: [show],
             search: .field(prompt: KnowledgeCopy.search),
             dock: SurfaceDock(actions: [
                 SurfaceAction(Action.add.rawValue, title: KnowledgeCopy.add, systemImage: "plus")
@@ -49,7 +49,7 @@ public struct KnowledgeView: View {
         SurfaceFilter(
             "show", title: KnowledgeCopy.scopeLabel,
             options: KnowledgeShow.allCases.map { .init($0.surfaceID, title: KnowledgeCopy.show($0)) },
-            selected: model.show.surfaceID)
+            selected: model.show.surfaceID, standard: KnowledgeShow.all.surfaceID)
     }
 
     /// The page's actions, by their ids in the surface.
@@ -68,7 +68,7 @@ public struct KnowledgeView: View {
 
     @ViewBuilder private var content: some View {
         ListPage(
-            columns: Self.columns, phase: model.phase,
+            phase: model.phase,
             empty: ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty),
             noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
             paging: model.paging, place: model.place
@@ -83,50 +83,39 @@ public struct KnowledgeView: View {
         .onCopyCommand { model.selected.map { [NSItemProvider(object: model.fileURL($0.path) as NSURL)] } ?? [] }
     }
 
-    /// Name, then kind, pages, added and state.
-    private static let columns = ListColumns(
-        name: KnowledgeCopy.nameColumn, hasGlyph: true,
-        columns: [
-            .init(KnowledgeCopy.kindColumn, width: Layout.listColumnWide),
-            .init(KnowledgeCopy.pagesColumn, width: Layout.listColumnNarrow, alignment: .trailing),
-            .init(KnowledgeCopy.addedColumn, width: Layout.listColumnWide),
-            .init(KnowledgeCopy.stateColumn, width: Layout.listColumnRegular),
-        ])
-
     private func row(_ item: KnowledgeFile) -> some View {
-        ColumnRow(
-            item.name, ranges: model.nameRanges(item), columns: Self.columns, isSelected: model.selectedId == item.id
+        ItemRow(
+            item.name, ranges: model.nameRanges(item), context: KnowledgeCopy.facts(item), fact: state(item),
+            when: SharedCopy.when(item.addedAt),
+            isSelected: model.selection.selectedId == item.id
         ) {
             FileTypeIcon(name: item.name)
-        } cells: {
-            Text(KnowledgeCopy.kind(item))
-            Text(KnowledgeCopy.pages(item))
-            Text(KnowledgeCopy.added(item))
-            // Every file says where it stands in the index, as the old app's state marks did.
-            switch item.state {
-            case .pending:
-                StatusBadge(
-                    item.picturesTotal > 0
-                        ? KnowledgeCopy.indexingPictures(item)
-                        : SharedCopy.indexing(model.indexing.fraction(of: item.id)),
-                    tone: .active, systemImage: "circle.dotted")
-            case .ready: StatusBadge(KnowledgeCopy.ready, tone: .success, systemImage: "checkmark")
-            case .failed:
-                StatusBadge(SharedCopy.unreadable, tone: .failure, systemImage: "exclamationmark.triangle")
-                    .help(item.error ?? "")
-            case nil: StatusBadge(KnowledgeCopy.notSearched, systemImage: "minus")
-            }
         }
+        .help(item.error ?? "")
         .onTapGesture {
             model.select(item.id)
             open(item)
         }
         .contextMenu {
-            ItemAction(KnowledgeCopy.open, systemImage: "arrow.up.forward") { open(item) }
+            ItemAction(SharedCopy.open, systemImage: "arrow.up.forward") { open(item) }
             ShowInFinderAction(url: model.fileURL(item.path))
             DeleteAction { model.deleting = item }
         }
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// Where it stands in the index, unless it is ready.
+    private func state(_ item: KnowledgeFile) -> RowFact? {
+        switch item.state {
+        case .pending:
+            let words =
+                item.picturesTotal > 0
+                ? KnowledgeCopy.indexingPictures(item) : SharedCopy.indexing(model.indexing.fraction(of: item.id))
+            return .state(words, tone: .active, systemImage: "circle.dotted")
+        case .ready: return nil
+        case .failed: return .state(SharedCopy.unreadable, tone: .failure, systemImage: "exclamationmark.triangle")
+        case nil: return .state(KnowledgeCopy.notSearched, tone: .neutral, systemImage: "minus")
+        }
     }
 
     private func open(_ item: KnowledgeFile) {

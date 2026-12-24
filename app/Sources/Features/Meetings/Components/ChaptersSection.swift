@@ -13,7 +13,7 @@ struct ChaptersSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            SectionHeading(MeetingCopy.chapters, systemImage: "list.bullet.indent", count: chapters.count)
+            SectionHeading(MeetingCopy.chapters, count: chapters.count)
             ForEach(Array(chapters.enumerated()), id: \.offset) { index, chapter in
                 let match = index < matches.count ? matches[index] : ChapterMatch()
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {

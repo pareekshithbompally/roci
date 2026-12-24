@@ -65,6 +65,13 @@ public enum RoutineStatus: Sendable, Hashable {
     case on, off
 }
 
+/// Where Rust puts a routine in the list, in this order.
+public enum RoutineSection: Sendable, Hashable, CaseIterable {
+    /// It can't run, needs approval or failed.
+    case needsYou
+    case on, off
+}
+
 /// Something a routine needs that isn't there.
 public enum RoutineMissing: Sendable, Hashable {
     /// Its skill is turned off.
@@ -99,6 +106,7 @@ public struct Routine: Sendable, Hashable, Identifiable {
     /// When its schedule next comes due, on or off.
     public var nextRunAt: Date?
     public var status: RoutineStatus
+    public var section: RoutineSection
     public var missing: [RoutineMissing]
     public var lastRun: RoutineRun?
 
@@ -106,7 +114,7 @@ public struct Routine: Sendable, Hashable, Identifiable {
         id: String, name: String, skillId: String, skillName: String, request: String? = nil,
         trigger: RoutineTrigger?, model: String? = nil, tools: [String: ToolGrant]? = [:],
         notify: RoutineNotify = .result, enabled: Bool = true, nextRunAt: Date? = nil, status: RoutineStatus = .on,
-        missing: [RoutineMissing] = [], lastRun: RoutineRun? = nil
+        section: RoutineSection = .on, missing: [RoutineMissing] = [], lastRun: RoutineRun? = nil
     ) {
         self.id = id
         self.name = name
@@ -120,6 +128,7 @@ public struct Routine: Sendable, Hashable, Identifiable {
         self.enabled = enabled
         self.nextRunAt = nextRunAt
         self.status = status
+        self.section = section
         self.missing = missing
         self.lastRun = lastRun
     }

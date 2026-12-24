@@ -122,7 +122,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `FlowLayout` | Chips in a line that wraps (a meeting's people and projects) |
 | `GraphCanvas` (`GraphLayout` places it) | Things and their links as a map in one Canvas (People): colours from `Palette.categories`, size by how central; a click lights what a point touches, a double-click opens it, drag moves, pinch zooms, a double-click on the ground shows it whole; names that would overlap wait for a zoom |
 | `WeekGrid`, `EventBlock` | The Calendar tab's days as Calendar.app draws them: week number, day headers (today's date in `today` red), an all-day strip when needed, hours with the now line, events in their calendar's colour side by side where they overlap; an event opens its `DetailsPopover` |
-| `DetailsPopover`, `detailsPopover(isPresented:)`, `InfoButton` | An item's details beside it, as Calendar and Reminders show them (approved 2026-12-10): title or full text, its own content (a player, a call row), facts as label–value rows (`FactRows`, a long value wraps), its actions in one line (`DetailsActions`: the first in words, the rest as symbols with tooltips, Delete last in red); the system popover's glass and motion, a sheet on iPhone. Opened by a row's ⓘ (fades in on hover or selection), Return or a double-click; it always pops out from the ⓘ, which a row is given as its `RowDetails`. Every list uses it; nothing expands inside a list |
+| `DetailsPopover`, `detailsPopover(isPresented:)`, `InfoButton` | An item's details beside it, as Calendar and Reminders show them (approved 2026-12-10): title or full text, its own content (a player, a call row), facts as label–value rows (`FactRows`, a long value wraps), its actions in one line (`DetailsActions`: the first in words, the rest as symbols with tooltips, Delete last in red); the system popover's glass and motion, a sheet on iPhone. Opened by a click on its row, the row's ⓘ (fades in on hover or selection) or Return; it always pops out from the ⓘ, which a row is given as its `RowDetails`. Every list uses it; nothing expands inside a list |
 | `ActionCard` (`ActionCardPlace`) | Something to approve or its outcome: icon, title, rows, then its choices. `.composer` while it waits: the composer's floating surface, right above it, "N more waiting" in its header. `.reply` once answered: the outcome in words, Undo and Open |
 | `ItemAction` | One of an item's actions, symbol and words: the same in its context menu, its ⋯ menu and its details popover. Every item action uses it |
 | `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: the Calendar tab's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
@@ -130,19 +130,22 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`). A page drilled into has its title in the toolbar beside Back. A drilled-into page with nothing to set passes `empty` (a `ListNote`), centred on the page. A row that opens a sheet ends in a button (**Edit…**, **View…**); a chevron means a page |
 | `SettingsTable`, `EditableList` | Every table in Settings, as System Settings draws one: its column headers, then only the rows it has (no stripes, no filler rows, nothing printed over them), scrolling past 10 on a page or 4 in a sheet. `EditableList` adds + and − under it; empty, it is the headers and + −, with an optional button at the end of that bar (Import…) and a right-click menu for its rows. − asks before it deletes a saved thing, and is off for a row that can't go. A list that can't be added to says why it is empty in a line under the headers. A page with one table doesn't repeat its title over it |
 | `SettingsTextRow`, `CommitField` | Words the user writes sit on the card itself, full width, growing as typed (`.plain`); keys and addresses keep a box (`.bordered`). Both save on Return, on leaving the field and on leaving the page |
-| `ListPage`, `GridPage`, `ColumnList`, `ListColumns`, `ColumnRow` | A list screen's body; its count, filters and search are its surface's (`pageSurface`); column titles over rows in `PageGroup`s; loading, failure, and empty or no match as `EmptyState` centred with no column titles |
+| `ListPage`, `TileGrid` | A list's or a grid's body (`placeholder: .tiles`), a screen's or an item page's tab (`width: .reading`): rows or a `TileGrid` in `PageGroup`s in the page's column; loading, failure, and empty or no match as `EmptyState` centred. Its count, filters and search are its surface's (`pageSurface`) |
+| `ItemRow` (`RowLayout`, `RowFact`, `RowSymbol`) | **The one row of every page**: a 20 glyph (a grey line symbol, a file icon, a tick or a play button), title, context, one fact, when. From 720 one line, 32 high: the title two thirds of the room it shares with its context (half on Routines), the fact 148, when 136 and trailing. Narrower, two lines, 44 high: when ends the first (the fact, if there is no when), the fact the second. The ⓘ stands right before when, so rows end on one edge. A part it lacks leaves its room to the one before; the rest stay in line. The fact is words, or a `StatusBadge` only for a state that needs seeing (running, waiting, wrong, off), never for On or Ready. Its glyph and its end sit on the page's edges; its ground reaches 10 past them. No column titles |
+| `SplitColumns` | Two columns of a wide page (the Overview): what matters now, five eighths, beside what can wait; under 840, or with one side empty, one under the other |
+| `PlayButton` | A recording's row glyph: play or pause, its progress running round it once loaded |
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
 | `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled copper), others `.secondary` (bordered); always regular size — `small` is for dense lists only |
 | `PermissionAction` | Where a macOS permission stands, one rule everywhere: not yet asked → **Allow** (macOS's own prompt; macOS lists an app in Privacy only once it asked); denied → **Open System Settings** at its pane; read again when the app comes forward. System audio asks through capture's process tap |
 | `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one action as `.action(.primary)` and optionally a second as `.action(.secondary)` (Keep and Stop) (so its ground shows on the tint); its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
-| `SectionHeading` | A content section's heading: an SF Symbol and the title in `section` type, secondary, with its count after it in tertiary; never coloured |
+| `SectionHeading` | The one heading, over a group of rows (`PageGroup`) or a section (`PageSection`): the title in `section` type, primary, then its count in `figure`, secondary. No symbol, no capitals, never coloured |
 | `pageColumn()` | Centres content in the page column (680, or a width given; `DestinationPage` uses it) with the page's gutter: every part of an item page, its bars' controls too. It hands what is inside the page's room (the page inside its gutter, up to the wide column, 1040); `pageOutset(wanting:)` lets a block draw that wide, centred on the column, the column keeping its width |
 | `CardFact` | A labelled value in a card: the label in a column (`Layout.cardLabel`), the value beside it, whole. A routine's page and the cards for a drafted routine and a held call |
 | `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
 | `ActionCard` | One thing the app did or asks to do in a chat, on a `ContentCard`: the app's own icon (24), its title, one line (how it went, then facts), Open on that line, rows under it, and at most two main choices, which go once one worked. To-dos, memories, notes and events all use it |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
 | `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
-| `pageSurface(_:query:perform:)`, `PageSurface`, `SidePane` | **Every screen's chrome, declared as data**: subtitle, tabs, its actions (one toolbar group), search (a list's field or a document's find bar), dock (audio, actions, Ask) and what the side pane can hold. The kit draws it alike on every screen; what the person does comes back as one `SurfaceEvent`; the shell owns `SidePane`. New chrome is a new field here, never a screen's own modifier |
+| `pageSurface(_:query:perform:)`, `PageSurface`, `SidePane` | **Every screen's chrome, declared as data**: subtitle, tabs (a menu where the page is too narrow for them), filters, its actions (one toolbar group), search (a list's field or a document's find bar), dock (audio, actions, Ask) and what the side pane can hold. The kit draws it alike on every screen; what the person does comes back as one `SurfaceEvent`; the shell owns `SidePane`. New chrome is a new field here, never a screen's own modifier |
 | `PageDock` (drawn by `pageSurface` from `SurfaceDock`) | A document page's bottom (a Knowledge file, a meeting): one Liquid Glass capsule, centred, at most the page column wide, in the page's bottom safe area so the content scrolls under it. Reading: the page's audio (`MeetingDock`), a divider, the page's own actions as icons (a meeting's ＋ New To-do on its To-dos tab, its one place), Ask. While the page's notes are written (`NotesEditor` focused, reported up as `WritingDocument`), the audio goes compact and the Format tools come in: Table, Headings ▾, Lists ▾, Text Color ▾, Text Style ▾ (`MarkdownCommand`'s groups), then Done; short of room, the one Aa menu (`MarkdownFormatMenu`). Its tools are in the text's colour. Ask is a chip (control sm, `layer2` ground, the mark and its name) that turns the accent with `onAccent` while its pane is open: the only accented control, inside the one capsule, never a bordered button. Pages that draw with AppKit (PDF, Quick Look) run under the dock too (`DocumentView`'s readers ignore the bottom safe area and inset their own scroll by the dock's height); only chat keeps its own layout. The capsule morphs on `Motion.standard`. Never two bars |
 | `sidePane(_:bar:perform:content:)`, `PaneBar` | The window's side pane from its right edge: one trailing `inspector` on the split view, full height; Esc closes. **Its top row is data** (`PaneBar`), drawn in the toolbar over it: a title as plain text, never in a glass button (the chat's, else "Ask · subject"), or, for a chat's artifacts, a switcher, the one case where the pane's title is a control (a system pop-up of what the pane can show; a long name ends in "…", the menu and a hover show it whole); then its tabs (`SurfaceTabs`, the segmented choice a page has) and its actions (`SurfaceAction`s, as a page's). What the person does comes back as a `SurfaceEvent` (`.switcher` for the title). No feature draws a toolbar. Its width is one rule (`PaneWidth`, ADR 0036): every pane opens at a third of the window, 320 to 480, and drags from 320 until the page beside it has just the room it needs; where it is left is kept on this Mac, Ask and forms as one, an artifact on its own. A form in it is a `PaneForm`: a grouped form that fades under the title, its failure and one button below; its menus are neutral (`formMenu`). Its content stays until it has slid shut. The page's toolbar ends with its toggle (`sidebar.right`, set apart by a fixed spacer), drawn by `pageSurface`. The sidebar's toolbar never holds it |
 | `SandboxedWebView` | The app's one web view (ADR 0035): one page given as text, in WebKit's own process, with no network, no stored data and no way into the app; it loads only the files it is handed, and a link opens in the default browser once the person agrees. A failed load or an ended process shows `FailureNote` with Reload. Only an artifact's page uses it |
@@ -177,7 +180,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
 | State | When | What shows | Motion |
 |---|---|---|---|
-| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; nothing more for `Motion.placeholderDelay` (300 ms; most local loads finish first). Then the screen's own shape as placeholders: list rows in the list's own columns (`PlaceholderRows`, whose shape is one value: `.row` for the sidebar and ⌘K, `.columns` for list screens, `.turn` — a short name bar over two text lines, a turn's gap apart — for chat and a transcript), a settings page's placeholder section and settings lists (`SettingsPlaceholderRows`, drawn by `SettingsPage`), grids (`PlaceholderTiles`); placeholders are inert and one element for VoiceOver; shown at least `Motion.placeholderMinimum` (400 ms). Never in transient UI; in chat while its slow first load or a page of older messages loads (two `.turn`s at the top), and under a transcript while its next turns load (three at the bottom). Timing owned by `LoadingGate` (docs/UI.md §6) | The kit's shimmer inline on the placeholders (still under Reduce Motion); one crossfade to the content |
+| 0: not loaded | First time the screen's data is needed this session | Frame and header at once; nothing more for `Motion.placeholderDelay` (300 ms; most local loads finish first). Then the screen's own shape as placeholders: rows in the list's own shape (`PlaceholderRows`, whose shape is one value: `.row` for the sidebar and ⌘K, `.item` for pages, `.turn` — a short name bar over two text lines, a turn's gap apart — for chat and a transcript), a settings page's placeholder section and settings lists (`SettingsPlaceholderRows`, drawn by `SettingsPage`), grids (`PlaceholderTiles`); placeholders are inert and one element for VoiceOver; shown at least `Motion.placeholderMinimum` (400 ms). Never in transient UI; in chat while its slow first load or a page of older messages loads (two `.turn`s at the top), and under a transcript while its next turns load (three at the bottom). Timing owned by `LoadingGate` (docs/UI.md §6) | The kit's shimmer inline on the placeholders (still under Reduce Motion); one crossfade to the content |
 | 1: first load ends | The view model's first load returns, or fails (then its failure note shows) | The content, built with its data | One fade in (standard); no control animates from a default to its value |
 | 2: reload | The screen shows again, a refresh or an event, same session | The content stays | None: values change in place |
 | User change | A switch, menu, add or remove | The control's own system animation | System's |
@@ -246,18 +249,18 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     meeting's is, and a link to a tab while on Agenda only switches it, never a page turn; the shell reads all four lists
     once from launch and events keep them current, so a tab never re-reads when shown. A page pushed on one (a
     person) has no tabs. The row opens the tab shown last.
-  - **Routines:** one `ListPage` (Name, When, Last Result, Last Run, Status), the one that ran last first; ＋ in the dock
-    opens the form in the side pane, ⋯ pauses them all. Last Result shares the name's room; Last Run, then Last Result, go
-    when the list is narrow (`ListColumns.Column` `width: nil`, `leaves`). A routine is a sections page. A result is the
-    chat view, with Stop while it runs and `RunNotice` over the composer when it failed.
+  - **Routines:** one `ListPage` (name · last result, or what stops it · schedule, or its state · last run) in Rust's sections (Needs You, On, Off), in each the one that
+    ran last first; ＋ in the dock opens the form in the side pane, ⋯ pauses them all. A routine is a sections page. A
+    result is the chat view, with Stop while it runs and `RunNotice` over the composer when it failed.
   - **Sections pages** (a person, the Overview, a meeting's Summary): `PageSection` per section (heading and count,
-    flush rows, then a link to all or a note), hidden when empty; rows that open a page are `DestinationLink`s.
-    Days ahead are grouped by `DayGroup` (soonest first). A screen that changes on its own (an offer opening, a
+    flush rows, then a link to all or a note), hidden when empty; the Overview's stand in two columns (`SplitColumns`); rows that open a page are `DestinationLink`s.
+    This Week's rows name their day. A screen that changes on its own (an offer opening, a
     meeting ending) reads again at Rust's `next_change_at` through one `NextDeadline`; the day turning is a calendar
     change event.
-  - **Column:** centred, capped at `Layout.pageColumn` (680, the chat's), `Layout.sectionGap` (24) around it.
-    Grids (Gallery, Knowledge) take `Layout.pageWideColumn` (1040). No screen sets its own width.
-  - **No third column.** The window is sidebar + one page. A list item opens in place (it expands in its row) or
+  - **Column:** centred, `Layout.sectionGap` (24) from the edges. The sidebar's screens take `Layout.pageWideColumn`
+    (1040), 16 below the toolbar; item pages take `Layout.pageColumn` (680, the chat's). The Calendar and the People
+    graph fill the page. No screen sets its own width.
+  - **No third column.** The window is sidebar + one page. A list item shows its details in its popover or
     drills in on the detail's navigation stack, as Settings does; never a list pane beside a detail pane.
   - **Title, search, actions:** the title is the toolbar's (`Page`). Search is the toolbar's own field
     (`.searchable`). Every action has one place only:
@@ -266,7 +269,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       it, its primary action (Add, Return) at its foot; a row's Edit opens the same form. A picker (Add files) opens
       directly. Ask (the mark) is the dock's chip; its chat opens in the side pane, New Chat over it.
     - A list page has no header line: its count is the window's subtitle and its filters are the toolbar's filter menu
-      (`SurfaceAction.filters`, the filter symbol, a titled section of choices per filter), before search.
+      (`PageSurface.filters`, the filter symbol, a titled section of choices per filter), before search. While one
+      narrows the list, the kit fills the symbol and leads the subtitle with the choice ("Notes · 12 files").
     - A page with nothing to create has no ＋ (Dictations).
 
     | It opens | Dock | How |
@@ -281,24 +285,24 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
     | Screen | Subtitle | Body | Filter menu | Floating button |
     |---|---|---|---|---|
-    | Overview | the day · N need you | sections: New Results (`RunRow`, hidden when none), Needs You, Next Up (one `ContentCard`: the event, its people's briefs, Record), Later Today, Waiting On, This Week, Most Discussed (chips); a to-do section shows 5, then All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
-    | To-dos | N open · N done | column rows in due sections | Show | ＋ New To-do (form) |
+    | Overview | the day · N need you | two columns, 5 to 3, one under the other below 840. Needs You (results to approve, late to-dos, failed meetings: the sidebar's count), Today (the next meeting's `ContentCard`: the event, Record, its people's briefs; then the rest of the day), New Results (`RunRow`). Beside them Waiting On, This Week, Most Discussed (chips). A next meeting on a later day stands under that day; a to-do section shows 5, then All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
+    | To-dos | N open · N done | rows in due sections | Show | ＋ New To-do (form) |
     | Calendar | this week's range | time grid (week; day on iPhone) | Calendars | none |
-    | People | N main · N in all | column rows in Main and Others, or the graph (Show › View); drills in | Show | none |
-    | Knowledge | N files | column rows in day groups; drills in | Show | ＋ Add files (picker) |
-    | Gallery | N items | Images: grid in day groups. Audio and Artifacts: rows in day groups (an artifact's title, tags, chat and time; a click opens its page) | Kind as tabs; Tag on Artifacts | none |
+    | People | N main · N in all | rows in Main and Others, or the graph (Show › View); drills in | Show | none |
+    | Knowledge | N files | rows in date groups; drills in | Show | ＋ Add files (picker) |
+    | Gallery | N items | Images: grid in date groups (a click opens). Audio and Artifacts: rows in date groups (an artifact's title, tags, chat and time; a click opens its page) | Kind as tabs; Tag on Artifacts | none |
     | Artifact (item) | none | the running page or its source (`ArtifactPane`, the same view the chat's side pane shows); Preview / Code tabs; Save and ⋯ (Reload, Edit Details, Versions, Export, Delete) | none | none |
-    | Dictations | N dictations | column rows in day groups; open in place | none | none |
+    | Dictations | N dictations | rows in date groups; a click shows the details | none | none |
     | Person, organization, project (item) | kind · N meetings · other names | sections in the page column; ⋯ menu | none | ✦ Ask |
     | Document (item) | toolbar only | the document | none | ✦ Ask |
     | Meeting (item) | date · length | tabs, all in the page column, notices over them; the bottom bar records, then plays | none | ＋ menu: Ask, New To-do |
   - **Item pages** (a meeting, a document): everything sits in the page column (`Layout.pageColumn`, 680, centred,
     the chat's width), on every tab and in every bar: the notice, the content, the empty states, the bars' controls.
-    A meeting's To-dos tab too: the To-dos screen's list in the column (`ColumnList(width: .reading)`). Text is
+    A meeting's To-dos tab too: the To-dos screen's list in the column (`ListPage(width: .reading)`). Text is
     the chat's size and spacing (`prose`): `MarkdownView` for what the AI writes, `MarkdownReader` and `NotesEditor`
     for documents and notes. Hierarchy comes from type, symbols, spacing and the one quiet card, never from new colours.
   - **Meeting page**:
-    - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the segmented tabs centred: while recording
+    - Toolbar: title with "Wed 9 Dec · 32 min" as subtitle; the tabs centred (a menu when narrow): while recording
       **Transcript**, **Notes**; after, **Meeting**, **Notes**, **To-dos (n)**; ⋯ (Rename…, Correct Name…, Redo…, Restore Previous Version,
       Copy Summary, Copy Transcript, Export ▸, Show Recording in Finder, Delete…); 🔍 Find (⌘F) opening the `FindBar`
       under the toolbar; then, set apart, the side pane's toggle.
@@ -329,8 +333,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       notifications are off ("Still recording?", Keep and Stop). After a stop by the check, "Stopped after N minutes
       with nothing heard" takes the phase notice's place, with its Run action (Rust's saved stop reason).
     - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
-    - To-dos: the To-dos screen's own list (`ColumnList` + `TodoList`: To-do, Due, Owner, its groups; the reminder is
-      in the ⓘ), filtered to the meeting: what the summary found and what was added here.
+    - To-dos: the To-dos screen's own list (`ListPage` + `TodoList`: to-do, owner, reminder and due, its groups), filtered to the meeting: what the summary found and what was added here.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: its `pageDock`: `MeetingDock` (the pill while recording, the player once the file is whole, else a quiet
       line), then Ask; on Notes while writing, the Format tools. Stop morphs the pill into the player and crossfades
@@ -349,11 +352,12 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
       People & Projects aren't renamed: two of the same are merged on their own page.
     - Restore Previous Version swaps the meeting with what its last redo replaced; choosing it again swaps back.
     - Side pane: Ask (the meeting's chat), or the to-do form (⋯'s New To-do, a row's Edit), filed under the meeting.
-  - **Groups:** `PageGroup`: its `PageSectionLabel` (caption, secondary, the page ground behind it) pinned while its
-    rows scroll; groups `Layout.pageGroupGap` (32) apart, the chat's turn gap; rows inside a group sit tight.
-  - **Rows:** `ColumnRow` (`AudioRow` for recordings): the name on one line, facts in their columns, hover and
-    selected grounds, `Radius.small`, its ⓘ. A row never opens in place: its details show in its `DetailsPopover`.
+  - **Groups:** `PageGroup`: its `SectionHeading` (28 high, the page ground behind it) pinned while its rows scroll, with
+    a count only where the list holds the whole group; groups `Layout.sectionGap` (24) apart; rows sit tight.
+  - **Rows:** `ItemRow`, everywhere: hover and selected grounds, `Radius.small`, its ⓘ. A row never opens in place: its
+    details show in its `DetailsPopover`.
   - **States:** loading is the placeholders of docs/UI.md §6, nothing yet is `EmptyState`, a failed action is `FailureNote` at the
     top of the column; the same on every screen.
-  - **Keys:** ↑↓ move the selection, Return opens or closes it, ⌘C copies it, Delete deletes it after a confirm. The
+  - **Keys:** ↑↓ move the selection, Return opens or closes it, ⌘C copies it and Delete deletes it after a confirm,
+    where it can be. The
     same actions are in the row's context menu.

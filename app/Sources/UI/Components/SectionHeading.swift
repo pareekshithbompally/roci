@@ -1,35 +1,30 @@
 import SwiftUI
 
-/// A content section's heading: its SF Symbol and title in the section type, secondary, then its count, tertiary.
+/// The one heading over a group of rows or a section: its title in the section type, then its count, secondary; 28 high, its rows right under.
 public struct SectionHeading: View {
     private let title: String
-    private let systemImage: String
     private let count: Int?
 
-    public init(_ title: String, systemImage: String, count: Int? = nil) {
+    public init(_ title: String, count: Int? = nil) {
         self.title = title
-        self.systemImage = systemImage
         self.count = count
     }
 
     public var body: some View {
-        HStack(spacing: Spacing.small) {
-            Image(systemName: systemImage)
-                .frame(width: IconSize.small)
-            Text(title)
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.compact) {
+            Text(title).font(Typography.section).foregroundStyle(Palette.primaryText)
             if let count {
-                Text(count, format: .number).font(Typography.body).foregroundStyle(Palette.tertiaryText)
+                Text(count, format: .number).font(Typography.figure).foregroundStyle(Palette.secondaryText)
             }
         }
-        .font(Typography.section)
-        .foregroundStyle(Palette.secondaryText)
+        .frame(minHeight: Control.small)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 }
 
 #Preview("Section heading") {
-    SectionHeading("Key points", systemImage: "text.alignleft", count: 2)
+    SectionHeading("Key points", count: 2)
         .padding(Spacing.large)
         .background(Palette.page)
 }

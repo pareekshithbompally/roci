@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// The Gallery: one folder at a time, newest first under its day, paged as it scrolls.
+/// The Gallery: one folder at a time, newest first under its date, paged as it scrolls.
 @Observable @MainActor
 public final class GalleryViewModel {
     public typealias Day = DayGroup<GalleryItem>
@@ -171,7 +171,7 @@ public final class GalleryViewModel {
 
     public func select(_ id: String) { selection.select(id) }
     public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
-    public func closeDetails() { selection.closeDetails() }
+    public func closeDetails(_ id: String) { selection.closeDetails(id) }
 
     /// What a saved reply is saying at the player's position, while it is the one loaded.
     public func spoken(in item: GalleryItem) -> SpokenHighlight? {
@@ -180,7 +180,7 @@ public final class GalleryViewModel {
         return .reached(item.marks.filter { $0.atMs <= now })
     }
 
-    /// ⓘ, Return or a double-click on a recording: its details, with it loaded so their player works.
+    /// A click, ⓘ or Return on a recording: its details, with it loaded so their player works.
     public func toggleDetails(_ id: String) {
         selection.toggleDetails(id)
         if selection.detailsId == id, loadedId != id { Task { await load(id) } }

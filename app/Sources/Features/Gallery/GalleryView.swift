@@ -4,7 +4,7 @@ import QuickLook
 import SwiftUI
 import UI
 
-/// The Gallery: images as tiles, recordings and artifacts as rows, under their days; its tabs switch between them.
+/// The Gallery: images as tiles, recordings and artifacts as rows, under their dates; its tabs switch between them.
 public struct GalleryView: View {
     @Bindable var model: GalleryViewModel
     @Environment(\.openDestination) private var openDestination
@@ -22,7 +22,7 @@ public struct GalleryView: View {
                     tabs: SurfaceTabs(
                         GalleryKind.allCases.map { .init($0.surfaceID, title: GalleryCopy.kind($0)) },
                         selected: model.kind.surfaceID),
-                    actions: model.kind == .artifact && !model.tags.isEmpty ? [.filters([tagFilter])] : []),
+                    filters: model.kind == .artifact && !model.tags.isEmpty ? [tagFilter] : []),
                 perform: perform
             )
             .task { await model.load() }
@@ -46,7 +46,7 @@ public struct GalleryView: View {
         SurfaceFilter(
             "tag", title: GalleryCopy.tagFilter,
             options: [.init(Self.allTags, title: GalleryCopy.allTags)] + model.tags.map { .init($0, title: $0) },
-            selected: model.tag ?? Self.allTags)
+            selected: model.tag ?? Self.allTags, standard: Self.allTags)
     }
 
     /// The filter's option for every tag; no tag is empty, so it is never one of them.
@@ -71,9 +71,10 @@ public struct GalleryView: View {
     // MARK: Images
 
     private var images: some View {
-        GridPage(
+        ListPage(
             phase: model.phase, empty: empty,
-            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging,
+            noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, placeholder: .tiles,
+            paging: model.paging,
             place: model.place
         ) {
             ForEach(model.days) { day in
@@ -88,19 +89,26 @@ public struct GalleryView: View {
             model.selected, along: .horizontal, move: model.move, open: open,
             space: { quickLook = model.fileURL($0) }, delete: { model.deleting = $0 }
         )
-        .onCopyCommand { model.selected.flatMap { NSItemProvider(contentsOf: model.fileURL($0)) }.map { [$0] } ?? [] }
+        .onCopyCommand(perform: copyFile)
     }
 
     private func tile(_ item: GalleryItem) -> some View {
         ImageTile(
             url: model.tileURL(item), label: GalleryCopy.name(item), isSelected: model.selection.selectedId == item.id
         )
-        .onTapGesture(count: 2) { open(item) }
-        .onTapGesture { model.select(item.id) }
+        .onTapGesture {
+            model.select(item.id)
+            open(item)
+        }
         .draggable(model.fileURL(item))
         .contextMenu {
             GalleryActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
         }
+    }
+
+    /// ⌘C on an image or an artifact: its file.
+    private func copyFile() -> [NSItemProvider] {
+        model.selected.flatMap { NSItemProvider(contentsOf: model.fileURL($0)) }.map { [$0] } ?? []
     }
 
     private func open(_ item: GalleryItem) {
@@ -109,18 +117,9 @@ public struct GalleryView: View {
 
     // MARK: Artifacts
 
-    /// Title, then tags, the chat it came from, and when it was made.
-    private static let columns = ListColumns(
-        name: GalleryCopy.titleColumn, hasGlyph: true,
-        columns: [
-            .init(GalleryCopy.tagsColumn, width: Layout.listColumnBadge),
-            .init(GalleryCopy.chatColumn, width: Layout.listColumnBadge),
-            .init(GalleryCopy.made, width: Layout.listColumnRegular),
-        ])
-
     private var artifacts: some View {
         ListPage(
-            columns: Self.columns, phase: model.phase, empty: empty,
+            phase: model.phase, empty: empty,
             noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging,
             place: model.place
         ) {
@@ -134,26 +133,23 @@ public struct GalleryView: View {
             model.selected, move: model.move, open: { openDestination(.artifact(path: $0.path)) },
             delete: { model.deleting = $0 }
         )
+        .onCopyCommand(perform: copyFile)
     }
 
     /// An artifact: a click opens its page; its menu opens its chat, shows its file or deletes it.
     private func artifactRow(_ item: GalleryItem) -> some View {
-        ColumnRow(
-            item.title ?? GalleryCopy.kind(.artifact), columns: Self.columns,
+        ItemRow(
+            item.title ?? GalleryCopy.kind(.artifact), systemImage: ArtifactCopy.symbol, context: item.chatTitle,
+            fact: item.tags.isEmpty ? nil : .text(item.tags.joined(separator: ", ")),
+            when: SharedCopy.when(item.createdAt),
             isSelected: model.selection.selectedId == item.id
-        ) {
-            Image(systemName: ArtifactCopy.symbol).foregroundStyle(Palette.secondaryText)
-        } cells: {
-            Text(item.tags.joined(separator: ", "))
-            Text(item.chatTitle ?? "")
-            Text(item.createdAt.formatted(date: .omitted, time: .shortened))
-        }
+        )
         .onTapGesture {
             model.select(item.id)
             openDestination(.artifact(path: item.path))
         }
         .contextMenu {
-            ItemAction(GalleryCopy.open, systemImage: "arrow.up.forward") {
+            ItemAction(SharedCopy.open, systemImage: "arrow.up.forward") {
                 openDestination(.artifact(path: item.path))
             }
             GalleryActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
@@ -165,7 +161,7 @@ public struct GalleryView: View {
 
     private var recordings: some View {
         ListPage(
-            columns: nil, phase: model.phase, empty: empty,
+            phase: model.phase, empty: empty,
             noMatch: ListNote(GalleryCopy.noMatch), failure: model.failure, paging: model.paging,
             place: model.place
         ) {
@@ -182,7 +178,7 @@ public struct GalleryView: View {
         .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 
-    /// A recording's details, as its ⓘ shows them: its words, player and where it came from.
+    /// A recording's details, as a click or its ⓘ shows them: its words, player and where it came from.
     private func details(_ item: GalleryItem) -> RowDetails {
         RowDetails(
             isPresented: model.selection.details(of: item.id, close: model.closeDetails),
@@ -192,24 +188,26 @@ public struct GalleryView: View {
                 AudioPlayerControls(model.playback)
             } actions: {
                 GalleryActions(
-                    item: item, url: model.fileURL(item), quickLook: $quickLook, onLeave: model.closeDetails
+                    item: item, url: model.fileURL(item), quickLook: $quickLook,
+                    onLeave: { model.closeDetails(item.id) }
                 ) { model.deleting = item }
             }
         }
     }
 
-    /// A recording: play on the row; ⓘ, Return or a double-click shows its words, player and where it came from.
+    /// A recording: play on the row; a click, ⓘ or Return shows its words, player and where it came from.
     private func row(_ item: GalleryItem) -> some View {
-        AudioRow(
-            item.text ?? GalleryCopy.kind(.audio), length: GalleryCopy.length(item),
-            time: item.createdAt.formatted(date: .omitted, time: .shortened), playback: model.playback,
-            isLoaded: model.loadedId == item.id, isSelected: model.selection.selectedId == item.id,
-            onPlay: { Task { await model.play(item.id) } }, details: details(item)
+        ItemRow(
+            item.text ?? GalleryCopy.kind(.audio), context: item.voice, fact: .text(GalleryCopy.length(item)),
+            when: SharedCopy.when(item.createdAt),
+            isSelected: model.selection.selectedId == item.id, details: details(item)
         ) {
+            PlayButton(model.playback, isLoaded: model.loadedId == item.id) { Task { await model.play(item.id) } }
+        }
+        .contextMenu {
             GalleryActions(item: item, url: model.fileURL(item), quickLook: $quickLook) { model.deleting = item }
         }
-        .onTapGesture(count: 2) { model.toggleDetails(item.id) }
-        .onTapGesture { model.select(item.id) }
+        .onTapGesture { model.toggleDetails(item.id) }
         .accessibilityAddTraits(.isButton)
     }
 }

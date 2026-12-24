@@ -77,10 +77,10 @@ struct RoutineView: View {
     }
 
     private func facts(_ routine: Routine) -> some View {
-        PageSection(RoutinesCopy.whatItDoes, systemImage: RoutinesCopy.symbol) {
+        PageSection(RoutinesCopy.whatItDoes) {
             ContentCard {
                 ForEach(routine.missing, id: \.self) { FailureNote(RoutinesCopy.missing($0)) }
-                fact(RoutinesCopy.whenColumn, RoutinesCopy.when(routine.trigger))
+                fact(RoutinesCopy.whenLabel, RoutinesCopy.when(routine.trigger))
                 HStack {
                     fact(RoutinesCopy.skill, routine.skillName)
                     if let shown = routines.skills.skills.first(where: { $0.id == routine.skillId }) {
@@ -97,7 +97,7 @@ struct RoutineView: View {
     private func fact(_ label: String, _ value: String) -> some View { CardFact(label, value) }
 
     private var runs: some View {
-        PageSection(RoutinesCopy.runs, systemImage: "clock.arrow.circlepath", count: model.runCount) {
+        PageSection(RoutinesCopy.runs, count: model.runCount) {
             if model.runCount == 0 { ListNote(RoutinesCopy.noRuns) }
             ForEach(model.shownRuns) { RunRow(run: $0) }
         } footer: {

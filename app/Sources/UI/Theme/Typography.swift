@@ -29,7 +29,7 @@ public enum Typography {
     // MARK: Interface
 
     public static let caption = TextStyle(Size.caption)
-    /// A caption that heads a group (a page's uppercase section label).
+    /// A caption that must stand out at its size (an event on the week grid).
     public static let captionStrong = TextStyle(Size.caption, weight: strongWeight)
     /// A status badge's words.
     public static let badge = TextStyle(Size.caption, weight: mediumWeight)

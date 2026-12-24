@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// Agenda › Overview: what needs you, the next meeting and who is in it, the rest of today and the week, who owes.
+/// Agenda › Overview: what needs you, today and new results; beside them, who owes, the week and what was discussed.
 struct OverviewView: View {
     @Bindable var model: OverviewViewModel
     /// Records an occurrence (opening its call link first when `join`): the shell's one way to record an event.
@@ -22,70 +22,83 @@ struct OverviewView: View {
             EmptyState(AgendaCopy.clearTitle, systemImage: AgendaCopy.symbol, message: AgendaCopy.clearMessage)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            DestinationPage(failure: model.failure ?? model.todos.failure, isLoading: model.isOpening) {
+            DestinationPage(
+                width: .wide, failure: model.failure ?? model.todos.failure, isLoading: model.isOpening
+            ) {
                 if let overview = model.overview {
-                    VStack(alignment: .leading, spacing: Layout.sectionGap) { sections(overview) }
+                    SplitColumns {
+                        lead(overview)
+                    } aside: {
+                        aside(overview)
+                    }
                 }
             }
+            .measuresWidthClass()
         }
     }
 
-    @ViewBuilder private func sections(_ overview: Overview) -> some View {
-        section(AgendaCopy.newResults, RoutinesCopy.symbol, count: overview.results.count) {
-            ForEach(overview.results) { RunRow(run: $0, namesRoutine: true) }
-        }
+    /// What needs the user now.
+    @ViewBuilder private func lead(_ overview: Overview) -> some View {
         section(
-            AgendaCopy.needsYou, "exclamationmark.circle", count: overview.late.count + overview.failed.count,
-            more: overflow(overview.late.count, to: .agenda(.todos))
+            AgendaCopy.needsYou, count: overview.needsYou, more: overflow(overview.late.count, to: .agenda(.todos))
         ) {
+            ForEach(overview.toApprove) { RunRow(run: $0, namesRoutine: true) }
             todoRows(overview.late)
             ForEach(overview.failed) { failed($0) }
         }
-        nextUp(overview.next)
-        section(
-            AgendaCopy.laterToday, "calendar", count: overview.laterToday.count + overview.dueToday.count,
-            more: overflow(overview.dueToday.count, to: .agenda(.todos))
-        ) {
-            ForEach(overview.laterToday) { event($0) }
-            todoRows(overview.dueToday)
+        today(overview)
+        section(AgendaCopy.newResults, count: overview.newResults.count) {
+            ForEach(overview.newResults) { RunRow(run: $0, namesRoutine: true) }
         }
-        section(AgendaCopy.waitingOn, "hourglass", count: overview.waiting.count) {
+    }
+
+    /// What can wait.
+    @ViewBuilder private func aside(_ overview: Overview) -> some View {
+        section(AgendaCopy.waitingOn, count: overview.waiting.count) {
             ForEach(overview.waiting) { waiting($0) }
         }
-        section(AgendaCopy.thisWeek, "calendar.badge.clock", count: overview.thisWeek.count) {
-            ForEach(model.thisWeek) { day in
-                PageSectionLabel(day.title).padding(.top, Spacing.small)
-                ForEach(day.items) { event($0) }
-            }
+        section(AgendaCopy.thisWeek, count: overview.thisWeek.count) {
+            ForEach(overview.thisWeek) { event($0, day: CalendarCopy.day($0.event.start)) }
         }
-        section(AgendaCopy.discussed, PeopleCopy.symbol, count: overview.discussed.count) {
+        section(AgendaCopy.discussed, count: overview.discussed.count) {
             EntityChips(entities: overview.discussed)
         }
     }
 
-    /// The next meeting on the one card: when, who it is with as Roci knows them, and what it offers now; else why the
-    /// calendar isn't here.
-    @ViewBuilder private func nextUp(_ next: NextUp?) -> some View {
-        if let next {
-            PageSection(AgendaCopy.nextUp, systemImage: "clock") {
-                ContentCard {
-                    let meeting = next.meeting
-                    let when = CalendarCopy.when(meeting.event, calendar: calendar)
-                    Row(
-                        meeting.event.title, detail: HighlightedText(text: when), systemImage: "calendar", hovers: false
-                    ) {
-                        EventAction(
-                            upcoming: meeting, onRecord: { record(meeting.event, $0) },
-                            onOpenMeeting: { openDestination(.meeting(id: $0)) })
-                    }
-                    ForEach(next.briefs) { brief in
-                        PersonBriefView(brief: brief) { openDestination(.entity(id: $0)) }
-                    }
-                }
-            }
-        } else if let note = model.calendarNote {
-            PageSection(AgendaCopy.nextUp, systemImage: "clock") {
-                DestinationLink(note, systemImage: "calendar", to: .agenda(.calendar)) { EmptyView() }
+    /// The next meeting's card, or why the calendar isn't here, then the rest of the day; a next meeting on a later day
+    /// comes after, under that day.
+    @ViewBuilder private func today(_ overview: Overview) -> some View {
+        let next = overview.next.flatMap { $0.isToday ? $0 : nil }
+        let rows = [next == nil ? 0 : 1, overview.laterToday.count, overview.dueToday.count].reduce(0, +)
+        if let note = model.calendarNote {
+            DestinationLink(note, systemImage: "calendar", to: .agenda(.calendar))
+        }
+        section(SharedCopy.today, count: rows, more: overflow(overview.dueToday.count, to: .agenda(.todos))) {
+            if let next { card(next) }
+            ForEach(overview.laterToday) { event($0) }
+            todoRows(overview.dueToday)
+        }
+        if let next = overview.next, !next.isToday {
+            PageSection(CalendarCopy.day(next.meeting.event.start)) { card(next) }
+        }
+    }
+
+    /// The next meeting on the one card: when, what it offers now, and who it is with as Roci knows them.
+    private func card(_ next: NextUp) -> some View {
+        let meeting = next.meeting
+        return ContentCard {
+            Row(
+                meeting.event.title,
+                detail: HighlightedText(text: CalendarCopy.when(meeting.event, calendar: calendar)),
+                systemImage: "calendar", hovers: false
+            ) { EmptyView() }
+            EventAction(
+                upcoming: meeting, onRecord: { record(meeting.event, $0) },
+                onOpenMeeting: { openDestination(.meeting(id: $0)) }
+            )
+            .padding(.leading, Spacing.snug)
+            ForEach(next.briefs) { brief in
+                PersonBriefView(brief: brief) { openDestination(.entity(id: $0)) }
             }
         }
     }
@@ -102,10 +115,10 @@ struct OverviewView: View {
 
     /// One section under its heading, ending in its tab's link when it holds more; nothing when it has none.
     @ViewBuilder private func section(
-        _ title: String, _ systemImage: String, count: Int, more: Overflow? = nil, @ViewBuilder rows: () -> some View
+        _ title: String, count: Int, more: Overflow? = nil, @ViewBuilder rows: () -> some View
     ) -> some View {
         if count > 0 {
-            PageSection(title, systemImage: systemImage, count: count, rows: rows) {
+            PageSection(title, count: count, rows: rows) {
                 if let more {
                     Button(AgendaCopy.all(more.count)) { openDestination(more.tab) }
                         .buttonStyle(.link)
@@ -118,38 +131,31 @@ struct OverviewView: View {
     /// The first of `todos`, each with the To-dos tab's actions.
     private func todoRows(_ todos: [TodoItem]) -> some View {
         ForEach(todos.prefix(OverviewViewModel.preview)) { todo in
-            TodoItemRow(item: todo, model: model.todos, columns: TodoList.sectionColumns)
+            TodoItemRow(item: todo, model: model.todos)
         }
     }
 
     /// A meeting that stopped at a step: its phase says which; it opens on its notice.
     private func failed(_ meeting: Meeting) -> some View {
         DestinationLink(
-            meeting.title, detail: meeting.phase.label, systemImage: meeting.phase.systemImage,
-            tint: meeting.phase.tint, to: .meeting(id: meeting.id)
-        ) {
-            Text(PeopleCopy.day(meeting.createdAt))
-        }
+            meeting.title, context: meeting.phase.label, systemImage: meeting.phase.systemImage,
+            tint: meeting.phase.tint, when: SharedCopy.day(meeting.createdAt), to: .meeting(id: meeting.id))
     }
 
-    /// A meeting on the calendar, with who is invited; it opens the Calendar.
-    private func event(_ upcoming: UpcomingEvent) -> some View {
+    /// A meeting on the calendar, with who is invited, and its `day` where a section holds several; opens the Calendar.
+    private func event(_ upcoming: UpcomingEvent, day: String? = nil) -> some View {
         DestinationLink(
-            upcoming.event.title, detail: upcoming.invitees.isEmpty ? nil : CalendarCopy.invitees(upcoming),
-            systemImage: "calendar", to: .agenda(.calendar)
-        ) {
-            Text(CalendarCopy.time(upcoming.event, calendar: calendar))
-        }
+            upcoming.event.title, context: upcoming.invitees.isEmpty ? nil : CalendarCopy.invitees(upcoming),
+            systemImage: "calendar", fact: day.map { .text($0) },
+            when: CalendarCopy.time(upcoming.event, calendar: calendar), to: .agenda(.calendar))
     }
 
     /// Someone's open to-dos: the first and how many more; it opens their page, or To-dos when Roci doesn't know them.
     private func waiting(_ waiting: WaitingOn) -> some View {
         DestinationLink(
-            waiting.owner, detail: AgendaCopy.owed(waiting), systemImage: "person",
-            to: waiting.entityId.map { Destination.entity(id: $0) } ?? .agenda(.todos)
-        ) {
-            Text(waiting.todos.first.map(TodosCopy.due) ?? "")
-        }
+            waiting.owner, context: AgendaCopy.owed(waiting), systemImage: "person",
+            when: waiting.todos.first.map(TodosCopy.due), isLate: waiting.todos.first?.section == .overdue,
+            to: waiting.entityId.map { Destination.entity(id: $0) } ?? .agenda(.todos))
     }
 }
 

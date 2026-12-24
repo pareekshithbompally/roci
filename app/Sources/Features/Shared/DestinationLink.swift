@@ -1,35 +1,28 @@
 import SwiftUI
 import UI
 
-/// A row that opens a page (a meeting, a person, a tab): its title, a line under it, its fact at the end.
-struct DestinationLink<Fact: View>: View {
-    private let title: String
-    private let detail: String?
-    private let systemImage: String?
-    private let tint: Color
+/// A row that opens a page (a meeting, a person, a tab).
+struct DestinationLink: View {
+    private let row: ItemRow<RowSymbol>
     private let destination: Destination
-    private let fact: Fact
     @Environment(\.openDestination) private var openDestination
 
     init(
-        _ title: String, detail: String? = nil, systemImage: String? = nil, tint: Color = Palette.secondaryText,
-        to destination: Destination, @ViewBuilder fact: () -> Fact
+        _ title: String, context: String? = nil, systemImage: String, tint: Color = Palette.secondaryText,
+        fact: RowFact? = nil, when: String? = nil, isLate: Bool = false, isNew: Bool = false,
+        to destination: Destination
     ) {
-        self.title = title
-        self.detail = detail
-        self.systemImage = systemImage
-        self.tint = tint
+        row = ItemRow(
+            title, systemImage: systemImage, tint: tint, context: context, fact: fact, when: when, isLate: isLate,
+            isNew: isNew)
         self.destination = destination
-        self.fact = fact()
     }
 
     var body: some View {
         Button {
             openDestination(destination)
         } label: {
-            Row(title, detail: detail.map { HighlightedText(text: $0) }, systemImage: systemImage, tint: tint) {
-                fact.font(Typography.figure).fontWeight(Typography.regularWeight).foregroundStyle(Palette.secondaryText)
-            }
+            row
         }
         .buttonStyle(.plain)
     }

@@ -16,7 +16,6 @@ enum RoutinesCopy {
 
     static let new = String(localized: "New Routine")
     static let edit = String(localized: "Edit Routine")
-    static let open = String(localized: "Open")
     static let runNow = String(localized: "Run Now")
     static let editEllipsis = String(localized: "Edit…")
     static let turnOn = String(localized: "Turn On")
@@ -27,17 +26,22 @@ enum RoutinesCopy {
 
     // MARK: The list
 
-    static let nameColumn = String(localized: "Name")
-    static let whenColumn = String(localized: "When")
-    static let resultColumn = String(localized: "Last Result")
-    static let lastRunColumn = String(localized: "Last Run")
-    static let statusColumn = String(localized: "Status")
+    static let nameLabel = String(localized: "Name")
+    static let whenLabel = String(localized: "When")
     static let none = "—"
 
     static func show(_ show: RoutinesShow) -> String {
         switch show {
         case .all: String(localized: "All")
-        case .needsYou: String(localized: "Needs You")
+        case .needsYou: section(.needsYou)
+        case .on: section(.on)
+        case .off: section(.off)
+        }
+    }
+
+    static func section(_ section: RoutineSection) -> String {
+        switch section {
+        case .needsYou: AgendaCopy.needsYou
         case .on: String(localized: "On")
         case .off: String(localized: "Off")
         }
@@ -72,10 +76,10 @@ enum RoutinesCopy {
         }
     }
 
-    /// What it last found, or what stops it.
-    static func lastResult(_ routine: Routine) -> String {
+    /// What it last found, or what stops it; nil before its first run.
+    static func lastResult(_ routine: Routine) -> String? {
         if routine.status == .cantRun, let missing = routine.missing.first { return self.missing(missing) }
-        return routine.lastRun.map(headline) ?? none
+        return routine.lastRun.map(headline)
     }
 
     static func missing(_ missing: RoutineMissing) -> String {
@@ -189,7 +193,7 @@ enum RoutinesCopy {
     /// The time today, else the day.
     static func when(_ date: Date) -> String {
         Calendar.current.isDateInToday(date)
-            ? date.formatted(date: .omitted, time: .shortened) : PeopleCopy.day(date)
+            ? date.formatted(date: .omitted, time: .shortened) : SharedCopy.day(date)
     }
 
     /// A result's second line: when it ran, and what waits in it.

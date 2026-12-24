@@ -66,7 +66,8 @@ public enum CalendarCopy {
         return time(from: event.start, to: event.end)
     }
 
-    private static func day(_ date: Date) -> String {
+    /// "Mon 7 Dec".
+    static func day(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.abbreviated).day().month())
     }
 

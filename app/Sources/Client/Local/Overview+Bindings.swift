@@ -4,7 +4,8 @@ import Foundation
 extension Overview {
     init(_ value: Bindings.Overview) {
         self.init(
-            results: value.results.map(RoutineRun.init), late: value.late.map(TodoItem.init),
+            toApprove: value.toApprove.map(RoutineRun.init), newResults: value.newResults.map(RoutineRun.init),
+            late: value.late.map(TodoItem.init),
             dueToday: value.dueToday.map(TodoItem.init),
             failed: value.failed.map(Meeting.init), waiting: value.waiting.map(WaitingOn.init),
             discussed: value.discussed.map(Entity.init), needsYou: Int(value.needsYou),
@@ -32,6 +33,7 @@ extension WaitingOn {
 
 extension NextUp {
     init(_ value: Bindings.NextUp) {
-        self.init(meeting: UpcomingEvent(value.meeting), briefs: value.briefs.map(PersonBrief.init))
+        self.init(
+            meeting: UpcomingEvent(value.meeting), isToday: value.isToday, briefs: value.briefs.map(PersonBrief.init))
     }
 }
