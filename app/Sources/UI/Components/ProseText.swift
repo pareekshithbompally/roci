@@ -46,7 +46,7 @@ private struct ProseTextHost: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseTextView, context: Context) -> CGSize? {
-        nsView.size(fitting: proposal.width ?? .infinity)
+        nsView.attributedString().size(fitting: proposal.width ?? .infinity)
     }
 }
 
@@ -92,14 +92,6 @@ final class ProseTextView: NSTextView, NSTextViewDelegate {
     func offer(_ action: TextAction, onPick: @escaping (Pick) -> Void) {
         self.action = action
         self.onPick = onPick
-    }
-
-    /// The size of the words in `width`, or on their own lines when it is unbounded.
-    func size(fitting width: CGFloat) -> CGSize {
-        guard width > 0, let words = textStorage else { return .zero }
-        let room = CGSize(width: width.isFinite ? width : .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        let used = words.boundingRect(with: room, options: [.usesLineFragmentOrigin, .usesFontLeading])
-        return CGSize(width: width.isFinite ? width : used.width.rounded(.up), height: used.height.rounded(.up))
     }
 
     // MARK: The menu
@@ -148,25 +140,5 @@ final class ProseTextView: NSTextView, NSTextViewDelegate {
             let wash = line.insetBy(dx: -Spacing.hairline, dy: .zero)
             NSBezierPath(roundedRect: wash, xRadius: Radius.small, yRadius: Radius.small).fill()
         }
-    }
-
-    /// Where `range` is, a rect for each line.
-    private func lines(of range: NSRange) -> [CGRect] {
-        guard let manager = textLayoutManager, let content = manager.textContentManager,
-            let start = content.location(content.documentRange.location, offsetBy: range.location),
-            let end = content.location(start, offsetBy: range.length),
-            let words = NSTextRange(location: start, end: end)
-        else { return [] }
-        var lines: [CGRect] = []
-        manager.enumerateTextSegments(in: words, type: .standard) { _, rect, _, _ in
-            // A line's pieces, cut where their style changes, are one.
-            if let last = lines.last, abs(last.minY - rect.minY) < 1 {
-                lines[lines.count - 1] = last.union(rect)
-            } else {
-                lines.append(rect)
-            }
-            return true
-        }
-        return lines
     }
 }
