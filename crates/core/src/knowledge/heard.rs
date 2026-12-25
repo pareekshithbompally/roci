@@ -252,8 +252,8 @@ pub fn unlink_entity(conn: &Connection, meeting_id: &MeetingId, id: &EntityId) -
     let rows = list_heard(&tx, meeting_id)?;
     for row in &rows {
         let means = linked.get(&(meeting_id.clone(), row.kind.clone(), row.key.clone()));
-        // A first name follows the full name it stands for.
-        if means == Some(&id) && find_full_row(&rows, row).is_none() {
+        // A first name follows the full name it stands for, unless the user said who it is.
+        if means == Some(&id) && (row.by_user || find_full_row(&rows, row).is_none()) {
             choose(&tx, meeting_id, &row.kind, &row.key, None)?;
         }
     }
@@ -313,16 +313,18 @@ pub(super) fn list_mentioned(conn: &Connection, meeting_id: &MeetingId) -> Resul
 struct Heard {
     meeting: MeetingRef,
     row: HeardRow,
+    /// The user removed someone by this name.
+    is_dismissed: bool,
 }
 
-/// Every name the user hasn't placed, removed or been asked about, the newest meeting's first.
-fn list_unplaced(conn: &Connection) -> Result<Vec<Heard>> {
+/// Every name every meeting heard, the newest meeting's first.
+fn list_heard_everywhere(conn: &Connection) -> Result<Vec<Heard>> {
     Ok(conn
         .prepare(
-            "SELECT m.id, m.title, m.created_at, n.kind, n.name_key, n.name FROM meeting_names n
-             JOIN meetings m ON m.id = n.meeting_id
-             WHERE n.heard = 1 AND n.by_user = 0 AND n.name_key <> ?1
-               AND NOT EXISTS (SELECT 1 FROM dismissed_names d WHERE d.kind = n.kind AND d.name_key = n.name_key)
+            "SELECT m.id, m.title, m.created_at, n.kind, n.name_key, n.name, n.entity_id, n.by_user,
+                    EXISTS (SELECT 1 FROM dismissed_names d WHERE d.kind = n.kind AND d.name_key = n.name_key)
+             FROM meeting_names n JOIN meetings m ON m.id = n.meeting_id
+             WHERE n.heard = 1 AND n.name_key <> ?1
              ORDER BY m.created_at DESC, n.rowid",
         )?
         .query_map([SELF_NAME], |row| {
@@ -336,9 +338,10 @@ fn list_unplaced(conn: &Connection) -> Result<Vec<Heard>> {
                     kind: row.get(3)?,
                     key: row.get(4)?,
                     name: row.get(5)?,
-                    entity_id: None,
-                    by_user: false,
+                    entity_id: row.get(6)?,
+                    by_user: row.get(7)?,
                 },
+                is_dismissed: row.get(8)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
@@ -348,7 +351,7 @@ fn list_unplaced(conn: &Connection) -> Result<Vec<Heard>> {
 pub fn list_heard_names(conn: &Connection, query: &str, limit: usize) -> Result<Vec<HeardName>> {
     let linked = list_linked_names(conn, None)?;
     let mut by_meeting: HashMap<MeetingId, Vec<HeardRow>> = HashMap::new();
-    let heard = list_unplaced(conn)?;
+    let heard = list_heard_everywhere(conn)?;
     for name in &heard {
         by_meeting
             .entry(name.meeting.id.clone())
@@ -357,13 +360,21 @@ pub fn list_heard_names(conn: &Connection, query: &str, limit: usize) -> Result<
     }
     let mut names: HashMap<(String, String), HeardName> = HashMap::new();
     let mut short_for: HashMap<(MeetingId, String), String> = HashMap::new();
-    for Heard { meeting, row } in heard {
+    for Heard {
+        meeting,
+        row,
+        is_dismissed,
+    } in heard
+    {
         if linked.contains_key(&(meeting.id.clone(), row.kind.clone(), row.key.clone())) {
             continue;
         }
         let rows = by_meeting.get(&meeting.id).map(Vec::as_slice).unwrap_or_default();
         if let Some(full) = find_full_row(rows, &row) {
             short_for.insert((meeting.id, row.key), full.key.clone());
+            continue;
+        }
+        if row.by_user || is_dismissed {
             continue;
         }
         let known = names.entry((row.kind.clone(), row.key)).or_insert_with(|| HeardName {
@@ -405,26 +416,33 @@ fn find_owner_key(owned: &OwnedTodo, short_for: &HashMap<(MeetingId, String), St
     full.cloned().unwrap_or(key)
 }
 
-/// Writes `wrong` as `right` in the names a meeting heard, keeping what the user said about each, then links them again.
+/// Writes `wrong` as `right` in the names a meeting heard, then links them again. What the user said about one holds for both spellings.
 pub(crate) fn respell_heard(conn: &Connection, meeting_id: &MeetingId, wrong: &str, right: &str) -> Result<()> {
-    let rows: Vec<(i64, String, String, String)> = conn
-        .prepare("SELECT rowid, kind, name_key, name FROM meeting_names WHERE meeting_id = ?1")?
+    let rows: Vec<(i64, HeardRow)> = conn
+        .prepare("SELECT rowid, kind, name_key, name, entity_id, by_user FROM meeting_names WHERE meeting_id = ?1")?
         .query_map([meeting_id], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            let heard = HeardRow {
+                kind: row.get(1)?,
+                key: row.get(2)?,
+                name: row.get(3)?,
+                entity_id: row.get(4)?,
+                by_user: row.get(5)?,
+            };
+            Ok((row.get(0)?, heard))
         })?
         .collect::<rusqlite::Result<_>>()?;
-    for (row, kind, key, name) in rows {
-        let (name, count) = respell_name(&name, wrong, right);
+    for (row, old) in rows {
+        let (name, count) = respell_name(&old.name, wrong, right);
         if count == 0 {
             continue;
         }
         let new_key = normalize_name(&name);
-        if new_key != key {
-            join_heard(conn, meeting_id, &kind, row, &new_key)?;
+        if new_key != old.key {
+            join_heard(conn, meeting_id, &old.kind, row, &new_key)?;
             for end in ["from_key", "to_key"] {
                 conn.execute(
                     &format!("UPDATE OR REPLACE meeting_relations SET {end} = ?3 WHERE meeting_id = ?1 AND {end} = ?2"),
-                    rusqlite::params![meeting_id, key, new_key],
+                    rusqlite::params![meeting_id, old.key, new_key],
                 )?;
             }
         }
@@ -432,6 +450,14 @@ pub(crate) fn respell_heard(conn: &Connection, meeting_id: &MeetingId, wrong: &s
             "UPDATE meeting_names SET name_key = ?2, name = ?3 WHERE rowid = ?1",
             rusqlite::params![row, new_key, name],
         )?;
+        if new_key != old.key && old.by_user {
+            // Restored or made again, a summary may hear the old spelling.
+            conn.execute(
+                "INSERT INTO meeting_names (meeting_id, kind, name_key, name, entity_id, by_user, heard)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, 0)",
+                rusqlite::params![meeting_id, old.kind, old.key, old.name, old.entity_id],
+            )?;
+        }
     }
     conn.execute(
         "DELETE FROM meeting_relations WHERE meeting_id = ?1 AND from_key = to_key",
@@ -440,7 +466,7 @@ pub(crate) fn respell_heard(conn: &Connection, meeting_id: &MeetingId, wrong: &s
     link_meeting(conn, meeting_id)
 }
 
-/// Takes the row that has `key` already into `row`, with what the user said about it when nothing was said about `row`.
+/// Takes the row that has `key` already into `row`, with what the user said about it unless `row` is heard and has its own.
 fn join_heard(conn: &Connection, meeting_id: &MeetingId, kind: &str, row: i64, key: &str) -> Result<()> {
     let same: Option<(i64, Option<EntityId>, bool, bool)> = conn
         .query_row(
@@ -455,7 +481,7 @@ fn join_heard(conn: &Connection, meeting_id: &MeetingId, kind: &str, row: i64, k
     };
     if by_user {
         conn.execute(
-            "UPDATE meeting_names SET entity_id = ?2, by_user = 1 WHERE rowid = ?1 AND by_user = 0",
+            "UPDATE meeting_names SET entity_id = ?2, by_user = 1 WHERE rowid = ?1 AND (by_user = 0 OR heard = 0)",
             rusqlite::params![row, entity_id],
         )?;
     }

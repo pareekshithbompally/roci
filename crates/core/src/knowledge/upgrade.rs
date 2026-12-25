@@ -6,10 +6,14 @@ use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::EntityId;
 use super::entities::delete_entity;
 use super::graph::{query_ids, query_rows, run_cypher};
+use super::heard::list_heard;
+use super::meetings::{find_meant, list_invited};
 use super::profiles::{USER_SOURCE, list_kept};
 use crate::Result;
+use crate::meetings::MeetingId;
 
 /// A meeting's link to an entity, by the name the meeting used.
 #[derive(Deserialize)]
@@ -33,6 +37,7 @@ pub(crate) fn separate_heard_names(conn: &Connection) -> Result<()> {
         json!({}),
     )?;
     let mut heard_as: HashMap<(String, String), String> = HashMap::new();
+    let mut borrowed: HashMap<MeetingId, Vec<Borrowed>> = HashMap::new();
     for link in said {
         let key = link.name.unwrap_or_else(|| link.key.clone());
         let other = written
@@ -43,13 +48,21 @@ pub(crate) fn separate_heard_names(conn: &Connection) -> Result<()> {
         } else {
             other.map_or(&key, |(_, name)| name)
         };
-        // A name that isn't one of its own meant it in this meeting only: that stays as if the user had said so.
-        let chosen = (kept.contains(&link.id) && key != link.key && other.is_none()).then_some(&link.id);
-        conn.execute(
-            "INSERT OR IGNORE INTO meeting_names (meeting_id, kind, name_key, name, entity_id, by_user)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?5 IS NOT NULL WHERE EXISTS (SELECT 1 FROM meetings WHERE id = ?1)",
-            rusqlite::params![link.meeting, link.kind, key, name, chosen],
+        let added = conn.execute(
+            "INSERT OR IGNORE INTO meeting_names (meeting_id, kind, name_key, name)
+             SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM meetings WHERE id = ?1)",
+            rusqlite::params![link.meeting, link.kind, key, name],
         )?;
+        if added == 1 && kept.contains(&link.id) && key != link.key && other.is_none() {
+            borrowed
+                .entry(MeetingId(link.meeting.clone()))
+                .or_default()
+                .push(Borrowed {
+                    kind: link.kind,
+                    key: key.clone(),
+                    id: EntityId(link.id.clone()),
+                });
+        }
         heard_as.entry((link.meeting, link.id)).or_insert(key);
     }
     move_relations(conn, &heard_as)?;
@@ -58,7 +71,40 @@ pub(crate) fn separate_heard_names(conn: &Connection) -> Result<()> {
             delete_entity(conn, &id)?;
         }
     }
+    for (meeting, names) in borrowed {
+        keep_borrowed(conn, &meeting, names)?;
+    }
     run_cypher(conn, "MATCH (m:Meeting) WHERE NOT (m)--() DELETE m", json!({}))?;
+    Ok(())
+}
+
+/// A name a meeting used for an entity, which isn't one of the entity's own.
+struct Borrowed {
+    kind: String,
+    key: String,
+    id: EntityId,
+}
+
+/// Keeps who these names meant, as if the user had said so, where the meeting wouldn't find them by itself.
+fn keep_borrowed(conn: &Connection, meeting: &MeetingId, mut names: Vec<Borrowed>) -> Result<()> {
+    let invited = list_invited(conn, meeting)?;
+    let mut rows = list_heard(conn, meeting)?;
+    // A full name first, as a first name then follows it.
+    names.sort_by_key(|name| std::cmp::Reverse(name.key.len()));
+    for name in names {
+        let Some(at) = rows.iter().position(|row| row.kind == name.kind && row.key == name.key) else {
+            continue;
+        };
+        if find_meant(conn, &rows[at], &rows, &invited)?.as_ref() == Some(&name.id) {
+            continue;
+        }
+        conn.execute(
+            "UPDATE meeting_names SET entity_id = ?4, by_user = 1 WHERE meeting_id = ?1 AND kind = ?2 AND name_key = ?3",
+            rusqlite::params![meeting, name.kind, name.key, name.id],
+        )?;
+        rows[at].entity_id = Some(name.id);
+        rows[at].by_user = true;
+    }
     Ok(())
 }
 

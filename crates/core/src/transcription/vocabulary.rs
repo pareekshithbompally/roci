@@ -153,10 +153,14 @@ pub(super) fn respell_text(text: &str) -> String {
 
 /// `heard` in `text` written as `name`, by the same rules, and how many times it wasn't already.
 pub fn respell_name(text: &str, heard: &str, name: &str) -> (String, usize) {
-    match heard.trim() {
-        "" => (text.to_string(), 0),
-        heard => respell_spellings(text, &[(heard, name)]),
+    let heard = heard.trim();
+    if heard.is_empty() {
+        return (text.to_string(), 0);
     }
+    let spellings = [(name, name), (heard, name)];
+    // "Ada" corrected to "Ada Stone" leaves an "Ada Stone" as it is.
+    let has_heard = respell_spellings(name, &spellings[1..]).1 > 0;
+    respell_spellings(text, &spellings[usize::from(!has_heard)..])
 }
 
 /// Each spelling in `text` written as its term, longer spellings first.

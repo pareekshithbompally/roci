@@ -1877,6 +1877,7 @@ mod tests {
             "MATCH (m:Meeting), (e {id: 'invited'}) CREATE (m)-[:INVITED {name: 'ada stone'}]->(e)",
             "MATCH (m:Meeting), (e {id: 'invited'}) CREATE (m)-[:DISCUSSED {name: 'ada'}]->(e)",
             "MATCH (m:Meeting), (e {id: 'edited'}) CREATE (m)-[:DISCUSSED {name: 'sam'}]->(e)",
+            "MATCH (m:Meeting), (e {id: 'edited'}) CREATE (m)-[:DISCUSSED {name: 'the captain'}]->(e)",
             "MATCH (m:Meeting), (e {id: 'stranger'}) CREATE (m)-[:DISCUSSED {name: 'famous guest'}]->(e)",
             "MATCH (f:Fact), (e {id: 'remembered'}) CREATE (f)-[:ABOUT]->(e)",
             "MATCH (a {id: 'stranger'}), (b {id: 'invited'}) CREATE (a)-[:RELATES {type: 'interviews', source: 'm'}]->(b)",
@@ -1893,7 +1894,11 @@ mod tests {
         let mentioned: Vec<&str> = relations.mentioned.iter().map(|name| name.name.as_str()).collect();
         assert_eq!((relations.entities.len(), mentioned), (2, vec!["Famous Guest"]));
         let read = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-        assert_eq!(read("SELECT entity_id FROM meeting_names WHERE by_user = 1"), "invited");
+        assert_eq!(
+            read("SELECT group_concat(name_key || '>' || entity_id) FROM meeting_names WHERE by_user = 1"),
+            "the captain>edited",
+            "a first name finds its person by itself, so the user never said it"
+        );
         assert_eq!(
             read("SELECT from_key || '>' || to_key FROM meeting_relations"),
             "famous guest>ada"

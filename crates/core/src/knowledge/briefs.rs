@@ -36,21 +36,29 @@ fn space_words(text: &str) -> String {
     words.fold(" ".to_owned(), |spaced, word| spaced + word + " ")
 }
 
-/// Whose each name is: every name someone goes by, and a person's first name (`true`); one that two share is no one's.
+/// Whose each name is: every name someone goes by, and a person's first name; one that two share is no one's.
+/// A person's name of one word is as they write it (`true`), the others in lower case.
 fn list_own_names(known: &[KnownNames]) -> HashMap<(String, bool), Option<&KnownNames>> {
     let mut names: HashMap<(String, bool), Option<&KnownNames>> = HashMap::new();
     let mut firsts: HashMap<String, HashSet<&str>> = HashMap::new();
     for entity in known {
         for name in std::iter::once(&entity.name).chain(&entity.other_names) {
             let spaced = space_words(&name.to_lowercase());
-            let first = spaced.split_whitespace().next().filter(|_| entity.kind == PERSON);
+            let is_word = spaced.split_whitespace().count() == 1;
+            let first = spaced.split_whitespace().next();
+            let first = first.filter(|_| is_word || entity.kind == PERSON);
             if let Some(first) = first {
                 firsts
                     .entry(format!(" {first} "))
                     .or_default()
                     .insert(entity.id.as_str());
             }
-            let owner = names.entry((spaced, false)).or_insert(Some(entity));
+            let key = if is_word && entity.kind == PERSON {
+                (space_words(name), true)
+            } else {
+                (spaced, false)
+            };
+            let owner = names.entry(key).or_insert(Some(entity));
             if owner.is_some_and(|owner| owner.id != entity.id) {
                 *owner = None;
             }
@@ -59,7 +67,7 @@ fn list_own_names(known: &[KnownNames]) -> HashMap<(String, bool), Option<&Known
             names.insert((space_words(first), true), Some(entity));
         }
     }
-    // A name of one word may be another person's first name.
+    // A name of one word may be another's too, or a person's first name.
     for ((name, _), owner) in &mut names {
         if firsts.get(&name.to_lowercase()).is_some_and(|people| people.len() > 1) {
             *owner = None;
@@ -69,16 +77,16 @@ fn list_own_names(known: &[KnownNames]) -> HashMap<(String, bool), Option<&Known
     names
 }
 
-/// Those in People `text` names, in its order, the user left out: by any name only they go by, or by a first name written as one.
+/// Those in People `text` names, in its order, the user left out: by a name only they go by.
 fn find_named(conn: &Connection, text: &str) -> Result<Vec<EntityId>> {
     let known = list_known_names(conn)?;
     let user = find_self(conn)?;
     let written = space_words(text);
     let lower = written.to_lowercase();
     let mut found: HashMap<&EntityId, usize> = HashMap::new();
-    for ((name, is_first), owner) in list_own_names(&known) {
+    for ((name, is_written), owner) in list_own_names(&known) {
         // "will" is a word, "Will" may be a person.
-        let at = if is_first {
+        let at = if is_written {
             written.find(&name)
         } else {
             lower.find(&name)
@@ -154,7 +162,7 @@ mod tests {
     #[test]
     fn a_question_names_only_who_it_can_mean() {
         let conn = open_test_db();
-        admit(&conn, PERSON, &["Ada Stone", "Will Hart", "Sam Lee", "Sam Roy"]);
+        admit(&conn, PERSON, &["Ada Stone", "Will Hart", "Sam Lee", "Sam Roy", "Mark"]);
         admit(&conn, "organization", &["Acme"]);
         let named = |text: &str| -> Vec<String> {
             let found = list_named_entities(&conn, text, &[], 3).unwrap();
@@ -165,5 +173,7 @@ mod tests {
         assert!(named("Did Sam reply?").is_empty(), "two people are Sam");
         assert_eq!(named("Did sam lee reply?"), ["Sam Lee"]);
         assert!(named("when will adaptation start").is_empty());
+        assert!(named("please mark this done").is_empty());
+        assert_eq!(named("What does Mark owe me?"), ["Mark"]);
     }
 }

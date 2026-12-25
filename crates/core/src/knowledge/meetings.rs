@@ -144,7 +144,7 @@ pub(crate) fn replace_invited(
 }
 
 /// Who a meeting invited, by the name it used.
-fn list_invited(conn: &Connection, meeting_id: &MeetingId) -> Result<HashMap<String, EntityId>> {
+pub(super) fn list_invited(conn: &Connection, meeting_id: &MeetingId) -> Result<HashMap<String, EntityId>> {
     let invited = query_rows::<NamedId>(
         conn,
         "MATCH (:Meeting {id: $id})-[r:INVITED]->(p) RETURN r.name AS name, p.id AS id",
@@ -154,7 +154,7 @@ fn list_invited(conn: &Connection, meeting_id: &MeetingId) -> Result<HashMap<Str
 }
 
 /// Who a heard name means: as the user said, else someone invited, the full name it stands for, or whoever has it.
-fn find_meant(
+pub(super) fn find_meant(
     conn: &Connection,
     row: &HeardRow,
     rows: &[HeardRow],
@@ -324,8 +324,8 @@ mod tests {
     use crate::knowledge::testing::{admit, find_id};
     use crate::knowledge::{
         EntityEdit, EntityProfile, ORGANIZATION, PROJECT, find_entities, get_entity, get_knowledge_graph,
-        get_meeting_relations, link_name, list_heard_names, merge_entities, remove_entity, save_entity, set_self,
-        unlink_entity,
+        get_meeting_relations, link_name, list_heard_names, merge_entities, read_meeting_knowledge, remove_entity,
+        save_entity, set_self, unlink_entity,
     };
     use crate::meetings::corrections::correct_name;
     use crate::meetings::open_test_db;
@@ -649,9 +649,11 @@ mod tests {
         record("m2", &[("David", PERSON)]);
         assert_eq!(count(&conn, "MATCH (n) RETURN count(n) AS n"), 0);
         assert_eq!(mentioned(&conn, "m1"), ["David", "Ada Stone"], "Ada is Ada Stone");
-        let heard = list_heard_names(&conn, "", 10).unwrap();
-        let heard: Vec<_> = heard.iter().map(|name| (name.name.as_str(), name.meetings)).collect();
-        assert_eq!(heard, [("David", 2), ("Ada Stone", 1)]);
+        let waiting = || -> Vec<(String, i64)> {
+            let heard = list_heard_names(&conn, "", 10).unwrap();
+            heard.into_iter().map(|name| (name.name, name.meetings)).collect()
+        };
+        assert_eq!(waiting(), [("David".to_string(), 2), ("Ada Stone".to_string(), 1)]);
 
         admit(&conn, PERSON, &["Dave Holt"]);
         let dave = find_id(&conn, "Dave Holt");
@@ -670,8 +672,25 @@ mod tests {
         assert_eq!(get_entity(&conn, &dave).unwrap().unwrap().meetings.len(), 1);
         unlink_entity(&conn, &m1, &ada).unwrap();
         assert_eq!(mentioned(&conn, "m1"), ["Ada Stone"]);
+        assert_eq!(waiting(), [("David".to_string(), 1)], "Ada was answered with Ada Stone");
         record("m1", &said);
-        assert_eq!(list_persons(&conn).iter().find(|p| p.0 == "Ada Stone").unwrap().1, 0);
+        let meetings_of = |name: &str| list_persons(&conn).iter().find(|p| p.0 == name).unwrap().1;
+        assert_eq!(meetings_of("Ada Stone"), 0);
+        assert_eq!(meetings_of("Dave Holt"), 1, "heard by the old spelling again");
+
+        // Linked by his first name alone, then heard by a full name too.
+        record("m1", &[("David", PERSON), ("David Kim", PERSON)]);
+        unlink_entity(&conn, &m1, &dave).unwrap();
+        assert_eq!(meetings_of("Dave Holt"), 0);
+
+        // Corrected to a name the meeting has already, both linked.
+        record("m1", &said);
+        link_name(&conn, &m1, &person("Ada"), Some(&ada), 3).unwrap();
+        link_name(&conn, &m1, &person("Ada Stone"), Some(&ada), 3).unwrap();
+        correct_name(&conn, &m1, "Ada", "Ada Stone").unwrap();
+        let heard = read_meeting_knowledge(&conn, &m1).unwrap().entities;
+        assert_eq!(heard.iter().filter(|name| name.name == "Ada Stone").count(), 1);
+        assert_eq!((heard.len(), meetings_of("Ada Stone")), (2, 1));
     }
 
     // Someone removed comes back with the next invitation, or a memory about them becomes one about the user.

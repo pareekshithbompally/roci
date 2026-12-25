@@ -163,6 +163,7 @@ pub async fn correct_name(store: &Store, id: MeetingId, heard: String, name: Str
     })
     .await?;
     announce_todos(store, todo_ids);
+    store.events().send_event(Event::EntitiesChanged);
     Ok(())
 }
 
