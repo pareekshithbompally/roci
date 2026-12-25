@@ -30,6 +30,7 @@ final class AppSession {
     private var dictationPanel: DictationPanel?
     private var menuObservers: [any NSObjectProtocol] = []
     private var windowObserver: (any NSObjectProtocol)?
+    private var sleepObserver: (any NSObjectProtocol)?
 
     init(identity: AppIdentity) {
         self.identity = identity
@@ -40,6 +41,7 @@ final class AppSession {
         PlatformServices(
             onDeviceModel: FoundationOnDeviceModel(),
             speechRecognizer: AnalyzerSpeechRecognizer(appName: identity.displayName),
+            duplexAudio: VoiceProcessingAudio(),
             pdfReader: PDFKitTextReader(),
             calendar: EventKitCalendar(eventKit: eventKit),
             notes: NotesAutomation(identity: identity),
@@ -180,6 +182,7 @@ final class AppSession {
             shell.voice.showWindow = { [weak self] in self?.showWindow() }
             dictationPanel = DictationPanel(voice: shell.voice)
             watchMemoryPressure(shell)
+            watchSleep(shell)
             become(shell)
         } catch let error as ClientError {
             state = .failed(error)
@@ -281,6 +284,15 @@ final class AppSession {
         }
         source.resume()
         memoryPressure = source
+    }
+
+    /// The Mac going to sleep ends a voice conversation: nobody is there to talk to.
+    private func watchSleep(_ shell: ShellViewModel) {
+        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak shell] _ in
+            MainActor.assumeIsolated { shell?.voice.conversation.end() }
+        }
     }
 
     func shutdown() async {

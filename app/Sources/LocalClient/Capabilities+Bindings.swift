@@ -7,6 +7,7 @@ extension Capabilities {
         self.init(
             appleOnDeviceModel: value.appleOnDeviceModel,
             appleSpeech: value.appleSpeech,
+            voiceConversation: value.voiceConversation,
             documentReader: value.documentReader,
             calendar: value.calendar,
             notifications: value.notifications,

@@ -63,6 +63,50 @@ enum Horizon {
     /// Held motion (snapshots, `motionHeld`) draws the line as it stands this long after its stage began, s.
     static let stillFrame = 2.0
 
+    // MARK: Fold (a voice conversation's thinking)
+
+    /// The line rolls over from the top until its ends meet at the bottom, then turns: a ring of silk in the same band.
+    enum Fold {
+        /// The ring's radius, a share of the free height.
+        static let radius = 0.77
+        static let roll = Spring(duration: 1.15, bounce: 0)
+        /// Teal runs down with the roll.
+        static let cool = Spring(duration: 1.035, bounce: 0)
+        /// Closed this far it turns, rad/s; it eases into the speed over `turnEase` seconds.
+        static let turnsFrom = 0.93
+        static let turn = 1.5
+        static let turnEase = 0.35
+        /// Opening, its join first comes round to the bottom: this spring's rate, and how near it lets go, rad.
+        static let land = 7.5
+        static let opensWithin = 1.1
+        /// Whose colours it wears changes over this, s.
+        static let voiceEase = 0.16
+        /// Muted, the ribbons drift at this share of their speed.
+        static let mutedDrift = 0.2
+        /// The threads: how many, and how far they wave and spread, shares of the free height.
+        static let threads = 18
+        static let wave = 0.105
+        static let spread = 0.048
+        /// The weave's pace, rad/s, and what the roll adds to it.
+        static let weave = 1.0
+        static let weaveFolded = 1.4
+        /// Points along a bent line, and along each thread.
+        static let bentSamples = 100
+        static let threadSamples = 72
+        static let threadWidth = 0.34
+        /// The soft light round each thread: its width in threads, and its strength in light and dark.
+        static let haloWidth = 6.0
+        static let haloAlpha = (light: 0.055, dark: 0.065)
+        static let threadAlpha = (light: 0.60, dark: 0.74)
+        /// The light hugging the ring: how far it reaches, in radii, and its strength in light and dark.
+        static let lightReach = 2.9
+        static let lightAlpha = (light: 1.0, dark: 1.25)
+        /// A voice conversation is drawn this many times a second: it stays open for long.
+        static let framesPerSecond = 30.0
+        /// The full view's form, over the row's.
+        static let fullScale: CGFloat = 2.5
+    }
+
     // MARK: Look
 
     /// The line's look per appearance.

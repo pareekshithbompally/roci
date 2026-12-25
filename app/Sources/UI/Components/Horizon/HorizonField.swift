@@ -10,6 +10,8 @@ final class HorizonField {
         /// Loudness per ribbon band, dBFS.
         var bands: [Float]
         var reduceMotion: Bool
+        /// A voice conversation: thinking rolls the line into the ring.
+        var folds = false
     }
 
     /// The line's pose and the field's global terms, for the painter.
@@ -38,6 +40,8 @@ final class HorizonField {
     }
 
     private var stage = HorizonView.Stage.recording
+    private(set) var roll = HorizonRoll()
+    private var folds = false
     private var elapsed = 0.0
     private var time = 0.0
     /// Clock of the transcribing waves; frozen under Reduce Motion.
@@ -77,6 +81,7 @@ final class HorizonField {
     /// How teal the line is `x` pt from its centre: teal spreads out from the centre as transcribing starts.
     func cool(at x: Double, half: Double) -> Double {
         let cool = clamp(cool.value, 0, 1)
+        if folds { return cool >= 1 ? 1 : HorizonRoll.cool(cool, along: half > 0 ? abs(x) / half : 0) }
         guard stage == .processing, !reduceMotion else { return cool }
         let front = Horizon.Field.coolFront
         let reach = (half + front) * smoothstep(0, Horizon.handover, elapsed)
@@ -129,6 +134,7 @@ final class HorizonField {
     /// Advances by `dt` seconds in fixed 240 Hz steps (a held still frame steps its whole span at once).
     func advance(by dt: Double, _ input: Input) {
         reduceMotion = input.reduceMotion
+        folds = input.folds
         if input.stage != stage { enter(input.stage) }
         pending += max(dt, 0)
         while pending >= Horizon.Field.step {
@@ -146,9 +152,9 @@ final class HorizonField {
 
     private func step(_ input: Input) {
         let h = Horizon.Field.step
-        let recording = stage == .recording && input.visible
+        let recording = stage.isVoice && input.visible
         live += ((recording ? 1 : 0) - live) * (1 - exp(-h / Horizon.Field.liveFollow))
-        let drift: Double = input.reduceMotion ? 0 : 1
+        let drift: Double = input.reduceMotion ? 0 : stage == .muted ? Horizon.Fold.mutedDrift : 1
         var energy = 0.0
         for i in bands.indices {
             let db = i < input.bands.count ? Double(input.bands[i]) : Horizon.Field.silence
@@ -160,19 +166,21 @@ final class HorizonField {
         glow = follow(
             glow, energy * live + Horizon.Field.workingGlow * gather.value, rise: Horizon.Field.glowRise,
             fall: Horizon.Field.glowFall, h)
+        if folds { roll.step(stage, reduceMotion: input.reduceMotion, h) }
         stepSprings(input, h)
         elapsed += h
         time += h
     }
 
     private func stepSprings(_ input: Input, _ h: Double) {
-        let coolTarget: Double = stage == .processing ? 1 : 0
+        let gatherTarget: Double = stage == .processing ? 1 : 0
+        let coolTarget: Double = stage == .thinking ? 1 : gatherTarget
         let failTarget: Double = stage == .failed ? 1 : 0
         let shown: Double = input.visible ? 1 : 0
         if input.reduceMotion {
             reach.jump(1)
             scale.jump(1)
-            gather.jump(coolTarget)
+            gather.jump(gatherTarget)
             shake.jump(0)
             opacity.step(to: shown, Horizon.reducedFade, h)
             cool.step(to: coolTarget, Horizon.reducedFade, h)
@@ -185,15 +193,15 @@ final class HorizonField {
         reach.step(to: shown, input.visible ? bouncy : fade, h)
         opacity.step(to: shown, fade, h)
         scale.step(to: input.visible ? 1 : Horizon.Field.hiddenScale, bouncy, h)
-        cool.step(to: coolTarget, fade, h)
+        cool.step(to: coolTarget, folds ? Horizon.Fold.cool : fade, h)
         fail.step(to: failTarget, fade, h)
-        gather.step(to: coolTarget, Horizon.gather, h)
+        gather.step(to: gatherTarget, Horizon.gather, h)
         shake.step(to: 0, Horizon.Failed.shake, h)
     }
 }
 
 /// A value and its velocity, moved by SwiftUI's `Spring`.
-private struct SpringState {
+struct SpringState {
     var value: Double
     var velocity = 0.0
 
@@ -267,9 +275,9 @@ private struct Band {
     }
 }
 
-private func clamp(_ x: Double, _ low: Double, _ high: Double) -> Double { min(max(x, low), high) }
+func clamp(_ x: Double, _ low: Double, _ high: Double) -> Double { min(max(x, low), high) }
 
-private func smoothstep(_ a: Double, _ b: Double, _ x: Double) -> Double {
+func smoothstep(_ a: Double, _ b: Double, _ x: Double) -> Double {
     let t = clamp((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
 }
@@ -280,5 +288,5 @@ private func follow(_ value: Double, _ target: Double, rise: Double, fall: Doubl
 }
 
 extension Double {
-    fileprivate static let tau = 2 * Double.pi
+    static let tau = 2 * Double.pi
 }

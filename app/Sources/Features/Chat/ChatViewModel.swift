@@ -91,6 +91,8 @@ public final class ChatViewModel {
 
     /// The turn of the reply under way: only its own stream may end it.
     private var replyTurn: String?
+    /// The spoken reply on screen, by its message's id: it shows what was heard, and nothing more, until it is over.
+    private var spokenReply: String?
     /// The reply being streamed, to stop it; and whether Stop came before its stream opened.
     private var activeReply: ChatReply?
     private var stopRequested = false
@@ -272,6 +274,12 @@ public final class ChatViewModel {
     }
 
     // MARK: Sending
+
+    /// Where a voice conversation goes on: this chat, or a new one filed as its first message would be.
+    var conversationInput: ConversationInput {
+        let about = attached.first { $0 == context?.item }?.sent.reference
+        return ConversationInput(sessionId: sessionId, meetingId: about?.kind == .meeting ? about?.id : nil)
+    }
 
     public func send() {
         guard canSend else { return }
@@ -642,6 +650,82 @@ public final class ChatViewModel {
         self.title = title
     }
 
+    // MARK: A voice conversation
+
+    /// A spoken question is in the chat and its reply has begun: both join it as any others do.
+    func takeSpoken(_ text: String, question: String, reply: String, in chat: String, voice: String) async {
+        failure = nil
+        endSpokenReply()
+        if let index = turns.firstIndex(where: { $0.messageId == question }) {
+            // It went on after a pause: the same question, longer, and its first answer gone.
+            turns[index].parts = [.text(text)]
+            turns.removeSubrange((index + 1)...)
+        } else {
+            turns.append(spokenTurn(question, isUser: true, text: text, voice: voice))
+            sentQuestion = turns.last?.id
+        }
+        var answer = spokenTurn(reply, isUser: false, text: "", voice: voice)
+        answer.isStreaming = true
+        turns.append(answer)
+        spokenReply = reply
+        if sessionId == nil {
+            sessionId = chat
+            onCreated?(chat)
+        }
+        await load(chat)
+    }
+
+    /// What stands over the first turn of each voice conversation, by turn: how many questions, and how long it was.
+    var voiceLabels: [String: String] {
+        var labels: [String: String] = [:]
+        for (id, spoken) in Dictionary(grouping: turns.filter { $0.voice != nil }, by: \.voice) where id != nil {
+            guard let first = spoken.first, let last = spoken.last else { continue }
+            let end = last.createdAt.addingTimeInterval(Double(last.durationMs ?? 0) / 1000)
+            labels[first.id] = VoiceCopy.conversationLabel(
+                questions: spoken.count(where: \.isUser), seconds: end.timeIntervalSince(first.createdAt))
+        }
+        return labels
+    }
+
+    private func spokenTurn(_ message: String, isUser: Bool, text: String, voice: String) -> ChatTurn {
+        var turn = ChatTurn(id: "spoken-\(message)", isUser: isUser, parts: text.isEmpty ? [] : [.text(text)])
+        turn.messageId = message
+        turn.voice = voice
+        return turn
+    }
+
+    /// Reply `message` as far as it has been heard.
+    func showHeard(_ text: String, of message: String) {
+        guard message == spokenReply, let index = turns.firstIndex(where: { $0.messageId == message }) else { return }
+        turns[index].parts = [.text(text)]
+    }
+
+    /// Roci has stopped speaking: the reply rests at what was heard, and takes its saved form once that says no more.
+    func restSpokenReply() async {
+        guard let index = turns.firstIndex(where: { $0.messageId == spokenReply && $0.isStreaming }) else { return }
+        turns[index].isStreaming = false
+        if let sessionId { await load(sessionId) }
+    }
+
+    /// The conversation is over and saved: its messages take their places. `error`: why, when nobody ended it.
+    func endSpoken(_ error: ClientError?) async {
+        endSpokenReply()
+        mcpApprovals.removeAll()
+        if let sessionId { await load(sessionId) }
+        if let error, !error.isCancellation { failure = error }
+    }
+
+    private func endSpokenReply() {
+        if let index = turns.firstIndex(where: { $0.messageId == spokenReply && $0.isStreaming }) {
+            turns[index].isStreaming = false
+        }
+        spokenReply = nil
+    }
+
+    func askApproval(_ request: McpApprovalRequest) { mcpApprovals.append(request) }
+
+    func withdrawApproval(_ callId: String) { mcpApprovals.removeAll { $0.callId == callId } }
+
     // MARK: Loading
 
     /// Loads the chat and its latest messages, as many as show (at least a page); shown turns keep their identity.
@@ -661,7 +745,8 @@ public final class ChatViewModel {
             let older = Array(turns.prefix { $0.messageId.map { !saved.contains($0) } ?? false })
             // A question just sent and its reply under way aren't saved yet: they stay, after the saved ones.
             let pending = turns.dropFirst(older.count).filter { turn in
-                !(turn.messageId.map(saved.contains) ?? false) && (turn.messageId == nil || turn.isStreaming)
+                !(turn.messageId.map(saved.contains) ?? false)
+                    && (turn.messageId == nil || turn.isStreaming || turn.messageId == spokenReply)
             }
             turns = older + loaded + pending
             await follow(loaded.flatMap(\.files))
@@ -713,6 +798,8 @@ public final class ChatViewModel {
     private func makeTurns(_ messages: [ChatMessage]) -> [ChatTurn] {
         messages.map { message in
             guard var turn = turns.first(where: { $0.messageId == message.id }) else { return ChatTurn(message) }
+            // A spoken reply never shows words nobody has heard.
+            if message.id == spokenReply, message.text.count > turn.text.count { return turn }
             turn.apply(message)
             return turn
         }

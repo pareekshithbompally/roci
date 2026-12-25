@@ -1,0 +1,37 @@
+import Client
+import Foundation
+import Testing
+import UI
+
+@testable import Features
+
+/// A voice conversation in a chat, on MockClient's scripted one.
+@MainActor @Suite struct ConversationViewModelTests {
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<1_000 where !condition() { try? await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    // T1: Words nobody heard show in the chat, the chat is left without its messages, or the mic is never let go.
+    @Test func aConversationsTurnsAreTheChatsAndShowOnlyWhatWasHeard() async throws {
+        let client = MockClient()
+        let voice = VoiceViewModel(client: client, system: PreviewSystemServices())
+        let chat = ChatViewModel(client: client)
+        await voice.converse(in: chat)
+        #expect(voice.isShowing(in: chat) && voice.conversation.isFull)
+
+        await until { voice.conversation.state == .speaking && !(chat.turns.last?.text.isEmpty ?? true) }
+        let id = try #require(chat.sessionId)
+        let whole = try #require(client.state.chatMessages[id]?.last?.text)
+        #expect(chat.turns.map(\.isUser) == [true, false])
+        #expect(chat.sentQuestion == chat.turns.first?.id, "it rises as any question sent does")
+        // The saved reply is whole by now: read again, the chat still shows only what was heard.
+        await chat.load(id)
+        let heard = try #require(chat.turns.last?.text)
+        #expect(whole.hasPrefix(heard) && heard.count < whole.count)
+
+        await voice.conversation.close()
+        #expect(!voice.isShowing(in: chat))
+        #expect(chat.turns.last?.text == whole)
+        #expect(chat.voiceLabels.keys.contains(chat.turns[0].id))
+    }
+}

@@ -3,6 +3,8 @@ import Foundation
 public struct Capabilities: Sendable, Hashable {
     public var appleOnDeviceModel: Bool
     public var appleSpeech: Bool
+    /// Voice conversations: sound both ways, with Roci taken out of the microphone.
+    public var voiceConversation: Bool
     public var documentReader: Bool
     public var calendar: Bool
     public var notifications: Bool
@@ -15,6 +17,7 @@ public struct Capabilities: Sendable, Hashable {
     public init(
         appleOnDeviceModel: Bool,
         appleSpeech: Bool,
+        voiceConversation: Bool,
         documentReader: Bool,
         calendar: Bool,
         notifications: Bool,
@@ -26,6 +29,7 @@ public struct Capabilities: Sendable, Hashable {
     ) {
         self.appleOnDeviceModel = appleOnDeviceModel
         self.appleSpeech = appleSpeech
+        self.voiceConversation = voiceConversation
         self.documentReader = documentReader
         self.calendar = calendar
         self.notifications = notifications

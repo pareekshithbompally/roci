@@ -9,6 +9,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     public var isUser: Bool
     /// What a routine's run was asked, not words of the user's.
     public var isRunTask = false
+    /// The voice conversation it was said in.
+    public var voice: String?
     public var parts: [ChatPart]
     /// The provider and model that wrote a reply, by id (nil while it streams).
     public var provider: String?
@@ -96,6 +98,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     mutating func apply(_ message: ChatMessage) {
         messageId = message.id
         isRunTask = message.isRunTask
+        voice = message.voice
         parts = message.parts
         savedText = message.text
         provider = message.provider

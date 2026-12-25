@@ -7,6 +7,8 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
     public var role: String
     /// What a routine's run was asked, not words of the user's.
     public var isRunTask: Bool
+    /// The voice conversation it was said in; nil for one typed or read.
+    public var voice: String?
     /// The words, without thinking or tool calls.
     public var text: String
     public var parts: [ChatPart]
@@ -37,6 +39,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         role: String,
         text: String,
         isRunTask: Bool = false,
+        voice: String? = nil,
         parts: [ChatPart]? = nil,
         provider: String? = nil,
         model: String? = nil,
@@ -55,6 +58,7 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.role = role
         self.text = text
         self.isRunTask = isRunTask
+        self.voice = voice
         self.parts = parts ?? (text.isEmpty ? [] : [.text(text)])
         self.provider = provider
         self.model = model

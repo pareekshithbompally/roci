@@ -50,8 +50,9 @@ struct ChatComposer: View {
     /// Its text and controls, or the voice row while dictating; focus leaves it for voice and comes back after.
     private var box: some View {
         ComposerBox(
-            isVoice: voiceUp, isDocked: isDocked, isHighlighted: isDropTarget, landsWords: voice?.landsInBox == true,
-            opensAtOnce: voice?.hasSent == true, row: voice.map(row), words: voice.flatMap(spokenWords),
+            isVoice: voiceUp, isDocked: isDocked, isHighlighted: isDropTarget,
+            landsWords: !isTalking && voice?.landsInBox == true, opensAtOnce: !isTalking && voice?.hasSent == true,
+            row: voice.map(row), words: voice.flatMap(spokenWords),
             onClose: { focused = false }, onOpen: { focused = true }, contents: contents
         )
         .clickArea(clickArea)
@@ -118,6 +119,15 @@ struct ChatComposer: View {
                 }
                 if let voice, !model.isStreaming {
                     MicButton(voice: voice, openSettings: openSettings) { Task { await voice.start(into: model) } }
+                    if voice.canConverse {
+                        Button(VoiceCopy.converse, systemImage: "waveform") {
+                            Task { await voice.converse(in: model) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.chip)
+                        .help(VoiceCopy.converse)
+                        .accessibilityIdentifier("chat.converse")
+                    }
                 }
                 trailing
             }
@@ -126,8 +136,11 @@ struct ChatComposer: View {
         }
     }
 
+    private var isTalking: Bool { voice?.conversation.isOn(in: model) == true }
+
     private func row(_ voice: VoiceViewModel) -> VoicePill {
-        VoicePill(
+        guard !isTalking else { return voice.conversation.row }
+        return VoicePill(
             phase: voice.phase, levels: voice.levels, label: voice.label, words: VoiceCopy.words,
             onCancel: voice.cancel, onStop: { voice.stop(.box) },
             onSend: model.isStreaming ? nil : { voice.stop(.send) })
@@ -135,6 +148,7 @@ struct ChatComposer: View {
 
     /// The words over the row, or what must be said there; nil while there is neither.
     private func spokenWords(_ voice: VoiceViewModel) -> SpokenWords? {
+        guard !isTalking else { return voice.conversation.spokenWords }
         guard voice.hasWords || voice.notice != nil else { return nil }
         return SpokenWords(
             given: voice.typed, committed: voice.message, tentative: voice.tentative,

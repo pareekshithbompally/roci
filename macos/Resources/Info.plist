@@ -47,7 +47,7 @@
     </array>
 
     <key>NSMicrophoneUsageDescription</key>
-    <string>$(DISPLAY_NAME) uses your microphone to record your side of a meeting and for dictation, and keeps recordings on this Mac.</string>
+    <string>$(DISPLAY_NAME) uses your microphone to record your side of a meeting, for dictation and to talk with you. It keeps recordings on this Mac.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>$(DISPLAY_NAME) records the other participants' audio only while you record a meeting, and keeps it on this Mac.</string>
     <key>NSScreenCaptureUsageDescription</key>

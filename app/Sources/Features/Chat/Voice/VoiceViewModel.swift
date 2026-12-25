@@ -29,6 +29,8 @@ public final class VoiceViewModel {
     /// The speech models the mic's right click offers: the one setting, and the downloads it can start.
     public let speech: DefaultModelsViewModel
     public let onDevice: OnDeviceViewModel
+    /// The voice conversation, one at a time: it shares the microphone, and what must be asked for it.
+    public let conversation = ConversationViewModel()
     private let system: any SystemServices
     /// Pastes into other apps; nil where there are none (previews, tests of the composer).
     private let inserter: (any TextInserter)?
@@ -107,10 +109,14 @@ public final class VoiceViewModel {
     public var isPillUp: Bool { isActive && surface == .composer }
 
     /// `chat`'s dictation is capturing: the chrome around its composer steps away only for this.
-    public func isCapturing(in chat: ChatViewModel) -> Bool { isCapturing && surface == .composer && owner === chat }
+    public func isCapturing(in chat: ChatViewModel) -> Bool {
+        conversation.isOn(in: chat) || isCapturing && surface == .composer && owner === chat
+    }
 
     /// The row is up in `chat`'s composer: it shows only in the chat the dictation was started from.
-    public func isShowing(in chat: ChatViewModel) -> Bool { isPillUp && owner === chat }
+    public func isShowing(in chat: ChatViewModel) -> Bool {
+        conversation.isOn(in: chat) || isPillUp && owner === chat
+    }
 
     /// The HUD is up over other apps.
     public var isHUDUp: Bool { isActive && surface == .hud }
@@ -162,6 +168,26 @@ public final class VoiceViewModel {
     /// Starts dictating into `chat`. The row comes up at once; the microphone warms up under it.
     public func start(into chat: ChatViewModel) async {
         await start(.chat(chat))
+    }
+
+    /// This Mac can hold a voice conversation.
+    var canConverse: Bool { client.capabilities().voiceConversation }
+
+    /// Opens a voice conversation in `chat`, with its full view; refused, it asks for what is missing as dictation does.
+    public func converse(in chat: ChatViewModel) async {
+        guard !isCapturing, conversation.begin(in: chat) else { return }
+        do {
+            switch try await client.startConversation(chat.conversationInput) {
+            case .started(let started): conversation.follow(started)
+            case .missingPermission(let kind, let state):
+                conversation.withdraw()
+                await askForPermission(kind, state) { [weak self] in await self?.converse(in: chat) }
+            }
+        } catch {
+            conversation.withdraw()
+            let error = error as? ClientError ?? ClientError(code: .internal, detail: String(describing: error))
+            if !askToSwitch(error, then: { [weak self] in await self?.converse(in: chat) }) { failure = error }
+        }
     }
 
     /// The system-wide shortcut: starts dictating into the app in front, or stops and pastes the dictation it started.
@@ -269,6 +295,7 @@ public final class VoiceViewModel {
 
     /// `chat`'s page has gone: a dictation started from it is cancelled. Leaving any other chat changes nothing.
     public func leave(_ chat: ChatViewModel) {
+        conversation.leave(chat)
         guard owner === chat, isCapturing else { return }
         cancel()
     }
@@ -286,6 +313,7 @@ public final class VoiceViewModel {
         micSwitch = nil
         switch request.holder {
         case .meeting: await stopRecording()
+        case .conversation: await conversation.close()
         case .dictation:
             listen()
             var holder = id

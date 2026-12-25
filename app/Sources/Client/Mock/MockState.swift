@@ -3,8 +3,9 @@ import Foundation
 /// What `MockClient` holds: an in-memory backend that tests and previews read and change.
 public struct MockState: Sendable {
     public var capabilities = Capabilities(
-        appleOnDeviceModel: true, appleSpeech: true, documentReader: true, calendar: true, notifications: true,
-        callDetection: true, llamaServer: true, localEmbeddingModel: true, systemAudio: true, mcp: true)
+        appleOnDeviceModel: true, appleSpeech: true, voiceConversation: true, documentReader: true, calendar: true,
+        notifications: true, callDetection: true, llamaServer: true, localEmbeddingModel: true, systemAudio: true,
+        mcp: true)
     public var meetings: [String: MeetingDetail] = [:]
     public var chats: [String: Chat] = [:]
     /// Each chat's messages, in order (a message's index is its `seq`), by chat id.

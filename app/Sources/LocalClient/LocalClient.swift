@@ -20,6 +20,7 @@ public final class LocalClient: BackendClient {
                 config: config.bindings,
                 appleOnDevice: platform.onDeviceModel.map { OnDeviceModelAdapter($0) },
                 appleSpeech: platform.speechRecognizer.map { SpeechRecognizerAdapter($0) },
+                duplexAudio: platform.duplexAudio.map { DuplexAudioAdapter($0) },
                 documentReader: platform.pdfReader.map { PDFTextReaderAdapter($0) },
                 calendar: platform.calendar.map { CalendarStoreAdapter($0) },
                 notes: platform.notes.map { NotesStoreAdapter($0) },
@@ -361,21 +362,10 @@ public final class LocalClient: BackendClient {
         backend.getDictationState().map(DictationSnapshot.init)
     }
 
-    /// Newest only: a reader that falls behind gets the latest reading.
-    public func dictationLevels() -> AsyncStream<DictationLevels> {
-        let stream = backend.subscribeDictationLevels()
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task {
-                while let levels = await stream.next() {
-                    continuation.yield(DictationLevels(levels))
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in
-                task.cancel()
-                stream.cancel()
-            }
-        }
+    public func dictationLevels() -> AsyncStream<DictationLevels> { .reading(backend.subscribeDictationLevels()) }
+
+    @concurrent public func startConversation(_ input: ConversationInput) async throws -> ConversationStart {
+        try await ClientError.mapping { ConversationStart(try await backend.startConversation(input: input.bindings)) }
     }
 
     @concurrent public func noteDictationUnpasted(id: String, text: String) async {

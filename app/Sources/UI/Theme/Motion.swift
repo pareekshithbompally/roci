@@ -146,6 +146,12 @@ extension Motion {
         public static let reducedDuration = 0.16
         public static let reduced = Animation.easeInOut(duration: reducedDuration)
 
+        /// The chat clearing for a voice conversation's full view, and coming back round it.
+        public static let stage = Animation.smooth(duration: 0.42)
+        /// A new line in the full view: everything above glides up.
+        public static let stageLine = Animation.smooth(duration: 0.3)
+        /// The full view's form away: small, where its button stands.
+        public static let stageHidden = Pose(opacity: 0, scale: 0.4)
         /// Seconds the greeting waits before it comes back.
         public static let chromeInBeat = 0.6
 

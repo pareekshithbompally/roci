@@ -1,16 +1,48 @@
 import Client
+import Foundation
 import UI
 
 /// Every word dictation shows: the mic button, the row and what is over it, its VoiceOver labels, the switch question.
 enum VoiceCopy {
     static let voice = String(localized: "Voice input")
-    static let startFailed = String(localized: "Couldn’t start dictation")
+    static let startFailed = String(localized: "Couldn’t start listening")
     static let switchMic = String(localized: "Switch")
     static let openSettings = String(localized: "Open Settings")
     static let openSystemSettings = String(localized: "Open System Settings")
     static let permissionTitle = String(localized: "Allow Access in System Settings")
     /// The HUD's note when words dictated into another app couldn't be pasted.
     static let kept = String(localized: "Copied · in Dictations")
+
+    // MARK: A voice conversation
+
+    static let converse = String(localized: "Talk with Roci")
+    static let mute = String(localized: "Mute your microphone")
+    static let unmute = String(localized: "Turn your microphone on")
+    static let showChat = String(localized: "Show the chat")
+    static let showStage = String(localized: "Show the voice view")
+    static let end = String(localized: "End the voice conversation")
+    static let voiceChanged = String(localized: "Your voice model didn’t answer. A Mac voice speaks now.")
+
+    /// What a conversation is doing.
+    static func label(_ state: ConversationState, isMuted: Bool) -> String {
+        switch state {
+        case .starting: String(localized: "Getting ready. You can talk.")
+        case .listening: isMuted ? String(localized: "Muted") : String(localized: "Listening")
+        case .thinking: String(localized: "Thinking")
+        case .speaking: String(localized: "Speaking")
+        case .needsApproval: String(localized: "Needs your OK")
+        case .ended: String(localized: "Ending")
+        }
+    }
+
+    /// The quiet line over a conversation's turns in the chat.
+    static func conversationLabel(questions: Int, seconds: TimeInterval) -> String {
+        let length = Duration.seconds(max(seconds, 60)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+        return [
+            String(localized: "Voice conversation"),
+            questions == 1 ? String(localized: "1 question") : String(localized: "\(questions) questions"), length,
+        ].joined(separator: MenuOption.factSeparator)
+    }
 
     /// The row's buttons.
     static let words = VoicePill.Words(
@@ -68,8 +100,9 @@ enum VoiceCopy {
     /// The question when the microphone is taken: stop what holds it, and start the other.
     static func switchQuestion(_ holder: MicHolder) -> String {
         switch holder {
-        case .meeting: String(localized: "Stop the recording and dictate?")
-        case .dictation: String(localized: "Stop dictating and record?")
+        case .meeting: String(localized: "Stop the recording and switch?")
+        case .dictation: String(localized: "Stop dictating and switch?")
+        case .conversation: String(localized: "End the voice conversation and switch?")
         }
     }
 }

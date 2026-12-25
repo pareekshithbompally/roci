@@ -112,6 +112,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func getDictationState() async -> DictationSnapshot?
     /// The running dictation's band levels, newest only; ends when the iterating task is cancelled.
     func dictationLevels() -> AsyncStream<DictationLevels>
+    /// Opens a voice conversation, or says the microphone permission is missing.
+    func startConversation(_ input: ConversationInput) async throws -> ConversationStart
     /// A dictation made outside the app couldn't be pasted where it was spoken.
     func noteDictationUnpasted(id: String, text: String) async
     /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.

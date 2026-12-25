@@ -105,6 +105,11 @@ public struct ChatView: View {
                 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(
+            UnderStage(
+                conversation: voice?.conversation, chat: model, showToolActivity: showToolActivity,
+                openSettings: openSettings)
+        )
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
@@ -203,7 +208,9 @@ public struct ChatView: View {
                         if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderOlderTurns) }
                     }
                 }
+                let voiceLabels = model.voiceLabels
                 ForEach(model.turns) { turn in
+                    if let label = voiceLabels[turn.id] { VoiceRunLabel(label).padding(.top, Layout.turnGap) }
                     row(turn)
                         .frame(minHeight: room(after: turn), alignment: .top)
                         // In the row, so a question at the top rests clear of the edge's fade, with nowhere left to go.
@@ -365,6 +372,35 @@ extension ChatViewModel {
 #Preview("Chat: Ask panel", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
     let context = ChatContext.meeting(id: "meeting-standup", title: "Weekly standup")
     ChatView(model: ChatViewModel(client: MockClient.demo(), context: context), appName: "App").dotGround()
+}
+
+/// The chat's own area, cleared for a voice conversation's full view and back again; the window round it never moves.
+private struct UnderStage: ViewModifier {
+    let conversation: ConversationViewModel?
+    let chat: ChatViewModel
+    let showToolActivity: Bool
+    let openSettings: (SettingsPane) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isUp: Bool { conversation?.isOn(in: chat) == true && conversation?.isFull == true }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isUp ? 0 : 1)
+            // Unseen, it takes no keys either: Esc is the full view's.
+            .disabled(isUp)
+            .accessibilityHidden(isUp)
+            .overlay {
+                if isUp, let conversation {
+                    ConversationStage(
+                        conversation: conversation, chat: chat, showToolActivity: showToolActivity,
+                        openSettings: openSettings
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .animation(Motion.animation(Motion.Voice.stage, reduceMotion: reduceMotion), value: isUp)
+    }
 }
 
 /// Opens an answer's links to passages at their place; any other link opens as the system does. A modifier of its own,

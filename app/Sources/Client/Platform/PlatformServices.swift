@@ -2,6 +2,7 @@
 public struct PlatformServices: Sendable {
     public var onDeviceModel: (any OnDeviceModel)?
     public var speechRecognizer: (any SpeechRecognizer)?
+    public var duplexAudio: (any DuplexAudio)?
     public var pdfReader: (any PDFTextReader)?
     public var calendar: (any CalendarStore)?
     public var notes: (any NotesStore)?
@@ -9,11 +10,13 @@ public struct PlatformServices: Sendable {
 
     public init(
         onDeviceModel: (any OnDeviceModel)? = nil, speechRecognizer: (any SpeechRecognizer)? = nil,
-        pdfReader: (any PDFTextReader)? = nil, calendar: (any CalendarStore)? = nil,
+        duplexAudio: (any DuplexAudio)? = nil, pdfReader: (any PDFTextReader)? = nil,
+        calendar: (any CalendarStore)? = nil,
         notes: (any NotesStore)? = nil, notices: (any NoticeCenter)? = nil
     ) {
         self.onDeviceModel = onDeviceModel
         self.speechRecognizer = speechRecognizer
+        self.duplexAudio = duplexAudio
         self.pdfReader = pdfReader
         self.calendar = calendar
         self.notes = notes

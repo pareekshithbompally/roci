@@ -35,6 +35,7 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case micBusyMeeting = "mic_busy_meeting"
     /// A dictation has the microphone.
     case micBusyDictation = "mic_busy_dictation"
+    case micBusyConversation = "mic_busy_conversation"
     /// A skill can't be deleted while a routine uses it; the detail names them.
     case inUse = "in_use"
     /// A routine lacks something it needs; the routine says what.

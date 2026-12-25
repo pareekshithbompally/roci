@@ -1,43 +1,58 @@
 import SwiftUI
 
-/// Dictation's voice indicator: a glowing line that opens into ribbons with your voice.
+/// The voice's form: a glowing line that opens into ribbons with a voice, and in a conversation rolls up to think.
 public struct HorizonView: View {
     public enum Stage: Sendable {
         case recording, processing, failed
+        /// A voice conversation's own: Roci's voice, its thinking (the turning ring), and the microphone off.
+        case speaking, thinking, muted
+
+        /// Its ribbons follow somebody's voice.
+        var isVoice: Bool { self == .recording || self == .speaking }
     }
 
     private let stage: Stage
     private let levels: HorizonLevels
     private let label: String
+    private let folds: Bool
+    private let scale: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
     @Environment(\.horizonPresent) private var present
     /// Stepped inside the canvas each frame; a reference, so a frame sets no SwiftUI state.
     @State private var model = Model()
 
-    /// `levels`: the newest loudness of each voice band; `label`: what it shows, for VoiceOver.
-    public init(stage: Stage, levels: HorizonLevels, label: String) {
+    /// `levels`: the newest loudness of each voice band; `label`: what it shows, for VoiceOver; `folds`: a voice
+    /// conversation's, whose thinking is the ring; `scale`: over the row's own size.
+    public init(stage: Stage, levels: HorizonLevels, label: String, folds: Bool = false, scale: CGFloat = 1) {
+        self.folds = folds
+        self.scale = scale
         self.stage = stage
         self.levels = levels
         self.label = label
     }
 
     public var body: some View {
-        TimelineView(.animation(paused: motionHeld)) { timeline in
+        TimelineView(.animation(minimumInterval: folds ? 1 / Horizon.Fold.framesPerSecond : nil, paused: motionHeld)) {
+            timeline in
             Canvas { context, size in
                 let input = HorizonField.Input(
-                    stage: stage, visible: present, bands: levels.bands, reduceMotion: reduceMotion)
+                    stage: stage, visible: present, bands: levels.bands, reduceMotion: reduceMotion,
+                    folds: folds)
+                var context = context
+                context.scaleBy(x: scale, y: scale)
+                let width = size.width / scale
                 if motionHeld {
                     let still = HorizonField()
                     still.advance(by: Horizon.stillFrame, input)
-                    HorizonPainter(field: still, context: context, width: size.width).draw()
+                    HorizonPainter(field: still, context: context, width: width).draw()
                 } else {
                     model.field.advance(to: timeline.date, input)
-                    HorizonPainter(field: model.field, context: context, width: size.width).draw()
+                    HorizonPainter(field: model.field, context: context, width: width).draw()
                 }
             }
         }
-        .frame(height: Horizon.height)
+        .frame(height: Horizon.height * scale)
         // Its own layer, so the ribbons' blend mixes them with each other, not with what lies behind.
         .compositingGroup()
         .accessibilityElement()
@@ -59,7 +74,7 @@ extension EnvironmentValues {
 }
 
 /// One frame of the line, painted across a row `width` wide (the old app's `draw`).
-private struct HorizonPainter {
+struct HorizonPainter {
     let field: HorizonField
     var context: GraphicsContext
     let pose: HorizonField.Pose
@@ -72,11 +87,19 @@ private struct HorizonPainter {
     struct Colors {
         let low, mid, high, line, work, workCore, fail: Color.Resolved
 
-        init(_ environment: EnvironmentValues) {
-            low = Palette.horizonLow.resolve(in: environment)
-            mid = Palette.horizonMid.resolve(in: environment)
-            high = Palette.horizonHigh.resolve(in: environment)
-            line = Palette.horizonLine.resolve(in: environment)
+        /// `voice`: whose they are, the user's, Roci's or nobody's (muted).
+        init(_ environment: EnvironmentValues, voice: HorizonRoll.Voice) {
+            func blend(_ user: Color, _ roci: Color) -> Color.Resolved {
+                let own = user.resolve(in: environment)
+                guard voice.user < 1 else { return own }
+                let spoken = mix(
+                    own, roci.resolve(in: environment), voice.roci / max(voice.user + voice.roci, .ulpOfOne))
+                return mix(spoken, Palette.tertiaryText.resolve(in: environment), voice.nobody)
+            }
+            low = blend(Palette.horizonLow, Palette.horizonSpeakLow)
+            mid = blend(Palette.horizonMid, Palette.horizonSpeakMid)
+            high = blend(Palette.horizonHigh, Palette.horizonSpeakHigh)
+            line = blend(Palette.horizonLine, Palette.horizonSpeakLine)
             work = Palette.horizonWork.resolve(in: environment)
             workCore = Palette.horizonWorkCore.resolve(in: environment)
             fail = Palette.horizonFail.resolve(in: environment)
@@ -88,7 +111,7 @@ private struct HorizonPainter {
         self.context = context
         pose = field.pose
         look = context.environment.colorScheme == .dark ? Horizon.dark : Horizon.light
-        colors = Colors(context.environment)
+        colors = Colors(context.environment, voice: field.roll.voice)
         half = max(width / 2 - Horizon.endInset, 0) * pose.reach
         self.context.translateBy(x: width / 2 + pose.shake, y: Horizon.height / 2)
         self.context.scaleBy(x: pose.scale, y: pose.scale)
@@ -96,7 +119,8 @@ private struct HorizonPainter {
     }
 
     func draw() {
-        drawGlow()
+        if field.roll.fold > Horizon.Paint.coreThreshold { return drawRolled() }
+        drawGlow(strength: 1)
         var blended = context
         blended.blendMode = look.blend
         if half > Horizon.Paint.minHalf {
@@ -107,7 +131,7 @@ private struct HorizonPainter {
     }
 
     /// A colour at `x` pt along the line: warm while you speak, cool where the teal has reached, red on failure.
-    private func tint(_ warm: Color.Resolved, _ cool: Color.Resolved, at x: Double) -> Color.Resolved {
+    func tint(_ warm: Color.Resolved, _ cool: Color.Resolved, at x: Double) -> Color.Resolved {
         mix(mix(warm, cool, field.cool(at: x, half: half)), colors.fail, pose.fail)
     }
 
@@ -115,7 +139,7 @@ private struct HorizonPainter {
     private func x(_ u: Double) -> Double { -half + u * half * 2 }
 
     /// The line's ends fade to nothing, so it has no hard tips.
-    private func edge(_ u: Double) -> Double { pow(max(sin(.pi * u), 0), Horizon.Paint.edgePower) }
+    func edge(_ u: Double) -> Double { pow(max(sin(.pi * u), 0), Horizon.Paint.edgePower) }
 
     /// A left-to-right gradient across the line, its colour and alpha sampled along it.
     private func along(_ color: (Double) -> Color.Resolved, alpha: (Double) -> Double) -> GraphicsContext.Shading {
@@ -130,11 +154,11 @@ private struct HorizonPainter {
     }
 
     /// A soft dawn under the line that brightens with how much you've been speaking.
-    private func drawGlow() {
+    func drawGlow(strength share: Double) {
         var glow = context
         var color = tint(colors.low, colors.work, at: 0)
         let strength =
-            look.glowStrength
+            share * look.glowStrength
             * (Horizon.Paint.glowBase + Horizon.Paint.glowBreath * pose.breath + Horizon.Paint.glowVoice
                 * min(pose.glow, 1))
         glow.scaleBy(x: max(half, 1) / Horizon.Paint.glowUnit, y: Horizon.Paint.glowFlatten)
@@ -229,7 +253,7 @@ private struct HorizonPainter {
 }
 
 /// `a` mixed toward `b` by `t`, per sRGB component (as the old canvas mixed them).
-private func mix(_ a: Color.Resolved, _ b: Color.Resolved, _ t: Double) -> Color.Resolved {
+func mix(_ a: Color.Resolved, _ b: Color.Resolved, _ t: Double) -> Color.Resolved {
     let t = Float(t)
     var out = a
     out.red += (b.red - a.red) * t
@@ -248,6 +272,9 @@ private func mix(_ a: Color.Resolved, _ b: Color.Resolved, _ t: Double) -> Color
                 HorizonView(stage: .recording, levels: silence, label: "Starting")
                 HorizonView(stage: .processing, levels: silence, label: "Transcribing")
                 HorizonView(stage: .failed, levels: silence, label: "Transcription failed")
+                HorizonView(stage: .speaking, levels: speech, label: "Speaking", folds: true)
+                HorizonView(stage: .thinking, levels: silence, label: "Thinking", folds: true)
+                HorizonView(stage: .muted, levels: silence, label: "Muted", folds: true)
             }
             .padding(Spacing.medium)
             .background(Palette.page)

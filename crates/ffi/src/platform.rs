@@ -159,7 +159,7 @@ impl apple_speech::AppleSpeech for AppleSpeechAdapter {
 #[uniffi::export(foreign)]
 pub trait DuplexAudio: Send + Sync {
     /// Opens the speakers and the microphone; `listener` hears from them until `close`.
-    fn open(&self, listener: Arc<AudioListener>) -> Result<(), PlatformError>;
+    fn open_engine(&self, listener: Arc<AudioListener>) -> Result<(), PlatformError>;
     /// Plays mono `samples` after what is already queued, as `clip`.
     fn play(&self, clip: u64, samples: Vec<f32>, rate: u32) -> Result<(), PlatformError>;
     fn pause(&self);
@@ -201,7 +201,7 @@ pub(crate) struct DuplexAudioAdapter(pub(crate) Arc<dyn DuplexAudio>);
 
 impl duplex::DuplexAudio for DuplexAudioAdapter {
     fn open(&self, listener: Arc<dyn duplex::DuplexListener>) -> roci_core::Result<()> {
-        Ok(self.0.open(Arc::new(AudioListener { inner: listener }))?)
+        Ok(self.0.open_engine(Arc::new(AudioListener { inner: listener }))?)
     }
 
     fn play(&self, clip: u64, samples: Vec<f32>, rate: u32) -> roci_core::Result<()> {

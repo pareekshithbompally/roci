@@ -157,6 +157,9 @@ public enum Layout {
     public static let composerControls: CGFloat = Spacing.xSmall + Control.small + Spacing.small
     /// The composer while voice is on: one row, half its resting height.
     public static let voiceRow: CGFloat = Horizon.height
+    /// A voice conversation's full view: its form's width, and the room its older turns fade out in.
+    public static let voiceStageForm: CGFloat = 520
+    public static let voiceStageFade: CGFloat = 96
     /// What "@" offers, floating by the composer: ten rows, or the page's room when that is less, then it scrolls.
     public static let pickerMaxHeight: CGFloat = Control.medium * 10 + Spacing.small * 2
     /// A native menu's switch rows, measured on macOS's own: one line, two lines, the text's and the highlight's insets.

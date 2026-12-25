@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The composer while dictating: one row with ✕, the voice line and its buttons. It never holds text.
+/// The composer while voice is on, dictating or in a conversation: one row with ✕, the form and its buttons, no text.
 public struct VoicePill: View {
     /// Where the capture is. After it ends the row holds a moment (`Motion.Voice.Hold`) in one of the last three.
     public enum Phase: Sendable, Equatable {
@@ -31,26 +31,65 @@ public struct VoicePill: View {
         }
     }
 
-    private let phase: Phase
+    /// One of the buttons after the form.
+    public struct Action {
+        let systemImage: String
+        let role: RoundButton.Role
+        let help: String
+        let isEnabled: Bool
+        let run: () -> Void
+
+        public init(
+            systemImage: String, role: RoundButton.Role, help: String, isEnabled: Bool = true, run: @escaping () -> Void
+        ) {
+            self.systemImage = systemImage
+            self.role = role
+            self.help = help
+            self.isEnabled = isEnabled
+            self.run = run
+        }
+    }
+
+    private let stage: HorizonView.Stage
+    private let folds: Bool
     private let levels: HorizonLevels
     private let label: String
-    private let words: Words
-    private let onCancel: () -> Void
-    private let onStop: () -> Void
-    private let onSend: (() -> Void)?
+    private let cancel: Action
+    private let actions: [Action]
+    private let showsCancel: Bool
+    private let showsActions: Bool
 
     /// `levels`: each voice band's newest loudness, read by the line as it draws; `label`: what it is doing.
     public init(
         phase: Phase, levels: HorizonLevels, label: String, words: Words, onCancel: @escaping () -> Void,
         onStop: @escaping () -> Void, onSend: (() -> Void)?
     ) {
-        self.phase = phase
         self.levels = levels
         self.label = label
-        self.words = words
-        self.onCancel = onCancel
-        self.onStop = onStop
-        self.onSend = onSend
+        stage = HorizonView.Stage(phase)
+        folds = false
+        cancel = Action(systemImage: "xmark", role: .cancel, help: words.cancel, run: onCancel)
+        actions = [
+            Action(systemImage: "stop.fill", role: .secondary, help: words.stop, run: onStop),
+            Action(systemImage: "arrow.up", role: .primary, help: words.send, isEnabled: onSend != nil) { onSend?() },
+        ]
+        // ✕ shows from the mic press until the words are in.
+        showsCancel = phase == .starting || phase == .recording || phase == .transcribing
+        showsActions = phase == .recording
+    }
+
+    /// A voice conversation's row: `end` in ✕'s place, and its own `actions`.
+    public init(
+        conversation stage: HorizonView.Stage, levels: HorizonLevels, label: String, end: Action, actions: [Action]
+    ) {
+        self.stage = stage
+        self.levels = levels
+        self.label = label
+        self.actions = actions
+        cancel = end
+        folds = true
+        showsCancel = true
+        showsActions = true
     }
 
     /// Fades in and out in place; leaving, its line draws back into its centre.
@@ -58,17 +97,14 @@ public struct VoicePill: View {
 
     public var body: some View {
         HStack(spacing: Spacing.small) {
-            RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
-                .modifier(Shown(isShown: isCapturing))
-            HorizonView(stage: HorizonView.Stage(phase), levels: levels, label: label)
+            Self.button(cancel).modifier(Shown(isShown: showsCancel))
+            HorizonView(stage: stage, levels: levels, label: label, folds: folds)
                 .frame(maxWidth: .infinity)
                 .help(label)
             HStack(spacing: Spacing.small) {
-                RoundButton(systemImage: "stop.fill", role: .secondary, help: words.stop, action: onStop)
-                RoundButton(systemImage: "arrow.up", role: .primary, help: words.send) { onSend?() }
-                    .disabled(onSend == nil)
+                ForEach(actions.indices, id: \.self) { Self.button(actions[$0]) }
             }
-            .modifier(Shown(isShown: phase == .recording))
+            .modifier(Shown(isShown: showsActions))
         }
         .padding(.horizontal, Spacing.small)
         .frame(height: Layout.voiceRow)
@@ -76,15 +112,17 @@ public struct VoicePill: View {
         .accessibilityLabel(label)
         .background {
             // Esc cancels.
-            Button(action: onCancel) { EmptyView() }
+            Button(action: cancel.run) { EmptyView() }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityHidden(true)
         }
     }
 
-    /// ✕ shows from the mic press until the words are in.
-    private var isCapturing: Bool { phase == .starting || phase == .recording || phase == .transcribing }
+    static func button(_ action: Action) -> some View {
+        RoundButton(systemImage: action.systemImage, role: action.role, help: action.help, action: action.run)
+            .disabled(!action.isEnabled)
+    }
 
     /// A button that keeps its place while it is away, so the line never moves.
     private struct Shown: ViewModifier {

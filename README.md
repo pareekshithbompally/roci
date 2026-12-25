@@ -29,6 +29,8 @@
 - **Artifacts.** Ask chat to show you something, and it builds a live page beside the chat: a diagram you can drag,
   a small calculator, a timeline. Ask for changes, or edit it yourself. Each one is kept in the Gallery.
 - **Dictation.** Speak, and Roci types in any app.
+- **Voice.** Talk with Roci, and it talks back. Cut in any time and it stops. What you both said is kept in the chat, up
+  to the last word you heard. Hearing you and speaking happen on your Mac, unless you pick a cloud model for speech.
 - **Agenda.** See what needs you today: late to-dos, your next meeting and who is in it, and what others owe you.
   Its tabs hold your to-dos, your calendar, and the people and projects you work with. Fill in
   your own card once, and Roci knows which to-dos are yours.

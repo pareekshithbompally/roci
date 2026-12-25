@@ -787,6 +787,65 @@ public final class MockClient: BackendClient {
 
     // MARK: Transcription
 
+    /// A scripted voice conversation: a question and its reply word by word, then it listens until it is ended.
+    public func startConversation(_ input: ConversationInput) async throws -> ConversationStart {
+        try enter()
+        let id = UUID().uuidString
+        let chat = input.sessionId ?? UUID().uuidString
+        let (events, told) = AsyncStream<ConversationEvent>.makeStream()
+        let talking = Task {
+            await self.talk(in: chat, conversation: id) { told.yield($0) }
+        }
+        return .started(
+            VoiceConversation(
+                id: id, events: events, levels: dictationLevels(), setMuted: { _ in },
+                end: {
+                    talking.cancel()
+                    told.yield(.ended(nil))
+                    told.finish()
+                }))
+    }
+
+    private func talk(in chat: String, conversation: String, tell: @Sendable (ConversationEvent) -> Void) async {
+        let (asked, answer) = (
+            "What did we decide about the launch?", "It moved to Friday. Maya asked for one more day of testing."
+        )
+        let ids = (question: UUID().uuidString, reply: UUID().uuidString)
+        /// Says `text` a word at a time; false once the conversation has ended.
+        func say(_ text: String, _ show: (String) -> ConversationEvent) async -> Bool {
+            var said = ""
+            for word in text.split(separator: " ") {
+                said += (said.isEmpty ? "" : " ") + word
+                tell(show(said))
+                sendLevels(DictationLevels(id: conversation, low: -18, middle: -24, high: -32))
+                guard (try? await Task.sleep(for: Self.demoWordGap)) != nil else { return false }
+            }
+            return true
+        }
+        tell(.stateChanged(.listening))
+        guard await say(asked, ConversationEvent.wordsHeard) else { return }
+        let now = Date()
+        store.withLock { state in
+            state.chats[chat] = state.chats[chat] ?? Chat(id: chat, title: asked, lastMessageAt: now)
+            state.chatMessages[chat, default: []].append(
+                ChatMessage(id: ids.question, role: "user", text: asked, voice: conversation, createdAt: now))
+        }
+        tell(.wordsHeard(""))
+        tell(.asked(sessionId: chat, questionId: ids.question, replyId: ids.reply, text: asked))
+        tell(.stateChanged(.thinking))
+        guard (try? await Task.sleep(for: Self.demoThinking)) != nil else { return }
+        store.withLock {
+            $0.chatMessages[chat, default: []].append(
+                ChatMessage(id: ids.reply, role: "model", text: answer, voice: conversation, createdAt: now))
+        }
+        tell(.stateChanged(.speaking))
+        guard await say(answer, { .replyHeard(replyId: ids.reply, text: $0) }) else { return }
+        tell(.stateChanged(.listening))
+    }
+
+    private static let demoWordGap = Duration.milliseconds(300)
+    private static let demoThinking = Duration.seconds(3)
+
     /// A scripted dictation, in the real backend's order.
     public func startDictation() async throws -> DictationStart {
         try enter()
