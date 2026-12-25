@@ -52,7 +52,7 @@ final class TypingCatcher: NSResponder, NSUserInterfaceValidations {
     /// Text that can be copied from, never typed or pasted in: the system's own text views, and SwiftUI's selectable text.
     static func isReadOnlyText(_ responder: NSResponder) -> Bool {
         if let text = responder as? NSTextView { return !text.isEditable }
-        return responder.responds(to: #selector(NSText.copy(_:))) && !responder.responds(to: #selector(NSText.paste(_:)))
+    /// Text to copy from, never to type in: the system's own read-only text views, and SwiftUI's selectable text.
     }
 
     @objc func paste(_ sender: Any?) {
