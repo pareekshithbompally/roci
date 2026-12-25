@@ -64,8 +64,8 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 }
                 toolbar(isPaneShowing: isPaneShowing, foldsTabs: foldsTabs)
             }
-            // A search left on is still on when the page comes back, so its bar is too.
-            .onAppear { isFinding = query?.wrappedValue.isEmpty == false }
+            // The bar shows whenever the page's or tab's own search is on, as when it was left.
+            .onChange(of: surface.tabs?.selected, initial: true) { isFinding = query?.wrappedValue.isEmpty == false }
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minX
             } action: {

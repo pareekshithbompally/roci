@@ -1,12 +1,7 @@
 import AppKit
 
-/// The system's text view for words that are only read: typing and pasting go on to the window's field that catches them.
+/// The system's text view for words that are only read: a paste goes on to the window's field that catches it.
 class ReadingTextView: NSTextView {
-    override func keyDown(with event: NSEvent) {
-        guard TypingCatcher.isTyped(event), let catcher, catcher.canType else { return super.keyDown(with: event) }
-        catcher.keyDown(with: event)
-    }
-
     override func paste(_ sender: Any?) { catcher?.paste(sender) }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {

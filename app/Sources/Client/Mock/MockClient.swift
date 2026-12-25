@@ -240,7 +240,13 @@ public final class MockClient: BackendClient {
         proposal.decision = approved ? .committed : .declined
         guard approved else { return proposal }
         if let text = edits.text { proposal.text = text }
-        for place in edits.leftOut { proposal.settings[place].leftOut = true }
+        // A proposal is of settings or of people; the places are in the one it holds.
+        for place in edits.leftOut where proposal.settings.indices.contains(place) {
+            proposal.settings[place].leftOut = true
+        }
+        for place in edits.leftOut where proposal.entities.indices.contains(place) {
+            proposal.entities[place].leftOut = true
+        }
         return proposal
     }
 
