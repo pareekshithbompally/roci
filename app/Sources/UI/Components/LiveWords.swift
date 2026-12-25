@@ -18,15 +18,18 @@ struct LiveWords: View {
             text: Typography.callout, lineHeight: Layout.dictationHUDTextLine, lineSpacing: .zero,
             width: Layout.dictationHUDTextWidth - 2 * Spacing.medium, showsAllLines: false)
 
-        /// The composer's box, `width` wide.
+        /// Over the composer, `width` wide, set as its box sets text, so the words land in it as they are.
         static func composer(width: CGFloat) -> Look {
             Look(
-                text: Typography.spoken, lineHeight: Typography.spokenLineHeight - Typography.spokenLineSpacing,
-                lineSpacing: Typography.spokenLineSpacing, width: width, showsAllLines: true)
+                text: Typography.prose, lineHeight: Typography.proseLineHeight,
+                lineSpacing: Typography.proseLineSpacing, width: width, showsAllLines: true)
         }
 
         /// From one line's top to the next.
         var pitch: CGFloat { lineHeight + lineSpacing }
+
+        /// How tall `lines` lines are.
+        func height(ofLines lines: Int) -> CGFloat { CGFloat(lines - 1) * pitch + lineHeight }
 
         /// `text`'s width as `LiveWord` draws it.
         func measure(_ string: String) -> CGFloat {
@@ -40,23 +43,24 @@ struct LiveWords: View {
     private let tentative: String
     private let look: Look
     private let settling: Color
-    private let placeholder: String?
+    private let given: String
     private let isOver: Bool
     @State private var line: LiveWordsLine
     @State private var pace = LiveWordsPace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.motionHeld) private var motionHeld
 
-    /// `settling` colours words that may still change; `isOver` shows every word at once: the speaking has stopped.
+    /// `settling` colours words that may still change; `given`: the start of `committed`, typed before and shown at once;
+    /// `isOver` shows every word at once: the speaking has stopped.
     init(
         committed: String, tentative: String, look: Look = .hud, settling: Color = Palette.secondaryText,
-        placeholder: String? = nil, isOver: Bool = false
+        given: String = "", isOver: Bool = false
     ) {
         self.committed = committed
         self.tentative = tentative
         self.look = look
         self.settling = settling
-        self.placeholder = placeholder
+        self.given = given
         self.isOver = isOver
         _line = State(
             initialValue: LiveWordsLine(
@@ -73,15 +77,12 @@ struct LiveWords: View {
 
     private var isStill: Bool { reduceMotion || motionHeld }
     private var height: CGFloat {
-        look.showsAllLines ? CGFloat(line.current) * look.pitch + look.lineHeight : look.lineHeight
+        look.height(ofLines: look.showsAllLines ? line.current + 1 : 1)
     }
     private var rolledAway: CGFloat { look.showsAllLines ? .zero : CGFloat(line.current) * look.pitch }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let placeholder, line.words.isEmpty {
-                Text(placeholder).font(look.text).foregroundStyle(Palette.tertiaryText).fixedSize()
-            }
             ForEach(line.drawn) { word in
                 LiveWord(
                     word: word, look: look, settling: settling,
@@ -95,7 +96,7 @@ struct LiveWords: View {
         }
         .frame(width: look.width, alignment: .topLeading)
         .accessibilityRepresentation {
-            Text(verbatim: line.words.isEmpty ? placeholder ?? "" : committed + tentative)
+            Text(verbatim: committed + tentative)
                 .accessibilityAddTraits(.updatesFrequently)
         }
         .task(id: Heard(committed: committed, tentative: tentative, width: look.width, isOver: isOver)) {
@@ -108,6 +109,10 @@ struct LiveWords: View {
         guard look.width > 0 else { return }
         pace.rest(until: .now)
         line.fit(room: look.width)
+        if line.words.isEmpty, !given.isEmpty {
+            line.hear(committed: given, tentative: "")
+            line.showAll()
+        }
         withAnimation(isStill ? nil : Motion.Voice.wordChange) { line.hear(committed: committed, tentative: tentative) }
         guard !isStill, !isOver else { return line.showAll() }
         await showWaiting()

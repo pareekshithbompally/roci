@@ -14,7 +14,7 @@ public final class VoiceViewModel {
         let then: @MainActor () async -> Void
     }
 
-    /// Which surface shows the dictation: the composer's pill, or the HUD over other apps.
+    /// Which surface shows the dictation: the composer's row, or the HUD over other apps.
     public enum Surface: Sendable {
         case composer, hud
     }
@@ -37,20 +37,20 @@ public final class VoiceViewModel {
     /// Stops the meeting recording the way the window does, when a dictation takes the microphone from it.
     var stopRecording: @MainActor () async -> Void = {}
 
-    /// The pill owns the composer's slot: from the mic press until its ending's hold is over.
+    /// The row owns the composer's slot: from the mic press until its ending's hold is over.
     public private(set) var isActive = false
     public private(set) var surface: Surface = .composer
     public private(set) var phase: VoicePill.Phase = .starting
     /// Each voice band's newest loudness, for the line to read as it draws: never observed.
     @ObservationIgnored public let levels = HorizonLevels()
-    /// The live words, firm and still settling; kept while the pill leaves.
+    /// What was typed in the chat's box before the dictation, shown before its words.
+    private var draft = TokenText()
+    /// The live words, firm and still settling; kept while the row leaves.
     public private(set) var committed = ""
     public private(set) var tentative = ""
     public private(set) var liveLost = false
-    /// The speech model this dictation runs on, read as it starts.
-    public private(set) var model: ModelCredit?
-    /// When the dictation started recording; the pill's clock counts from it.
-    public private(set) var startedAt: Date?
+    /// The question the shown words were sent as, while they rise into the chat.
+    public private(set) var rising: String?
     /// How the last dictation ended; nil while it runs.
     public private(set) var ending: DictationEnding?
     /// Where the last dictation into another app went, once its paste is settled; the HUD shows it before it leaves.
@@ -81,10 +81,8 @@ public final class VoiceViewModel {
     private var switching: (id: String, ended: CheckedContinuation<Void, Never>)?
     private var intent: DictationIntent = .box
     private var destination: Destination?
-    /// The chat the last dictation was started from: only its composer shows the pill, through the ending's hold.
+    /// The chat the last dictation was started from: only its composer shows the row, through the ending's hold.
     private weak var owner: ChatViewModel?
-    /// Send's words, held until the pill has left (`pillGone`), so the message never races it.
-    private var pendingSend: (chat: ChatViewModel, text: String)?
     private var listening: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var holding: Task<Void, Never>?
@@ -104,16 +102,16 @@ public final class VoiceViewModel {
         _ = await (speech, onDevice)
     }
 
-    /// Capture is under way (the pill isn't just holding its ending).
+    /// Capture is under way (the row isn't just holding its ending).
     private var isCapturing: Bool { isActive && ending == nil }
 
-    /// The composer's pill is up (a dictation into the chat, or its ending holding).
+    /// The composer's row is up (a dictation into the chat, or its ending holding).
     public var isPillUp: Bool { isActive && surface == .composer }
 
     /// `chat`'s dictation is capturing: the chrome around its composer steps away only for this.
     public func isCapturing(in chat: ChatViewModel) -> Bool { isCapturing && surface == .composer && owner === chat }
 
-    /// The pill is up in `chat`'s composer: it shows only in the chat the dictation was started from.
+    /// The row is up in `chat`'s composer: it shows only in the chat the dictation was started from.
     public func isShowing(in chat: ChatViewModel) -> Bool { isPillUp && owner === chat }
 
     /// The HUD is up over other apps.
@@ -131,20 +129,36 @@ public final class VoiceViewModel {
     /// A dictation into another app is listening or transcribing: Esc cancels it from anywhere.
     public var isCapturingAnywhere: Bool { isCapturing && surface == .hud }
 
-    /// How the pill leaves: lifted with a sent message, else settling down.
-    public var exit: VoicePill.Exit { (ending ?? (intent == .send ? .send : .box)) == .send ? .lift : .settle }
-
-    /// What the pill is doing, for VoiceOver.
-    public var label: String { VoiceCopy.label(phase, ending: ending, failure: failureReason) }
-
-    /// Seconds recorded at `date`.
-    public func elapsed(at date: Date) -> TimeInterval {
-        startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0
+    /// What was typed before, then the firm words: the message as it stands, over the composer.
+    public var message: String {
+        guard hasLiveWords else { return draft.plain }
+        var message = draft
+        message.append(words: committed)
+        return message.plain
     }
+    /// The part of `message` typed before.
+    public var typed: String { draft.plain }
+    /// Words stand over the composer.
+    public var hasWords: Bool { hasLiveWords || !draft.isEmpty }
+    private var hasLiveWords: Bool { !committed.isEmpty || !tentative.isEmpty }
+
+    /// The words over the composer are now its box's text, set just as it sets them (no tokens, no lines of its own).
+    public var landsInBox: Bool {
+        guard ending == .box || ending == .send, hasWords, rising == nil else { return false }
+        return draft.tokens.isEmpty && !message.contains(where: \.isNewline)
+    }
+
+    /// What must be said over the row.
+    public var notice: SpokenWords.Notice? {
+        VoiceCopy.notice(phase, liveLost: liveLost, failure: failureReason)
+    }
+
+    /// What the row is doing, for VoiceOver.
+    public var label: String { VoiceCopy.label(phase, ending: ending, failure: failureReason) }
 
     // MARK: Commands
 
-    /// Starts dictating into `chat`. The pill comes up at once; the microphone warms up under it.
+    /// Starts dictating into `chat`. The row comes up at once; the microphone warms up under it.
     public func start(into chat: ChatViewModel) async {
         await start(.chat(chat))
     }
@@ -166,17 +180,18 @@ public final class VoiceViewModel {
 
     private func start(_ destination: Destination) async {
         guard !isCapturing else { return }
-        // A Send still waiting for the last pill to leave goes out now, before this one takes the slot.
-        pillGone()
+        rising = nil
         listen()
         holding?.cancel()
         self.destination = destination
         if case .chat(let chat) = destination {
             surface = .composer
             owner = chat
+            draft = chat.draft
         } else {
             surface = .hud
             owner = nil
+            draft = TokenText()
         }
         id = nil
         intent = .box
@@ -188,19 +203,12 @@ public final class VoiceViewModel {
         committed = ""
         tentative = ""
         liveLost = false
-        startedAt = nil
-        model = nil
         isActive = true
         awaitingStart = true
         early = []
         earlyStop = nil
         attempt += 1
         let mine = attempt
-        // Read beside the start, never holding it up; a later dictation's start leaves this one's answer unused.
-        Task {
-            let chosen = await client.chosenSpeechModel()
-            if mine == attempt { model = chosen }
-        }
         do {
             let started: String
             switch try await client.startDictation() {
@@ -261,12 +269,9 @@ public final class VoiceViewModel {
 
     /// `chat`'s page has gone: a dictation started from it is cancelled. Leaving any other chat changes nothing.
     public func leave(_ chat: ChatViewModel) {
-        // Its page went before the pill had left: a waiting Send stays in the draft, never lost or sent elsewhere.
-        if let pending = pendingSend, pending.chat === chat {
-            pendingSend = nil
-            chat.appendDictation(pending.text)
-        }
-        guard owner === chat, isCapturing else { return }
+        guard owner === chat else { return }
+        rising = nil
+        guard isCapturing else { return }
         cancel()
     }
 
@@ -297,12 +302,9 @@ public final class VoiceViewModel {
         await request.then()
     }
 
-    /// The composer's pill has finished leaving (its removal's completion): a waiting Send goes out now.
-    public func pillGone() {
-        guard let pending = pendingSend else { return }
-        pendingSend = nil
-        pending.chat.appendDictation(pending.text)
-        pending.chat.send()
+    /// The sent words have reached their place in the chat.
+    public func hasRisen() {
+        rising = nil
     }
 
     /// Cancel: nothing changes.
@@ -370,8 +372,7 @@ public final class VoiceViewModel {
     private func deliver(_ text: String, dictation: String?, send: Bool) -> Bool {
         switch destination {
         case .chat(let chat):
-            // Sent words wait for the pill to leave (`pillGone`); words for the box land at once.
-            if send { pendingSend = (chat, text) } else { chat.appendDictation(text) }
+            fill(chat, with: text, send: send)
             return false
         case .app(let target):
             guard let inserter else { return false }
@@ -393,7 +394,19 @@ public final class VoiceViewModel {
         }
     }
 
-    /// Keeps the pill up for `seconds` so its ending can be read, then lets it go.
+    /// The words join the chat's draft, and are sent for Send; shown live, they end as the text that lands.
+    private func fill(_ chat: ChatViewModel, with text: String, send: Bool) {
+        let wereShown = hasWords
+        if wereShown { (committed, tentative) = (text, "") }
+        chat.appendDictation(text)
+        guard send else { return }
+        let before = chat.sentQuestion
+        chat.send()
+        // Refused, the words stay in the box.
+        if wereShown, chat.sentQuestion != before { rising = chat.sentQuestion }
+    }
+
+    /// Keeps the row up for `seconds` so its ending can be read, then lets it go.
     private func hold(_ seconds: TimeInterval) {
         holding?.cancel()
         guard seconds > 0 else {
@@ -458,8 +471,8 @@ public final class VoiceViewModel {
     /// An event of the dictation on screen.
     private func apply(_ event: AppEvent) {
         switch event {
-        case .dictationStateChanged(_, let state, let changedAt):
-            enter(state, at: changedAt)
+        case .dictationStateChanged(_, let state, _):
+            enter(state)
         case .dictationTextChanged(_, let committed, let tentative):
             self.committed = committed
             self.tentative = tentative
@@ -472,12 +485,10 @@ public final class VoiceViewModel {
         }
     }
 
-    private func enter(_ state: DictationState, at changedAt: Date) {
+    private func enter(_ state: DictationState) {
         switch state {
         case .starting: phase = .starting
-        case .recording:
-            phase = .recording
-            if startedAt == nil { startedAt = changedAt }
+        case .recording: phase = .recording
         case .transcribing: phase = .transcribing
         }
     }
@@ -493,7 +504,7 @@ public final class VoiceViewModel {
         // Another dictation started while the backend answered: the answer is about the one before.
         guard isCapturing, let id, id == shown else { return }
         if let running, running.id == id {
-            enter(running.state, at: running.changedAt)
+            enter(running.state)
         } else {
             finish(.failed, text: "")
         }

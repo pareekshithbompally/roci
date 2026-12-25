@@ -29,22 +29,24 @@ import UI
         #expect(voice.ending == .box)
         #expect(chat.draft.plain == "Hi Dictated text")
         #expect(chat.turns.isEmpty)
-        #expect(voice.committed == "Dictated text")
+        #expect(voice.message == "Hi Dictated text", "the words over the row are the box's text")
+        #expect(voice.landsInBox)
     }
 
-    // T2: Send sends the draft with the words only once the pill reports it has gone.
-    @Test func sendWaitsForThePillToLeave() async {
+    // T2: Send sends the draft with the words at once, and names the question they rise into.
+    @Test func sendSendsTheDraftWithTheWordsAndTheyRise() async {
         let (voice, chat) = await recording(MockClient())
+        #expect(voice.message == "Hi Dictated text", "what was typed stands before the words")
         voice.stop(.send)
-        #expect(voice.exit == .lift)
         await until { voice.ending != nil }
         #expect(voice.ending == .send)
         #expect(!voice.isActive)
-        #expect(chat.turns.isEmpty, "nothing is sent while the pill is leaving")
-        #expect(chat.draft.plain == "Hi")
-        voice.pillGone()
         #expect(chat.turns.first?.text == "Hi Dictated text")
         #expect(chat.draft.isEmpty)
+        #expect(voice.rising == chat.turns.first?.id)
+        #expect(!voice.landsInBox)
+        voice.hasRisen()
+        #expect(voice.rising == nil)
     }
 
     // T3
@@ -239,7 +241,7 @@ import UI
         nonisolated(unsafe) var changed = false
         withObservationTracking {
             _ = (voice.isActive, voice.surface, voice.phase, voice.committed, voice.tentative, voice.liveLost)
-            _ = (voice.startedAt, voice.ending, voice.delivered, voice.micSwitch == nil, voice.failure)
+            _ = (voice.rising, voice.ending, voice.delivered, voice.micSwitch == nil, voice.failure)
         } onChange: {
             changed = true
         }
@@ -267,7 +269,7 @@ import UI
         #expect(voice.phase == .failed)
     }
 
-    // T15 (F7): a failed ending says why, in the pill and in its label (the HUD's).
+    // T15 (F7): a failed ending says why, over the row and in its label (the HUD's).
     @Test func aFailedEndingShowsItsReason() async {
         let client = MockClient()
         client.update { $0.dictationFails = .micUnavailable }
@@ -276,7 +278,7 @@ import UI
         await until { voice.ending != nil }
         #expect(voice.ending == .failed)
         #expect(voice.failureReason == .micUnavailable)
-        #expect(VoiceCopy.words(failure: voice.failureReason).failed == VoiceCopy.failed(.micUnavailable))
+        #expect(voice.notice == .failed(VoiceCopy.failed(.micUnavailable)))
         #expect(voice.label == VoiceCopy.failed(.micUnavailable))
         #expect(VoiceCopy.failed(.micUnavailable) != VoiceCopy.failed(.transcriptionFailed))
     }

@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The composer while dictating: the words as they're spoken.
+/// The composer while dictating: one row with ✕, the voice line and its buttons. It never holds text.
 public struct VoicePill: View {
-    /// Where the capture is. After it ends the pill holds a moment (`Motion.Voice.Hold`) in one of the last three.
+    /// Where the capture is. After it ends the row holds a moment (`Motion.Voice.Hold`) in one of the last three.
     public enum Phase: Sendable, Equatable {
         /// The mic warming up: a flat line, only ✕.
         case starting
-        /// Listening: the clock, Stop and Send.
+        /// Listening: Stop and Send.
         case recording
         /// The words being transcribed.
         case transcribing
@@ -18,31 +18,13 @@ public struct VoicePill: View {
         case failed
     }
 
-    /// Which way the pill leaves: settling back down, or lifted toward the conversation with its message.
-    public enum Exit: Sendable {
-        case settle, lift
-    }
-
-    /// What the pill says; the caller's copy table, never written here.
+    /// What the buttons say; the caller's copy, never written here.
     public struct Words: Sendable {
-        public let placeholder: String
-        public let transcribing: String
-        public let failed: String
-        public let empty: String
-        public let liveLost: String
         public let cancel: String
         public let stop: String
         public let send: String
 
-        public init(
-            placeholder: String, transcribing: String, failed: String, empty: String, liveLost: String,
-            cancel: String, stop: String, send: String
-        ) {
-            self.placeholder = placeholder
-            self.transcribing = transcribing
-            self.failed = failed
-            self.empty = empty
-            self.liveLost = liveLost
+        public init(cancel: String, stop: String, send: String) {
             self.cancel = cancel
             self.stop = stop
             self.send = send
@@ -51,238 +33,67 @@ public struct VoicePill: View {
 
     private let phase: Phase
     private let levels: HorizonLevels
-    private let committed: String
-    private let tentative: String
-    private let liveLost: Bool
-    private let elapsed: TimeInterval
     private let label: String
-    /// The speech model transcribing it, named beside the words.
-    private let model: ModelBadge?
     private let words: Words
     private let onCancel: () -> Void
     private let onStop: () -> Void
     private let onSend: (() -> Void)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The live words' full height, measured, so their scroll view is as tall as they are up to the cap.
-    @State private var liveTextHeight = Typography.spokenLineHeight
-    /// The room the live words wrap in.
-    @State private var liveTextWidth: CGFloat = .zero
-    /// Where the live words are scrolled; false `following` while the reader has scrolled back to reread.
-    @State private var livePosition = ScrollPosition(edge: .bottom)
-    @State private var following = true
-    @State private var resuming: Task<Void, Never>?
-    /// The beat on screen as of the last change, so a new beat knows to wait for the old one to fade out.
-    @State private var lastBeat: Beat?
 
-    /// `levels`: each voice band's newest loudness, read by the line as it draws.
+    /// `levels`: each voice band's newest loudness, read by the line as it draws; `label`: what it is doing.
     public init(
-        phase: Phase, levels: HorizonLevels, committed: String, tentative: String, liveLost: Bool = false,
-        elapsed: TimeInterval, label: String, model: ModelBadge? = nil, words: Words, onCancel: @escaping () -> Void,
+        phase: Phase, levels: HorizonLevels, label: String, words: Words, onCancel: @escaping () -> Void,
         onStop: @escaping () -> Void, onSend: (() -> Void)?
     ) {
         self.phase = phase
         self.levels = levels
-        self.committed = committed
-        self.tentative = tentative
-        self.liveLost = liveLost
-        self.elapsed = elapsed
         self.label = label
-        self.model = model
         self.words = words
         self.onCancel = onCancel
         self.onStop = onStop
         self.onSend = onSend
     }
 
-    /// The pill's entrance from just below its slot and its exit by `exit`; Reduce Motion: fades only.
-    public static func transition(exit: Exit, reduceMotion: Bool) -> some Transition {
-        AsymmetricTransition(
-            insertion: PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.pillCollapsed),
-            removal: PoseTransition(
-                pose: reduceMotion
-                    ? Motion.Voice.faded : exit == .lift ? Motion.Voice.pillLifted : Motion.Voice.pillCollapsed))
-    }
+    /// Fades in and out in place; leaving, its line draws back into its centre.
+    public static var transition: some Transition { PoseTransition(pose: Motion.Voice.faded) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-            // The model on the words' line at the end, fading in as it is known; alone, it keeps to the end.
-            HStack(alignment: .top, spacing: Spacing.small) {
-                liveText
-                Spacer(minLength: .zero)
-                if let model { model.transition(.opacity) }
-            }
-            .motion(Motion.quick, value: model != nil)
-            .padding(.horizontal, Spacing.medium)
+        HStack(spacing: Spacing.small) {
+            RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
+                .modifier(Shown(isShown: isCapturing))
+            HorizonView(stage: HorizonView.Stage(phase), levels: levels, label: label)
+                .frame(maxWidth: .infinity)
+                .help(label)
             HStack(spacing: Spacing.small) {
-                cancel
-                line
-                trailing
+                RoundButton(systemImage: "stop.fill", role: .secondary, help: words.stop, action: onStop)
+                RoundButton(systemImage: "arrow.up", role: .primary, help: words.send) { onSend?() }
+                    .disabled(onSend == nil)
             }
-            .padding(.horizontal, Spacing.medium)
+            .modifier(Shown(isShown: phase == .recording))
         }
-        .padding(.vertical, Spacing.medium)
-        .clipShape(.rect(cornerRadius: Radius.composer))
-        .floatingSurface(cornerRadius: Radius.composer)
+        .padding(.horizontal, Spacing.small)
+        .frame(height: Layout.voiceRow)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
 
-    // MARK: State
-
-    /// What sits at the line's end.
-    private enum Beat: Hashable {
-        case controls, working, failed, empty
-    }
-
-    private var beat: Beat? {
-        switch phase {
-        case .starting, .done: nil
-        case .recording: .controls
-        case .transcribing: .working
-        case .failed: .failed
-        case .empty: .empty
-        }
-    }
-
-    private var stage: HorizonView.Stage { HorizonView.Stage(phase) }
-
-    private var isListening: Bool { phase == .starting || phase == .recording }
     /// ✕ shows from the mic press until the words are in.
-    private var isCapturing: Bool { isListening || phase == .transcribing }
-    private var hasWords: Bool { !committed.isEmpty || !tentative.isEmpty }
+    private var isCapturing: Bool { phase == .starting || phase == .recording || phase == .transcribing }
 
-    // MARK: Parts
+    /// A button that keeps its place while it is away, so the line never moves.
+    private struct Shown: ViewModifier {
+        let isShown: Bool
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var line: some View {
-        HorizonView(stage: stage, levels: levels, label: label).frame(maxWidth: .infinity)
-    }
-
-    /// ✕ in a fixed slot, so the line never moves as it comes and goes.
-    private var cancel: some View {
-        ZStack {
-            if isCapturing {
-                RoundButton(systemImage: "xmark", role: .cancel, help: words.cancel, action: onCancel)
-                    .transition(beatTransition(afterSwap: false))
-            }
+        func body(content: Content) -> some View {
+            content
+                .opacity(isShown ? 1 : 0)
+                .allowsHitTesting(isShown)
+                .accessibilityHidden(!isShown)
+                .animation(
+                    Motion.Voice.animation(
+                        isShown ? Motion.Voice.fadeIn : Motion.Voice.fadeOut, reduceMotion: reduceMotion),
+                    value: isShown)
         }
-        .frame(width: Control.small, height: Control.small)
-    }
-
-    /// The beat at the end, at the composer's control height, so the row never jumps as it swaps.
-    private var trailing: some View {
-        ZStack(alignment: .trailing) {
-            if let beat {
-                end(beat).id(beat).transition(beatTransition(afterSwap: lastBeat != nil))
-            }
-        }
-        .frame(height: Control.small)
-        .onChange(of: beat, initial: true) { _, shown in lastBeat = shown }
-    }
-
-    @ViewBuilder private func end(_ beat: Beat) -> some View {
-        switch beat {
-        case .controls:
-            HStack(spacing: Spacing.small) {
-                Text(Duration.seconds(elapsed).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2))))
-                    .font(Typography.figure)
-                    .foregroundStyle(Palette.secondaryText)
-                RoundButton(systemImage: "stop.fill", role: .secondary, help: words.stop, action: onStop)
-                RoundButton(systemImage: "arrow.up", role: .primary, help: words.send) {
-                    onSend?()
-                }
-                .disabled(onSend == nil)
-            }
-        case .working:
-            // Announced only while the words aren't on screen (none came live, or the live text stopped).
-            if !hasWords || liveLost { message(words.transcribing, Palette.info) }
-        case .failed:
-            message(words.failed, Palette.failure)
-        case .empty:
-            message(words.empty, Palette.secondaryText)
-        }
-    }
-
-    private func message(_ text: String, _ color: Color) -> some View {
-        Text(text).font(Typography.figure).foregroundStyle(color)
-    }
-
-    /// The live words above the line.
-    @ViewBuilder private var liveText: some View {
-        if hasWords || isListening {
-            let content = VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                spoken
-                if liveLost {
-                    Text(words.liveLost).font(Typography.callout).foregroundStyle(Palette.tertiaryText)
-                }
-            }
-            .frame(minWidth: .zero, maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { liveTextWidth = $0 }
-            .padding(.horizontal, Spacing.xSmall)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { liveTextHeight = $0 }
-            // Its own measured height up to the cap, never the space it's offered (an overlay offers one line).
-            ScrollView { content }
-                .scrollPosition($livePosition)
-                .scrollIndicators(.never)
-                .scrollDisabled(liveTextHeight <= liveTextCap)
-                .defaultScrollAnchor(.bottom)
-                // Following, new words keep the end in view; scrolled back, the words hold still.
-                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
-                .onScrollPhaseChange { old, new, context in
-                    followNewest(after: old, new, context.geometry)
-                }
-                .scrollEdgeFade()
-                .frame(height: min(liveTextHeight, liveTextCap))
-        }
-    }
-
-    private var liveTextCap: CGFloat { Typography.spokenLineHeight * CGFloat(Motion.Voice.liveTextLines) }
-
-    /// The reader scrolling the live words: scrolled back, they hold still.
-    private func followNewest(after old: ScrollPhase, _ new: ScrollPhase, _ geometry: ScrollGeometry) {
-        switch new {
-        case .interacting:
-            resuming?.cancel()
-            following = false
-        case .idle where old == .interacting || old == .decelerating:
-            guard geometry.contentSize.height - geometry.visibleRect.maxY > Motion.Voice.slack else {
-                following = true
-                return
-            }
-            resuming = Task {
-                try? await Task.sleep(for: .seconds(Motion.Voice.resume))
-                guard !Task.isCancelled else { return }
-                following = true
-                withAnimation(Motion.Voice.animation(Motion.Voice.softIn, reduceMotion: reduceMotion)) {
-                    livePosition.scrollTo(edge: .bottom)
-                }
-            }
-        default:
-            break
-        }
-    }
-
-    /// The words so far, as the HUD shows them, the settling ones faint until capture ends; the placeholder before any.
-    private var spoken: some View {
-        LiveWords(
-            committed: committed, tentative: tentative, look: .composer(width: liveTextWidth),
-            settling: isListening ? Palette.tertiaryText : Palette.primaryText, placeholder: words.placeholder,
-            isOver: !isListening)
-    }
-
-    /// A beat swapping at the line's end: the old fades out to the left.
-    private func beatTransition(afterSwap: Bool) -> AnyTransition {
-        let fadeOut = reduceMotion ? Motion.Voice.reducedDuration : Motion.Voice.fadeOutDuration
-        return .asymmetric(
-            insertion: AnyTransition(
-                PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.beatEnterFrom)
-            )
-            .animation(
-                Motion.Voice.animation(Motion.Voice.fadeIn, reduceMotion: reduceMotion)
-                    .delay((afterSwap ? fadeOut : 0) + Motion.Voice.controlInBeat)),
-            removal: AnyTransition(
-                PoseTransition(pose: reduceMotion ? Motion.Voice.faded : Motion.Voice.beatLeaveTo)
-            )
-            .animation(Motion.Voice.animation(Motion.Voice.fadeOut, reduceMotion: reduceMotion)))
     }
 }
 
@@ -314,26 +125,29 @@ extension HorizonView.Stage {
 // MARK: - Previews
 
 let previewWords = VoicePill.Words(
-    placeholder: "Listening…", transcribing: "Transcribing…", failed: "Couldn’t transcribe",
-    empty: "Didn’t catch anything", liveLost: "Live text stopped — the recording will be transcribed",
     cancel: "Cancel voice input", stop: "Stop and put the words in the box", send: "Send")
 
+/// The row on the composer's surface, light and dark, with what is over it.
 struct VoicePillPreview: View {
     let phase: VoicePill.Phase
     var levels = HorizonLevels([-18, -24, -32])
     var committed = ""
     var tentative = ""
-    var liveLost = false
+    var notice: SpokenWords.Notice?
     var label = "Recording"
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: .zero) {
             ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
-                VoicePill(
-                    phase: phase, levels: levels, committed: committed, tentative: tentative,
-                    liveLost: liveLost, elapsed: 83, label: label, words: previewWords, onCancel: {}, onStop: {},
-                    onSend: {}
-                )
+                VStack(spacing: .zero) {
+                    SpokenWords(
+                        committed: committed, tentative: tentative, isOver: phase != .recording, notice: notice)
+                    VoicePill(
+                        phase: phase, levels: levels, label: label, words: previewWords, onCancel: {}, onStop: {},
+                        onSend: {}
+                    )
+                    .floatingSurface(cornerRadius: Radius.composer)
+                }
                 .padding(.vertical, Spacing.medium)
                 .background(Palette.page)
                 .environment(\.colorScheme, scheme)
@@ -365,9 +179,9 @@ struct VoicePillPreview: View {
 #Preview("Voice pill transcribing") {
     VoicePillPreview(
         phase: .transcribing, committed: "Remind me to send the Q3 numbers to Priya before Friday's review.",
-        liveLost: true, label: "Transcribing")
+        notice: .liveLost("Live text stopped — the recording will be transcribed"), label: "Transcribing")
 }
 
 #Preview("Voice pill failed") {
-    VoicePillPreview(phase: .failed, label: "Transcription failed")
+    VoicePillPreview(phase: .failed, notice: .failed("Couldn’t transcribe"), label: "Transcription failed")
 }

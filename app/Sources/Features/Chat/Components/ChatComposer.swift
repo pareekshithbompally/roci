@@ -28,43 +28,34 @@ struct ChatComposer: View {
     @Environment(\.openDestination) private var openDestination
     @State private var isDropTarget = false
     @State private var boxHeight: CGFloat = 0
-    /// The pill as drawn: follows `voiceUp` inside the animation whose completion says the pill has gone.
-    @State private var pillShown = false
+    /// The box's height with its text, whatever its face.
+    @State private var openHeight: CGFloat = 0
+    @State private var face = Face.box
+    /// How much of the spoken words shows, and the room they take over the row.
+    @State private var spokenTextHeight: CGFloat = 0
+    @State private var spokenHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The pill is up in this chat's composer (only the chat that started the dictation shows it).
+    /// What the box shows, as drawn: it follows `voiceUp`.
+    private enum Face {
+        case box, voice
+        /// Opening, the spoken words dropping into it as its text.
+        case landing
+    }
+
+    /// The row is up in this chat's composer (only the chat that started the dictation shows it).
     private var voiceUp: Bool { voice?.isShowing(in: model) == true }
 
-    /// The box never unmounts: while dictating it fades and takes no keys, and the pill rises over it.
+    /// The box never unmounts: while dictating it closes to one row and takes no keys, the words over it.
     var body: some View {
         box
-            .animation(
-                Motion.Voice.animation(
-                    voiceUp ? Motion.Voice.softOut : Motion.Voice.softIn, reduceMotion: reduceMotion)
-            ) {
-                $0.opacity(voiceUp ? Motion.Voice.faded.opacity : Motion.Voice.settled.opacity)
-            }
-            .allowsHitTesting(!voiceUp)
-            .accessibilityHidden(voiceUp)
-            .overlay(alignment: .bottom) {
-                if let voice, pillShown {
-                    pill(voice)
-                        .transition(VoicePill.transition(exit: voice.exit, reduceMotion: reduceMotion))
-                }
-            }
+            .overlay(alignment: .bottom) { spokenWords }
+            // Centred, the row keeps the box's bottom edge, and its words need no room of their own.
+            .frame(minHeight: face == .voice && !isDocked ? openHeight : nil, alignment: .bottom)
+            .padding(.top, face == .voice && isDocked && showsSpoken ? spokenHeight : .zero)
+            .motion(Motion.Voice.softIn, value: showsSpoken)
             .onChange(of: voiceUp, initial: true) { was, up in
-                if up { focused = false }
-                withAnimation(
-                    Motion.Voice.animation(up ? Motion.Voice.softIn : Motion.Voice.softOut, reduceMotion: reduceMotion),
-                    completionCriteria: .removed
-                ) {
-                    pillShown = up
-                } completion: {
-                    // Only a removal that finished with the pill still gone (it can come back up mid-exit).
-                    guard was, !up, !pillShown else { return }
-                    focused = true
-                    voice?.pillGone()
-                }
+                if up { closeToRow() } else if was { openFromRow() }
             }
             .onChange(of: voice?.speech.saving.failure) { _, failure in
                 if let failure { model.show(failure: failure) }
@@ -76,7 +67,122 @@ struct ChatComposer: View {
             .onDisappear { model.picker.close() }
     }
 
+    /// At the bottom, the conversation over it; else centred on the landing.
+    private var isDocked: Bool { pickerEdge == .top }
+
+    private func closeToRow() {
+        focused = false
+        withAnimation(Motion.Voice.animation(Motion.Voice.softIn, reduceMotion: reduceMotion)) { face = .voice }
+    }
+
+    /// The box opens from its bottom edge; words that are its text now drop into it, and only then does it show its own.
+    private func openFromRow() {
+        let lands = voice?.landsInBox == true && !reduceMotion
+        withAnimation(Motion.Voice.animation(Motion.Voice.softOut, reduceMotion: reduceMotion)) {
+            face = lands ? .landing : .box
+        } completion: {
+            // The mic may have been pressed again meanwhile.
+            guard face != .voice else { return }
+            face = .box
+            focused = true
+        }
+    }
+
+    // MARK: The words
+
+    /// Something stands over the row: the words, or what must be said.
+    private var showsSpoken: Bool { voice.map { $0.hasWords || $0.notice != nil } ?? false }
+
+    /// The words over the row, on the page itself: no surface of their own.
+    @ViewBuilder private var spokenWords: some View {
+        if let voice, face != .box, showsSpoken {
+            SpokenWords(
+                given: voice.typed, committed: voice.message, tentative: voice.tentative,
+                isOver: voice.phase != .starting && voice.phase != .recording, notice: voice.notice,
+                lines: face == .landing ? Layout.composerMaxLines : Motion.Voice.liveTextLines,
+                onTextHeight: { spokenTextHeight = $0 }
+            )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                spokenHeight = $0
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .offset(y: face == .landing ? dropIntoBox : .zero)
+            .padding(.bottom, Layout.voiceRow)
+            .allowsHitTesting(face == .voice)
+            // Sent, the same words are already rising over the chat (`RisingQuestion`): gone at once here.
+            .opacity(voice.rising == nil ? 1 : 0)
+            .transaction(value: voice.rising) { $0.animation = nil }
+            .transition(SpokenWords.transition(reduceMotion: reduceMotion))
+        }
+    }
+
+    /// How far the words' last line drops to stand where the box draws it.
+    private var dropIntoBox: CGFloat {
+        let overRow = Layout.voiceRow + Spacing.medium
+        let controls = Spacing.xSmall + Control.small + Spacing.small
+        return overRow - controls - max(Layout.composerMinText - spokenTextHeight, .zero)
+    }
+
+    // MARK: The box
+
+    /// One surface with two faces, its text and controls or the voice row, both held to its bottom edge.
     private var box: some View {
+        ZStack(alignment: .bottom) {
+            contents
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    openHeight = $0
+                }
+                .opacity(face == .voice ? 0 : 1)
+                .allowsHitTesting(!voiceUp)
+                .accessibilityHidden(voiceUp)
+            if let voice, face == .voice {
+                row(voice).transition(VoicePill.transition)
+            }
+        }
+        .frame(height: face == .voice ? Layout.voiceRow : nil, alignment: .bottom)
+        .clipShape(.rect(cornerRadius: Radius.composer))
+        .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
+        .clickArea(clickArea)
+        .onClick(outside: clickArea, isActive: model.picker.isShown, perform: model.picker.close)
+        .onAppear { model.picker.onOutcome = finish }
+        .contentShape(.rect)
+        // The arrow everywhere but the words.
+        .pointerStyle(.default)
+        .onTapGesture { if !voiceUp { focused = true } }
+        .fileImporter(
+            isPresented: $isPickingFile, allowedContentTypes: filePick?.types(model.composer.attach) ?? [.item],
+            allowsMultipleSelection: filePick?.isAttach ?? false
+        ) { result in
+            guard case .success(let urls) = result, let pick = filePick else { return }
+            switch pick {
+            case .attach: attach(urls)
+            case .importMeeting(let transcript):
+                if let url = urls.first { Task { await model.importMeeting(url, transcript: transcript) } }
+            }
+        }
+        .quickLookPreview($preview)
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !voiceUp else { return false }
+            attach(urls)
+            return !urls.isEmpty
+        } isTargeted: {
+            isDropTarget = $0
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            boxHeight = $0
+        }
+        // Over the box's own click area, which ends at its edge: the list lies outside it and takes its own clicks.
+        .overlay(alignment: pickerEdge == .top ? .top : .bottom) { picker }
+    }
+
+    private var contents: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !model.attachments.isEmpty || !model.attached.isEmpty {
                 ComposerChips(model: model, fileMenu: menu(ofFile:name:remove:))
@@ -93,6 +199,8 @@ struct ChatComposer: View {
             .padding(.horizontal, Spacing.medium)
             .padding(.top, Spacing.medium)
             .padding(.bottom, Spacing.xSmall)
+            // Its own text only once the words over it have landed: never both.
+            .opacity(face == .box ? 1 : 0)
             .accessibilityIdentifier("chat.composer")
             HStack(spacing: Spacing.hairline) {
                 addMenu
@@ -110,53 +218,15 @@ struct ChatComposer: View {
             .padding(.horizontal, Spacing.small)
             .padding(.bottom, Spacing.small)
         }
-        .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
-        .clickArea(clickArea)
-        .onClick(outside: clickArea, isActive: model.picker.isShown, perform: model.picker.close)
-        .onAppear { model.picker.onOutcome = finish }
-        .contentShape(.rect)
-        // The arrow everywhere but the words.
-        .pointerStyle(.default)
-        .onTapGesture { focused = true }
-        .fileImporter(
-            isPresented: $isPickingFile, allowedContentTypes: filePick?.types(model.composer.attach) ?? [.item],
-            allowsMultipleSelection: filePick?.isAttach ?? false
-        ) { result in
-            guard case .success(let urls) = result, let pick = filePick else { return }
-            switch pick {
-            case .attach: attach(urls)
-            case .importMeeting(let transcript):
-                if let url = urls.first { Task { await model.importMeeting(url, transcript: transcript) } }
-            }
-        }
-        .quickLookPreview($preview)
-        .dropDestination(for: URL.self) { urls, _ in
-            attach(urls)
-            return !urls.isEmpty
-        } isTargeted: {
-            isDropTarget = $0
-        }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: {
-            boxHeight = $0
-        }
-        // Over the box's own click area, which ends at its edge: the list lies outside it and takes its own clicks.
-        .overlay(alignment: pickerEdge == .top ? .top : .bottom) { picker }
     }
 
-    /// The pill in the box's place, on the same surface; Esc cancels.
-    private func pill(_ voice: VoiceViewModel) -> some View {
-        TimelineView(.periodic(from: voice.startedAt ?? .now, by: Motion.clockTick)) { context in
-            VoicePill(
-                phase: voice.phase, levels: voice.levels, committed: voice.committed, tentative: voice.tentative,
-                liveLost: voice.liveLost, elapsed: voice.elapsed(at: context.date), label: voice.label,
-                model: voice.model.map(ModelBadge.init),
-                words: VoiceCopy.words(failure: voice.failureReason), onCancel: voice.cancel,
-                onStop: { voice.stop(.box) },
-                onSend: model.isStreaming ? nil : { voice.stop(.send) })
-        }
-        .fixedSize(horizontal: false, vertical: true)
+    /// The voice row, on the box's own surface; Esc cancels.
+    private func row(_ voice: VoiceViewModel) -> some View {
+        VoicePill(
+            phase: voice.phase, levels: voice.levels, label: voice.label, words: VoiceCopy.words,
+            onCancel: voice.cancel, onStop: { voice.stop(.box) },
+            onSend: model.isStreaming ? nil : { voice.stop(.send) }
+        )
         .background {
             Button(action: voice.cancel) { EmptyView() }
                 .buttonStyle(.plain)

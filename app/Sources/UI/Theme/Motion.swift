@@ -21,7 +21,7 @@ public enum Motion {
     public static func messageSend(share: Double) -> Animation {
         .timingCurve(0.3, 0, 0.2, 1, duration: 0.32 * min(max(share, 0.5), 1))
     }
-    /// A running clock's tick (a dictation's time, a reply's wait), seconds.
+    /// A running clock's tick (a recording's time, a reply's wait), seconds.
     public static let clockTick: TimeInterval = 1
     /// A section opening or closing (thinking, a tool call): its height and fade, as layout moves.
     public static let disclosure = standard
@@ -105,18 +105,17 @@ extension View {
 }
 
 extension Motion {
-    /// Dictation's voice pill: its motions, its poses, the beats of what waits for what.
+    /// Dictation's voice row, its words and the overlay: their motions, their poses, the beats of what waits for what.
     public enum Voice {
         /// The iOS-style curve the voice motions share: it starts at once and lands softly.
         public static let softCurve = UnitCurve.bezier(
             startControlPoint: UnitPoint(x: 0.32, y: 0.72), endControlPoint: UnitPoint(x: 0, y: 1))
-        /// The pill and the composer it stands in for cross over on this, in and out.
+        /// The box closing to the voice row and opening again; dictated words drop into it on the second.
         public static let softIn = Animation.timingCurve(softCurve, duration: 0.34)
         public static let softOut = Animation.timingCurve(softCurve, duration: 0.26)
-        /// A beat at the line's end (clock and buttons, a message) appearing and leaving.
+        /// The voice row's buttons, and the chrome around the composer, appearing and leaving.
         public static let fadeIn = Animation.timingCurve(softCurve, duration: 0.15)
-        public static let fadeOutDuration = 0.12
-        public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: fadeOutDuration)
+        public static let fadeOut = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.12)
         /// The dictation HUD's one spring: it comes, changes width and goes on it, with a little bounce.
         public static let morphDuration = 0.3
         public static let morphBounce = 0.15
@@ -147,8 +146,7 @@ extension Motion {
         public static let reducedDuration = 0.16
         public static let reduced = Animation.easeInOut(duration: reducedDuration)
 
-        /// Seconds after a phase starts: the old end beat has gone before the new one comes in.
-        public static let controlInBeat = 0.1
+        /// Seconds the greeting waits before it comes back.
         public static let chromeInBeat = 0.6
 
         /// `animation`, or the reduced fade under Reduce Motion.
@@ -171,23 +169,19 @@ extension Motion {
             }
         }
 
-        /// In place: the pill, a beat at the line's end, the chrome around the composer.
+        /// In place.
         public static let settled = Pose(opacity: 1)
-        /// The pill: just below its slot; toward the conversation; faded, with no travel.
-        public static let pillCollapsed = Pose(opacity: 0, scale: 0.97, y: 10)
-        public static let pillLifted = Pose(opacity: 0, y: -16)
+        /// The words over the row: just under their place; faded, with no travel.
+        public static let wordsBelow = Pose(opacity: 0, y: 10)
         public static let faded = Pose(opacity: 0)
         /// The HUD away: shrunk into its centre and clear.
         public static let hudHidden = Pose(opacity: 0, scale: 0.6)
         /// The HUD's line while the microphone isn't live yet: at rest and dim, so speaking waits for it to wake.
         public static let hudWaitingOpacity = 0.4
-        /// A beat at the line's end: in from the right, out to the left.
-        public static let beatEnterFrom = Pose(opacity: 0, x: 6)
-        public static let beatLeaveTo = Pose(opacity: 0, x: -4)
-        /// Chrome around the composer (the greeting, the empty-chat note) steps away from it while the pill is up.
+        /// Chrome around the composer (the greeting, the empty-chat note) steps away from it while voice is on.
         public static let chromeAbove = Pose(opacity: 0, y: -8)
 
-        /// How long the pill stays after capture ends, by how it ended, seconds.
+        /// How long the row or the overlay stays after capture ends, by how it ended, seconds.
         public enum Hold {
             public static let box = 0.2
             public static let send = 0.0

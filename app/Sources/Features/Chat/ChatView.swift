@@ -110,6 +110,15 @@ public struct ChatView: View {
         } action: {
             pageHeight = $0
         }
+        .overlay {
+            if let rising {
+                RisingQuestion(turn: rising, from: voiceRowTop(sending: rising)) { voice?.hasRisen() }
+                    .id(rising.id)
+                    .transition(.identity)
+            }
+        }
+        // Nothing travels under Reduce Motion: the message is simply there.
+        .onChange(of: voice?.rising) { if reduceMotion { voice?.hasRisen() } }
         // The first question rises when it is sent; a chat that opens with messages appears in place.
         .animation(
             model.sentQuestion == nil ? nil : Motion.animation(Motion.messageSend, reduceMotion: reduceMotion),
@@ -138,6 +147,19 @@ public struct ChatView: View {
     private var belowComposerTop: CGFloat {
         ComposerPage.roomUnderComposer(
             pageHeight: pageHeight, composerHeight: composerHeight, bottomGap: Self.composerGap, isDocked: !isLanding)
+    }
+
+    /// The dictated question on its way up; its row waits unseen for it.
+    private var rising: ChatTurn? {
+        guard !reduceMotion, let id = voice?.rising, id == model.sentQuestion else { return nil }
+        return model.turns.last { $0.id == id }
+    }
+
+    /// The voice row's top edge as `question` left it: the first one's composer was still centred.
+    private func voiceRowTop(sending question: ChatTurn) -> CGFloat {
+        let wasLanding = model.context == nil && model.turns.first?.id == question.id
+        let bottom = wasLanding ? (pageHeight + composerHeight) / 2 : pageHeight - Self.composerGap
+        return bottom - Layout.voiceRow
     }
 
     private var composerColumn: some View {
@@ -303,6 +325,7 @@ public struct ChatView: View {
         )
         .equatable()
         .outlineAnchor(turn.id, identified: true)
+        .opacity(turn.id == rising?.id ? 0 : 1)
         if turn.isUser {
             row.onGeometryChange(for: CGRect.self) { [sent = model.sentQuestion] in
                 turn.id == sent ? $0.frame(in: .scrollView) : .zero

@@ -58,6 +58,8 @@ public enum Typography {
     /// 14 on a 22 line.
     public static let prose = TextStyle(Size.prose)
     public static let proseLineSpacing: CGFloat = 5
+    /// One prose line's own height, without the space under it.
+    static let proseLineHeight: CGFloat = 17
     /// Strong text at the prose size: a table's header row, a reply's minor heading.
     public static let proseStrong = TextStyle(Size.prose, weight: strongWeight)
 
@@ -75,13 +77,6 @@ public enum Typography {
     public static let codeLineSpacing: CGFloat = 2
     /// Code inside a line of prose.
     public static let inlineCode = code
-
-    // MARK: Dictation
-
-    /// The words as they're spoken, larger than the reply they'll become: Title 2's size, regular, 17 on 26.
-    public static let spoken = TextStyle(Size.title2)
-    public static let spokenLineHeight: CGFloat = 26
-    public static let spokenLineSpacing: CGFloat = 6
 
     /// Letter spacing on every non-code style: offsets macOS's SF Pro tightening (−0.15 pt at 14).
     public static let tracking: CGFloat = 0.2
