@@ -39,9 +39,15 @@ struct RoutineProposalCard: View {
 
     @ViewBuilder private var rows: some View {
         fact(RoutinesCopy.whenLabel) { RoutinesCopy.when($0.trigger) }
-        SkillFact(name: change.skillName, onOpen: skill == nil ? nil : { isReading = true })
+        if let name = change.skillName {
+            SkillFact(name: name, onOpen: skill == nil ? nil : { isReading = true })
+        } else if before?.skillId != nil {
+            CardFact(RoutinesCopy.skill, RoutinesCopy.noSkill)
+        }
         if change.routine.request != nil || change.original?.request != nil {
-            fact(RoutinesCopy.alsoTold) { $0.request ?? String(localized: "nothing") }
+            fact(change.skillName == nil ? RoutinesCopy.whatItDoes : RoutinesCopy.alsoTold) {
+                $0.request ?? String(localized: "nothing")
+            }
         }
         fact(RoutinesCopy.uses) { RoutinesCopy.uses($0.tools) }
         if change.routine.model != before?.model {

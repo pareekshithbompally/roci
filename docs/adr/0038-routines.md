@@ -6,7 +6,7 @@ Status: accepted, 2026-12-22.
 Everything the app did waited for someone to start it. Work that repeats (following up a meeting, preparing the next one, reviewing the week) needed a prompt each time.
 
 ## Decision
-- A routine is a skill plus what starts it: a schedule, a time before a calendar meeting, a meeting's first summary, or Run Now. Its triggers are a fixed list in `core::routines::triggers`; a skill can't start itself.
+- A routine is what to do plus what starts it. What to do is a request in the user's words, a skill, or both (a skill was required until schema v35, 2026-12-25: one-off jobs filled the list of skills). One skill at most: two would be two goals for one result. It starts by: a schedule, a time before a calendar meeting, a meeting's first summary, or Run Now. Its triggers are a fixed list in `core::routines::triggers`; a skill can't start itself.
 - The model decides how to do the work. Code decides when it runs, what it may touch and when it stops.
 - `routines` and `runs` (schema v33) hold the plan and the history. A run owns one chat (`chats.run_id`), so its messages, files, artifacts, cost and approvals are the chat's own. A run is unique per routine and occasion, so nothing runs twice.
 - One worker (`api::routines::worker`) carries out one run at a time, never during a recording. It sleeps until the next deadline and wakes on events. A schedule missed while the Mac slept runs once, if less than half the time to its next one has passed. A run cut off by a quit is tried once more.

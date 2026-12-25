@@ -1,4 +1,4 @@
-//! Routines: when to run a skill, with which model, tools and limits; `runs` keeps each time one ran.
+//! Routines: what to do (the user's words, a skill or both), when, and with which model and tools; `runs` keeps each run.
 
 mod app_routines;
 pub mod runs;
@@ -81,14 +81,22 @@ impl Notify {
     }
 }
 
+/// The skill a routine follows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RoutineSkill {
+    pub id: SkillId,
+    pub name: String,
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct Routine {
     pub id: RoutineId,
     pub name: String,
-    pub skill_id: SkillId,
-    pub skill_name: String,
-    pub skill_enabled: bool,
+    pub skill: Option<RoutineSkill>,
+    /// What it adds to its skill, or the whole job without one.
     pub request: Option<String>,
     /// None when what is stored can't be read: it is left alone, and the routine can't run until it is edited.
     pub trigger: Option<Trigger>,
@@ -109,7 +117,7 @@ impl Routine {
         Some(RoutineDraft {
             id: Some(self.id.clone()),
             name: self.name.clone(),
-            skill_id: self.skill_id.clone(),
+            skill_id: self.skill.as_ref().map(|skill| skill.id.clone()),
             request: self.request.clone(),
             trigger: self.trigger.clone()?,
             model: self.model.clone(),
@@ -126,7 +134,8 @@ impl Routine {
 pub struct RoutineDraft {
     pub id: Option<RoutineId>,
     pub name: String,
-    pub skill_id: SkillId,
+    /// None: `request` says it all.
+    pub skill_id: Option<SkillId>,
     pub request: Option<String>,
     pub trigger: Trigger,
     pub model: Option<String>,
@@ -151,7 +160,7 @@ fn select_routines(conn: &Connection, tail: &str, params: impl rusqlite::Params)
         .prepare(&format!(
             "SELECT w.id, w.name, w.skill_id, s.name, s.enabled, w.request, w.starts_on, w.model, w.tools, w.notify,
                     w.enabled, w.next_run_at, w.created_at, w.updated_at
-             FROM routines w JOIN skills s ON s.id = w.skill_id {tail}"
+             FROM routines w LEFT JOIN skills s ON s.id = w.skill_id {tail}"
         ))?
         .query_map(params, read_routine)?
         .collect::<rusqlite::Result<_>>()?)
@@ -159,12 +168,18 @@ fn select_routines(conn: &Connection, tail: &str, params: impl rusqlite::Params)
 
 fn read_routine(row: &Row<'_>) -> rusqlite::Result<Routine> {
     let (trigger, tools): (String, String) = (row.get(6)?, row.get(8)?);
+    let skill = match row.get::<_, Option<SkillId>>(2)? {
+        Some(id) => Some(RoutineSkill {
+            id,
+            name: row.get(3)?,
+            enabled: row.get(4)?,
+        }),
+        None => None,
+    };
     Ok(Routine {
         id: row.get(0)?,
         name: row.get(1)?,
-        skill_id: row.get(2)?,
-        skill_name: row.get(3)?,
-        skill_enabled: row.get(4)?,
+        skill,
         request: row.get(5)?,
         trigger: serde_json::from_str(&trigger).ok(),
         model: row.get(7)?,
@@ -212,6 +227,11 @@ pub fn check_draft(draft: RoutineDraft) -> Result<RoutineDraft> {
         .request
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty());
+    if request.is_none() && draft.skill_id.is_none() {
+        return Err(Error::InvalidInput(
+            "a routine needs a request saying what to do, or a skill".into(),
+        ));
+    }
     if request
         .as_ref()
         .is_some_and(|text| text.chars().count() > MAX_REQUEST_CHARS)
@@ -406,7 +426,7 @@ mod tests {
         RoutineDraft {
             id: None,
             name: "Plan".into(),
-            skill_id: SkillId::from("app-morning-plan"),
+            skill_id: Some(SkillId::from("app-morning-plan")),
             request: None,
             trigger,
             model: None,
@@ -437,6 +457,30 @@ mod tests {
             )
             .unwrap();
         }
+    }
+
+    // A routine in the user's own words is lost from the list, or one with nothing to do is saved.
+    #[test]
+    fn a_routine_needs_its_own_words_or_a_skill() {
+        let store = open_test_store();
+        store
+            .write_now(|conn| {
+                let bare = RoutineDraft {
+                    skill_id: None,
+                    ..draft(Trigger::ByHand)
+                };
+                assert!(save_routine(conn, bare.clone(), 1).is_err());
+                let own = RoutineDraft {
+                    request: Some("Tell me what is late".into()),
+                    ..bare
+                };
+                let id = save_routine(conn, own.clone(), 1)?;
+                let listed = list_routines(conn)?.into_iter().find(|routine| routine.id == id);
+                let saved = listed.unwrap().to_draft().unwrap();
+                assert_eq!(saved, RoutineDraft { id: Some(id), ..own });
+                Ok(())
+            })
+            .unwrap();
     }
 
     // T1: one occasion runs a routine twice, or a Mac asleep for days wakes to a pile of runs.

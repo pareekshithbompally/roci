@@ -118,7 +118,8 @@ impl From<RoutineNotify> for api::Notify {
 pub struct RoutineDraft {
     pub id: Option<String>,
     pub name: String,
-    pub skill_id: String,
+    /// Nil: `request` says it all.
+    pub skill_id: Option<String>,
     pub request: Option<String>,
     pub trigger: RoutineTrigger,
     /// A model key; nil runs on the chat model.
@@ -138,7 +139,7 @@ impl From<api::RoutineDraft> for RoutineDraft {
         Self {
             id: draft.id.map(|id| id.0),
             name: draft.name,
-            skill_id: draft.skill_id.0,
+            skill_id: draft.skill_id.map(|id| id.0),
             request: draft.request,
             trigger: draft.trigger.into(),
             model: draft.model,
@@ -154,7 +155,7 @@ impl From<RoutineDraft> for api::RoutineDraft {
         Self {
             id: draft.id.map(api::RoutineId),
             name: draft.name,
-            skill_id: roci_core::skills::SkillId(draft.skill_id),
+            skill_id: draft.skill_id.map(roci_core::skills::SkillId),
             request: draft.request,
             trigger: draft.trigger.into(),
             model: draft.model,
@@ -267,8 +268,9 @@ impl From<RoutinesShow> for roci_api::RoutinesShow {
 pub struct RoutineRow {
     pub id: String,
     pub name: String,
-    pub skill_id: String,
-    pub skill_name: String,
+    /// Nil, with its name: `request` says it all.
+    pub skill_id: Option<String>,
+    pub skill_name: Option<String>,
     pub request: Option<String>,
     /// Nil when what is stored can't be read.
     pub trigger: Option<RoutineTrigger>,
@@ -288,11 +290,12 @@ pub struct RoutineRow {
 impl From<roci_api::RoutineRow> for RoutineRow {
     fn from(row: roci_api::RoutineRow) -> Self {
         let routine = row.routine;
+        let (skill_id, skill_name) = routine.skill.map(|skill| (skill.id.0, skill.name)).unzip();
         Self {
             id: routine.id.0,
             name: routine.name,
-            skill_id: routine.skill_id.0,
-            skill_name: routine.skill_name,
+            skill_id,
+            skill_name,
             request: routine.request,
             trigger: routine.trigger.map(Into::into),
             model: routine.model,

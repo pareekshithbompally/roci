@@ -9,7 +9,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 34;
+pub const SCHEMA_VERSION: u32 = 35;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +47,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v33 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v34 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=33 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=34 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -187,7 +187,43 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 32 {
         upgrade_to_v33(conn)?;
     }
-    upgrade_to_v34(conn)
+    if version <= 33 {
+        upgrade_to_v34(conn)?;
+    }
+    upgrade_to_v35(conn)
+}
+
+/// v34 → v35: a routine can do without a skill.
+fn upgrade_to_v35(conn: &Connection) -> Result<()> {
+    // Dropping a table deletes its rows first: with foreign keys on, every run and its chat would go with them.
+    conn.pragma_update(None, "foreign_keys", false)?;
+    let upgraded = rebuild_routines(conn);
+    conn.pragma_update(None, "foreign_keys", true)?;
+    upgraded?;
+    tracing::info!("Schema v34→v35 (a routine's skill is optional)");
+    Ok(())
+}
+
+/// Makes `routines` again as `ROUTINES_DDL` has it, with its rows; refused while foreign keys are on.
+fn rebuild_routines(conn: &Connection) -> Result<()> {
+    if conn.pragma_query_value(None, "foreign_keys", |row| row.get::<_, bool>(0))? {
+        return Err(Error::Database("v35: foreign keys are still on".into()));
+    }
+    let columns =
+        "id, name, skill_id, request, starts_on, model, tools, notify, enabled, next_run_at, created_at, updated_at";
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(&format!(
+        "CREATE TEMP TABLE routines_v34 AS SELECT {columns} FROM main.routines;
+         DROP TABLE main.routines;"
+    ))?;
+    tx.execute_batch(ROUTINES_DDL)?;
+    tx.execute_batch(&format!(
+        "INSERT INTO main.routines ({columns}) SELECT {columns} FROM temp.routines_v34;
+         DROP TABLE temp.routines_v34;"
+    ))?;
+    write_schema_version(&tx, 35)?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// v33 → v34: other names keep how they were written, and who the user is moves from Settings to their own card.
@@ -1115,12 +1151,12 @@ const SKILLS_DDL: &str = "
         updated_at  INTEGER NOT NULL
     );";
 
-/// When to run a skill (`starts_on`: one trigger as JSON), and each time it ran, once per occasion.
+/// What to do (a skill, a request or both) and when (`starts_on`: one trigger as JSON), and each run, once per occasion.
 const ROUTINES_DDL: &str = "
     CREATE TABLE IF NOT EXISTS routines (
         id          TEXT    PRIMARY KEY,
         name        TEXT    NOT NULL,
-        skill_id    TEXT    NOT NULL REFERENCES skills(id) ON DELETE RESTRICT,
+        skill_id    TEXT    REFERENCES skills(id) ON DELETE RESTRICT,
         request     TEXT,
         starts_on   TEXT    NOT NULL,
         model       TEXT,
@@ -1726,6 +1762,48 @@ mod tests {
             })
             .unwrap();
         (skills, kept)
+    }
+
+    // The upgrade to v35 loses a routine, or deletes its runs and their chats with the table it remakes.
+    #[test]
+    fn a_v34_databases_routines_keep_their_runs_and_can_do_without_a_skill() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "PRAGMA foreign_keys = OFF;
+             DROP TABLE routines;
+             CREATE TABLE routines (
+                 id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                 skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE RESTRICT,
+                 request TEXT, starts_on TEXT NOT NULL, model TEXT, tools TEXT NOT NULL,
+                 notify TEXT NOT NULL DEFAULT 'result' CHECK (notify IN ('result', 'needs_you', 'never')),
+                 enabled INTEGER NOT NULL DEFAULT 1, next_run_at INTEGER, created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX idx_routines_skill ON routines(skill_id);
+             PRAGMA foreign_keys = ON;
+             INSERT INTO routines VALUES
+                 ('r', 'Plan', 'app-morning-plan', 'Skip the gym', '\"by_hand\"', 'lab::small', '{}', 'never', 0, 7, 1, 2);
+             INSERT INTO runs (id, routine_id, occasion, status, created_at) VALUES ('n', 'r', 'at:1', 'done', 1);
+             INSERT INTO chats (id, title, created_at, last_message_at, run_id) VALUES ('c', 'Plan', 1, 1, 'n');
+             UPDATE meta SET value = '34' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        let kept = "SELECT COUNT(*) FROM routines WHERE id = 'r' AND name = 'Plan' AND skill_id = 'app-morning-plan'
+             AND request = 'Skip the gym' AND model = 'lab::small' AND notify = 'never' AND enabled = 0
+             AND next_run_at = 7 AND created_at = 1 AND updated_at = 2";
+        assert_eq!(count(kept), 1);
+        let result = "SELECT COUNT(*) FROM chats c JOIN runs n ON n.id = c.run_id WHERE n.routine_id = 'r'";
+        assert_eq!(count(result), 1);
+
+        conn.execute("UPDATE routines SET skill_id = NULL WHERE id = 'r'", [])
+            .unwrap();
+        // Foreign keys are on again: a routine takes its runs and their chats with it.
+        conn.execute("DELETE FROM routines WHERE id = 'r'", []).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM chats"), 0);
     }
 
     // The upgrade to v34 loses who the user said they are, or leaves them apart from the person meetings mention.

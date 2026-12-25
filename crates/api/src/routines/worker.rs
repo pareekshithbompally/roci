@@ -325,7 +325,8 @@ impl Backend {
             .store()
             .read_blocking(move |conn| {
                 let routine = routines::get_routine(conn, &asked.routine_id)?;
-                let skill = get_skill(conn, &routine.skill_id)?;
+                let skill = routine.skill.as_ref().map(|skill| get_skill(conn, &skill.id));
+                let skill = skill.transpose()?;
                 // A help, not a need: the run goes on without it.
                 let last = runs::find_last_result(conn, &asked).unwrap_or_else(|error| {
                     tracing::warn!("routines: the last result wasn't read: {error}");
@@ -357,7 +358,7 @@ impl Backend {
         let input = ChatInput {
             session_id: run.chat_id.as_ref().map(ToString::to_string),
             text: make_run_task(
-                &skill.body,
+                skill.as_ref().map(|skill| skill.body.as_str()),
                 routine.request.as_deref(),
                 last.as_ref(),
                 started_by.as_deref(),
@@ -485,7 +486,7 @@ impl Backend {
 
 /// What set a run off.
 enum Started {
-    /// In words; None when there is nothing to add to the skill.
+    /// In words; None when there is nothing to add to the task.
     Told(Option<String>),
     /// The meeting it prepares for has started or was cancelled.
     TooLate,

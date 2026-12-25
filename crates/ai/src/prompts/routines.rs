@@ -21,18 +21,22 @@ fn make_last_result(last: &LastResult, tz: &TimeZone) -> String {
     )
 }
 
-/// The question a run answers.
+/// The question a run answers; without a skill, the request is the whole of it.
 pub fn make_run_task(
-    skill: &str,
+    skill: Option<&str>,
     request: Option<&str>,
     last: Option<&LastResult>,
     occasion: Option<&str>,
     tz: &TimeZone,
 ) -> String {
+    let request = request.map(|text| match skill {
+        Some(_) => format!("Also\n{text}"),
+        None => text.to_owned(),
+    });
     join_present(
         [
-            Some(skill.trim().to_owned()),
-            request.map(|text| format!("Also\n{text}")),
+            skill.map(|text| text.trim().to_owned()),
+            request,
             last.map(|last| make_last_result(last, tz)),
             occasion.map(|text| format!("What started this\n{text}")),
         ],

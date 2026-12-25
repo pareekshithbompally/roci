@@ -123,7 +123,9 @@ struct RoutineView: View {
         }
         PageSection(RoutinesCopy.setup) {
             ContentCard {
-                SkillFact(name: routine.skillName, onOpen: skill.map { skill in { self.skill = .open(skill) } })
+                if let name = routine.skillName {
+                    SkillFact(name: name, onOpen: skill.map { skill in { self.skill = .open(skill) } })
+                }
                 CardFact(RoutinesCopy.uses, RoutinesCopy.uses(routine.tools))
                 CardFact(RoutinesCopy.notifyMe, RoutinesCopy.notify(routine.notify))
             }

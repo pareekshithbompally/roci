@@ -66,7 +66,7 @@ extension MockClient {
         store.withLock { state in
             var routine = Routine(
                 id: id, name: draft.name, skillId: draft.skillId,
-                skillName: state.skills.first { $0.id == draft.skillId }?.name ?? "", request: draft.request,
+                skillName: state.skills.first { $0.id == draft.skillId }?.name, request: draft.request,
                 trigger: draft.trigger, model: draft.model, tools: draft.tools, notify: draft.notify,
                 enabled: draft.enabled, status: draft.enabled ? .on : .off)
             if let index = state.routines.firstIndex(where: { $0.id == id }) {

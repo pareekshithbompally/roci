@@ -47,7 +47,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `meetings` | Meetings, transcripts, summaries, notes, categories, to-dos, reminders, pipeline steps, call links, reminder timing, call detection. |
 | `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. `knowledge::cards` reads the People tab's cards in one pass (last meeting, the one thing to say, open and late to-dos). `knowledge::profiles` owns the card of a person, organization or project, and the user's own: Edit and roci_people save through `save_entity`, and what the user wrote wins over what meetings say. `knowledge::user` guesses which person the user is, from the guest their calendar marks as them and then the Mac's account name; it only asks, and `set_self` keeps the answer. `knowledge::overview` reads the Agenda's lists in one pass: late and due-today to-dos that are the user's, meetings whose steps failed, others' open to-dos grouped by person, the week's most discussed. `api`'s `get_overview` takes today and the week on this Mac's clock (`read_local_days`), keeps the calendar's meetings (`is_meeting`, as reminders do), and splits them into Next Up (with its people's briefs), Later Today and This Week; the app only lays them out. |
 | `skills` | Documents that say how to do a job (ADR 0037): the app's own, rewritten at launch, and the user's; the rules for saving one, and `skills::document`, which reads and writes `SKILL.md`. |
-| `routines` | What runs a skill by itself (ADR 0038): each routine's trigger, tools and next time, `routines::triggers` (when each is due, missed times), and `routines::runs` (the queue, the history, how a run ended). Its limits are in `settings::routines`. |
+| `routines` | What the app does by itself (ADR 0038): each routine's request, skill (optional), trigger, tools and next time, `routines::triggers` (when each is due, missed times), and `routines::runs` (the queue, the history, how a run ended). Its limits are in `settings::routines`. |
 | `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. `library::artifacts` is the one place an artifact (a web page a chat made) is written: its file is the page, a change keeps the page it replaces in `artifact_versions` and then swaps the new one in, and `artifacts::runtime` is the one list of bundled files a page may load (three libraries and the app's stylesheet), and frames a page written as a body with the app's head (`frame_page`); `ArtifactPage` carries both, `content` as written and `shown` as it runs. The Gallery (`library::gallery`) lists images, audio and artifacts, artifacts by tag too. |
 | `search` | Hybrid search (FTS5 BM25 and sqlite-vec KNN fused by RRF, k = 60), ⌘K session search, finding by name (`names`: one order for everything "@" offers), per-source index state, and the indexer: a tokio task that follows saves through events, splits sources into pieces and embeds them through the `Embedder` trait. At launch it indexes what changed since, failed, or waits for the model. |
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
@@ -121,8 +121,8 @@ A chat's page is read with what each reference is now: its sort, and whether it 
 the oldest queued run when nothing records, and sleeps until the next deadline or an event. `answer_run` waits for the
 connected apps the routine needs, then `stream_run` asks the question as any chat does, with a `RunReply`: only the
 granted tools, the ones set to Ask Me wrapped in `HeldTool`, the tool-call limit, and the day's cost. The reply's first
-line gives the run's headline; none means nothing to report. What a run is told (`make_run_task`) is its skill, the
-routine's request, the last result it builds on (`runs::find_last_result`) and what started it; search leaves it out. The run's end is saved, sent as `RunChanged`, and told in a
+line gives the run's headline; none means nothing to report. What a run is told (`make_run_task`) is its skill
+if it has one, the routine's request, the last result it builds on (`runs::find_last_result`) and what started it; search leaves it out. The run's end is saved, sent as `RunChanged`, and told in a
 notification as the routine says (`notices::make_run_notice`), which opens the result.
 A result is its chat (`Chat.run`): the chat list shows it only once the user replies. `list_routines` filters, sorts
 by section and pages in `api::routines`, which gives each routine its one status and the section it sits in.
@@ -191,7 +191,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v34; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v35; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors

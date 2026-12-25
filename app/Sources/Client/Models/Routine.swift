@@ -28,7 +28,8 @@ public enum RoutineNotify: Sendable, Hashable, CaseIterable {
 public struct RoutineDraft: Sendable, Hashable {
     public var id: String?
     public var name: String
-    public var skillId: String
+    /// Nil: `request` says it all.
+    public var skillId: String?
     public var request: String?
     public var trigger: RoutineTrigger
     /// A model key; nil runs on the chat model.
@@ -39,7 +40,7 @@ public struct RoutineDraft: Sendable, Hashable {
     public var enabled: Bool
 
     public init(
-        id: String? = nil, name: String, skillId: String, request: String? = nil, trigger: RoutineTrigger,
+        id: String? = nil, name: String, skillId: String?, request: String? = nil, trigger: RoutineTrigger,
         model: String? = nil, tools: [String: ToolGrant] = [:], notify: RoutineNotify = .result, enabled: Bool = true
     ) {
         self.id = id
@@ -93,8 +94,9 @@ public enum RoutinesShow: Sendable, Hashable, CaseIterable {
 public struct Routine: Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
-    public var skillId: String
-    public var skillName: String
+    /// Nil, with its name: `request` says it all.
+    public var skillId: String?
+    public var skillName: String?
     public var request: String?
     /// Nil when what is stored can't be read.
     public var trigger: RoutineTrigger?
@@ -111,7 +113,7 @@ public struct Routine: Sendable, Hashable, Identifiable {
     public var lastRun: RoutineRun?
 
     public init(
-        id: String, name: String, skillId: String, skillName: String, request: String? = nil,
+        id: String, name: String, skillId: String?, skillName: String?, request: String? = nil,
         trigger: RoutineTrigger?, model: String? = nil, tools: [String: ToolGrant]? = [:],
         notify: RoutineNotify = .result, enabled: Bool = true, nextRunAt: Date? = nil, status: RoutineStatus = .on,
         section: RoutineSection = .on, missing: [RoutineMissing] = [], lastRun: RoutineRun? = nil
@@ -244,14 +246,14 @@ public struct RoutineChange: Sendable, Hashable {
     public var routine: RoutineDraft
     /// Before an update or a delete.
     public var original: RoutineDraft?
-    public var skillName: String
+    public var skillName: String?
     /// The model it is given, by name; nil: the chat model, or the one it had.
     public var modelName: String?
     /// The skill saved with it; nil when it uses one there already.
     public var newSkill: SkillText?
 
     public init(
-        routine: RoutineDraft, original: RoutineDraft? = nil, skillName: String, modelName: String? = nil,
+        routine: RoutineDraft, original: RoutineDraft? = nil, skillName: String?, modelName: String? = nil,
         newSkill: SkillText? = nil
     ) {
         self.routine = routine

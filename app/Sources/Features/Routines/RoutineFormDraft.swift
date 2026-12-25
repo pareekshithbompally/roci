@@ -51,11 +51,11 @@ struct RoutineFormDraft: Equatable {
 
     var isNew: Bool { id == nil }
 
-    /// Nil until it has a name, a skill and something to start it.
+    /// Nil until it has a name, something to do (its own words or a skill) and something to start it.
     var saved: RoutineDraft? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = request.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let skillId, start != .schedule || !days.isEmpty else { return nil }
+        guard !name.isEmpty, skillId != nil || !request.isEmpty, start != .schedule || !days.isEmpty else { return nil }
         return RoutineDraft(
             id: id, name: name, skillId: skillId, request: request.isEmpty ? nil : request, trigger: trigger,
             model: model.isEmpty ? nil : model, tools: tools, notify: notify, enabled: enabled)

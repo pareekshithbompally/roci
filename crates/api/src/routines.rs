@@ -121,7 +121,8 @@ fn is_shown(row: &RoutineRow, show: RoutinesShow) -> bool {
 /// Whether every word of `query` is in the routine's name, skill or request.
 fn matches_words(routine: &Routine, query: &str) -> bool {
     let request = routine.request.as_deref().unwrap_or_default();
-    let text = format!("{}\n{}\n{request}", routine.name, routine.skill_name).to_lowercase();
+    let skill = routine.skill.as_ref().map_or("", |skill| &skill.name);
+    let text = format!("{}\n{skill}\n{request}", routine.name).to_lowercase();
     query.to_lowercase().split_whitespace().all(|word| text.contains(word))
 }
 

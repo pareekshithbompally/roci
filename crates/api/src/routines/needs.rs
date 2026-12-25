@@ -72,9 +72,9 @@ impl RoutineTools {
             return vec![Missing::Unreadable];
         };
         let mut missing = Vec::new();
-        if !routine.skill_enabled {
+        if let Some(skill) = routine.skill.as_ref().filter(|skill| !skill.enabled) {
             missing.push(Missing::Skill {
-                name: routine.skill_name.clone(),
+                name: skill.name.clone(),
             });
         }
         missing.extend(self.list_missing_tools(grants.keys().map(String::as_str)));

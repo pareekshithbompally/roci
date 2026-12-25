@@ -145,7 +145,7 @@ enum RoutinesCopy {
     static let notifyMe = String(localized: "Notify me")
     static let chatModel = String(localized: "Your chat model")
     static let whatToDo = String(localized: "What should it do?")
-    static let chooseSkill = String(localized: "Choose…")
+    static let noSkill = String(localized: "None")
     static let newSkill = String(localized: "New Skill…")
     static let showSkill = String(localized: "Show Skill")
 

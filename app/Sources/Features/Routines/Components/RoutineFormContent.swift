@@ -74,12 +74,12 @@ struct RoutineFormContent: View {
 
     // MARK: What it does
 
-    /// The user's own words first, then the skill they add to.
+    /// The user's own words, and a skill to follow; either is enough.
     private var task: some View {
         Section(RoutinesCopy.whatToDo) {
             TextField(
                 RoutinesCopy.whatToDo, text: $model.draft.request,
-                prompt: Text("In your words, such as: focus on one project"), axis: .vertical
+                prompt: Text("In your words, such as: tell me what’s late"), axis: .vertical
             )
             .labelsHidden()
             LabeledContent(RoutinesCopy.skill) { skillMenu }
@@ -90,6 +90,7 @@ struct RoutineFormContent: View {
         let chosen = model.chosenSkill
         return Menu {
             Picker(RoutinesCopy.skill, selection: $model.draft.skillId) {
+                Text(RoutinesCopy.noSkill).tag(String?.none)
                 ForEach(model.offeredSkills) { Text($0.name).tag(String?.some($0.id)) }
             }
             .pickerStyle(.inline)
@@ -98,7 +99,7 @@ struct RoutineFormContent: View {
             if let chosen { Button(RoutinesCopy.showSkill) { model.openSkill(.open(chosen)) } }
             Button(RoutinesCopy.newSkill) { model.openSkill(.new) }
         } label: {
-            Text(chosen?.name ?? RoutinesCopy.chooseSkill)
+            Text(chosen?.name ?? RoutinesCopy.noSkill)
         }
         .settingsMenu()
     }

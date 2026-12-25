@@ -19,7 +19,7 @@ struct ComposerRequest: View {
             ProposalCard(
                 proposal: asked.proposal, answer: model.proposalAnswers[asked.id], place: .composer(waiting: waiting),
                 openSettings: openSettings,
-                skill: asked.proposal.routine.flatMap { model.skillText(id: $0.routine.skillId) },
+                skill: asked.proposal.routine?.routine.skillId.flatMap { model.skillText(id: $0) },
                 tried: model.triedRuns[asked.id],
                 onTry: { Task { await model.tryRoutine(asked) } },
                 onAnswer: { approved, edits in

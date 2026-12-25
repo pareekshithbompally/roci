@@ -387,7 +387,7 @@ pub struct RoutineChange {
     pub routine: RoutineDraft,
     /// It before an update or a delete.
     pub original: Option<RoutineDraft>,
-    pub skill_name: String,
+    pub skill_name: Option<String>,
     /// The model it is given, by name; none: the chat model, or the one it had.
     pub model_name: Option<String>,
     /// The skill saved with it; none when it uses one there already.
