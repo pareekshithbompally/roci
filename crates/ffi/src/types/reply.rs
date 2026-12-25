@@ -101,8 +101,7 @@ pub enum ReplySource {
     Document {
         path: String,
         name: String,
-        page: Option<i32>,
-        excerpt: String,
+        passages: Vec<SourcePassage>,
     },
     Chat {
         id: String,
@@ -120,22 +119,34 @@ pub enum ReplySource {
     },
 }
 
+/// A place in a document a reply drew on: its page, and the words to find there.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SourcePassage {
+    pub page: Option<i32>,
+    pub quote: Option<String>,
+    pub excerpt: String,
+}
+
+impl From<roci_api::chat_parts::SourcePassage> for SourcePassage {
+    fn from(passage: roci_api::chat_parts::SourcePassage) -> Self {
+        Self {
+            page: passage.page,
+            quote: passage.quote,
+            excerpt: passage.excerpt,
+        }
+    }
+}
+
 impl From<roci_api::chat_parts::ReplySource> for ReplySource {
     fn from(source: roci_api::chat_parts::ReplySource) -> Self {
         use roci_api::chat_parts::ReplySource as Api;
         match source {
             Api::Meeting { id, title, at, excerpt } => Self::Meeting { id, title, at, excerpt },
             Api::Entity { entity } => Self::Entity { entity: entity.into() },
-            Api::Document {
+            Api::Document { path, name, passages } => Self::Document {
                 path,
                 name,
-                page,
-                excerpt,
-            } => Self::Document {
-                path,
-                name,
-                page,
-                excerpt,
+                passages: convert_all(passages),
             },
             Api::Chat { id, title, excerpt } => Self::Chat { id, title, excerpt },
             Api::Note { id, title, excerpt } => Self::Note { id, title, excerpt },

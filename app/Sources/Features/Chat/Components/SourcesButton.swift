@@ -29,21 +29,23 @@ struct SourcesButton: View {
                 ForEach(kinds, id: \.self) { kind in
                     SidebarSectionLabel(kind.heading).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(sources.filter { $0.kind == kind }, id: \.key) { source in
-                        ListPopoverRow(
-                            source.title, detail: source.detail, excerpt: source.excerpt, systemImage: kind.symbol
-                        ) {
-                            isOpen = false
-                            open(source)
+                        ForEach(Array(source.openings.enumerated()), id: \.offset) { _, opening in
+                            ListPopoverRow(
+                                source.title, detail: opening.detail, excerpt: opening.excerpt, systemImage: kind.symbol
+                            ) {
+                                isOpen = false
+                                open(source, at: opening)
+                            }
+                            .disabled(source.kind == .web && source.webURL == nil)
                         }
-                        .disabled(source.kind == .web && source.webURL == nil)
                     }
                 }
             }
         }
     }
 
-    private func open(_ source: ReplySource) {
-        if let destination = source.destination {
+    private func open(_ source: ReplySource, at opening: ReplySource.Opening) {
+        if let destination = opening.destination {
             openDestination(destination)
         } else if let url = source.webURL {
             openURL(url)
@@ -62,8 +64,11 @@ struct SourcesButton: View {
         .meeting(id: "m2", title: "Atlas Weekly Sync", at: at, excerpt: "The launch moves to February 10."),
         .entity(Entity(id: "e1", name: "Priya Raman", entityType: "person", meetings: 6)),
         .document(
-            path: "assets/h.md", name: "Atlas field service handbook", page: 2,
-            excerpt: "A battery swap takes 12 minutes."),
+            path: "assets/h.pdf", name: "Atlas field service handbook",
+            passages: [
+                .init(page: 12, quote: nil, excerpt: "A battery swap takes 12 minutes."),
+                .init(page: 40, quote: nil, excerpt: "A swap needs two people."),
+            ]),
         .chat(id: "c1", title: "Team offsite", excerpt: "The offsite is in Goa on 12 March."),
         .web(url: "https://www.rust-lang.org/", title: "Rust"),
     ])

@@ -40,7 +40,7 @@ struct QuestionView: View {
                 // A sent document opens on its own page (Knowledge's, or the chat's own); an image stays in the chat.
                 chip(
                     file.filename, symbol: SessionSymbol.of(mediaType: file.mediaType), path: file.path,
-                    opens: file.isImage ? nil : .document(path: file.path, page: nil))
+                    opens: file.isImage ? nil : .document(path: file.path))
             }
         }
     }

@@ -21,7 +21,7 @@ extension Reference {
         switch kind {
         case .meeting: .meeting(id: id)
         case .entity: .entity(id: id)
-        case .file: .document(path: id, page: nil)
+        case .file: .document(path: id)
         case .chat: .chat(id: id)
         case .skill, .tool, .app: nil
         }

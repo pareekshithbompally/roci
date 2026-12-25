@@ -360,12 +360,15 @@ public final class ShellViewModel {
         if case .agenda(let tab) = destination, settings == nil, case .agenda? = page {
             return agendaTab = tab
         }
+        if case .document(let path, let place) = destination { knowledge.point(to: place, in: path) }
+        // Without its place, a source in the document on screen moves it and turns no page.
+        let opened = destination.item
         let wasInSettings = settings != nil
         settings = nil
-        if destination.isPushed, let from = self.destination, from != destination {
+        if opened.isPushed, let from = self.destination, from != opened {
             returns = from.isPushed ? returns + [from] : [from]
         }
-        self.destination = destination
+        self.destination = opened
         // Out of Settings there is no page on screen to hold.
         if wasInSettings { place() }
     }

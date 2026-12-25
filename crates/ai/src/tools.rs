@@ -53,8 +53,8 @@ pub const MAX_TRANSCRIPT_FOR_LLM: u64 = 24_000;
 pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
 /// Most of one read's result: a transcript's budget with room for the meeting's other parts, so its own budgets decide.
 pub const MAX_READ_CHARS: usize = MAX_TRANSCRIPT_FOR_LLM as usize + MAX_TOOL_RESULT_CHARS;
-/// Most document pages one answer cites: the best few, each page once.
-pub const MAX_DOCUMENT_CITATIONS: usize = 3;
+/// Most document passages one search cites: the best few.
+pub const MAX_DOCUMENT_CITATIONS: usize = 5;
 /// Most messages read reads back from a chat: its newest, about a transcript's budget at most.
 pub const MAX_CHAT_MESSAGES_FOR_LLM: usize = 30;
 /// The share of the model's window one tool result may take (a quarter), so a long read can't crowd out the reply.
@@ -144,6 +144,9 @@ pub struct DocumentCitation {
     /// From 1; none for a text file.
     pub page: Option<i32>,
     pub excerpt: String,
+    /// The words drawn on, to show them where they stand; none for a document read from its start, or a picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage: Option<String>,
     pub score: f64,
 }
 

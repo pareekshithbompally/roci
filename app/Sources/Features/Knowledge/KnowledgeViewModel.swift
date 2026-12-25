@@ -38,6 +38,11 @@ public final class KnowledgeViewModel {
     /// Markdown files opened to write in, by path: each read once, then ahead of Rust's copy until it saves.
     private var texts: [String: PendingText] = [:]
 
+    /// Where a chat's source last pointed in each document, by path.
+    private var pointed: [String: DocumentPlace] = [:]
+    /// Counts the times a document was opened at a place.
+    private var visits = 0
+
     public init(client: any BackendClient) {
         self.client = client
         listed = Files(failure: KnowledgeCopy.loadFailed, fetch: Self.files(client, show: .all))
@@ -125,6 +130,16 @@ public final class KnowledgeViewModel {
 
     /// The Markdown file at `path` as it is being written; nil until `readText` has read it.
     public func text(path: String) -> PendingText? { texts[path] }
+
+    /// Where the document at `path` was last opened; nil when opened as a whole.
+    func documentPlace(path: String) -> DocumentPlace? { pointed[path] }
+
+    /// Opens the document at `path` at `place`, again each time; nil opens it as a whole.
+    func point(to place: DocumentPlace?, in path: String) {
+        visits += 1
+        pointed[path] = place
+        pointed[path]?.visit = visits
+    }
 
     /// Reads the Markdown file at `path` as it is now, unless edits made here are still saving.
     public func readText(path: String) async {

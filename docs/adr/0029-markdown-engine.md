@@ -18,7 +18,7 @@ Bold through its request bus.
 ## Decision
 - Notes are stored as Markdown text (schema v22 drops the RTF column; the old editor's "•" and "1." lists become
   Markdown's). Rust reads the same Markdown.
-- `NotesEditor` (writing) and `MarkdownReader` (reading, Knowledge's Markdown documents) wrap the engine;
+- `NotesEditor` wraps the engine, for notes and Knowledge's Markdown documents;
   `MarkdownEditorStyle` is its one configuration, from the tokens. Formatting is `MarkdownCommand`, one list for the
   toolbar's Aa and the Format menu, with Apple Notes' names and keys.
 - Pinned to commit `8f1efce` (after 0.16.0): 0.16.0 never frees an editor taken off screen (upstream #227). Move to

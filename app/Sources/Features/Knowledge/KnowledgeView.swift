@@ -117,7 +117,7 @@ public struct KnowledgeView: View {
     }
 
     private func open(_ item: KnowledgeFile) {
-        openDestination(.document(path: item.path, page: nil))
+        openDestination(.document(path: item.path))
     }
 }
 

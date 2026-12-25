@@ -294,6 +294,7 @@ impl KnowledgeRead {
             name: document.name.clone(),
             page: None,
             excerpt: take_chars(&document.text, MAX_CITATION_EXCERPT_CHARS),
+            passage: None,
             score: 1.0,
         };
         let more = if document.cut {

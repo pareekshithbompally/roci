@@ -12,6 +12,10 @@ use crate::sessions::chats::RUN_TASK_KEY;
 use crate::sessions::items::ItemKind;
 use crate::store::schema::PICTURE_PIECE;
 
+/// The type of a PDF page's text pieces, and of the text pieces of a document without pages (saved as one page).
+pub const PAGE_PIECE: &str = "page";
+pub const UNPAGED_PIECE: &str = "text";
+
 /// One piece to save, with its vector when it has one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +87,7 @@ pub struct FileHit {
     pub path: String,
     pub name: String,
     pub chunk_text: String,
+    /// From 1; none in a document without pages.
     pub page: Option<i32>,
     pub score: f64,
     /// How close in meaning it is to the query (cosine, 0–1); none for a search by words only.
@@ -436,7 +441,7 @@ pub fn search_files(
                 path,
                 name,
                 chunk_text,
-                page: hit.page,
+                page: hit.page.filter(|_| hit.chunk_type != UNPAGED_PIECE),
                 score: hit.score,
                 similarity: hit.similarity,
             });

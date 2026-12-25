@@ -38,7 +38,7 @@ pub struct MatchReport {
 }
 
 /// Whether `word` stands for `term`: the same, or one a longer form of the other ("hotel", "hotels").
-fn is_same_word(word: &str, term: &str) -> bool {
+pub(super) fn is_same_word(word: &str, term: &str) -> bool {
     word == term || (word.len().min(term.len()) >= STEM_CHARS && (word.starts_with(term) || term.starts_with(word)))
 }
 

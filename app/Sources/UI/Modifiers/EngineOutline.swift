@@ -4,12 +4,12 @@ import SwiftUI
 extension View {
     /// The Markdown engine's headings for `document` as this page's outline rail: listed, followed, brought to the top.
     public func engineOutline(document: String) -> some View {
-        modifier(EngineOutline(names: MarkdownEditorStyle.OutlineNames(document)))
+        modifier(EngineOutline(names: MarkdownEditorStyle.EventNames(document)))
     }
 }
 
 private struct EngineOutline: ViewModifier {
-    let names: MarkdownEditorStyle.OutlineNames
+    let names: MarkdownEditorStyle.EventNames
     @State private var headings: [MarkdownOutlineHeading] = []
     @State private var reading = -1
 

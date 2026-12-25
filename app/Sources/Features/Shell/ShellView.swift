@@ -279,7 +279,7 @@ public struct ShellView: View {
                 var path = NavigationPath()
                 for pushed in model.pagePath.dropFirst() {
                     switch pushed {
-                    case .document(let file, let page): path.append(DocumentRoute(path: file, page: page))
+                    case .document(let file, _): path.append(DocumentRoute(path: file))
                     case .image(let file): path.append(ImageRoute(path: file))
                     case .artifact(let file): path.append(ArtifactRoute(path: file))
                     case .entity(let id): path.append(EntityRoute(id: id))
@@ -305,8 +305,8 @@ public struct ShellView: View {
     @ViewBuilder private func document(_ route: DocumentRoute) -> some View {
         Page(title: model.knowledge.item(path: route.path)?.name ?? KnowledgeCopy.title) {
             DocumentPage(
-                model: model.knowledge, path: route.path, page: route.page, onBack: model.closePage,
-                onAsk: { model.startAsk(on: .document(path: route.path, page: nil)) })
+                model: model.knowledge, path: route.path, onBack: model.closePage,
+                onAsk: { model.startAsk(on: .document(path: route.path)) })
         }
     }
 
@@ -445,7 +445,6 @@ public struct ShellView: View {
 /// A document opened on the detail's stack.
 private struct DocumentRoute: Hashable {
     let path: String
-    let page: Int?
 }
 
 /// An image opened on the detail's stack, by its app path.

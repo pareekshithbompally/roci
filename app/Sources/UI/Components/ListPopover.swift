@@ -68,7 +68,7 @@ public struct ListPopoverRow: View {
                     if let detail {
                         Text(detail).font(Typography.caption).foregroundStyle(Palette.secondaryText).lineLimit(1)
                     }
-                    if let excerpt {
+                    if let excerpt, !excerpt.isEmpty {
                         Text(excerpt).font(Typography.caption).foregroundStyle(Palette.tertiaryText).lineLimit(2)
                     }
                 }

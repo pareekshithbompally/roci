@@ -1,26 +1,25 @@
-import PDFKit
 import QuickLookUI
 import SwiftUI
 
-/// The one reader every screen uses: a PDF in PDFKit at `page`, text (`isText`) as written, anything else in Quick Look.
+/// The one reader of a file that isn't written in: a PDF or text (`isText`) at `place`, anything else in Quick Look.
 public struct DocumentView: View {
     private let url: URL
     private let mediaType: String
     private let isText: Bool
-    private let page: Int?
+    private let place: DocumentPlace?
 
-    public init(url: URL, mediaType: String, isText: Bool, page: Int? = nil) {
+    public init(url: URL, mediaType: String, isText: Bool, place: DocumentPlace? = nil) {
         self.url = url
         self.mediaType = mediaType
         self.isText = isText
-        self.page = page
+        self.place = place
     }
 
     public var body: some View {
         if mediaType == "application/pdf" {
-            UnderBottomBar { PDFReader(url: url, page: page, bottomInset: $0) }
+            UnderBottomBar { PDFReader(url: url, place: place, bottomInset: $0) }
         } else if isText {
-            TextReader(url: url, isMarkdown: Self.isMarkdown(url: url, mediaType: mediaType))
+            UnderBottomBar { TextReader(url: url, place: place, bottomInset: $0) }
         } else {
             UnderBottomBar { QuickLookReader(url: url, bottomInset: $0) }
         }
@@ -34,62 +33,6 @@ public struct DocumentView: View {
     /// The text file's words, read off the main actor; empty when it can't be read.
     @concurrent public static func text(of url: URL) async -> String {
         (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-    }
-}
-
-/// A PDF, fitted to the width, opened at `page` (from 1) once; the reader scrolls freely after.
-private struct PDFReader: NSViewRepresentable {
-    let url: URL
-    let page: Int?
-    let bottomInset: CGFloat
-
-    /// The document and page last opened, so an update that changes neither leaves the reader where it is.
-    final class Coordinator {
-        var opened: (url: URL, page: Int?)?
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.backgroundColor = .clear
-        return view
-    }
-
-    func updateNSView(_ view: PDFView, context: Context) {
-        view.insetScrolling(bottom: bottomInset)
-        if let opened = context.coordinator.opened, opened.url == url, opened.page == page { return }
-        context.coordinator.opened = (url, page)
-        if view.document?.documentURL != url { view.document = PDFDocument(url: url) }
-        if let page, let target = view.document?.page(at: page - 1) { view.go(to: target) }
-    }
-}
-
-/// A text file in the reading column: Markdown as notes show it (`MarkdownReader`, its own scroll), the rest as written.
-private struct TextReader: View {
-    let url: URL
-    let isMarkdown: Bool
-    /// Nil until read, so the reader never shows an empty file first.
-    @State private var text: String?
-
-    var body: some View {
-        Group {
-            if let text, isMarkdown {
-                MarkdownReader(text, document: url.path)
-            } else if let text {
-                ScrollView {
-                    Text(text).font(Typography.code).textSelection(.enabled)
-                        .frame(maxWidth: Layout.pageColumn, alignment: .leading)
-                        .padding(Layout.sectionGap)
-                        .frame(maxWidth: .infinity)
-                }
-                .scrollEdgeFade()
-            } else {
-                Color.clear
-            }
-        }
-        .task(id: url) { text = await DocumentView.text(of: url) }
     }
 }
 
@@ -121,7 +64,7 @@ private struct UnderBottomBar<Content: View>: View {
 
 extension NSView {
     /// Gives the first scroll view inside this view room at its bottom, under a bar drawn over it.
-    fileprivate func insetScrolling(bottom: CGFloat) {
+    func insetScrolling(bottom: CGFloat) {
         guard let scroll = firstScrollView, scroll.contentInsets.bottom != bottom else { return }
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: .zero, left: .zero, bottom: bottom, right: .zero)

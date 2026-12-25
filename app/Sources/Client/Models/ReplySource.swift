@@ -4,10 +4,25 @@ import Foundation
 public enum ReplySource: Sendable, Hashable {
     case meeting(id: String, title: String, at: Date, excerpt: String)
     case entity(Entity)
-    case document(path: String, name: String, page: Int?, excerpt: String)
+    case document(path: String, name: String, passages: [SourcePassage])
     case chat(id: String, title: String, excerpt: String)
     case note(id: String, title: String, excerpt: String)
     case web(url: String, title: String?)
+
+    /// A place in a document a reply drew on.
+    public struct SourcePassage: Sendable, Hashable {
+        /// From 1; nil in a document without pages.
+        public var page: Int?
+        /// The words to find there; nil when only the page is known.
+        public var quote: String?
+        public var excerpt: String
+
+        public init(page: Int?, quote: String?, excerpt: String) {
+            self.page = page
+            self.quote = quote
+            self.excerpt = excerpt
+        }
+    }
 
     /// The kinds, in the order a reply's sources list them.
     public enum Kind: Sendable, CaseIterable {

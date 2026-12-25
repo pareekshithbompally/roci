@@ -26,7 +26,7 @@ fn count_chars(s: &str) -> usize {
 }
 
 /// The text split after every char in `ends` that is followed by whitespace; each part but the last keeps one space.
-fn split_after(text: &str, ends: &[char]) -> Vec<String> {
+pub(super) fn split_after(text: &str, ends: &[char]) -> Vec<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
     let mut iter = text.chars().peekable();
@@ -194,6 +194,11 @@ fn make_header(name: &str, headings: &[(usize, String)]) -> String {
     let mut parts: Vec<&str> = if titled { Vec::new() } else { vec![stem] };
     parts.extend(headings.iter().map(|(_, title)| title.as_str()));
     parts.join(" › ")
+}
+
+/// A document piece's own words, without its header line; none for a picture's label, which has only that.
+pub fn strip_header(piece: &str) -> Option<&str> {
+    piece.split_once('\n').map(|(_, words)| words)
 }
 
 /// A document's pieces: each page cut at its headings and split like long text, headed by where it sits.

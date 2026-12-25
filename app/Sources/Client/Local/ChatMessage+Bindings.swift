@@ -32,8 +32,12 @@ extension ReplySource {
             self = .meeting(id: id, title: title, at: Date(unixMs: at), excerpt: excerpt)
         case .entity(let entity):
             self = .entity(Entity(entity))
-        case .document(let path, let name, let page, let excerpt):
-            self = .document(path: path, name: name, page: page.map(Int.init), excerpt: excerpt)
+        case .document(let path, let name, let passages):
+            self = .document(
+                path: path, name: name,
+                passages: passages.map {
+                    SourcePassage(page: $0.page.map(Int.init), quote: $0.quote, excerpt: $0.excerpt)
+                })
         case .chat(let id, let title, let excerpt):
             self = .chat(id: id, title: title, excerpt: excerpt)
         case .note(let id, let title, let excerpt):

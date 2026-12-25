@@ -440,7 +440,7 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
         return Ok(DocumentText {
             name: file.name.clone(),
             pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
-            kind: "text",
+            kind: index::UNPAGED_PIECE,
             pictures: false,
         });
     }
@@ -451,14 +451,14 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
         DocumentText {
             name: file.name.clone(),
             pages: reader.read_pdf_pages(&path)?,
-            kind: "page",
+            kind: index::PAGE_PIECE,
             pictures: file.pictures,
         }
     } else {
         DocumentText {
             name: file.name.clone(),
             pages: vec![reader.read_text(&path)?],
-            kind: "text",
+            kind: index::UNPAGED_PIECE,
             pictures: file.pictures && file.media_type.starts_with(IMAGE_MEDIA_TYPE),
         }
     })
@@ -473,7 +473,7 @@ fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
         Source::File(Some(text)) => {
             let mut pieces = split_document(&text.name, &text.pages, text.kind);
             if text.pictures {
-                let pages = (text.kind == "page").then_some(text.pages.len());
+                let pages = (text.kind == index::PAGE_PIECE).then_some(text.pages.len());
                 pieces.extend(split_pictures(&text.name, pages, pieces.len()));
             }
             if pieces.is_empty() {

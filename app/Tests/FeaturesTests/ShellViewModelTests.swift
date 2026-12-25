@@ -85,6 +85,22 @@ import Testing
         #expect(model.page == .image(path: "assets/a.png"))
     }
 
+    /// A source in the document on screen moves it, turning no page; the same source works again.
+    @Test func aSourceInTheOpenDocumentMovesItInPlace() {
+        let model = ShellViewModel(client: MockClient.demo(), appName: "App")
+        let path = "assets/handbook.pdf"
+        var visits: Set<Int?> = []
+        for page in [12, 40, 40] {
+            model.open(.document(path: path, place: DocumentPlace(page: page, quote: nil)))
+            #expect(model.pagePath == [.newChat, .document(path: path)])
+            #expect(model.knowledge.documentPlace(path: path)?.page == page)
+            visits.insert(model.knowledge.documentPlace(path: path)?.visit)
+        }
+        #expect(visits.count == 3)
+        model.closePage()
+        #expect(model.destination == .newChat)
+    }
+
     /// A to-do added from Spotlight is trimmed and due on its day; a blank one isn't saved.
     @Test func addedTodoIsTrimmedAndKeepsItsDay() async throws {
         let client = MockClient()

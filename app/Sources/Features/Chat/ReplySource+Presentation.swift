@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import UI
 
 /// How each kind of source shows: its symbol and its heading in the sources list. The one place a kind's look is decided.
 extension ReplySource.Kind {
@@ -39,7 +40,7 @@ extension ReplySource {
         switch self {
         case .meeting(let id, _, _, _): "meeting:\(id)"
         case .entity(let entity): "entity:\(entity.id)"
-        case .document(let path, _, _, _): "document:\(path)"
+        case .document(let path, _, _): "document:\(path)"
         case .chat(let id, _, _): "chat:\(id)"
         case .note(let id, _, _): "note:\(id)"
         case .web(let url, _): "web:\(url)"
@@ -50,40 +51,37 @@ extension ReplySource {
         switch self {
         case .meeting(_, let title, _, _), .chat(_, let title, _), .note(_, let title, _): title
         case .entity(let entity): entity.name
-        case .document(_, let name, _, _): name
+        case .document(_, let name, _): name
         case .web(let url, let title): title?.isEmpty == false ? title ?? url : URL(string: url)?.host() ?? url
         }
     }
 
-    /// When it happened, its page, or its site.
-    var detail: String? {
-        switch self {
-        case .meeting(_, _, let at, _): at.formatted(date: .abbreviated, time: .omitted)
-        case .entity(let entity): PeopleCopy.facts(entity)
-        case .document(_, _, let page, _): page.map { String(localized: "p. \($0)") }
-        case .chat, .note: nil
-        case .web(let url, _): URL(string: url)?.host()
-        }
+    /// A row of the sources list: what it says under the title, and the screen it opens; none for a note or a web page.
+    struct Opening {
+        var detail: String?
+        var excerpt: String?
+        var destination: Destination?
     }
 
-    /// The words it was drawn on; none for a web page or a person, whose page has them.
-    var excerpt: String? {
+    /// Its rows: one, or a document's one for each place drawn on. A web page or a person has no excerpt: its page has it.
+    var openings: [Opening] {
         switch self {
-        case .meeting(_, _, _, let excerpt), .document(_, _, _, let excerpt), .chat(_, _, let excerpt),
-            .note(_, _, let excerpt):
-            excerpt.isEmpty ? nil : excerpt
-        case .entity, .web: nil
-        }
-    }
-
-    /// The screen it opens: its meeting, person, chat, or the document at its page; none for a note or a web page.
-    var destination: Destination? {
-        switch self {
-        case .meeting(let id, _, _, _): .meeting(id: id)
-        case .entity(let entity): .entity(id: entity.id)
-        case .chat(let id, _, _): .chat(id: id)
-        case .document(let path, _, let page, _): .document(path: path, page: page)
-        case .note, .web: nil
+        case .meeting(let id, _, let at, let excerpt):
+            [
+                Opening(
+                    detail: at.formatted(date: .abbreviated, time: .omitted), excerpt: excerpt,
+                    destination: .meeting(id: id))
+            ]
+        case .entity(let entity): [Opening(detail: PeopleCopy.facts(entity), destination: .entity(id: entity.id))]
+        case .document(let path, _, let passages):
+            passages.map {
+                Opening(
+                    detail: $0.page.map { String(localized: "p. \($0)") }, excerpt: $0.excerpt,
+                    destination: .document(path: path, place: DocumentPlace(page: $0.page, quote: $0.quote)))
+            }
+        case .chat(let id, _, let excerpt): [Opening(excerpt: excerpt, destination: .chat(id: id))]
+        case .note(_, _, let excerpt): [Opening(excerpt: excerpt)]
+        case .web(let url, _): [Opening(detail: URL(string: url)?.host())]
         }
     }
 

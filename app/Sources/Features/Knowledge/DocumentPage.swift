@@ -7,7 +7,6 @@ import UI
 public struct DocumentPage: View {
     let model: KnowledgeViewModel
     let path: String
-    let page: Int?
     let onBack: () -> Void
     /// Starts the file's Ask chat, unless it has one.
     let onAsk: () -> Void
@@ -17,11 +16,10 @@ public struct DocumentPage: View {
     @State private var lookedUp: String?
 
     public init(
-        model: KnowledgeViewModel, path: String, page: Int?, onBack: @escaping () -> Void, onAsk: @escaping () -> Void
+        model: KnowledgeViewModel, path: String, onBack: @escaping () -> Void, onAsk: @escaping () -> Void
     ) {
         self.model = model
         self.path = path
-        self.page = page
         self.onBack = onBack
         self.onAsk = onAsk
     }
@@ -90,7 +88,8 @@ public struct DocumentPage: View {
             if DocumentView.isMarkdown(url: url, mediaType: item.mediaType) {
                 editor
             } else {
-                DocumentView(url: url, mediaType: item.mediaType, isText: item.isText, page: page)
+                DocumentView(
+                    url: url, mediaType: item.mediaType, isText: item.isText, place: model.documentPlace(path: path))
             }
         } else if lookedUp != path {
             Color.clear
@@ -105,7 +104,9 @@ public struct DocumentPage: View {
             if let text = model.text(path: path) {
                 DestinationPage(failure: text.failure) {
                     NotesEditor(
-                        document: path, text: text.text, placeholder: KnowledgeCopy.placeholder, onEdit: text.edit)
+                        document: path, text: text.text, placeholder: KnowledgeCopy.placeholder, onEdit: text.edit
+                    )
+                    .enginePlace(model.documentPlace(path: path), in: text.text, document: path)
                 }
                 .engineOutline(document: path)
             } else {

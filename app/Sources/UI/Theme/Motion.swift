@@ -6,6 +6,8 @@ public enum Motion {
     public static let standard = Animation.smooth(duration: 0.28)
     /// How long the page on screen stays while the next one reads its first view (docs/UI.md §6).
     public static let pageHold = Duration.milliseconds(150)
+    /// A page whose height hasn't changed for this long is laid out.
+    static let layoutRest = Duration.milliseconds(50)
     /// A first load shows nothing this long (most local loads finish sooner), then its placeholders (docs/UI.md §6).
     public static let placeholderDelay = Duration.milliseconds(300)
     /// Placeholders, once shown, stay at least this long, so they never blink.

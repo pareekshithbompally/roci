@@ -156,6 +156,12 @@ every meeting, chat and document whose index state isn't ready, or that changed 
 (`updated_at` / `last_message_at` / `created_at` newer than the state's `attempted_at`), is queued and indexed once saves
 settle (`search::sources::list_stale_sources`). A missed save never waits for the next save or the next launch.
 
+**From an answer to its passage:** a document search's citations keep each passage's words. When the chat reads a reply,
+`chat_parts` turns them into `ReplySource::Document { passages }`, `search::pick_quote` choosing the sentences that answer
+the search. A click opens `Destination.document(path, place)`; `ShellViewModel.open` hands the place to
+`KnowledgeViewModel` and only turns a page when another one is open. The reader finds the quote in the text it shows
+(`DocumentPlace.quoteRange`, spaces aside), so nothing depends on stored positions.
+
 ## Settings
 
 Rust owns every setting's rules, defaults, catalogs and what it drives; the app sends one typed change at a time and

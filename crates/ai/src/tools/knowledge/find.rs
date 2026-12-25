@@ -1,7 +1,7 @@
 //! roci_knowledge's find: the user's own meetings, chats, documents, to-dos, memories, or people and projects.
 
 use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use roci_core::knowledge::{EntityHit, find_entities, list_meeting_entities};
 use roci_core::library::assets::list_assets;
@@ -9,7 +9,9 @@ use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::find_meeting;
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos, list_todos};
 use roci_core::memories::{get_memory_graph, is_memory_on};
-use roci_core::search::{FileHit, MatchReport, MatchStrength, SCORE_HIGH, SCORE_MEDIUM, SearchHit, assess_match};
+use roci_core::search::{
+    FileHit, MatchReport, MatchStrength, SCORE_HIGH, SCORE_MEDIUM, SearchHit, assess_match, strip_header,
+};
 use roci_core::sessions::items::{Item, ItemFilter, ItemKind, list_items};
 use serde_json::{Map, Value, json};
 
@@ -616,6 +618,7 @@ impl KnowledgeFind {
             name: document.name.clone(),
             page: None,
             excerpt: take_chars(&document.text, MAX_CITATION_EXCERPT_CHARS),
+            passage: None,
             score: 1.0,
         };
         let more = if document.cut {
@@ -870,24 +873,17 @@ fn on_page(page: Option<i32>) -> String {
     }
 }
 
-/// The passages an answer cites: every one search returned is a real match, so the best few, each document page once.
+/// The passages an answer cites: every one search returned is a real match, so the best few.
 fn document_citations_of(results: &[FileHit]) -> Vec<DocumentCitation> {
-    let mut seen = HashSet::new();
     results
         .iter()
-        .filter(|r| {
-            seen.insert(format!(
-                "{}#{}",
-                r.path,
-                r.page.map(|p| p.to_string()).unwrap_or_else(|| "null".into())
-            ))
-        })
         .take(MAX_DOCUMENT_CITATIONS)
         .map(|r| DocumentCitation {
             path: r.path.clone(),
             name: r.name.clone(),
             page: r.page,
             excerpt: take_chars(&r.chunk_text, MAX_CITATION_EXCERPT_CHARS),
+            passage: strip_header(&r.chunk_text).map(str::to_owned),
             score: r.score,
         })
         .collect()

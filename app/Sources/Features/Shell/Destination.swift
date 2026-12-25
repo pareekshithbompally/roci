@@ -1,4 +1,5 @@
 import SwiftUI
+import UI
 
 /// What the main window shows.
 public enum Destination: Hashable, Sendable {
@@ -6,8 +7,8 @@ public enum Destination: Hashable, Sendable {
     case newChat
     case chat(id: String)
     case meeting(id: String)
-    /// A document in Knowledge, by its app path, at `page` when given (a citation's).
-    case document(path: String, page: Int?)
+    /// A document in Knowledge, by its app path; opened at `place` when given (a source's), which `KnowledgeViewModel` keeps.
+    case document(path: String, place: DocumentPlace? = nil)
     /// Agenda, on one of its tabs.
     case agenda(AgendaTab)
     /// A person, organization or project: pushed over where its name was clicked.
@@ -25,9 +26,9 @@ public enum Destination: Hashable, Sendable {
     case artifact(path: String)
     case dictations
 
-    /// What the page shows, wherever in it: a document's page number is left out.
+    /// What the page shows, wherever in it: a document's place is left out.
     var item: Destination {
-        if case .document(let path, _) = self { .document(path: path, page: nil) } else { self }
+        if case .document(let path, _) = self { .document(path: path) } else { self }
     }
 
     /// A page pushed over the screen it was opened from (Back returns there): a document, an image, an artifact, a person,

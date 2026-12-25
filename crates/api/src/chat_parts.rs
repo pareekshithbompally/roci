@@ -5,10 +5,11 @@ use std::collections::HashSet;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
 use roci_ai::prompts::attached::{REFERENCES_PART, ReferenceKind};
-use roci_ai::tools::{AppleResult, ToolMedia, ToolResultMeta};
+use roci_ai::tools::{AppleResult, DocumentCitation, ToolMedia, ToolResultMeta};
 use roci_core::knowledge::EntityHit;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::routines::runs::Run;
+use roci_core::search::pick_quote;
 use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow, RUN_TASK_KEY};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -20,6 +21,9 @@ use crate::tool_activity::{ToolActivity, ToolArgument, list_arguments, make_pret
 
 /// What a tool call stopped before it finished is saved with: the model reads it on the next turn.
 pub(crate) const STOPPED_TOOL_TEXT: &str = "Stopped before it finished.";
+
+/// Most places in one document a reply's sources list.
+const MAX_SOURCE_PASSAGES: usize = 3;
 
 /// A message as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -74,9 +78,8 @@ pub enum ReplySource {
     Document {
         path: String,
         name: String,
-        /// From 1; none for a text file.
-        page: Option<i32>,
-        excerpt: String,
+        /// Where it was drawn on, each search's best first; one without a place when it was read whole.
+        passages: Vec<SourcePassage>,
     },
     Chat {
         id: String,
@@ -92,6 +95,16 @@ pub enum ReplySource {
         url: String,
         title: Option<String>,
     },
+}
+
+/// A place in a document a reply drew on.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SourcePassage {
+    /// From 1; none in a document without pages.
+    pub page: Option<i32>,
+    /// The words to find there; none when only the page is known.
+    pub quote: Option<String>,
+    pub excerpt: String,
 }
 
 impl ReplySource {
@@ -147,15 +160,6 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
                     let source = ReplySource::Entity { entity: entity.clone() };
                     add(format!("entity:{}", entity.id.as_str()), 0.0, source);
                 }
-                for c in &meta.document_citations {
-                    let source = ReplySource::Document {
-                        path: c.path.clone(),
-                        name: c.name.clone(),
-                        page: c.page,
-                        excerpt: make_excerpt(&c.excerpt, SOURCE_CHARS),
-                    };
-                    add(format!("document:{}", c.path), c.score, source);
-                }
                 for c in &meta.chat_citations {
                     let source = ReplySource::Chat {
                         id: c.chat_id.clone(),
@@ -178,6 +182,9 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
             _ => {}
         }
     }
+    for (path, source) in list_documents(parts) {
+        add(format!("document:{path}"), 0.0, source);
+    }
     for (url, title) in list_tool_pages(parts) {
         let source = ReplySource::Web {
             url: url.clone(),
@@ -187,6 +194,82 @@ fn list_sources(parts: &[MessagePart]) -> Vec<ReplySource> {
     }
     found.sort_by_key(|(_, _, source)| source.rank());
     found.into_iter().map(|(_, _, source)| source).collect()
+}
+
+/// A citation, how high its search ranked it, and that search's words.
+type DrawnOn<'a> = (usize, &'a DocumentCitation, String);
+
+/// The documents a reply's searches and reads drew on, by path in order first drawn on, each with its places.
+fn list_documents(parts: &[MessagePart]) -> Vec<(String, ReplySource)> {
+    let mut documents: Vec<(&str, Vec<DrawnOn>)> = Vec::new();
+    for part in parts {
+        let MessagePart::Tool { call } = part else { continue };
+        let Some(meta) = call.output.as_ref().and_then(|o| o.meta.as_ref()) else {
+            continue;
+        };
+        for (rank, citation) in meta.document_citations.iter().enumerate() {
+            let drawn = (rank, citation, read_query(call));
+            match documents.iter_mut().find(|(path, _)| *path == citation.path) {
+                Some((_, held)) => held.push(drawn),
+                None => documents.push((&citation.path, vec![drawn])),
+            }
+        }
+    }
+    documents
+        .into_iter()
+        .map(|(path, drawn)| {
+            let source = ReplySource::Document {
+                path: path.to_owned(),
+                name: drawn[0].1.name.clone(),
+                passages: pick_passages(drawn),
+            };
+            (path.to_owned(), source)
+        })
+        .collect()
+}
+
+/// One document's places to list: each search's best first, each once, at most [`MAX_SOURCE_PASSAGES`].
+fn pick_passages(mut drawn: Vec<DrawnOn>) -> Vec<SourcePassage> {
+    // A read of the whole document says nothing about where, once a search has.
+    if drawn.iter().any(|(_, c, _)| has_place(c)) {
+        drawn.retain(|(_, c, _)| has_place(c));
+    }
+    drawn.sort_by_key(|(rank, ..)| *rank);
+    let mut passages: Vec<SourcePassage> = Vec::new();
+    for (_, citation, query) in drawn {
+        if passages.len() == MAX_SOURCE_PASSAGES {
+            break;
+        }
+        let passage = make_passage(citation, &query);
+        if !passages.contains(&passage) {
+            passages.push(passage);
+        }
+    }
+    passages
+}
+
+/// Whether a citation says where in its document it is from.
+fn has_place(citation: &DocumentCitation) -> bool {
+    citation.page.is_some() || citation.passage.is_some()
+}
+
+/// The words a find looked for; empty for any other call.
+fn read_query(call: &ToolCallPart) -> String {
+    serde_json::from_str::<Value>(&call.input_json)
+        .ok()
+        .and_then(|input| input["query"].as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// A citation as a place to open: the words of its passage that answer `query`, which are its excerpt too.
+fn make_passage(citation: &DocumentCitation, query: &str) -> SourcePassage {
+    let quote = citation.passage.as_deref().map(|passage| pick_quote(passage, query));
+    let shown = quote.as_deref().unwrap_or(&citation.excerpt);
+    SourcePassage {
+        page: citation.page,
+        excerpt: make_excerpt(shown, SOURCE_CHARS),
+        quote,
+    }
 }
 
 /// The web pages a reply links to that one of its tools returned (an MCP server's search), as (address, link words).
@@ -594,11 +677,11 @@ fn read_usage(usage: &Map<String, Value>) -> TokenUsage {
 mod tests {
     use super::*;
 
-    /// A reply's sources: each once, its best passage kept, grouped by kind whatever order the tools cited them in.
+    /// A reply's sources: each once, with every place in a document, grouped by kind whatever order the tools cited them in.
     #[test]
     fn a_replys_sources_are_each_cited_once_grouped_by_kind() {
         let tool = |id: &str, meta: Value| {
-            json!({ "type": "tool-roci_knowledge", "toolCallId": id, "state": "output-available", "input": {},
+            json!({ "type": "tool-roci_knowledge", "toolCallId": id, "state": "output-available", "input": { "query": "swap" },
                     "output": { "content": "", "isError": false, "meta": meta } })
         };
         let meeting = |score: f64, excerpt: &str| json!({ "meeting_id": "m1", "meeting_title": "Pricing", "meeting_at": 5, "excerpt": excerpt, "score": score });
@@ -615,8 +698,13 @@ mod tests {
                 json!({ "tool_name": "roci_knowledge", "execution_ms": 1,
                 "entity_citations": [{ "id": "e1", "name": "Priya", "entity_type": "person", "meetings": 2 }],
                 "citations": [meeting(1.0, "the decision")],
-                "document_citations": [{ "path": "assets/h.md", "name": "Handbook", "page": null,
-                                         "excerpt": "12 minutes", "score": 0.8 }] }),
+                "document_citations": [
+                    { "path": "assets/h.pdf", "name": "Handbook", "page": 12, "excerpt": "Handbook",
+                      "passage": "Store it dry. A swap takes 12 minutes.", "score": 0.8 },
+                    // Saved before passages were kept: its page still opens.
+                    { "path": "assets/h.pdf", "name": "Handbook", "page": 40, "excerpt": "Two people", "score": 0.7 },
+                    { "path": "assets/h.pdf", "name": "Handbook", "page": null, "excerpt": "Read whole", "score": 1.0 }
+                ] }),
             ),
         ];
         let message = read_message("r", "model", 0, &parts, &json!({}));
@@ -638,10 +726,20 @@ mod tests {
                     }
                 },
                 ReplySource::Document {
-                    path: "assets/h.md".into(),
+                    path: "assets/h.pdf".into(),
                     name: "Handbook".into(),
-                    page: None,
-                    excerpt: "12 minutes".into()
+                    passages: vec![
+                        SourcePassage {
+                            page: Some(12),
+                            quote: Some("A swap takes 12 minutes.".into()),
+                            excerpt: "A swap takes 12 minutes.".into()
+                        },
+                        SourcePassage {
+                            page: Some(40),
+                            quote: None,
+                            excerpt: "Two people".into()
+                        },
+                    ]
                 },
                 ReplySource::Chat {
                     id: "c1".into(),
