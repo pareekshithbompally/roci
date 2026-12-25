@@ -144,6 +144,10 @@ mod tests {
                 Core::MicBusy(roci_core::recording::MicHolder::Dictation).into(),
                 "mic_busy_dictation",
             ),
+            (
+                Core::MicBusy(roci_core::recording::MicHolder::Conversation).into(),
+                "mic_busy_conversation",
+            ),
             (Core::Cancelled.into(), "cancelled"),
             (core().into(), "internal"),
             (

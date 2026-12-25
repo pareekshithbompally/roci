@@ -1,4 +1,4 @@
-//! Who holds the microphone: a meeting's recording or a dictation, never both, and one dictation at a time.
+//! Who holds the microphone: a meeting's recording, a dictation or a voice conversation, only ever one of them.
 
 use std::sync::{Arc, LazyLock};
 
@@ -11,6 +11,7 @@ use crate::{Error, Result};
 pub enum MicHolder {
     Meeting,
     Dictation,
+    Conversation,
 }
 
 /// The microphone's one owner.

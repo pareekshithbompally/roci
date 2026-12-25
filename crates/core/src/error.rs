@@ -78,7 +78,7 @@ pub enum Error {
     /// The user must set something up first: the message says what, the recovery where.
     #[error("setup required: {message}")]
     SetupRequired { message: String, recovery: Recovery },
-    /// The microphone is taken: a recording and a dictation never run together. Its code names the holder.
+    /// The microphone is taken: a recording, a dictation and a voice conversation never run together. Its code names the holder.
     #[error("microphone busy: {0:?}")]
     MicBusy(MicHolder),
     #[error("cancelled")]
@@ -112,6 +112,7 @@ impl Error {
             Error::SetupRequired { .. } => "setup_required",
             Error::MicBusy(MicHolder::Meeting) => "mic_busy_meeting",
             Error::MicBusy(MicHolder::Dictation) => "mic_busy_dictation",
+            Error::MicBusy(MicHolder::Conversation) => "mic_busy_conversation",
             Error::Cancelled => "cancelled",
             Error::Internal(_) => "internal",
         }

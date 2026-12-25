@@ -1,6 +1,7 @@
 //! Storage, search, knowledge, meetings, recording and local models: everything the app keeps and runs on-device.
 
 pub mod activity;
+pub mod conversation;
 pub mod error;
 pub mod events;
 pub mod integrations;
