@@ -40,7 +40,7 @@ public struct ItemRow<Leading: View>: View {
         isLate: Bool = false, isNew: Bool = false, isSelected: Bool = false, hovers: Bool = true,
         share: RowShare = .title, details: RowDetails? = nil, @ViewBuilder leading: () -> Leading
     ) {
-        self.title = title
+        self.title = String(title.prefix(Layout.rowTitleCharacters))
         self.ranges = ranges
         self.context = context
         self.fact = fact

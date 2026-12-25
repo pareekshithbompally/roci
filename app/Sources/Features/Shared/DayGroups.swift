@@ -4,7 +4,7 @@ import Foundation
 /// groups with it, and its rows say theirs with `SharedCopy.when`.
 public struct DayGroup<Item: Sendable>: Identifiable, Sendable {
     public let title: String
-    public let items: [Item]
+    public private(set) var items: [Item]
     public var id: String { title }
 
     /// `items` grouped by the date `date` gives each, newest first.
@@ -16,8 +16,8 @@ public struct DayGroup<Item: Sendable>: Identifiable, Sendable {
         var groups: [DayGroup] = []
         for item in sorted {
             let title = title(of: date(item), now: now, calendar: calendar)
-            if let last = groups.last, last.title == title {
-                groups[groups.count - 1] = DayGroup(title: title, items: last.items + [item])
+            if groups.last?.title == title {
+                groups[groups.count - 1].items.append(item)
             } else {
                 groups.append(DayGroup(title: title, items: [item]))
             }

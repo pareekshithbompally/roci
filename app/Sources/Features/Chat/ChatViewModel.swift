@@ -599,7 +599,7 @@ public final class ChatViewModel {
     /// The question as saved: its files at their app paths (copied in), and what it names as it is now.
     private func takeSavedQuestion(_ messageId: String, of turnId: String) async {
         guard let sessionId,
-            let latest = try? await client.getChatMessages(id: sessionId, beforeSeq: nil, limit: Paging.pageSize),
+            let latest = try? await client.getChatMessages(id: sessionId, beforeSeq: nil, limit: Paging.chatPageSize),
             let saved = latest.messages.first(where: { $0.id == messageId }),
             let index = turns.firstIndex(where: { $0.id == turnId })
         else { return }
@@ -650,7 +650,7 @@ public final class ChatViewModel {
         defer { isLoading = false }
         do {
             let chat = try await client.getChat(id: id)
-            let shown = max(turns.count(where: { $0.messageId != nil }), Paging.pageSize)
+            let shown = max(turns.count(where: { $0.messageId != nil }), Paging.chatPageSize)
             let page = try await client.getChatMessages(id: id, beforeSeq: nil, limit: shown)
             title = chat.title
             chatModel = chat.model
@@ -697,7 +697,7 @@ public final class ChatViewModel {
         guard let sessionId, let before = olderCursor, !isLoadingOlder else { return }
         isLoadingOlder = true
         defer { isLoadingOlder = false }
-        guard let page = try? await client.getChatMessages(id: sessionId, beforeSeq: before, limit: Paging.pageSize)
+        guard let page = try? await client.getChatMessages(id: sessionId, beforeSeq: before, limit: Paging.chatPageSize)
         else {
             olderFailed = true
             return

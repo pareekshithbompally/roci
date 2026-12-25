@@ -89,8 +89,8 @@ public final class TodosViewModel {
     }
 
     /// Memory pressure: the list cut back to its first page.
-    func trimToFirstPage() {
-        list.trimToFirstPage()
+    func trimToFirstPage() async {
+        await list.trimToFirstPage()
     }
 
     /// The rows under their sections, in Rust's section order.
@@ -121,15 +121,14 @@ public final class TodosViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .todosChanged(let ids): await self?.changed(ids)
-                case .lagged: await self?.reload()
+                case .todosChanged, .lagged: await self?.reload()
                 default: break
                 }
             }
         }
     }
 
-    /// The first page again, the rows after it kept.
+    /// The pages shown again.
     func reload() async {
         await list.refresh()
     }
@@ -141,17 +140,6 @@ public final class TodosViewModel {
     /// The list for the search and filter as they are now.
     private func reopen() async {
         await list.load(Self.pages(client, query: query, show: show, meetingId: meetingId))
-    }
-
-    /// To-dos changed: the first page again, and the changed rows further down read in place (gone ones dropped).
-    private func changed(_ ids: [String]) async {
-        await reload()
-        let first = Set(items.prefix(Paging.pageSize).map(\.id))
-        let later = ids.filter { id in !first.contains(id) && items.contains { $0.id == id } }
-        guard !later.isEmpty, let read = try? await client.getTodos(ids: later) else { return }
-        let fresh = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        list.remove { later.contains($0.id) && fresh[$0.id] == nil }
-        for item in read { list.update(item.id) { $0 = item } }
     }
 
     private func scheduleReload() {

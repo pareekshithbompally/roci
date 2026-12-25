@@ -74,7 +74,8 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Menus** for choices; a control shows its current value as text, sized to that value, not to its longest option.
 - **Lists:** one shape for every list screen (`ItemRow` under one heading; dates in `DayGroup`s: Today, Yesterday, Previous 7 Days,
   Previous 30 Days, then months). One click or Return opens a row: its page, or its details where it has no page (ⓘ too).
-  Nothing in a list needs a double-click.
+  Nothing in a list needs a double-click. A list reads 60 rows at a time through `PagedList`, the next page two screens before
+  its end; a change reads the pages shown again.
 
 ## 5. Colour, type and state
 

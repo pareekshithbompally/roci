@@ -80,9 +80,9 @@ public final class KnowledgeViewModel {
     public var countIsPartial: Bool { isSearching && found.hasMore }
 
     /// Memory pressure: each list cut back to its first page.
-    func trimToFirstPage() {
-        listed.trimToFirstPage()
-        found.trimToFirstPage()
+    func trimToFirstPage() async {
+        await listed.trimToFirstPage()
+        await found.trimToFirstPage()
     }
 
     /// Where the list stands: loading, nothing kept yet, nothing matching, or its rows.
@@ -180,7 +180,7 @@ public final class KnowledgeViewModel {
         for markup in markups.values { await markup.finish() }
     }
 
-    /// Loads the first page, then follows the index: a file added reads the first page again.
+    /// Loads the first page, then follows the index: a file added reads the pages shown again.
     public func load() async {
         await reload()
         guard listening == nil else { return }
@@ -200,7 +200,7 @@ public final class KnowledgeViewModel {
         }
     }
 
-    /// The first page again for what is shown, the rows after it kept.
+    /// The pages shown again.
     private func reload() async {
         await listed.refresh()
         if isSearching { await found.refresh() }

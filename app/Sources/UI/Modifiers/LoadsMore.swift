@@ -2,8 +2,10 @@ import SwiftUI
 
 /// A list that loads in pages: whether there is more, whether a page is loading, and how to ask for the next one.
 public struct Paging {
-    /// How many rows one page reads, on every paged list.
-    public static let pageSize = 30
+    /// How many rows one page reads, on every paged list: about two screens.
+    public static let pageSize = 60
+    /// How many messages one page of a chat reads.
+    public static let chatPageSize = 30
     /// How many turns one page of a meeting's transcript reads.
     public static let transcriptPageSize = 100
 
@@ -19,7 +21,7 @@ public struct Paging {
 }
 
 extension View {
-    /// On a scroll view: asks for the next page once its `edge` comes within one screen's height of the visible part.
+    /// On a scroll view: asks for the next page as its `edge` nears: two screens before the bottom, one before the top.
     public func loadsMore(_ paging: Paging, edge: VerticalEdge = .bottom) -> some View {
         modifier(LoadsMore(paging: paging, edge: edge))
     }
@@ -37,7 +39,7 @@ private struct LoadsMore: ViewModifier {
                 switch edge {
                 case .top: nearEdge = geometry.contentOffset.y < screen
                 case .bottom:
-                    nearEdge = geometry.contentSize.height - (geometry.contentOffset.y + screen) < screen
+                    nearEdge = geometry.contentSize.height - (geometry.contentOffset.y + screen) < 2 * screen
                 }
             }
             .onChange(of: nearEdge && paging.hasMore && !paging.isLoading, initial: true) { _, wants in

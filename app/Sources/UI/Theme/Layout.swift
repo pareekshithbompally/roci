@@ -46,6 +46,8 @@ public enum Layout {
     /// A page's row (`ItemRow`): one line from this width up, two below it; the places its fact and its when keep.
     public static let rowStacksBelow: CGFloat = 720
     public static let rowTwoLineHeight: CGFloat = 44
+    /// The most of its title a row lays out, more than its line holds at any width.
+    public static let rowTitleCharacters = 300
     public static let rowFactWidth: CGFloat = 148
     public static let rowWhenWidth: CGFloat = 136
     /// The title's part of the room it shares with its context (`RowShare`).

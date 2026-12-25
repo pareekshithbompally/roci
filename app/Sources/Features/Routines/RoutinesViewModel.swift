@@ -88,8 +88,8 @@ public final class RoutinesViewModel {
     }
 
     /// Memory pressure: the list cut back to its first page.
-    func trimToFirstPage() {
-        list.trimToFirstPage()
+    func trimToFirstPage() async {
+        await list.trimToFirstPage()
     }
 
     /// Loads the first page, then once for each burst of changes.

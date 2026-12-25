@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UI
 
-/// A list read a page at a time from Rust, as every list screen reads one: a change re-reads only the first page.
+/// A list read a page at a time from Rust, as every list screen reads one: a change re-reads the pages shown.
 @Observable @MainActor
 public final class PagedList<Item: Identifiable & Sendable, Cursor: Sendable, Summary: Sendable>
 where Item.ID: Sendable {
@@ -26,8 +26,6 @@ where Item.ID: Sendable {
     /// The latest summary a page brought.
     public private(set) var summary: Summary?
     private var next: Cursor?
-    /// Where the first page ends, so the list can be cut back to it.
-    private var firstNext: Cursor?
     private var fetch: Fetch
     private let failureText: String
     private var hasLoaded = false
@@ -67,18 +65,19 @@ where Item.ID: Sendable {
     /// A new list (another query, folder or filter) from `fetch`: the rows shown stay until its first page answers.
     public func load(_ fetch: @escaping Fetch) async {
         self.fetch = fetch
-        await read(after: nil, refreshing: false)
+        await read(after: nil, limit: Paging.pageSize)
     }
 
-    /// Something changed: the first page again, the rows after it kept, so a change never reads the whole list.
+    /// Something changed: every page shown again in one read, so no row is lost or skipped as others come, go or move.
     public func refresh() async {
-        await read(after: nil, refreshing: true)
+        let pages = max((items.count + Paging.pageSize - 1) / Paging.pageSize, 1)
+        await read(after: nil, limit: pages * Paging.pageSize)
     }
 
     /// The next page, while there is one and nothing is loading.
     public func loadMore() async {
         guard let next, !isLoading else { return }
-        await read(after: next, refreshing: false)
+        await read(after: next, limit: Paging.pageSize)
     }
 
     /// Rows gone here (deleted, their chat deleted): out of the list at once.
@@ -86,11 +85,11 @@ where Item.ID: Sendable {
         items.removeAll(where: gone)
     }
 
-    /// Memory pressure: only the first page's rows kept; the rest are read again as the list scrolls.
-    public func trimToFirstPage() {
+    /// Memory pressure: only the first page kept, read again so the next follows on from it.
+    public func trimToFirstPage() async {
         guard !isLoading, items.count > Paging.pageSize else { return }
         items = Array(items.prefix(Paging.pageSize))
-        next = firstNext
+        await refresh()
     }
 
     /// A row changed here (ticked, its state known from an event): in place, without a read.
@@ -99,15 +98,15 @@ where Item.ID: Sendable {
         change(&items[index])
     }
 
-    private func read(after cursor: Cursor?, refreshing: Bool) async {
+    private func read(after cursor: Cursor?, limit: Int) async {
         generation += 1
         let current = generation
         isLoading = true
         isLoadingMore = cursor != nil
         do {
-            let page = try await fetch(cursor, Paging.pageSize)
+            let page = try await fetch(cursor, limit)
             guard current == generation else { return }
-            accept(page, appending: cursor != nil, refreshing: refreshing)
+            accept(page, appending: cursor != nil)
             loadFailure = nil
         } catch {
             guard current == generation else { return }
@@ -118,22 +117,13 @@ where Item.ID: Sendable {
         isLoadingMore = false
     }
 
-    /// A page in: appended after the rows shown; or as the first page, keeping later pages' rows on a refresh.
-    private func accept(_ page: Page, appending: Bool, refreshing: Bool) {
+    /// A page in: after the rows shown, or in their place.
+    private func accept(_ page: Page, appending: Bool) {
         if let summary = page.summary { self.summary = summary }
-        if appending {
-            let shown = Set(items.map(\.id))
-            items += page.items.filter { !shown.contains($0.id) }
-            next = page.next
-        } else if refreshing, items.count > Paging.pageSize {
-            let fresh = Set(page.items.map(\.id))
-            items = page.items + items.dropFirst(Paging.pageSize).filter { !fresh.contains($0.id) }
-            firstNext = page.next
-        } else {
-            items = page.items
-            next = page.next
-            firstNext = page.next
-        }
+        next = page.next
+        guard appending else { return items = page.items }
+        let shown = Set(items.map(\.id))
+        items += page.items.filter { !shown.contains($0.id) }
     }
 }
 

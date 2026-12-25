@@ -96,6 +96,21 @@ import UI
         #expect(!model.hasMore)
     }
 
+    // T7: a dictation saved while a second page shows pushes no row out of the list.
+    @Test func aNewDictationLosesNoRow() async {
+        let client = MockClient()
+        let now = Date()
+        let old = (0...Paging.pageSize).map { dictation("d\($0)", now.addingTimeInterval(-Double($0))) }
+        client.update { state in for item in old { state.dictations[item.id] = item } }
+        let model = DictationsViewModel(client: client)
+        await model.load()
+        await model.loadMore()
+        client.update { $0.dictations["new"] = dictation("new", now.addingTimeInterval(1)) }
+        await model.reload()
+        #expect(model.entries.map(\.id) == ["new"] + old.map(\.id))
+        #expect(!model.hasMore)
+    }
+
     // T6 (V3): the list reaches each phase: first load, empty, no match, failed.
     @Test func theListReachesEachPhase() async {
         let client = MockClient()

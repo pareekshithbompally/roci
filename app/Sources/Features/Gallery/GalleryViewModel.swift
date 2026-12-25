@@ -11,7 +11,7 @@ public final class GalleryViewModel {
     typealias Items = PagedList<GalleryItem, ItemCursor, Int>
 
     private let client: any BackendClient
-    /// The folder shown; changing it shows that folder, its first page read again.
+    /// The folder shown; changing it shows that folder, its pages read again.
     public var kind: GalleryKind = .image {
         didSet {
             guard kind != oldValue else { return }
@@ -100,10 +100,10 @@ public final class GalleryViewModel {
     public var paging: Paging { shown.paging() }
 
     /// Memory pressure: each folder cut back to its first page.
-    func trimToFirstPage() {
-        images.trimToFirstPage()
-        audio.trimToFirstPage()
-        artifacts.trimToFirstPage()
+    func trimToFirstPage() async {
+        await images.trimToFirstPage()
+        await audio.trimToFirstPage()
+        await artifacts.trimToFirstPage()
     }
 
     public func item(id: String) -> GalleryItem? { items.first { $0.id == id } }
@@ -153,7 +153,7 @@ public final class GalleryViewModel {
         }
     }
 
-    /// The shown folder's first page again, the rows after it kept; the Artifacts folder's tags with it.
+    /// The shown folder's pages shown again; the Artifacts folder's tags with it.
     func reload() async {
         await shown.refresh()
         guard kind == .artifact else { return }

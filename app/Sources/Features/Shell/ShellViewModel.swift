@@ -347,12 +347,16 @@ public final class ShellViewModel {
     /// The system is short of memory: every detail released but those that must stay; lists off screen cut back.
     public func releaseMemory() {
         releaseDetails(beyond: .zero)
+        Task { await trimHiddenLists() }
+    }
+
+    private func trimHiddenLists() async {
         let shown = destination?.section
-        if shown != .dictations { dictations.trimToFirstPage() }
-        if shown != .knowledge { knowledge.trimToFirstPage() }
-        if shown != .routines { routines.trimToFirstPage() }
-        if shown != .library { gallery.trimToFirstPage() }
-        if shown?.isAgenda != true || agendaTab != .todos { todos.trimToFirstPage() }
+        if shown != .dictations { await dictations.trimToFirstPage() }
+        if shown != .knowledge { await knowledge.trimToFirstPage() }
+        if shown != .routines { await routines.trimToFirstPage() }
+        if shown != .library { await gallery.trimToFirstPage() }
+        if shown?.isAgenda != true || agendaTab != .todos { await todos.trimToFirstPage() }
     }
 
     public func open(_ destination: Destination) {
@@ -768,7 +772,7 @@ public final class ShellViewModel {
         }
     }
 
-    /// Recents' first page again, the rows after it kept.
+    /// Recents' pages shown again.
     func reloadHistory() async {
         await recents.refresh()
     }

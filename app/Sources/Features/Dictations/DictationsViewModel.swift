@@ -64,9 +64,9 @@ public final class DictationsViewModel {
     public var hasMore: Bool { shown.hasMore }
 
     /// Memory pressure: each list cut back to its first page.
-    func trimToFirstPage() {
-        listed.trimToFirstPage()
-        found.trimToFirstPage()
+    func trimToFirstPage() async {
+        await listed.trimToFirstPage()
+        await found.trimToFirstPage()
     }
 
     /// Loads the first page, then follows the dictations kept and deleted after.
@@ -85,7 +85,7 @@ public final class DictationsViewModel {
         }
     }
 
-    /// The first page again for what is shown, the rows after it kept.
+    /// The pages shown again.
     func reload() async {
         await shown.refresh()
     }
