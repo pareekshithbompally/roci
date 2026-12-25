@@ -1,0 +1,228 @@
+//! Both ends over this machine's own network.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::future::BoxFuture;
+use futures::{FutureExt, StreamExt, stream};
+use parking_lot::Mutex;
+use roci_link::*;
+use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio::time::timeout;
+
+#[derive(Default)]
+struct KeptDevices(Mutex<HashMap<PublicKey, String>>);
+
+impl Devices for KeptDevices {
+    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, bool> {
+        async { self.0.lock().contains_key(key) }.boxed()
+    }
+
+    fn add_device(&self, device: PairedDevice) -> BoxFuture<'_, bool> {
+        self.0.lock().insert(device.key, device.name);
+        async { true }.boxed()
+    }
+}
+
+/// `echo` answers with what it got; `count` counts until it is stopped, then says so; anything else fails.
+struct Counting;
+
+impl Service for Counting {
+    fn answer(&self, request: Request) -> BoxFuture<'static, Result<Reply, Failure>> {
+        let reply = match request.method.as_str() {
+            "echo" => Ok(Reply::Answer(request.arguments)),
+            "count" => Ok(Reply::Stream(count_until_stopped())),
+            _ => Err(Failure(json!({ "code": "not_found" }))),
+        };
+        async { reply }.boxed()
+    }
+}
+
+fn count_until_stopped() -> ReplyStream {
+    let (stop, stopped) = watch::channel(false);
+    let events = stream::unfold((0, stopped), |(number, stopped)| async move {
+        if number < 0 {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        if *stopped.borrow() {
+            return Some((json!("stopped").into(), (-1, stopped)));
+        }
+        Some((json!(number).into(), (number + 1, stopped)))
+    });
+    ReplyStream {
+        events: events.boxed(),
+        cancel: Some(Box::new(move || stop.send_modify(|stop| *stop = true))),
+    }
+}
+
+struct Pair {
+    host: Host,
+    devices: Arc<KeptDevices>,
+    host_key: Vec<u8>,
+    phone_key: Vec<u8>,
+}
+
+impl Pair {
+    async fn make() -> Self {
+        let key = DeviceKey::generate().unwrap();
+        let (host_key, devices) = (key.bytes().to_vec(), Arc::new(KeptDevices::default()));
+        let host = start_host(&host_key, "127.0.0.1:0", &devices).await;
+        let phone_key = DeviceKey::generate().unwrap().bytes().to_vec();
+        Self {
+            host,
+            devices,
+            host_key,
+            phone_key,
+        }
+    }
+
+    fn phone(&self) -> DeviceKey {
+        DeviceKey::read_bytes(&self.phone_key).unwrap()
+    }
+
+    fn address(&self) -> String {
+        self.host.address().to_string()
+    }
+
+    fn connect(&self) -> Client {
+        Client::start(ClientConfig {
+            key: self.phone(),
+            host_key: DeviceKey::read_bytes(&self.host_key).unwrap().public_key().clone(),
+            addresses: vec![self.address()],
+        })
+        .unwrap()
+    }
+
+    async fn make_paired() -> Self {
+        let pair = Self::make().await;
+        let invite = pair.host.make_invite(vec![pair.address()]).unwrap();
+        roci_link::pair(&pair.phone(), &invite, "Phone").await.unwrap();
+        pair
+    }
+}
+
+async fn start_host(key: &[u8], listen: &str, devices: &Arc<KeptDevices>) -> Host {
+    Host::start(HostConfig {
+        key: DeviceKey::read_bytes(key).unwrap(),
+        name: "Computer".into(),
+        listen: listen.parse().unwrap(),
+        devices: devices.clone(),
+        service: Arc::new(Counting),
+    })
+    .await
+    .unwrap()
+}
+
+async fn wait_for(client: &Client, wanted: LinkState) {
+    let mut state = client.subscribe_state();
+    let reached = timeout(Duration::from_secs(5), state.wait_for(|state| *state == wanted));
+    reached.await.unwrap_or_else(|_| panic!("never {wanted:?}")).unwrap();
+}
+
+// L2: only a device holding a fresh code gets in, the code once, and only to the host it was shown by.
+#[tokio::test]
+async fn only_an_invited_device_gets_in() {
+    let pair = Pair::make().await;
+    let stranger = pair.connect();
+    wait_for(&stranger, LinkState::Refused(Refusal::Unpaired)).await;
+    assert_eq!(
+        stranger.call("echo", json!(1).into()).await,
+        Err(Error::Refused(Refusal::Unpaired))
+    );
+
+    let invite = pair.host.make_invite(vec![pair.address()]).unwrap();
+    let link = invite.write_link("app").unwrap();
+    let invite = Invite::read_link(&link, "app").unwrap();
+    let mut false_host = invite.clone();
+    false_host.host_key = DeviceKey::generate().unwrap().public_key().clone();
+    let refused = roci_link::pair(&pair.phone(), &false_host, "Phone").await;
+    assert_eq!(refused, Err(Error::Unreachable));
+
+    roci_link::pair(&pair.phone(), &invite, "Phone").await.unwrap();
+    assert_eq!(pair.devices.0.lock().get(pair.phone().public_key()).unwrap(), "Phone");
+    let other = DeviceKey::generate().unwrap();
+    let spent = roci_link::pair(&other, &invite, "Other").await;
+    assert_eq!(spent, Err(Error::Refused(Refusal::CodeSpent)));
+
+    let phone = pair.connect();
+    let sent = Payload {
+        value: json!({ "text": "hello" }),
+        bytes: vec![7; 300_000],
+    };
+    assert_eq!(phone.call("echo", sent.clone()).await, Ok(sent));
+    let failed = phone.call("missing", Value::Null.into()).await;
+    assert_eq!(failed, Err(Error::Failed(Failure(json!({ "code": "not_found" })))));
+}
+
+// L3: events arrive in order beside other calls, and stopping still delivers the last ones.
+#[tokio::test]
+async fn events_arrive_in_order_and_stop_when_asked() {
+    let pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    let counting = phone.subscribe("count", Value::Null.into()).await.unwrap();
+    for number in 0..20 {
+        assert_eq!(counting.next_event().await, Ok(Some(json!(number).into())));
+    }
+    assert_eq!(
+        phone.call("echo", json!("beside").into()).await,
+        Ok(json!("beside").into())
+    );
+    counting.cancel();
+    let mut last = None;
+    while let Some(event) = timeout(Duration::from_secs(5), counting.next_event())
+        .await
+        .unwrap()
+        .unwrap()
+    {
+        last = Some(event);
+    }
+    assert_eq!(last, Some(json!("stopped").into()));
+}
+
+// L4: when the computer goes away calls fail at once, and the device finds it again by itself.
+#[tokio::test]
+async fn a_lost_host_is_found_again() {
+    let mut pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    let counting = phone.subscribe("count", Value::Null.into()).await.unwrap();
+    let address = pair.address();
+    let elsewhere = start_host(&pair.host_key, "127.0.0.1:0", &pair.devices).await;
+    drop(std::mem::replace(&mut pair.host, elsewhere));
+    let ended = async {
+        loop {
+            match counting.next_event().await {
+                Ok(Some(_)) => {}
+                ended => return ended,
+            }
+        }
+    };
+    assert_eq!(
+        timeout(Duration::from_secs(5), ended).await.unwrap(),
+        Err(Error::Unreachable)
+    );
+    wait_for(&phone, LinkState::Unreachable).await;
+    assert_eq!(phone.call("echo", json!(1).into()).await, Err(Error::Unreachable));
+
+    let _back = start_host(&pair.host_key, &address, &pair.devices).await;
+    wait_for(&phone, LinkState::Connected).await;
+    assert_eq!(phone.call("echo", json!(2).into()).await, Ok(json!(2).into()));
+}
+
+// L5: a removed device is put out at once and told why.
+#[tokio::test]
+async fn a_removed_device_is_put_out() {
+    let pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    wait_for(&phone, LinkState::Connected).await;
+    let key = pair.phone().public_key().clone();
+    let mut connected = pair.host.subscribe_connected();
+    connected.wait_for(|devices| devices.contains(&key)).await.unwrap();
+    pair.devices.0.lock().remove(&key);
+    pair.host.disconnect(&key);
+    wait_for(&phone, LinkState::Refused(Refusal::Unpaired)).await;
+    connected.wait_for(Vec::is_empty).await.unwrap();
+}

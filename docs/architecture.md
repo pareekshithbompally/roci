@@ -19,6 +19,7 @@ macos ─┬─► Features ─► Client
 | `crates/ai` | `roci-ai` | The LLM layer on Rig 0.47.2 (ADR 0013): providers, the agent loop, tools, MCP, structured output, prompts. |
 | `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
 | `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. The only crate that depends on uniffi. |
+| `crates/link` | `roci-link` | A paired device's connection (ADR 0044): each side's key, the one-use pairing code, frames over TLS 1.3, `Host` for the computer and `Client` for the device. Knows nothing of chats or settings. Not used by an app yet. |
 | `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`, `dictate`, `eval`, `retrieval`. |
 
 A crate only calls the one below it. `cli` and `ffi` reach core's types through `roci_api::types`.
@@ -33,7 +34,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `app/Sources/Features` | One folder per screen or feature: views and their view models. `Artifacts/` holds `ArtifactViewModel`, the one holder of a chat's artifacts (the reply's cards, the side pane and the full page read from it), and `ArtifactPane`, the one view of an artifact, which the pane and `ArtifactPage` both show. |
 | `app/Sources/Bindings`, `FFI` | Generated from `crates/ffi`. Never edited; only `LocalClient` imports them. |
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
-| `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, and typing a dictation into other apps. |
+| `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, the voice conversation's audio engine, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, and typing a dictation into other apps. |
 
 `ios/` is a placeholder for the paired iPhone app (ADR 0030).
 
@@ -55,7 +56,8 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `models` | The curated catalog, model storage (own and Hugging Face cache layouts), downloads (HTTP Range resume, SHA-256 check before use, ADR 0008), the in-process llama.cpp engine and the bundled llama-server (ADR 0010), GPU turns, a voice conversation's hold on the models (`reservation`: every other model is refused, and indexing, meeting steps and routines wait until it is dropped), GGUF readings, the model registry and models.dev facts, AI usage and pricing. |
 | `recording` | Microphone and system audio (Core Audio tap, ScreenCaptureKit fallback), tracks, mixdown, recovery, pause and echo, the wake lock, permission reads (ADR 0003). |
 | `transcription` | transcribe.cpp models, Hex, Apple speech through the `AppleSpeech` trait, and a provider's model through the `CloudTranscriber` trait (ADR 0016), which also opens a live session (`CloudSession`) with a model whose profile has a `session_limit`; `cloud_live` ends its turns at pauses and moves a long stream to a new session. Silero VAD, vocabulary, and one pipeline for every engine: speech is cut by the model's traits (`SpeechTraits`, or a provider's `CloudProfile`), each part's words are checked (`output_check`: the vocabulary read back, a loop, far too few words, a script none of the spoken languages uses) and a faulty part is heard again (`parts`), with speaker labels after, live streams, live meeting transcription, dictations. Speaker turns (`turns`): one speaker's lines under 3 s apart join, never across a chapter's start, each turn knowing its chapter and where each of its lines sits and starts (the player marks the line being heard); the page, ⌘F and export read the same turns, and Copy Section is one chapter's lines (`ExportPart::Chapter`). |
-| `speech` | Read aloud: system voices, on-device voice models, and a provider's model through the `CloudVoice` trait. |
+| `speech` | Read aloud: system voices, on-device voice models, and a provider's model through the `CloudVoice` trait. `speak_sentence` gives a voice conversation one sentence as sound, `sentences` cuts a reply as it is written, and `DuplexAudio` is the trait its sound goes through (ADR 0043). |
+| `conversation` | A voice conversation's rules, as one plain function over its state, and its hold on the microphone and the models (ADR 0043). `transcription::ears` finds and transcribes its speech. |
 | `integrations` | Hex, and the `CalendarSource` and `Notifier` traits. |
 
 ## ai

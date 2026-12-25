@@ -1,6 +1,6 @@
 # 0030. The iPhone app is a paired client of the Mac, served by a Swift pairing server
 
-Status: accepted, 2026-12-10. Supersedes ADR 0021 and the reserved `crates/server` in `docs/conventions.md`.
+Status: accepted, 2026-12-10. Its connection is changed by ADR 0044. Supersedes ADR 0021 and the reserved `crates/server` in `docs/conventions.md`.
 
 ## Context
 The owner froze the iPhone product on 2026-12-10:
