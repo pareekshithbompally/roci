@@ -193,7 +193,10 @@ pub fn make_transcript_section(transcript: &str, meeting_id: &str) -> String {
 /// The newest part of a running meeting's transcript a chat reads, in characters.
 pub const CHAT_TAIL_CHARS: usize = 2_000;
 
-/// One attached meeting: its heading, its saved parts that have content, then the newest of its live transcript.
+/// Said in place of a saved transcript; how to read it is the system prompt's to say, as a reply may lack the tool.
+const TRANSCRIPT_LEFT_OUT: &str = "### Transcript\nSaved, but not included here.";
+
+/// One attached meeting: its heading, its saved parts that have content, then the newest of its live transcript, or that a saved one is left out.
 fn format_attached_meeting(detail: &MeetingDetail, todos: &[TodoWithReminder], live: Option<String>) -> String {
     let parts = DEFAULT_PARTS
         .iter()
@@ -204,9 +207,11 @@ fn format_attached_meeting(detail: &MeetingDetail, todos: &[TodoWithReminder], l
             detail.id.as_str()
         )
     });
+    let has_saved = detail.transcript.as_ref().is_some_and(|saved| !saved.text.is_empty());
+    let transcript = live.or_else(|| has_saved.then(|| TRANSCRIPT_LEFT_OUT.to_owned()));
     std::iter::once(format_meeting_header(detail))
         .chain(parts)
-        .chain(live)
+        .chain(transcript)
         .collect::<Vec<_>>()
         .join("\n\n")
 }
@@ -239,8 +244,13 @@ mod tests {
     async fn an_attached_meeting_reads_with_its_live_words_and_a_deleted_one_is_said() {
         let data = open_test_data();
         insert_meeting(&data.store, "m1", "Live", 0);
+        insert_meeting(&data.store, "m2", "Saved", 0);
+        let transcript =
+            "INSERT INTO transcripts (meeting_id, text, created_at) VALUES ('m2', 'We ship on Friday.', 0)";
+        data.store.write_now(|conn| Ok(conn.execute(transcript, [])?)).unwrap();
         let references = vec![
             refer(ReferenceKind::Meeting, "m1", "Live"),
+            refer(ReferenceKind::Meeting, "m2", "Saved"),
             refer(ReferenceKind::Meeting, "gone", "Atlas kickoff"),
             refer(ReferenceKind::Skill, "gone", "Weekly Review"),
             refer(ReferenceKind::Tool, "roci_todos", "To-dos"),
@@ -254,6 +264,8 @@ mod tests {
         let (read, used) = text.split_once("## What the user asks you to use").unwrap();
         assert!(read.contains("## Meeting: Live\n"), "{text}");
         assert!(read.contains("\n[00:01] You: hi"), "{text}");
+        assert_eq!(read.matches(TRANSCRIPT_LEFT_OUT).count(), 1, "{text}");
+        assert!(!read.contains("We ship on Friday."), "{text}");
         assert!(read.contains("The meeting \"Atlas kickoff\" was deleted."), "{text}");
         assert!(used.contains("The skill \"Weekly Review\" was deleted."), "{text}");
         assert!(used.contains("Use To-dos (the tool roci_todos)."), "{text}");

@@ -113,6 +113,8 @@ saved entry alone.
 **References** ("@"): `api::references` lists everything a message can name (skills, tools, connected apps, meetings, people and projects, files,
 chats) in one ranked answer, and on sending turns the picks into the model's words (`ai::prompts::attached`), the files to attach and the tools to
 make ready. A message keeps them in one `data-references` part; the `data-meetings` parts of older messages are still read.
+A finished meeting goes as its summary, notes and to-dos, and says its transcript is left out; the system prompt says how to
+read it, as only that knows whether the reply has `roci_knowledge`.
 A chat's page is read with what each reference is now: its sort, and whether it was deleted.
 
 ## A routine's run

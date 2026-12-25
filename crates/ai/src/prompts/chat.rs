@@ -187,7 +187,7 @@ fn make_identity(app_name: &str, has_meetings: bool, modalities: &ChatModalities
 /// Where their meetings come from: the meeting tools, else only meetings attached to the question.
 fn make_meetings_line(tools: &ChatToolset, has_meetings: bool) -> Option<String> {
     if tools.meetings {
-        return Some("- Their meetings: `roci_knowledge` find in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `roci_knowledge` read a meeting only when they don't. Name the meeting each fact comes from.".into());
+        return Some("- Their meetings: `roci_knowledge` find in meetings with a query. A search ranks every meeting, so don't list meetings to double-check it. The matches carry passages that often hold the answer; `roci_knowledge` read a meeting only when they don't. A meeting that is attached or read comes as its summary, notes and to-dos: when the answer needs exact words, or detail those leave out, read its `transcript` part. Name the meeting each fact comes from.".into());
     }
     has_meetings.then(|| {
         "- Their meetings: you see only meetings attached to the question; if none is, suggest attaching one with @."
