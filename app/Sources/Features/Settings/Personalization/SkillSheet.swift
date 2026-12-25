@@ -15,11 +15,18 @@ struct SkillSheet: View {
         }
     }
 
+    /// What was done to the skills before it closed.
+    enum Outcome {
+        case unchanged
+        case added(Skill)
+        case deleted(Skill)
+    }
+
     let model: SkillsViewModel
     let target: Target
     /// Shows another skill in its place: the copy Duplicate made.
     let onOpen: (Skill) -> Void
-    let onDone: () -> Void
+    let onDone: (Outcome) -> Void
     @State private var name: String
     @State private var description: String
     @State private var instructions: String
@@ -27,7 +34,8 @@ struct SkillSheet: View {
     @State private var deleting: Skill?
 
     init(
-        model: SkillsViewModel, target: Target, onOpen: @escaping (Skill) -> Void, onDone: @escaping () -> Void
+        model: SkillsViewModel, target: Target, onOpen: @escaping (Skill) -> Void,
+        onDone: @escaping (Outcome) -> Void
     ) {
         self.model = model
         self.target = target
@@ -56,7 +64,8 @@ struct SkillSheet: View {
         if let existing, existing.source == .app {
             SkillReader(
                 text: Self.saved(target), footnote: SkillsCopy.ownFootnote,
-                leading: .init(String(localized: "Duplicate")) { duplicate(existing) }, onDone: onDone)
+                leading: .init(String(localized: "Duplicate")) { duplicate(existing) }, failure: failure,
+                onDone: { onDone(.unchanged) })
         } else {
             form
         }
@@ -72,7 +81,7 @@ struct SkillSheet: View {
             leading: existing.map { skill in
                 .init(SharedCopy.deleteEllipsis, role: .destructive) { deleting = skill }
             },
-            onCancel: onDone, onSubmit: save
+            onCancel: { onDone(.unchanged) }, onSubmit: save
         ) {
             SheetField(String(localized: "Name")) {
                 TextField(String(localized: "Customer Digest"), text: $name).textFieldStyle(.roundedBorder)
@@ -100,23 +109,31 @@ struct SkillSheet: View {
     }
 
     private func save() {
+        let draft = SkillDraft(id: existing?.id, name: name, description: description, body: instructions)
         Task {
-            failure = await model.save(
-                SkillDraft(id: existing?.id, name: name, description: description, body: instructions))
-            if failure == nil { onDone() }
+            guard existing == nil else {
+                failure = await model.save(draft)
+                if failure == nil { onDone(.unchanged) }
+                return
+            }
+            let added = await model.add(draft)
+            failure = added.failure
+            if failure == nil { onDone(added.skill.map(Outcome.added) ?? .unchanged) }
         }
     }
 
     private func delete(_ skill: Skill) {
         Task {
-            await model.delete(skill)
-            onDone()
+            failure = await model.delete(skill)
+            if failure == nil { onDone(.deleted(skill)) }
         }
     }
 
     private func duplicate(_ skill: Skill) {
         Task {
-            if let copy = await model.duplicate(skill) { onOpen(copy) } else { onDone() }
+            let copy = await model.duplicate(skill)
+            failure = copy.failure
+            if let skill = copy.skill { onOpen(skill) }
         }
     }
 }
@@ -126,11 +143,13 @@ struct SkillReader: View {
     let text: SkillText
     var footnote: String?
     var leading: FormSheetButton?
+    var failure: String?
     let onDone: () -> Void
 
     var body: some View {
         FormSheet(
-            text.name, action: String(localized: "Done"), showsCancel: false, leading: leading, onCancel: onDone,
+            text.name, action: String(localized: "Done"), showsCancel: false, failure: failure, leading: leading,
+            onCancel: onDone,
             onSubmit: onDone
         ) {
             Text(text.description.isEmpty ? SkillsCopy.slashOnly : text.description)

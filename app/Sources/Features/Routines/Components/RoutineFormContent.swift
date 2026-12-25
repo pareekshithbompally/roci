@@ -31,8 +31,8 @@ struct RoutineFormContent: View {
         .onAppear { nameFocused = model.draft.isNew }
         .sheet(item: $model.skillSheet) { target in
             SkillSheet(
-                model: model.skills, target: target, onOpen: { model.skillSheet = .open($0) },
-                onDone: { model.closeSkill() }
+                model: model.skills, target: target, onOpen: { model.openCopy($0) },
+                onDone: { model.closeSkill($0) }
             )
             .id(target.id)
         }
@@ -96,10 +96,10 @@ struct RoutineFormContent: View {
             .pickerStyle(.inline)
             .labelsHidden()
             Divider()
-            if let chosen { Button(RoutinesCopy.showSkill) { model.openSkill(.open(chosen)) } }
-            Button(RoutinesCopy.newSkill) { model.openSkill(.new) }
+            if let chosen { Button(RoutinesCopy.showSkill) { model.skillSheet = .open(chosen) } }
+            Button(RoutinesCopy.newSkill) { model.skillSheet = .new }
         } label: {
-            Text(chosen?.name ?? RoutinesCopy.noSkill)
+            Text(chosen?.name ?? (model.draft.skillId == nil ? RoutinesCopy.noSkill : RoutinesCopy.none))
         }
         .settingsMenu()
     }

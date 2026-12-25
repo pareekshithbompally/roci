@@ -47,8 +47,6 @@ public final class RoutinesViewModel {
     private(set) var formFailure: String?
     /// The skill read or added over the form.
     var skillSheet: SkillSheet.Target?
-    /// The skills there were when it opened, to tell which one was added.
-    private var knownSkills: Set<String> = []
     private(set) var tools = RoutineTools()
     private(set) var models = ModelChoices(groups: [])
 
@@ -204,18 +202,19 @@ public final class RoutinesViewModel {
     /// The skills that can run, and the one it has even when that is turned off.
     var offeredSkills: [Skill] { skills.skills.filter { $0.enabled || $0.id == draft.skillId } }
 
-    func openSkill(_ target: SkillSheet.Target) {
-        knownSkills = Set(skills.skills.map(\.id))
-        skillSheet = target
+    /// Shows the copy Duplicate made; the routine follows it now.
+    func openCopy(_ skill: Skill) {
+        draft.skillId = skill.id
+        skillSheet = .open(skill)
     }
 
     /// Closes the skill's sheet: a skill added there is the routine's now, and one deleted there no longer is.
-    func closeSkill() {
+    func closeSkill(_ outcome: SkillSheet.Outcome) {
         skillSheet = nil
-        if let added = skills.skills.first(where: { !knownSkills.contains($0.id) }) {
-            draft.skillId = added.id
-        } else if chosenSkill == nil {
-            draft.skillId = nil
+        switch outcome {
+        case .added(let skill): draft.skillId = skill.id
+        case .deleted(let skill) where skill.id == draft.skillId: draft.skillId = nil
+        case .deleted, .unchanged: break
         }
     }
 

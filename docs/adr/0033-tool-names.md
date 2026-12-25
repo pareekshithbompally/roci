@@ -7,7 +7,7 @@ The chat's tools were named three ways: by verb (`find`, `read`, `show`), by ver
 
 ## Decision
 1. A tool is named for the thing it works on: `roci_<thing>` for the app's own, `apple_<thing>` for Apple's apps.
-2. The verb is the `action` argument, from one list: `find`, `read`, `create`, `update`, `delete`.
+2. The verb is the `action` argument, from one list: `find`, `read`, `create`, `update`, `delete`. A job none of them names has its own: `combine` (two cards into one), `run` (a routine, now).
 3. A tool with one job has no `action`.
 4. Approval is said in the description, never in the name.
 5. `roci_knowledge` finds and reads across everything the user has in the app; the other tools change one kind.

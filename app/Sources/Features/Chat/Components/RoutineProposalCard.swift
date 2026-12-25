@@ -53,6 +53,9 @@ struct RoutineProposalCard: View {
         if change.routine.model != before?.model {
             CardFact(RoutinesCopy.model, change.modelName ?? RoutinesCopy.chatModel)
         }
+        if change.routine.enabled != (before?.enabled ?? true) {
+            fact(RoutinesCopy.status) { RoutinesCopy.section($0.enabled ? .on : .off) }
+        }
         if change.routine.notify != (before?.notify ?? .result) {
             fact(RoutinesCopy.notifyMe) { RoutinesCopy.notify($0.notify) }
         }

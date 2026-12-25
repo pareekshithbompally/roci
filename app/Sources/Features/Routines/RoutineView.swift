@@ -21,7 +21,9 @@ struct RoutineView: View {
             .onChange(of: model.isGone) { _, isGone in if isGone { onBack() } }
             .sheet(item: $skill) { target in
                 SkillSheet(
-                    model: routines.skills, target: target, onOpen: { skill = .open($0) }, onDone: { skill = nil })
+                    model: routines.skills, target: target, onOpen: { skill = .open($0) }, onDone: { _ in skill = nil }
+                )
+                .id(target.id)
             }
     }
 

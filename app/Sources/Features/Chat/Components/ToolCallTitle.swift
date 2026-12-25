@@ -49,6 +49,7 @@ enum ToolCallTitle {
         "roci_routine.create": ("Drafting routine", "Drafted routine"),
         "roci_routine.update": ("Drafting routine change", "Drafted routine change"),
         "roci_routine.delete": ("Drafting routine removal", "Drafted routine removal"),
+        "roci_routine.run": ("Starting routine", "Started routine"),
         "roci_chart.chart": ("Drawing chart", "Drew chart"),
         "roci_chart.stats": ("Laying out figures", "Showed figures"),
         "roci_chart.table": ("Building table", "Showed table"),

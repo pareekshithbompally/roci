@@ -13,8 +13,10 @@ struct SkillsView: View {
     var body: some View {
         SettingsPage(SkillsCopy.title, failure: model.saving.failure) { list }
             .sheet(item: $editing) { target in
-                SkillSheet(model: model, target: target, onOpen: { editing = .open($0) }, onDone: { editing = nil })
-                    .id(target.id)
+                SkillSheet(
+                    model: model, target: target, onOpen: { editing = .open($0) }, onDone: { _ in editing = nil }
+                )
+                .id(target.id)
             }
             .sheet(item: $model.importing) { file in
                 SkillImportSheet(model: model, file: file) { model.importing = nil }

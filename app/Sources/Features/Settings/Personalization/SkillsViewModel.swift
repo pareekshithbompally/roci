@@ -47,6 +47,21 @@ public final class SkillsViewModel {
         return ok ? nil : saving.failure
     }
 
+    /// Runs a change that adds a skill: the one it added, or why there is none.
+    private func adding(_ work: () async throws -> SkillProblem?) async -> (skill: Skill?, failure: String?) {
+        var before: Set<String> = []
+        let failure = await change {
+            before = Set(try await client.listSkills().map(\.id))
+            return try await work()
+        }
+        return (failure == nil ? skills.first { !before.contains($0.id) } : nil, failure)
+    }
+
+    /// Saves a new skill; returns it, or why it wasn't saved.
+    public func add(_ draft: SkillDraft) async -> (skill: Skill?, failure: String?) {
+        await adding { try await client.saveSkill(draft) }
+    }
+
     public func save(_ draft: SkillDraft) async -> String? {
         await change { try await client.saveSkill(draft) }
     }
@@ -56,9 +71,11 @@ public final class SkillsViewModel {
         await refresh()
     }
 
-    public func delete(_ skill: Skill) async {
+    /// Returns why it wasn't deleted.
+    @discardableResult
+    public func delete(_ skill: Skill) async -> String? {
         var refused: String?
-        await saving.run {
+        let ran = await saving.run {
             do {
                 try await client.deleteSkill(id: skill.id)
             } catch let error as ClientError where error.code == .inUse {
@@ -67,14 +84,15 @@ public final class SkillsViewModel {
         }
         if let refused { saving.report(refused) }
         await refresh()
+        return ran && refused == nil ? nil : saving.failure
     }
 
-    /// Copies a skill as the user's own; returns the copy.
+    /// Copies a skill as the user's own; returns the copy, or why there is none.
     @discardableResult
-    public func duplicate(_ skill: Skill) async -> Skill? {
-        let before = Set(skills.map(\.id))
-        if let refused = await change({ try await client.duplicateSkill(id: skill.id) }) { saving.report(refused) }
-        return skills.first { !before.contains($0.id) }
+    public func duplicate(_ skill: Skill) async -> (skill: Skill?, failure: String?) {
+        let copy = await adding { try await client.duplicateSkill(id: skill.id) }
+        if let failure = copy.failure { saving.report(failure) }
+        return copy
     }
 
     /// Reads a chosen file or folder, to show before it is saved.
