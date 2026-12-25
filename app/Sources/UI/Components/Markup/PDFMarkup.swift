@@ -33,16 +33,22 @@ import PDFKit
     @ObservationIgnored private var kept = 0
     @ObservationIgnored private let onChange: @MainActor () -> Void
     @ObservationIgnored private let onLook: @MainActor (MarkupLook) -> Void
+    @ObservationIgnored private let scan: @MainActor (_ page: Int) async -> [ScannedWord]
+    /// The scanned page read last, so going back and forth between its passages reads it once.
+    @ObservationIgnored private var scanned: (page: Int, words: [ScannedWord])?
 
-    /// `onChange`: there is something to save; `onLook`: the look was picked, to keep for next time.
+    /// `onChange`: there is something to save; `onLook`: the look was picked, to keep for next time; `scan`: the words
+    /// on a scanned page, from 1.
     public init(
         url: URL, look: MarkupLook, onChange: @escaping @MainActor () -> Void,
-        onLook: @escaping @MainActor (MarkupLook) -> Void
+        onLook: @escaping @MainActor (MarkupLook) -> Void,
+        scan: @escaping @MainActor (_ page: Int) async -> [ScannedWord] = { _ in [] }
     ) {
         self.url = url
         self.look = look
         self.onChange = onChange
         self.onLook = onLook
+        self.scan = scan
         file = FileWatch(url) { [weak self] in self?.takeOutsideChange() }
         open()
     }
@@ -50,6 +56,7 @@ import PDFKit
     isolated deinit { file?.stop() }
 
     private func open() {
+        scanned = nil
         document = PDFDocument(url: url)
         // Writing an encrypted file again could drop its protection.
         canMarkUp = document.map { $0.allowsCommenting && !$0.isLocked && !$0.isEncrypted } ?? false
@@ -62,6 +69,16 @@ import PDFKit
         undo.removeAllActions()
         open()
         canvas?.showDocument()
+    }
+
+    /// The words on a scanned page, from 1, read from its picture; none for a page with text of its own.
+    func readWords(on page: Int) async -> [ScannedWord] {
+        if let scanned, scanned.page == page { return scanned.words }
+        let read = document
+        let words = await scan(page)
+        // The file may have changed meanwhile.
+        if read === document, !words.isEmpty { scanned = (page, words) }
+        return words
     }
 
     // MARK: Tools

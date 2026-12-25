@@ -161,7 +161,9 @@ settle (`search::sources::list_stale_sources`). A missed save never waits for th
 the search. A click opens `Destination.document(path, place)`; `ShellViewModel.open` hands the place to
 `KnowledgeViewModel` and only turns a page when another one is open. The reader finds the quote in the text it shows
 (`DocumentPlace.quoteRange`, spaces aside), so nothing depends on stored positions. A link inside the answer
-(`search::passage`, ADR 0041) opens the same way, through `find_passage`.
+(`search::passage`, ADR 0041) opens the same way, through `find_passage`. A scanned page has no words of its own to
+find the quote in, so `read_page_words` reads that one page's picture again, by the same OCR the index uses, for its words
+and where they are. Nothing of that is saved: the open PDF keeps the last page's words.
 
 **Replacing a kept file:** `library::make_draft_path` names a draft beside the file, the draft is written, and one commit
 renames it over the file and stores its new hash, so the file is the old one or the new one, never half of one. Text goes

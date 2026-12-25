@@ -1358,6 +1358,11 @@ public final class MockClient: BackendClient {
         if artifact != nil { send(.assetsChanged(kind: "artifact")) }
     }
 
+    public func readPageWords(path: String, page: Int) async throws -> [PageWord] {
+        try enter()
+        return []
+    }
+
     public func getDocumentPages(path: String) async throws -> DocumentPages {
         try enter()
         return DocumentPages(name: URL(filePath: path).lastPathComponent, pages: ["Page one."])

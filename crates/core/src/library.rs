@@ -21,12 +21,25 @@ pub const ASSETS_DIR: &str = "assets";
 /// The folders files lived in by kind before v17, moved into `ASSETS_DIR` at the first open after the upgrade.
 pub(crate) const OLD_DIRS: &[&str] = &["recordings", "images", "speech"];
 
+/// A word OCR read on a scanned page: its line, from 0, and its box in the page's points from the bottom left.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageWord {
+    pub text: String,
+    pub line: u32,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
 /// Reads documents that aren't plain text (PDFKit, Vision, AppKit; docs/adr/0002); without one they aren't indexed.
 pub trait DocumentReader: Send + Sync {
     /// A PDF's text, one string per page in order; a scanned page is read by OCR, a page with no text is empty.
     fn read_pdf_pages(&self, path: &Path) -> Result<Vec<String>>;
     /// What is written on each of a PDF's pages in notes and text boxes, in order; empty for a page with none.
     fn read_pdf_notes(&self, path: &Path) -> Result<Vec<String>>;
+    /// The words OCR reads on a scanned PDF page (from 1), as `read_pdf_pages` has them; none for a page with text.
+    fn read_page_words(&self, path: &Path, page: u32) -> Result<Vec<PageWord>>;
     /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
     fn read_text(&self, path: &Path) -> Result<String>;
     /// A PDF page (from 1) or an image (`page` none) as a PNG whose longer side is at most `max_side` pixels.

@@ -247,6 +247,8 @@ public protocol BackendClient: AnyObject, Sendable {
     /// A bundled file an artifact's page loads, by its name.
     nonisolated func artifactRuntimeFile(name: String) -> Data?
     func getDocumentPages(path: String) async throws -> DocumentPages
+    /// The words on a scanned page (from 1) of the PDF at `path` and where they are; none for a page with text.
+    func readPageWords(path: String, page: Int) async throws -> [PageWord]
     /// Adds a file from disk to Knowledge (copied in, kept, indexed), its pages searched as pictures too when asked.
     func addToKnowledge(source: URL, mediaType: String, pictures: Bool) async throws -> String
     /// Turns searching a kept file's pages (or the image) as pictures on or off.

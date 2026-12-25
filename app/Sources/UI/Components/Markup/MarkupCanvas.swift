@@ -18,7 +18,9 @@ final class MarkupCanvas: PDFView {
     /// The right-click menu's rows, which act while it is held.
     var contextMenu: NativeMenu?
     /// The words a chat's source pointed at, highlighted here only.
-    private(set) var cited: PDFSelection?
+    private(set) var cited: WordBoxes?
+    /// A scanned page's words on their way, for the place last gone to.
+    private var reading: Task<Void, Never>?
 
     var place: DocumentPlace? {
         didSet {
@@ -53,17 +55,27 @@ final class MarkupCanvas: PDFView {
         showPlace()
     }
 
-    /// The quote highlighted as PDFKit marks a search's match (never written to the file), or its page alone.
+    /// The quote highlighted (never written to the file), or its page alone; a scan's words are read first.
     private func showPlace() {
         cite(nil)
         guard let place, let number = place.page, let page = page(at: number - 1) else { return }
-        guard let range = place.quoteRange(in: page.string ?? ""), let words = page.selection(for: range) else {
-            return go(to: page)
+        if let range = place.quoteRange(in: page.string ?? ""), let words = page.selection(for: range) {
+            return show(WordBoxes(words), on: page)
         }
-        words.color = Palette.paperHighlight
+        go(to: page)
+        guard place.quote != nil else { return }
+        reading = Task { [weak self, markup] in
+            let lines = place.lines(in: await markup.readWords(on: number))
+            guard !Task.isCancelled, !lines.isEmpty, let self, page.document === document else { return }
+            show(WordBoxes(lines, on: page), on: page)
+        }
+    }
+
+    private func show(_ words: WordBoxes, on page: PDFPage) {
         cite(words)
-        // Room over the words, as the text reader leaves.
-        go(to: words.bounds(for: page).insetBy(dx: .zero, dy: -Layout.sectionGap), on: page)
+        guard let box = words.box(on: page) else { return go(to: page) }
+        // Room around the words, as the text reader leaves.
+        go(to: box.insetBy(dx: -Layout.sectionGap, dy: -Layout.sectionGap), on: page)
     }
 
     /// The page at `index`; nil past the document's ends, where PDFKit would raise.
@@ -72,9 +84,24 @@ final class MarkupCanvas: PDFView {
         return document.page(at: index)
     }
 
-    private func cite(_ words: PDFSelection?) {
+    /// Takes `words` as the cited ones, in place of any before or still being read.
+    private func cite(_ words: WordBoxes?) {
+        reading?.cancel()
+        reading = nil
         cited = words
-        highlightedSelections = words.map { [$0] }
+        frameCited()
+    }
+
+    private func frameCited() {
+        overlay.highlight(
+            (cited?.pages ?? []).flatMap { words in words.lines.map { overlaid($0, on: words.page) } })
+    }
+
+    /// The view is going: nothing it waits for is still wanted.
+    func close() {
+        finishEditing()
+        cite(nil)
+        document = nil
     }
 
     /// The file as it is now, at the page being read.
@@ -95,10 +122,12 @@ final class MarkupCanvas: PDFView {
         guard let pages = documentView else { return }
         if overlay.superview !== pages { pages.addSubview(overlay) }
         if overlay.frame != pages.bounds { overlay.frame = pages.bounds }
+        frameCited()
         frameSelected()
     }
 
     @objc private func zoomed() {
+        frameCited()
         frameSelected()
         editor?.follow()
     }
@@ -143,18 +172,20 @@ final class MarkupCanvas: PDFView {
         frameSelected()
     }
 
+    /// The selected words; nil when none are.
+    var selectedWords: WordBoxes? {
+        currentSelection.flatMap { $0.string?.isEmpty == false ? WordBoxes($0) : nil }
+    }
+
     /// Marks the selected words, or the cited ones when `words` says so; whether there were any.
-    func markSelection(as mark: HighlightMark, words: PDFSelection? = nil) -> Bool {
-        guard markup.canMarkUp, let words = words ?? currentSelection, words.string?.isEmpty == false else {
-            return false
-        }
+    func markSelection(as mark: HighlightMark, words: WordBoxes? = nil) -> Bool {
+        guard markup.canMarkUp, let words = words ?? selectedWords else { return false }
         markup.undo.beginUndoGrouping()
-        for page in words.pages {
-            let lines = words.selectionsByLine().filter { $0.pages.contains(page) }.map { $0.bounds(for: page) }
-            PDFAnnotation.marking(lines.filter { !$0.isEmpty }, as: mark).map { markup.add($0, to: page) }
+        for words in words.pages {
+            PDFAnnotation.marking(words.lines, as: mark).map { markup.add($0, to: words.page) }
         }
         markup.undo.endUndoGrouping()
-        if words === cited { cite(nil) }
+        if words == cited { cite(nil) }
         clearSelection()
         return true
     }

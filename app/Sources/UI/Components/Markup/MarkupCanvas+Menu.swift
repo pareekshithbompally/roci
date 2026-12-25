@@ -23,13 +23,13 @@ extension MarkupCanvas {
     }
 
     /// The selected words, else the cited ones when the click is on them.
-    private func words(at spot: CGPoint, on page: PDFPage) -> PDFSelection? {
-        if let currentSelection, currentSelection.string?.isEmpty == false { return currentSelection }
-        guard let cited, cited.pages.contains(page) else { return nil }
-        return cited.selectionsByLine().contains { $0.bounds(for: page).contains(spot) } ? cited : nil
+    private func words(at spot: CGPoint, on page: PDFPage) -> WordBoxes? {
+        if let selectedWords { return selectedWords }
+        guard let cited, cited.lines(on: page).contains(where: { $0.contains(spot) }) else { return nil }
+        return cited
     }
 
-    private func entries(for words: PDFSelection, on page: PDFPage) -> [MenuEntry] {
+    private func entries(for words: WordBoxes, on page: PDFPage) -> [MenuEntry] {
         let highlight = HighlightMark.colors.contains(markup.look.highlight) ? markup.look.highlight : .yellow
         let mark = { [weak self] (mark: HighlightMark) in _ = self?.markSelection(as: mark, words: words) }
         return [
@@ -37,9 +37,8 @@ extension MarkupCanvas {
             .action(HighlightMark.underline.title, icon: .symbol("underline")) { mark(.underline) },
             .action(HighlightMark.strikethrough.title, icon: .symbol("strikethrough")) { mark(.strikethrough) },
             .action(MarkupCopy.addNote, icon: .symbol("note.text")) { [weak self] in
-                let box = words.bounds(for: page)
                 mark(highlight)
-                self?.addNote(beside: box, on: page)
+                if let box = words.box(on: page) { self?.addNote(beside: box, on: page) }
             },
         ]
     }

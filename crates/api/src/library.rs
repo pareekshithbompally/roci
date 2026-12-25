@@ -7,7 +7,7 @@ use roci_core::library::artifacts::runtime::find_runtime_file;
 use roci_core::library::artifacts::{self, Artifact, ArtifactChange, ArtifactPage};
 use roci_core::library::assets::{self, FILE_KIND, NewAsset, make_asset_path};
 use roci_core::library::gallery::{self, GalleryItem, GalleryKind};
-use roci_core::library::{self, AssetId};
+use roci_core::library::{self, AssetId, PageWord};
 use roci_core::models::registry::images::{credit_image_model, list_image_model_options};
 use roci_core::search::{
     DocumentPages, KnowledgeFile, KnowledgeShow, SearchKind, SearchParams, TextRange, count_knowledge,
@@ -203,6 +203,11 @@ impl Backend {
     /// A document's text, page by page.
     pub async fn get_document_pages(&self, path: String) -> ApiResult<DocumentPages> {
         Ok(self.inner.indexer.get_document_pages(path).await?)
+    }
+
+    /// The words on a scanned page (from 1) of the PDF at `path` and where they are; none for a page with text of its own.
+    pub async fn read_page_words(&self, path: String, page: u32) -> ApiResult<Vec<PageWord>> {
+        Ok(self.inner.indexer.read_page_words(path, page).await?)
     }
 
     /// Copies the file at `source` into Knowledge (kept, so indexed), its pages searched as pictures too when asked.

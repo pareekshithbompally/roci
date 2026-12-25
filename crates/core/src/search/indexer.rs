@@ -21,8 +21,8 @@ use super::sources::{
 };
 use super::{Embedder, Reranker};
 use crate::events::Event;
-use crate::library::DocumentReader;
 use crate::library::assets::is_plain_text;
+use crate::library::{DocumentReader, PageWord};
 use crate::models::gpu::Priority;
 use crate::sessions::items::ItemKind;
 use crate::settings::general::read_general;
@@ -470,6 +470,18 @@ async fn rerank_hits(reranker: Arc<dyn Reranker>, query: String, hits: Vec<FileH
     ranked.into_iter().take(limit).map(|(_, hit)| hit).collect()
 }
 
+/// The document at `path`, as search has it.
+fn find_document(context: &Context, path: &str) -> Result<FileSource> {
+    let find = |conn: &rusqlite::Connection| {
+        let id = find_file_id(conn, path)?;
+        id.map_or(Ok(None), |id| get_file_source(conn, &id))
+    };
+    context
+        .store
+        .read_now(find)?
+        .ok_or_else(|| Error::NotFound(format!("No document at {path}")))
+}
+
 /// A library file's text: plain text from disk, anything else by the document reader (an error when there is none).
 fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentText> {
     let path = context.store.paths().app_data.join(&file.path);
@@ -758,20 +770,24 @@ impl Indexer {
     pub async fn get_document_pages(&self, path: String) -> Result<DocumentPages> {
         let context = Arc::clone(&self.context);
         tokio::task::spawn_blocking(move || {
-            let missing = || Error::NotFound(format!("No document at {path}"));
-            let id = context
-                .store
-                .read_now(|conn| find_file_id(conn, &path))?
-                .ok_or_else(missing)?;
-            let file = context
-                .store
-                .read_now(|conn| get_file_source(conn, &id))?
-                .ok_or_else(missing)?;
-            let text = read_document_text(&context, &file)?;
+            let text = read_document_text(&context, &find_document(&context, &path)?)?;
             Ok(DocumentPages {
                 name: text.name,
                 pages: join_notes(text.pages, text.notes),
             })
+        })
+        .await?
+    }
+
+    /// The words on a scanned page (from 1) of the PDF at `path` and where they are; none for a page with text of its own.
+    pub async fn read_page_words(&self, path: String, page: u32) -> Result<Vec<PageWord>> {
+        let context = Arc::clone(&self.context);
+        tokio::task::spawn_blocking(move || {
+            let file = find_document(&context, &path)?;
+            let Some(reader) = &context.reader else {
+                return Err(Error::Unavailable(UNREADABLE.into()));
+            };
+            reader.read_page_words(&context.store.paths().app_data.join(&file.path), page)
         })
         .await?
     }
@@ -1131,6 +1147,10 @@ mod tests {
 
         fn read_pdf_notes(&self, _: &std::path::Path) -> Result<Vec<String>> {
             Ok(vec![String::new(), self.note.lock().unwrap().clone()])
+        }
+
+        fn read_page_words(&self, _: &std::path::Path, _: u32) -> Result<Vec<PageWord>> {
+            Ok(Vec::new())
         }
 
         fn read_text(&self, _: &std::path::Path) -> Result<String> {

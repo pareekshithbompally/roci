@@ -13,8 +13,7 @@ final class PDFKitTextReader: PDFTextReader {
 
     func pages(path: String) throws -> [String] {
         try Self.readPages(path) { page in
-            let text = page.string ?? ""
-            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.scan(page) : text
+            Self.ownText(of: page) ?? Self.scan(page).map(\.string).joined(separator: "\n")
         }
     }
 
@@ -22,6 +21,15 @@ final class PDFKitTextReader: PDFTextReader {
         try Self.readPages(path) { page in
             page.annotations.filter { ["Text", "FreeText"].contains($0.type) }.compactMap(\.contents)
                 .filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+    }
+
+    func words(path: String, page number: UInt32) throws -> [PageWord] {
+        try autoreleasepool {
+            try Self.readPage(URL(filePath: path), number: Int(number)) { page in
+                guard Self.ownText(of: page) == nil else { return [] }
+                return Self.scan(page).enumerated().flatMap { Self.words(of: $1, line: $0, on: page) }
+            }
         }
     }
 
@@ -43,7 +51,7 @@ final class PDFKitTextReader: PDFTextReader {
         try autoreleasepool {
             let url = URL(filePath: path)
             if let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                return try Self.recognize(image)
+                return try Self.recognize(image).map(\.string).joined(separator: "\n")
             }
             // HTML is read by WebKit, which works only on the main thread (the backend calls from its own).
             let convert = { try NSAttributedString(url: url, options: [:], documentAttributes: nil).string }
@@ -69,19 +77,24 @@ final class PDFKitTextReader: PDFTextReader {
         }
     }
 
-    /// A PDF page (from 1) drawn to fit `maxSide`.
-    private static func drawPage(_ url: URL, number: Int, maxSide: CGFloat) throws -> CGImage {
+    /// `read` over one page (from 1) of a PDF, which stays open meanwhile.
+    private static func readPage<Read>(_ url: URL, number: Int, _ read: (PDFPage) throws -> Read) throws -> Read {
         // PDFKit raises for a page the file no longer has.
         guard let document = PDFDocument(url: url), (1...max(document.pageCount, 1)).contains(number),
             let page = document.page(at: number - 1)
-        else {
-            throw PlatformFailure.failed("PDFKit can't open page \(number)")
+        else { throw PlatformFailure.failed("PDFKit can't open page \(number)") }
+        return try withExtendedLifetime(document) { try read(page) }
+    }
+
+    /// A PDF page (from 1) drawn to fit `maxSide`.
+    private static func drawPage(_ url: URL, number: Int, maxSide: CGFloat) throws -> CGImage {
+        try readPage(url, number: number) { page in
+            let size = page.bounds(for: .mediaBox).size
+            guard let image = draw(page, scale: maxSide / max(size.width, size.height)) else {
+                throw PlatformFailure.failed("The page can't be drawn")
+            }
+            return image
         }
-        let size = page.bounds(for: .mediaBox).size
-        guard let image = draw(page, scale: maxSide / max(size.width, size.height)) else {
-            throw PlatformFailure.failed("The page can't be drawn")
-        }
-        return image
     }
 
     /// A PDF page drawn at `scale` times its size in points.
@@ -104,18 +117,38 @@ final class PDFKitTextReader: PDFTextReader {
         return image
     }
 
-    /// A page with no text layer, drawn and read by OCR; empty when it can't be.
-    private static func scan(_ page: PDFPage) -> String {
-        guard let image = draw(page, scale: scanScale) else { return "" }
-        return (try? recognize(image)) ?? ""
+    /// A page's text layer; nil for a scan, which has none.
+    private static func ownText(of page: PDFPage) -> String? {
+        page.string.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
     }
 
-    /// The text Vision reads in an image, line by line.
-    private static func recognize(_ image: CGImage) throws -> String {
+    /// A page with no text layer, drawn and read by OCR; empty when it can't be.
+    private static func scan(_ page: PDFPage) -> [VNRecognizedText] {
+        guard let image = draw(page, scale: scanScale) else { return [] }
+        return (try? recognize(image)) ?? []
+    }
+
+    /// The lines Vision reads in an image.
+    private static func recognize(_ image: CGImage) throws -> [VNRecognizedText] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         try VNImageRequestHandler(cgImage: image).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first }
+    }
+
+    /// A line's words, each with its box in the page's points: Vision's are shares of the page as it is shown, turned.
+    private static func words(of text: VNRecognizedText, line: Int, on page: PDFPage) -> [PageWord] {
+        let sheet = page.bounds(for: .mediaBox).size
+        let isTurned = page.rotation % 180 != 0
+        let shown = isTurned ? CGSize(width: sheet.height, height: sheet.width) : sheet
+        let toPage = CGAffineTransform(scaleX: shown.width, y: shown.height)
+            .concatenating(page.transform(for: .mediaBox).inverted())
+        return text.string.split(whereSeparator: \.isWhitespace).compactMap { word in
+            guard let share = try? text.boundingBox(for: word.startIndex..<word.endIndex)?.boundingBox else {
+                return nil
+            }
+            return PageWord(text: String(word), line: line, box: share.applying(toPage))
+        }
     }
 }

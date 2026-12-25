@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use roci_ai::providers::apple_on_device as apple_model;
 use roci_core::integrations::{apple_notes, calendar, notifications};
+use roci_core::library;
 use roci_core::transcription::apple as apple_speech;
 
 use crate::error::{AppleModelError, AppleSpeechError, PlatformError};
 use crate::types::{
     AppleAvailability, AppleChatRequest, AppleNote, AppleSpeechStatus, CalendarEvent, EventDraft, LiveText,
-    NoteWording, Notice, NotificationCategory, NotificationStatus, PermissionAnswer, Timed, convert_all,
+    NoteWording, Notice, NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, Timed, convert_all,
 };
 
 /// Apple's on-device language model (FoundationModels).
@@ -159,6 +160,8 @@ pub trait DocumentReader: Send + Sync {
     fn read_pdf_pages(&self, path: String) -> Result<Vec<String>, PlatformError>;
     /// What is written on each of a PDF's pages in notes and text boxes, in order; empty for a page with none.
     fn read_pdf_notes(&self, path: String) -> Result<Vec<String>, PlatformError>;
+    /// The words OCR reads on a scanned PDF page (from 1), as `read_pdf_pages` has them; none for a page with text.
+    fn read_page_words(&self, path: String, page: u32) -> Result<Vec<PageWord>, PlatformError>;
     /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
     fn read_text(&self, path: String) -> Result<String, PlatformError>;
     /// A PDF page (from 1) or an image (`page` none) as a PNG whose longer side is at most `max_side` pixels.
@@ -167,13 +170,19 @@ pub trait DocumentReader: Send + Sync {
 
 pub(crate) struct DocumentReaderAdapter(pub(crate) Arc<dyn DocumentReader>);
 
-impl roci_core::library::DocumentReader for DocumentReaderAdapter {
+impl library::DocumentReader for DocumentReaderAdapter {
     fn read_pdf_pages(&self, path: &Path) -> roci_core::Result<Vec<String>> {
         Ok(self.0.read_pdf_pages(path.to_string_lossy().into_owned())?)
     }
 
     fn read_pdf_notes(&self, path: &Path) -> roci_core::Result<Vec<String>> {
         Ok(self.0.read_pdf_notes(path.to_string_lossy().into_owned())?)
+    }
+
+    fn read_page_words(&self, path: &Path, page: u32) -> roci_core::Result<Vec<library::PageWord>> {
+        Ok(convert_all(
+            self.0.read_page_words(path.to_string_lossy().into_owned(), page)?,
+        ))
     }
 
     fn read_text(&self, path: &Path) -> roci_core::Result<String> {

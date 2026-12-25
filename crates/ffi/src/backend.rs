@@ -418,6 +418,11 @@ impl Backend {
         Ok(self.inner.get_document_pages(path).await?.into())
     }
 
+    /// The words on a scanned page (from 1) of the PDF at `path` and where they are; none for a page with text of its own.
+    pub async fn read_page_words(&self, path: String, page: u32) -> Result<Vec<PageWord>, ApiError> {
+        Ok(convert_all(self.inner.read_page_words(path, page).await?))
+    }
+
     // ── MCP ──
 
     /// The user's answer to an MCP tool call waiting for it.

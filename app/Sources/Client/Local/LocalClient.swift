@@ -621,6 +621,12 @@ public final class LocalClient: BackendClient {
         backend.getArtifactRuntimeFile(name: name)
     }
 
+    @concurrent public func readPageWords(path: String, page: Int) async throws -> [PageWord] {
+        try await ClientError.mapping {
+            try await backend.readPageWords(path: path, page: UInt32(clamping: page)).map(PageWord.init)
+        }
+    }
+
     @concurrent public func getDocumentPages(path: String) async throws -> DocumentPages {
         try await ClientError.mapping { DocumentPages(try await backend.getDocumentPages(path: path)) }
     }

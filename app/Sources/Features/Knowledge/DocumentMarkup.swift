@@ -16,7 +16,12 @@ final class DocumentMarkup {
         self.saving = saving
         let pdf = PDFMarkup(
             url: client.fileURL(path: path), look: look, onChange: { [weak saving] in saving?.schedule() },
-            onLook: { look in Task { try? await client.saveMarkupStyle(MarkupStyle(look)) } })
+            onLook: { look in Task { try? await client.saveMarkupStyle(MarkupStyle(look)) } },
+            scan: { page in
+                // A page that can't be read shows without a highlight.
+                let words = try? await client.readPageWords(path: path, page: page)
+                return (words ?? []).map { ScannedWord(text: $0.text, line: $0.line, box: $0.box) }
+            })
         self.pdf = pdf
         saving.write = { [weak pdf] in
             guard let pdf, pdf.hasUnsaved, pdf.isAtRest else { return }

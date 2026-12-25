@@ -83,6 +83,18 @@ import Testing
         #expect(markup.hasUnsaved)
     }
 
+    // T4: a source on a scanned page opened the page with nothing highlighted, or with whole lines around the quote.
+    @Test func aQuoteOnAScanIsABoxToALine() {
+        let words = [("It", 0), ("takes", 0), ("12", 1), ("minutes.", 1), ("Call", 1)].enumerated().map { place, word in
+            ScannedWord(text: word.0, line: word.1, box: CGRect(x: place * 10, y: -word.1 * 20, width: 8, height: 12))
+        }
+        #expect(
+            DocumentPlace(page: 1, quote: "takes\n12 minutes.").lines(in: words) == [
+                CGRect(x: 10, y: 0, width: 8, height: 12), CGRect(x: 20, y: -20, width: 18, height: 12),
+            ])
+        #expect(DocumentPlace(page: 1, quote: "13 minutes").lines(in: words).isEmpty)
+    }
+
     // T3: a save that can't be written leaves the file as it was and the marks still to save.
     @Test func aFailedSaveLosesNothing() throws {
         let markup = open()

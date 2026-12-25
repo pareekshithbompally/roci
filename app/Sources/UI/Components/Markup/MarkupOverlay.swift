@@ -1,7 +1,8 @@
 import AppKit
 
-/// What marking up shows over the pages and never writes: the selected mark's frame and a mark still being drawn.
+/// What is shown over the pages and never written: cited words, the selected mark's frame and a mark still being drawn.
 final class MarkupOverlay: NSView {
+    private let cited = CAShapeLayer()
     private let selection = CAShapeLayer()
     private let handle = CAShapeLayer()
     private let draft = CAShapeLayer()
@@ -10,10 +11,11 @@ final class MarkupOverlay: NSView {
         super.init(frame: frame)
         wantsLayer = true
         autoresizingMask = [.width, .height]
-        for line in [selection, handle, draft] {
+        for line in [cited, selection, handle, draft] {
             line.fillColor = nil
             layer?.addSublayer(line)
         }
+        cited.fillColor = Palette.paperHighlight.cgColor
         draft.lineCap = .round
         draft.lineJoin = .round
         selection.lineWidth = Spacing.pixel
@@ -23,6 +25,15 @@ final class MarkupOverlay: NSView {
 
     /// Clicks go to the pages under it.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Highlights the words a chat's source points at, a box to a line; empty takes it away.
+    func highlight(_ lines: [CGRect]) {
+        draw {
+            let path = CGMutablePath()
+            path.addRects(lines)
+            cited.path = path
+        }
+    }
 
     /// Frames `box` (nil: nothing is selected), with its corner to resize by.
     func frame(_ box: CGRect?, corner: CGRect?) {

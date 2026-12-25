@@ -1,7 +1,6 @@
 //! The library's files, and search over meetings, chats and documents.
 
-use roci_core::library::artifacts;
-use roci_core::library::gallery;
+use roci_core::library::{self as core_library, artifacts, gallery};
 use roci_core::search as core_search;
 
 use super::{ModelCredit, TextRange, convert_all};
@@ -178,6 +177,43 @@ impl From<core_search::DocumentPages> for DocumentPages {
         Self {
             name: document.name,
             pages: document.pages,
+        }
+    }
+}
+
+/// A word OCR read on a scanned page: its line, from 0, and its box in the page's points from the bottom left.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PageWord {
+    pub text: String,
+    pub line: u32,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl From<core_library::PageWord> for PageWord {
+    fn from(word: core_library::PageWord) -> Self {
+        Self {
+            text: word.text,
+            line: word.line,
+            x: word.x,
+            y: word.y,
+            width: word.width,
+            height: word.height,
+        }
+    }
+}
+
+impl From<PageWord> for core_library::PageWord {
+    fn from(word: PageWord) -> Self {
+        Self {
+            text: word.text,
+            line: word.line,
+            x: word.x,
+            y: word.y,
+            width: word.width,
+            height: word.height,
         }
     }
 }

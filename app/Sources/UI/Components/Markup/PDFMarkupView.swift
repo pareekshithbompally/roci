@@ -57,10 +57,7 @@ private struct CanvasHost: NSViewRepresentable {
         view.place = place
     }
 
-    static func dismantleNSView(_ view: MarkupCanvas, coordinator: ()) {
-        view.finishEditing()
-        view.document = nil
-    }
+    static func dismantleNSView(_ view: MarkupCanvas, coordinator: ()) { view.close() }
 }
 
 #Preview("PDF markup", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
