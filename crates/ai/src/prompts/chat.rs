@@ -137,7 +137,7 @@ fn list_words(modalities: &[Modality]) -> Vec<&'static str> {
 fn list_deferred_tools(tools: &ChatToolset) -> Vec<&str> {
     [
         tools.settings.then_some("the app's settings"),
-        tools.people.then_some("cards of people, organizations and projects"),
+        tools.people.then_some("who is in People and what their cards say"),
         tools.routines.then_some("the user's routines"),
         tools.image.then_some("images"),
         tools.audio.then_some("audio"),

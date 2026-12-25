@@ -8,6 +8,7 @@ use parking_lot::Mutex;
 use roci_ai::mcp::pasted::HeldKeys;
 use roci_ai::tools::held::HeldCall;
 use roci_ai::tools::memory::{MemoryAction, is_same_memory};
+use roci_ai::tools::people::change::{EntityChange, commit_entity_changes};
 use roci_ai::tools::routine::RoutineChange;
 use roci_ai::tools::skill::commit_skill_change;
 use roci_ai::tools::{
@@ -16,6 +17,7 @@ use roci_ai::tools::{
 use roci_core::routines::{RoutineDraft, RoutineId, get_routine};
 use serde_json::{Value, json};
 
+use crate::error::describe_failure;
 use crate::{ApiError, ApiResult, Backend};
 
 /// The memories the user declined while the app has been open, in any chat.
@@ -91,7 +93,7 @@ impl PastedKeys {
 pub struct ProposalEdits {
     /// The words they gave it (a to-do, a memory, an event's title).
     pub text: Option<String>,
-    /// The settings changes they left out, by place.
+    /// The changes they left out of a card with several, by place.
     pub left_out: Vec<u32>,
     /// The keys they typed for an MCP server, by name: kept with the server alone.
     pub keys: HashMap<String, String>,
@@ -176,6 +178,9 @@ impl Backend {
             (Proposal::Settings(change), Decision::Undone) => {
                 self.undo_settings_change(change).await?;
             }
+            (Proposal::Entities { changes }, Decision::Committed) => {
+                self.commit_people(changes).await?;
+            }
             (Proposal::Routine(change), Decision::Committed) => {
                 let id = self.commit_routine(change).await?;
                 change.routine.id = Some(id);
@@ -206,6 +211,24 @@ impl Backend {
             _ => {}
         }
         Ok(write)
+    }
+
+    /// Saves the changes the user left in; one that no longer fits says why, and it fails only when none could be saved.
+    async fn commit_people(&self, changes: &mut [EntityChange]) -> ApiResult<()> {
+        let mut chosen: Vec<&mut EntityChange> = changes.iter_mut().filter(|one| !one.left_out).collect();
+        if chosen.is_empty() {
+            return Err(ApiError::new("invalid_input", "every change was left out"));
+        }
+        let given = chosen.iter().map(|one| (**one).clone()).collect();
+        let saved = commit_entity_changes(self.store(), given).await?;
+        for (one, saved) in chosen.iter_mut().zip(saved) {
+            one.problem = saved.err().map(|error| describe_failure(&error.into()));
+        }
+        let problems: Vec<&str> = chosen.iter().filter_map(|one| one.problem.as_deref()).collect();
+        if problems.len() == chosen.len() {
+            return Err(ApiError::new("invalid_input", problems.join("\n")));
+        }
+        Ok(())
     }
 
     /// The routine change that call `call_id` of reply `message_id` proposed, while it is open.
@@ -285,10 +308,19 @@ fn answer(write: ProposedWrite, approved: bool, edits: ProposalEdits) -> Propose
         Some(text) => write.proposal.with_text(text),
         None => write.proposal,
     };
-    if let Proposal::Settings(change) = &mut proposal {
-        for (place, one) in (0_u32..).zip(&mut change.changes) {
-            one.left_out = edits.left_out.contains(&place);
+    let is_left_out = |place| edits.left_out.contains(&place);
+    match &mut proposal {
+        Proposal::Settings(change) => {
+            for (place, one) in (0_u32..).zip(&mut change.changes) {
+                one.left_out = is_left_out(place);
+            }
         }
+        Proposal::Entities { changes } => {
+            for (place, one) in (0_u32..).zip(changes) {
+                one.left_out = is_left_out(place);
+            }
+        }
+        _ => {}
     }
     ProposedWrite {
         proposal,
@@ -314,4 +346,72 @@ fn read_proposed(output: &Value) -> ApiResult<ProposedWrite> {
 fn write_proposed(output: &mut Value, write: &ProposedWrite) {
     output["content"] = json!(write.describe());
     output["meta"]["proposed"] = json!(write);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use roci_core::knowledge::{find_entities, get_entity};
+
+    fn make_card(action: &str, id: Option<&str>, name: &str) -> Value {
+        json!({ "action": action, "original": null, "other": null, "edit": {
+            "id": id, "entity_type": "person", "is_self": false, "combine": false,
+            "profile": { "name": name, "other_names": [], "emails": [] },
+        }})
+    }
+
+    fn read_write(proposal: Value) -> ProposedWrite {
+        let output = json!({ "meta": { "proposed": { "proposal": proposal, "decision": "proposed" } } });
+        read_proposed(&output).unwrap()
+    }
+
+    // Only the ticked changes are saved, a stale one says so and holds back no other, and a card kept before `changes` still opens.
+    #[tokio::test]
+    async fn an_approval_saves_the_ticked_changes_to_people() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = crate::testing::start_test_backend(dir.path()).await;
+        let mut old = make_card("create", None, "Ada Stone");
+        old["kind"] = "entity".into();
+        let old = answer(read_write(old), true, ProposalEdits::default());
+        backend.carry_out(old, BTreeMap::new()).await.unwrap();
+        let list = async || {
+            let store = backend.store();
+            store
+                .read_blocking(|conn| find_entities(conn, "", None, 10))
+                .await
+                .unwrap()
+        };
+        let ada = list().await.remove(0).id;
+
+        let mut rename = make_card("update", Some(ada.as_str()), "Ada Stone");
+        rename["original"] = rename["edit"]["profile"].clone();
+        rename["edit"]["profile"]["role"] = "Designer".into();
+        let changes = [
+            rename,
+            make_card("create", None, "Left Out"),
+            make_card("remove", Some("gone"), "Gone"),
+            make_card("create", None, "Sam Lee"),
+        ];
+        let many = read_write(json!({ "kind": "entities", "changes": changes }));
+        let edits = ProposalEdits {
+            left_out: vec![1],
+            ..ProposalEdits::default()
+        };
+        let done = backend
+            .carry_out(answer(many, true, edits), BTreeMap::new())
+            .await
+            .unwrap();
+
+        let Proposal::Entities { changes } = done.proposal else {
+            panic!("another proposal");
+        };
+        let problems: Vec<bool> = changes.iter().map(|one| one.problem.is_some()).collect();
+        assert_eq!(problems, [false, false, true, false]);
+        let mut names: Vec<String> = list().await.into_iter().map(|hit| hit.name).collect();
+        names.sort();
+        assert_eq!(names, ["Ada Stone", "Sam Lee"]);
+        let store = backend.store();
+        let card = store.read_blocking(move |conn| get_entity(conn, &ada)).await.unwrap();
+        assert_eq!(card.unwrap().profile.role.as_deref(), Some("Designer"));
+    }
 }

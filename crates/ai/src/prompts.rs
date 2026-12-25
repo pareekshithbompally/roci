@@ -54,7 +54,7 @@ mod tests {
     use super::*;
     use crate::structured::analysis::{TranscriptionRequestOptions, make_transcription_request};
     use jiff::tz::TimeZone;
-    use roci_core::knowledge::EntityProfile;
+    use roci_core::knowledge::{EntityBrief, EntityProfile};
     use roci_core::models::registry::spine::Modality;
     use serde_json::Value;
 
@@ -278,10 +278,18 @@ mod tests {
             text: "Ask about Q3".into(),
             created_at: noted_at.timestamp().as_millisecond(),
         }];
+        let people = vec![EntityBrief {
+            id: "e1".into(),
+            name: "Priya Raman".into(),
+            entity_type: "person".into(),
+            role: Some("Finance lead".into()),
+            organization: Some("Acme".into()),
+        }];
         let personalization = full();
         let (prompt, _) = make_transcription_request(&TranscriptionRequestOptions {
             categories: &categories,
             meeting_context: Some(&context),
+            people: &people,
             user_notes: &notes,
             change: None,
             personalization: Some(&personalization),
@@ -292,6 +300,7 @@ mod tests {
         let (plain, _) = make_transcription_request(&TranscriptionRequestOptions {
             categories: &[],
             meeting_context: None,
+            people: &[],
             user_notes: &[],
             change: None,
             personalization: None,

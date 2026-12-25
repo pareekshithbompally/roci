@@ -3,7 +3,7 @@
 use crate::prompts::tool_results::{make_find_scopes, make_memory_off, make_unsearchable_document};
 use std::collections::HashMap;
 
-use roci_core::knowledge::{EntityHit, find_entities, list_meeting_entities};
+use roci_core::knowledge::{EntityHit, HeardName, find_entities, list_heard_names, list_meeting_entities};
 use roci_core::library::assets::list_assets;
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::find_meeting;
@@ -24,13 +24,14 @@ use crate::tools::{
     read_document, start_of_day_ms, take_chars,
 };
 
-const SCOPES: [&str; 6] = [
+const SCOPES: [&str; 7] = [
     "meetings",
     "chats",
     "documents",
     "todos",
     "memories",
     "people_and_projects",
+    "names_in_meetings",
 ];
 const STATUSES: [&str; 3] = ["open", "done", "all"];
 
@@ -172,6 +173,7 @@ impl KnowledgeFind {
             "documents" => self.find_documents(&input).await,
             "todos" => self.find_todos(&input).await,
             "memories" => self.find_memories(input.query.as_deref()).await,
+            "names_in_meetings" => self.find_heard_names(input.query.as_deref(), input.count()).await,
             _ => {
                 self.find_people_and_projects(input.query.as_deref(), input.count())
                     .await
@@ -226,6 +228,19 @@ fn format_entity_lines(entities: &[EntityHit]) -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+fn format_heard_line(name: &HeardName) -> String {
+    format!(
+        "- {} ({}) — {} meeting(s), {} open to-do(s) — last in \"{}\", {} — meeting id: {}",
+        name.name,
+        name.entity_type,
+        name.meetings,
+        name.open_todos,
+        one_line(&name.last_meeting.title),
+        format_tool_date(name.last_meeting.created_at),
+        name.last_meeting.id.as_str()
+    )
 }
 
 fn one_line(text: &str) -> String {
@@ -798,7 +813,6 @@ impl KnowledgeFind {
             .await
             .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         if !named.is_empty() {
-            let named: Vec<EntityHit> = named.into_iter().map(|found| found.entity).collect();
             return Ok(ok(
                 format_entity_lines(&named),
                 ToolResultMeta {
@@ -810,7 +824,7 @@ impl KnowledgeFind {
             ));
         }
         let Some(query) = query else {
-            return Ok(ok_counted("No people or projects are known yet.", 0));
+            return Ok(ok_counted("No one is in People yet, and no project.", 0));
         };
         let passages = self
             .data
@@ -831,6 +845,31 @@ impl KnowledgeFind {
             ),
             discussed.len(),
         ))
+    }
+
+    /// The names meetings heard that are in no one's card.
+    async fn find_heard_names(&self, query: Option<&str>, count: usize) -> Result<ToolResult> {
+        let query = query.unwrap_or_default().to_owned();
+        let mut names = self
+            .data
+            .store
+            .read_blocking(move |conn| list_heard_names(conn, &query, count + 1))
+            .await
+            .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
+        if names.is_empty() {
+            return Ok(ok_counted(
+                "Every such name is in People already, or no meeting has it.",
+                0,
+            ));
+        }
+        let has_more = names.len() > count;
+        names.truncate(count);
+        let mut lines = vec!["Heard in recordings, not in People. A name may be misheard, or two people's:".to_owned()];
+        lines.extend(names.iter().map(format_heard_line));
+        if has_more {
+            lines.push("There are more: give a higher limit or a query.".into());
+        }
+        Ok(ok_counted(lines.join("\n"), names.len()))
     }
 }
 
@@ -906,7 +945,7 @@ mod tests {
     use crate::tools::knowledge::KnowledgeTool;
     use crate::tools::run_tool;
     use crate::tools::testing::{chat_context, insert_meeting, open_test_data};
-    use roci_core::knowledge::{EntityRef, MeetingKnowledge};
+    use roci_core::knowledge::{EntityEdit, EntityProfile, EntityRef, MeetingKnowledge, save_entity};
     use roci_core::meetings::TodoId;
     use roci_core::meetings::todos::{TodoUpsertInput, save_todo};
     use roci_core::meetings::transcripts::{SummarySaveInput, save_summary};
@@ -1097,6 +1136,18 @@ mod tests {
                 relations: Vec::new(),
             }),
         };
+        // Hearing her name isn't enough: the user added her.
+        let card = EntityEdit {
+            id: None,
+            entity_type: "person".into(),
+            profile: EntityProfile {
+                name: "Priya Raman".into(),
+                ..EntityProfile::default()
+            },
+            is_self: false,
+            combine: false,
+        };
+        data.store.write_now(|conn| save_entity(conn, card, 0)).unwrap();
         data.store.write_now(|conn| save_summary(conn, &summary)).unwrap();
         index_passage(&data, "m1", "We agreed the marketing budget");
         let tool = KnowledgeTool::new(data);
@@ -1124,7 +1175,7 @@ mod tests {
         );
         assert_eq!(
             find(&tool, json!({"in": "people_and_projects"})).await.content,
-            "No people or projects are known yet."
+            "No one is in People yet, and no project."
         );
         assert_eq!(
             find(&tool, json!({"in": "documents"})).await.content,

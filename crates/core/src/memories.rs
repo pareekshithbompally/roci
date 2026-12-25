@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::knowledge::graph::{ABOUT, link_nodes, query_ids, query_rows, run_cypher};
-use crate::knowledge::{EntityId, EntityRef, check_text, delete_orphans, is_self, resolve_entity};
+use crate::knowledge::{EntityId, EntityRef, admit_entity, check_text, delete_orphans, is_self};
 use crate::settings::personalization::read_personalization;
 use crate::settings::values::read_setting_values;
 use crate::{Error, Result, define_id};
@@ -110,7 +110,7 @@ pub fn save_memory(conn: &Connection, input: &MemoryInput, now: i64) -> Result<M
         .about
         .as_ref()
         .filter(|about| !is_self(about))
-        .map(|about| resolve_entity(&tx, about, now))
+        .map(|about| admit_entity(&tx, about, now))
         .transpose()?;
     let fact = json!({ "id": id, "text": text, "source": input.source, "pinned": input.pinned, "now": now });
     run_cypher(

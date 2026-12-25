@@ -2,7 +2,7 @@
 
 use crate::prompts::attached::make_transcript_section;
 use crate::prompts::tool_results::make_unreadable_document;
-use roci_core::knowledge::{EntityDetail, EntityId, EntityProfile, get_entity};
+use roci_core::knowledge::{EntityBrief, EntityDetail, EntityId, EntityProfile, get_entity};
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::{MeetingDetail, find_meeting};
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
@@ -329,7 +329,7 @@ impl KnowledgeRead {
             .map_err(|e| core_error(KNOWLEDGE_TOOL, e))?;
         let Some(detail) = detail else {
             return Ok(fail(format!(
-                "Nothing known has the ID \"{id}\". Get IDs from find in people_and_projects."
+                "Nothing in People has the ID \"{id}\". Get IDs from find in people_and_projects."
             )));
         };
         Ok(ok(
@@ -394,6 +394,17 @@ pub(crate) fn format_card(card: &EntityProfile) -> String {
     .flatten()
     .collect::<Vec<_>>()
     .join("\n")
+}
+
+/// Who someone is in a line: "Ada Stone (person, Engineer, Acme)".
+pub(crate) fn describe_brief(brief: &EntityBrief) -> String {
+    let facts = [
+        Some(&brief.entity_type),
+        brief.role.as_ref(),
+        brief.organization.as_ref(),
+    ];
+    let facts: Vec<&str> = facts.into_iter().flatten().map(String::as_str).collect();
+    format!("{} ({})", brief.name, facts.join(", "))
 }
 
 /// An entity as the model reads it: its open to-dos, what the user approved, its relations and its meetings.
@@ -548,7 +559,7 @@ mod tests {
         );
         assert_eq!(
             read(&tool, json!({"entity_id": "nope"})).await.content,
-            "Nothing known has the ID \"nope\". Get IDs from find in people_and_projects."
+            "Nothing in People has the ID \"nope\". Get IDs from find in people_and_projects."
         );
         assert_eq!(
             read(&tool, json!({"document_id": "assets/x.pdf"})).await.content,

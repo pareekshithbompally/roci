@@ -19,11 +19,10 @@ use serde_json::Value;
 const WEB_SEARCH_TOOLS: [&str; 4] = ["webSearch", "web_search", "googleSearch", "browserSearch"];
 
 /// The argument that says which way a built-in tool went, by tool.
-const MODE_ARGUMENTS: [(&str, &str); 10] = [
+const MODE_ARGUMENTS: [(&str, &str); 9] = [
     (ARTIFACT_TOOL, "action"),
     (TODO_TOOL, "action"),
     (MEMORY_TOOL, "action"),
-    (PEOPLE_TOOL, "action"),
     (CHART_TOOL, "kind"),
     (APPLE_NOTES_TOOL, "action"),
     (APPLE_CALENDAR_TOOL, "action"),
@@ -94,6 +93,9 @@ pub(crate) fn read_activity(
     if name == KNOWLEDGE_TOOL {
         return read_knowledge_activity(input, meta, text("query"));
     }
+    if name == PEOPLE_TOOL {
+        return read_people_activity(input);
+    }
     let mode = MODE_ARGUMENTS
         .iter()
         .find(|(tool, _)| *tool == name)
@@ -110,13 +112,32 @@ pub(crate) fn read_activity(
         // An update names no title: its result carries the artifact's. A read has none.
         ARTIFACT_TOOL => text("title").or_else(|| meta.and_then(|m| m.media.first()).map(|media| media.alt.clone())),
         ROUTINE_TOOL => text("routine").or_else(|| text("name")).or_else(|| text("query")),
-        PEOPLE_TOOL => text("name"),
         SKILL_TOOL => text("skill").or_else(|| text("name")).or_else(|| text("query")),
         _ => text("text").or_else(|| text("title")).or_else(|| text("query")),
     };
     ToolActivity {
         key: format!("{name}.{mode}"),
         subject,
+    }
+}
+
+/// A roci_people call: its one change and whose card it is, or how many it suggests. Calls saved before `changes` are the change.
+fn read_people_activity(input: &Value) -> ToolActivity {
+    let changes = input.get("changes").and_then(Value::as_array).map(Vec::as_slice);
+    let one = match changes {
+        None => input,
+        Some([one]) => one,
+        Some(many) => {
+            return ToolActivity {
+                key: PEOPLE_TOOL.into(),
+                subject: Some(many.len().to_string()),
+            };
+        }
+    };
+    let text = |field: &str| one.get(field).and_then(Value::as_str).map(str::to_owned);
+    ToolActivity {
+        key: format!("{PEOPLE_TOOL}.{}", text("action").unwrap_or_else(|| "update".into())),
+        subject: text("name"),
     }
 }
 

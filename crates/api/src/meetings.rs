@@ -12,7 +12,7 @@ use roci_ai::tools::ScheduleReminder;
 use roci_ai::tools::todo::TodoChange;
 use roci_core::events::Event;
 use roci_core::integrations::notifications::Notifications;
-use roci_core::knowledge::get_self_profile;
+use roci_core::knowledge::{get_self_profile, list_expected_entities};
 use roci_core::library::assets;
 use roci_core::meetings::calendar_meta::CalendarMeta;
 use roci_core::meetings::categories::{CategoryRow, list_categories};
@@ -227,14 +227,6 @@ impl Backend {
         Ok(self
             .store()
             .read_blocking(move |conn| todos::list_meeting_todos(conn, &id))
-            .await?)
-    }
-
-    pub async fn get_todos(&self, ids: Vec<String>) -> ApiResult<Vec<TodoWithReminder>> {
-        let ids: Vec<TodoId> = ids.into_iter().map(TodoId).collect();
-        Ok(self
-            .store()
-            .read_blocking(move |conn| todos::get_todos(conn, &ids))
             .await?)
     }
 
@@ -454,17 +446,20 @@ impl Backend {
     ) -> roci_ai::Result<SummarySaved> {
         let store = self.store();
         let lookup = id.clone();
-        let (meeting, categories, notes, settings, profile) = store
+        let (meeting, categories, notes, settings, profile, people) = store
             .read_blocking(move |conn| {
                 let meeting = records::get_meeting(conn, &lookup)?;
                 let categories = list_categories(conn)?;
                 let notes = notes::get_meeting_notes(conn, &lookup)?;
+                let transcript = meeting.transcript.as_ref().map_or("", |t| t.text.as_str());
+                let people = list_expected_entities(conn, &lookup, transcript)?;
                 Ok((
                     meeting,
                     categories,
                     notes,
                     read_setting_values(conn)?,
                     get_self_profile(conn)?,
+                    people,
                 ))
             })
             .await?;
@@ -487,6 +482,7 @@ impl Backend {
             transcript,
             categories: categories.into_iter().map(|c| c.name).collect(),
             meeting_context: read_meeting_context(&meeting),
+            people,
             user_notes: note_lines
                 .iter()
                 .map(|line| UserNote {
@@ -825,7 +821,13 @@ mod tests {
         }
         backend.set_todo_completed("a".into(), true).await.unwrap();
         backend.remove_todo_reminder("b".into()).await.unwrap();
-        let todos = backend.get_todos(vec!["a".into(), "b".into()]).await.unwrap();
+        let ids = [TodoId("a".into()), TodoId("b".into())];
+        let todos = backend
+            .store()
+            .read_blocking(move |conn| todos::get_todos(conn, &ids))
+            .await
+            .unwrap();
+        assert_eq!(todos.len(), 2);
         assert!(todos.iter().all(|todo| todo.reminder.is_none()));
     }
 
@@ -858,7 +860,12 @@ mod tests {
             roci_ai::tools::todo::commit_todo_change(backend.store(), &change, Some(reminders))
                 .await
                 .unwrap();
-            let todo = backend.get_todos(vec!["a".into()]).await.unwrap().remove(0);
+            let todo = backend
+                .store()
+                .read_blocking(|conn| todos::get_todos(conn, &[TodoId("a".into())]))
+                .await
+                .unwrap()
+                .remove(0);
             assert_eq!(todo.reminder.is_some(), is_kept);
         }
     }

@@ -8,9 +8,10 @@ use serde_json::{Value, json};
 
 use super::entities::{EntityHit, MeetingRef, list_meetings_by_id};
 use super::graph::{query_ids, query_rows};
+use super::heard::list_mentioned;
 use super::names::{SELF_NAME, find_current_id, find_entity, find_self, list_person_names, normalize_name};
 use super::profiles::{EntityProfile, USER_SOURCE, is_edited, read_profile};
-use super::{EntityId, MAX_INVITED, ORGANIZATION, PERSON};
+use super::{EntityId, EntityRef, MAX_INVITED, ORGANIZATION, PERSON};
 use crate::Result;
 use crate::meetings::calendar_meta::CalendarMeta;
 use crate::meetings::todos::{TodoWithReminder, list_todos_with_reminders};
@@ -27,15 +28,6 @@ const MAX_LISTED: usize = 20;
 const MAX_RELATED: usize = 5;
 /// How close in meaning (cosine) a meeting is to be called similar.
 const MIN_SIMILARITY: f64 = 0.6;
-
-/// An entity found by name.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct FoundEntity {
-    pub entity: EntityHit,
-    /// One of the main ones: in two or more meetings, or with an open to-do or a saved fact.
-    pub prominent: bool,
-}
 
 /// A relation of an entity's, seen from it: `outgoing` when it is the subject ("Priya leads Q3 Launch").
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +52,8 @@ pub struct EntityDetail {
     /// What the user approved; none while Memory is off.
     pub facts: Vec<String>,
     pub fact_count: i64,
+    /// The memories removed with it, counted while Memory is off too.
+    pub memory_count: i64,
     pub open_todos: Vec<TodoWithReminder>,
     pub open_todo_count: i64,
     /// The user's own, from meetings with this person.
@@ -102,6 +96,8 @@ pub struct SharedMeeting {
 #[serde(rename_all = "snake_case")]
 pub struct MeetingRelations {
     pub entities: Vec<EntityHit>,
+    /// The other names its summary heard, in no one's card.
+    pub mentioned: Vec<EntityRef>,
     pub shared: Vec<SharedMeeting>,
     /// Close in meaning, sharing no names.
     pub similar: Vec<MeetingRef>,
@@ -114,7 +110,15 @@ pub(super) struct OwnedTodo {
     pub(super) yours: bool,
 }
 
-/// Every open to-do with its owner: who the name meant in its meeting, else who goes by it.
+/// The people's names every meeting heard: what one means there is for its meeting to say.
+fn list_heard_people(conn: &Connection) -> Result<HashSet<(MeetingId, String)>> {
+    Ok(conn
+        .prepare("SELECT meeting_id, name_key FROM meeting_names WHERE kind = ?1 AND heard = 1")?
+        .query_map([PERSON], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Every open to-do with its owner: who the name means in its meeting, else (a name its meeting never heard) who goes by it.
 pub(super) fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
     #[derive(Deserialize)]
     struct Used {
@@ -132,6 +136,7 @@ pub(super) fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
     .into_iter()
     .map(|link| ((link.meeting, link.name), link.id))
     .collect();
+    let heard = list_heard_people(conn)?;
     let known: HashMap<String, EntityId> = list_person_names(conn)?
         .into_iter()
         .map(|person| (person.name, person.id))
@@ -140,8 +145,12 @@ pub(super) fn list_owned_todos(conn: &Connection) -> Result<Vec<OwnedTodo>> {
         .into_iter()
         .map(|todo| {
             let name = normalize_name(todo.owner.as_deref().unwrap_or_default());
-            let in_meeting = todo.meeting_id.clone().and_then(|id| used.get(&(id, name.clone())));
-            let owner = in_meeting.or_else(|| known.get(&name)).cloned();
+            let in_meeting = todo.meeting_id.clone().map(|id| (id, name.clone()));
+            let owner = match in_meeting.filter(|said| heard.contains(said)) {
+                Some(said) => used.get(&said),
+                None => known.get(&name),
+            }
+            .cloned();
             let yours =
                 name.is_empty() || name == SELF_NAME || (owner.is_some() && owner.as_ref() == known.get(SELF_NAME));
             OwnedTodo { todo, owner, yours }
@@ -205,54 +214,26 @@ pub(crate) fn list_known_names(conn: &Connection) -> Result<Vec<KnownNames>> {
 }
 
 /// Entities (of `kind`, when given): those `query` names, the closest first; with no query the most discussed, then newest.
-pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<FoundEntity>> {
-    find_among(conn, query, kind, limit, &list_owned_todos(conn)?)
-}
-
-/// `find_entities`, with the open to-dos already read.
-pub(super) fn find_among(
-    conn: &Connection,
-    query: &str,
-    kind: Option<&str>,
-    limit: i64,
-    todos: &[OwnedTodo],
-) -> Result<Vec<FoundEntity>> {
+pub fn find_entities(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<EntityHit>> {
     let limit = limit.clamp(1, MAX_FOUND);
     let memory_on = is_memory_on(conn)?;
-    let found = if normalize_name(query).is_empty() {
+    if normalize_name(query).is_empty() {
         let of_kind = if kind.is_some() {
             "e.kind = $kind"
         } else {
             "e.id IS NOT NULL"
         };
-        list_hits(conn, of_kind, json!({ "kind": kind, "limit": limit }), memory_on)?
-    } else {
-        let named = find_names(conn, query, &[NameKind::Entity])?.into_iter();
-        let ids: Vec<String> = named
-            .filter(|hit| kind.is_none_or(|kind| hit.sort == kind))
-            .map(|hit| hit.id)
-            .take(usize::try_from(limit).unwrap_or(usize::MAX))
-            .collect();
-        let mut hits = list_hits(conn, "e.id IN $ids", json!({ "ids": ids, "limit": limit }), memory_on)?;
-        hits.sort_by_key(|hit| ids.iter().position(|id| *id == hit.id.0));
-        hits
-    };
-    let mut active: HashSet<EntityId> = todos.iter().filter_map(|t| t.owner.clone()).collect();
-    if memory_on {
-        let remembered = query_ids(
-            conn,
-            "MATCH (:Fact)-[:ABOUT]->(e) RETURN DISTINCT e.id AS id",
-            json!({}),
-        )?;
-        active.extend(remembered.into_iter().map(EntityId));
+        return list_hits(conn, of_kind, json!({ "kind": kind, "limit": limit }), memory_on);
     }
-    Ok(found
-        .into_iter()
-        .map(|entity| FoundEntity {
-            prominent: entity.meetings > 1 || active.contains(&entity.id),
-            entity,
-        })
-        .collect())
+    let named = find_names(conn, query, &[NameKind::Entity])?.into_iter();
+    let ids: Vec<String> = named
+        .filter(|hit| kind.is_none_or(|kind| hit.sort == kind))
+        .map(|hit| hit.id)
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+        .collect();
+    let mut hits = list_hits(conn, "e.id IN $ids", json!({ "ids": ids, "limit": limit }), memory_on)?;
+    hits.sort_by_key(|hit| ids.iter().position(|id| *id == hit.id.0));
+    Ok(hits)
 }
 
 /// The known entities `condition` keeps, most discussed first, then newest.
@@ -427,7 +408,9 @@ pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetai
         profile.organization.get_or_insert_with(|| organization.other.clone());
     }
     let (relations, relation_count) = take_listed(relations);
-    let (facts, fact_count) = take_listed(list_facts(conn, id, memory_on)?);
+    let memories = list_facts(conn, id, true)?;
+    let memory_count = i64::try_from(memories.len()).unwrap_or(i64::MAX);
+    let (facts, fact_count) = take_listed(if memory_on { memories } else { Vec::new() });
     let todos = list_owned_todos(conn)?;
     let is_someone_else = entity.entity_type == PERSON && find_self(conn)?.as_ref() != Some(id);
     let met = if is_someone_else {
@@ -443,6 +426,7 @@ pub fn get_entity(conn: &Connection, id: &EntityId) -> Result<Option<EntityDetai
         profile,
         facts,
         fact_count,
+        memory_count,
         open_todos,
         open_todo_count,
         your_todos,
@@ -557,6 +541,7 @@ pub fn get_meeting_relations(conn: &Connection, id: &MeetingId) -> Result<Meetin
     })
     .collect();
     Ok(MeetingRelations {
+        mentioned: list_mentioned(conn, id)?,
         entities,
         shared: ranked.into_iter().take(MAX_RELATED).map(|(_, shared)| shared).collect(),
         similar,
@@ -566,29 +551,12 @@ pub fn get_meeting_relations(conn: &Connection, id: &MeetingId) -> Result<Meetin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::knowledge::testing::find_id;
-    use crate::knowledge::{EntityRef, MeetingKnowledge, get_knowledge_graph, record_meeting_knowledge, set_self};
+    use crate::knowledge::meetings::link_heard;
+    use crate::knowledge::testing::{discuss, find_id};
+    use crate::knowledge::{get_knowledge_graph, list_heard_names, set_self};
     use crate::meetings::open_test_db;
     use crate::memories::{MemoryInput, save_memory};
     use crate::settings::values::{SettingsSetInput, set_setting};
-
-    /// A meeting at time `at` that discussed `people`.
-    fn insert_discussed(conn: &Connection, id: &str, at: i64, people: &[&str]) {
-        conn.execute(
-            "INSERT INTO meetings (id, title, created_at, updated_at) VALUES (?1, ?1, ?2, ?2)",
-            rusqlite::params![id, at],
-        )
-        .unwrap();
-        let entities = people.iter().map(|name| EntityRef {
-            name: (*name).into(),
-            entity_type: PERSON.into(),
-        });
-        let knowledge = MeetingKnowledge {
-            entities: entities.collect(),
-            relations: vec![],
-        };
-        record_meeting_knowledge(conn, &id.into(), &knowledge, at).unwrap();
-    }
 
     fn read_event(participants: &str) -> CalendarMeta {
         CalendarMeta::read(Some(&format!(r#"{{"participants":{participants}}}"#))).unwrap()
@@ -598,7 +566,7 @@ mod tests {
     #[test]
     fn memory_off_hides_every_fact() {
         let conn = open_test_db();
-        insert_discussed(&conn, "m1", 1, &["Priya"]);
+        discuss(&conn, "m1", 1, &["Priya"]);
         for name in ["Priya", "Zed"] {
             let memory = MemoryInput {
                 id: None,
@@ -621,29 +589,25 @@ mod tests {
                 get_entity(&conn, &priya).unwrap().unwrap().facts.len(),
                 briefs.iter().map(|b| b.facts.len()).collect::<Vec<_>>(),
                 drawn.iter().filter(|node| node.kind == "fact").count(),
-                find_entities(&conn, "", None, 50)
-                    .unwrap()
-                    .iter()
-                    .map(|f| f.prominent)
-                    .collect::<Vec<_>>(),
+                find_entities(&conn, "", None, 50).unwrap().len(),
             )
         };
-        assert_eq!(count_seen(), (1, vec![1, 1], 2, vec![true, true]));
+        assert_eq!(count_seen(), (1, vec![1, 1], 2, 2));
 
         let off = SettingsSetInput {
             key: "personalization".into(),
             value: r#"{"memory":{"enabled":false}}"#.into(),
         };
         set_setting(&conn, &off).unwrap();
-        assert_eq!(count_seen(), (0, vec![0], 0, vec![false]));
+        assert_eq!(count_seen(), (0, vec![0], 0, 1));
     }
 
     // T6: a person's open to-dos are found under every name they go by, beside the user's own from meetings with them.
     #[test]
     fn a_brief_holds_what_is_open_both_ways() {
         let conn = open_test_db();
-        insert_discussed(&conn, "m1", 1, &["Priya", "Priya Raman"]);
-        insert_discussed(&conn, "m2", 2, &["Sam"]);
+        discuss(&conn, "m1", 1, &["Priya", "Priya Raman"]);
+        discuss(&conn, "m2", 2, &["Sam"]);
         conn.execute_batch(
             "INSERT INTO todos (id, meeting_id, text, owner, completed, source, created_at) VALUES
                  ('first', 'm1', 'Send the deck', 'Priya', 0, 'ai', 1),
@@ -678,11 +642,11 @@ mod tests {
     #[test]
     fn related_meetings_rank_by_the_rarest_name_they_share() {
         let conn = open_test_db();
-        insert_discussed(&conn, "now", 9, &["Common", "Rare", "Me"]);
-        insert_discussed(&conn, "rare", 1, &["Rare"]);
-        insert_discussed(&conn, "common", 2, &["Common"]);
-        insert_discussed(&conn, "commoner", 3, &["Common"]);
-        insert_discussed(&conn, "mine", 4, &["Me"]);
+        discuss(&conn, "now", 9, &["Common", "Rare", "Me"]);
+        discuss(&conn, "rare", 1, &["Rare"]);
+        discuss(&conn, "common", 2, &["Common"]);
+        discuss(&conn, "commoner", 3, &["Common"]);
+        discuss(&conn, "mine", 4, &["Me"]);
         assert!(get_self(&conn).unwrap().is_none());
         set_self(&conn, &find_id(&conn, "Me")).unwrap();
         assert_eq!(get_self(&conn).unwrap().unwrap().name, "Me");
@@ -701,7 +665,7 @@ mod tests {
     #[test]
     fn the_users_page_holds_the_memories_about_them() {
         let conn = open_test_db();
-        insert_discussed(&conn, "m1", 1, &["Me", "Priya"]);
+        discuss(&conn, "m1", 1, &["Me", "Priya"]);
         let me = find_id(&conn, "Me");
         set_self(&conn, &me).unwrap();
         let memory = MemoryInput {
@@ -728,7 +692,7 @@ mod tests {
             people.extend((0..6).map(|n| format!("Some {}", (m * 7 + n * 31) % 300)));
             people.extend((0..4).map(|n| format!("Once {m}-{n}")));
             let names: Vec<&str> = people.iter().map(String::as_str).collect();
-            insert_discussed(&conn, &format!("m{m}"), m as i64, &names);
+            discuss(&conn, &format!("m{m}"), m as i64, &names);
             conn.execute(
                 "INSERT INTO todos (id, meeting_id, text, owner, completed, source, created_at) VALUES (?1, ?2, 'Do it', ?3, 0, 'ai', 1)",
                 rusqlite::params![format!("t{m}"), format!("m{m}"), people[2]],
@@ -754,8 +718,10 @@ mod tests {
         time("around", &|| {
             drop(get_knowledge_graph(&conn, Some(common.as_str()), 300).unwrap())
         });
-        time("record", &|| {
-            insert_discussed(&conn, "new", 999, &["Common 0", "Some 7", "New"])
+        time("heard", &|| drop(list_heard_names(&conn, "", 500).unwrap()));
+        time("everyone's name", &|| {
+            link_heard(&conn, PERSON, &["common 0".into()]).unwrap()
         });
+        time("record", &|| discuss(&conn, "new", 999, &["Common 0", "Some 7", "New"]));
     }
 }

@@ -3,9 +3,10 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
-use roci_ai::prompts::attached::{Reference, ReferenceKind, load_references, read_references};
+use roci_ai::prompts::attached::{Reference, ReferenceKind, load_references, make_named_people_text, read_references};
 use roci_ai::tools::image::IMAGE_TOOL;
 use roci_ai::tools::memory::MEMORY_TOOL;
+use roci_core::knowledge::{EntityId, list_named_entities};
 use roci_core::meetings::MeetingId;
 use roci_core::search::{
     KnownName, NameHit, NameKind, NameRank, TextRange, find_names, get_knowledge_file, match_name, read_name,
@@ -16,6 +17,9 @@ use serde_json::Value;
 use crate::chat_parts::ChatMessagePage;
 use crate::chat_tools::{BUILT_IN_TOOLS, ChatToolsMenu, McpServerTools, NamedTool, WEB_SEARCH_TOOL};
 use crate::{ApiError, ApiResult, Backend, BuiltInTool, ChatAttachment, McpServerStatus};
+
+/// Most of People that go with a question because its words name them.
+const MAX_NAMED_PEOPLE: usize = 3;
 
 /// Most references a message takes.
 const MAX_REFERENCES: usize = 10;
@@ -343,9 +347,10 @@ impl Backend {
         }
     }
 
-    /// The text the model reads for `sent` in chat `chat_id`, and for the chat's own meeting while it records.
+    /// The text the model reads for the question `text`: `sent`, and those in People it names, in chat `chat_id`, and for the chat's own meeting while it records.
     pub(crate) async fn read_reference_context(
         &self,
+        text: &str,
         sent: &[SentReference],
         chat_id: Option<&str>,
         own_meeting: Option<&MeetingId>,
@@ -367,7 +372,20 @@ impl Backend {
         let tail = |id: &str, chars: usize| live.get_running_transcript(id, Some(chars));
         let usable = self.list_usable(&references, chat_id).await?;
         let is_usable = |one: &Reference| usable.contains(&(one.kind, one.id.clone()));
-        Ok(load_references(self.store(), &references, is_usable, tail).await?)
+        let context = load_references(self.store(), &references, is_usable, tail).await?;
+        let named = references.iter().filter(|one| one.kind == ReferenceKind::Entity);
+        let named: Vec<EntityId> = named.map(|one| EntityId(one.id.clone())).collect();
+        let text = text.to_owned();
+        let people = self
+            .store()
+            .read_blocking(move |conn| list_named_entities(conn, &text, &named, MAX_NAMED_PEOPLE))
+            .await?;
+        let blocks = [context, make_named_people_text(&people)];
+        Ok(blocks
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n"))
     }
 
     /// The tools and apps the next reply in `chat_id` can use, by kind and id; none are read when `references` has none.

@@ -6,7 +6,7 @@ use roci_ai::agent as ai_agent;
 use roci_ai::providers as ai_providers;
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::memory::MemoryAction;
-use roci_ai::tools::people::EntityAction;
+use roci_ai::tools::people::change::{self as ai_people, EntityAction};
 use roci_ai::tools::routine as ai_routine;
 use roci_ai::tools::settings as ai_settings;
 use roci_ai::tools::skill as ai_skill;
@@ -14,8 +14,8 @@ use roci_ai::tools::todo::TodoAction;
 use roci_core::events as core_events;
 
 use super::{
-    ChatMessageView, EntityProfile, EventDraft, McpApprovalRequest, RoutineDraft, SentReference, SettingKey,
-    ToolActivity, ToolArgument, ToolCallPart, convert_all,
+    ChatMessageView, EntityProfile, EventDraft, McpApprovalRequest, MeetingRef, RoutineDraft, SentReference,
+    SettingKey, ToolActivity, ToolArgument, ToolCallPart, convert_all,
 };
 use crate::ApiError;
 
@@ -409,7 +409,7 @@ pub struct HeldCall {
 pub struct ProposalEdits {
     /// The words they gave it.
     pub text: Option<String>,
-    /// The settings changes they left out, by place.
+    /// The changes they left out of a card with several, by place.
     pub left_out: Vec<u32>,
     /// The keys they typed for an MCP server, by name.
     pub keys: HashMap<String, String>,
@@ -443,9 +443,10 @@ impl From<ai_tools::todo::TodoField> for TodoField {
     }
 }
 
-/// A card as a proposal leaves it.
+/// One change to a card, as a proposal shows it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EntityChange {
+    pub action: ProposalAction,
     /// Its page; none for one not there yet.
     pub id: Option<String>,
     pub entity_type: String,
@@ -455,6 +456,41 @@ pub struct EntityChange {
     pub is_self: bool,
     /// The one combined into it.
     pub combined: Option<String>,
+    /// The name in a meeting that is this card, when that is the change.
+    pub heard_name: Option<String>,
+    pub heard_in: Option<MeetingRef>,
+    /// How many memories a removal takes along.
+    pub memory_count: i64,
+    /// Why, in the model's words.
+    pub reason: Option<String>,
+    pub left_out: bool,
+    /// Why it couldn't be saved once approved.
+    pub problem: Option<String>,
+}
+
+impl From<ai_people::EntityChange> for EntityChange {
+    fn from(change: ai_people::EntityChange) -> Self {
+        let (heard_name, heard_in) = change.heard.map(|heard| (heard.name, heard.meeting.into())).unzip();
+        Self {
+            action: match change.action {
+                EntityAction::Create => ProposalAction::Create,
+                EntityAction::Update | EntityAction::Combine | EntityAction::Link => ProposalAction::Update,
+                EntityAction::Remove => ProposalAction::Delete,
+            },
+            id: change.edit.id.map(|id| id.0),
+            entity_type: change.edit.entity_type,
+            profile: change.edit.profile.into(),
+            original: change.original.map(Into::into),
+            is_self: change.edit.is_self,
+            combined: change.other.map(|other| other.name),
+            heard_name,
+            heard_in,
+            memory_count: change.memory_count,
+            reason: change.reason,
+            left_out: change.left_out,
+            problem: change.problem,
+        }
+    }
 }
 
 /// A write a chat tool proposed and what became of it, flat for its card.
@@ -477,8 +513,8 @@ pub struct ProposedWrite {
     pub about_name: Option<String>,
     /// A memory's subject: its kind (`person`, `project`, …).
     pub about_kind: Option<String>,
-    /// The card it changes (its name is `text`).
-    pub entity: Option<EntityChange>,
+    /// The changes to cards; one alone has its name as `text`.
+    pub entities: Vec<EntityChange>,
     /// The calendar event as it will be (its title is `text`).
     pub event: Option<EventDraft>,
     /// The settings it changes.
@@ -510,7 +546,7 @@ impl ProposedWrite {
             meeting_title: None,
             about_name: None,
             about_kind: None,
-            entity: None,
+            entities: Vec::new(),
             event: None,
             settings: Vec::new(),
             skill: None,
@@ -562,23 +598,17 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                 }
             }
             ai_tools::Proposal::Entity(change) => {
-                let action = match change.action {
-                    EntityAction::Create => ProposalAction::Create,
-                    EntityAction::Update | EntityAction::Combine => ProposalAction::Update,
-                };
-                let name = change.edit.profile.name.clone();
+                let change = EntityChange::from(*change);
+                let (action, name) = (change.action, change.profile.name.clone());
                 Self {
-                    entity: Some(EntityChange {
-                        id: change.edit.id.map(|id| id.0),
-                        entity_type: change.edit.entity_type,
-                        profile: change.edit.profile.into(),
-                        original: change.original.map(Into::into),
-                        is_self: change.edit.is_self,
-                        combined: change.other.map(|other| other.name),
-                    }),
+                    entities: vec![change],
                     ..Self::new(ProposalKind::Entity, action, decision, name)
                 }
             }
+            ai_tools::Proposal::Entities { changes } => Self {
+                entities: convert_all(changes),
+                ..Self::new(ProposalKind::Entity, ProposalAction::Update, decision, String::new())
+            },
             ai_tools::Proposal::Event(draft) => {
                 let action = match draft.original {
                     Some(_) => ProposalAction::Update,

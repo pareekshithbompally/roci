@@ -2,6 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
+use crate::knowledge::read_meeting_knowledge;
 use crate::meetings::MeetingId;
 use crate::meetings::records::NewTranscript;
 use crate::meetings::steps::refuse_while_running;
@@ -25,6 +26,11 @@ pub(crate) fn keep_version(tx: &Connection, id: &MeetingId) -> Result<()> {
         ),
         rusqlite::params![id, now_ms()],
     )?;
+    let knowledge = serde_json::to_string(&read_meeting_knowledge(tx, id)?)?;
+    tx.execute(
+        "UPDATE meeting_versions SET knowledge = ?2 WHERE meeting_id = ?1",
+        rusqlite::params![id, knowledge],
+    )?;
     Ok(())
 }
 
@@ -41,7 +47,8 @@ pub(crate) fn has_version(conn: &Connection, id: &MeetingId) -> Result<bool> {
 fn find_version(conn: &Connection, id: &MeetingId) -> Result<Option<(NewTranscript, SummarySaveInput)>> {
     let row = conn
         .query_row(
-            "SELECT text, language, model, segments, overview, data, todos FROM meeting_versions WHERE meeting_id = ?1",
+            "SELECT text, language, model, segments, overview, data, todos, knowledge
+             FROM meeting_versions WHERE meeting_id = ?1",
             [id],
             |row| {
                 let transcript = NewTranscript {
@@ -50,16 +57,17 @@ fn find_version(conn: &Connection, id: &MeetingId) -> Result<Option<(NewTranscri
                     model: row.get(2)?,
                     segments: row.get(3)?,
                 };
-                let summary: (String, String, String) = (row.get(4)?, row.get(5)?, row.get(6)?);
+                let summary: (String, String, String, Option<String>) =
+                    (row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?);
                 Ok((transcript, summary))
             },
         )
         .optional()?;
-    let Some((transcript, (overview, data, todos))) = row else {
+    let Some((transcript, (overview, data, todos, knowledge))) = row else {
         return Ok(None);
     };
     let action_items: Vec<ActionItemInput> = serde_json::from_str(&todos)?;
-    // No title, categories or knowledge: the meeting keeps those it has.
+    // No title or categories: the meeting keeps those it has, and its names when the version is from before they were kept.
     let summary = SummarySaveInput {
         meeting_id: id.clone(),
         title: String::new(),
@@ -67,7 +75,7 @@ fn find_version(conn: &Connection, id: &MeetingId) -> Result<Option<(NewTranscri
         data,
         categories: Vec::new(),
         action_items,
-        knowledge: None,
+        knowledge: knowledge.map(|text| serde_json::from_str(&text)).transpose()?,
     };
     Ok(Some((transcript, summary)))
 }

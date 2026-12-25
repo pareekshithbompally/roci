@@ -19,7 +19,7 @@ The chat's tools were named three ways: by verb (`find`, `read`, `show`), by ver
 | `find`, `read` | `roci_knowledge` | `find`, `read` | `knowledge.rs`, `knowledge/find.rs`, `knowledge/read.rs` | `KnowledgeTool` |
 | `suggest_todo` | `roci_todo` | `create`, `update`, `delete` | `todo.rs` | `TodoTool` |
 | `suggest_memory` | `roci_memory` | `create`, `delete` | `memory.rs` | `MemoryTool` |
-| new (2026-12-25) | `roci_people` | `create`, `update`, `combine` | `people.rs` | `PeopleTool` |
+| new (2026-12-25) | `roci_people` | `create`, `update`, `combine`, `link`, `remove`, up to 20 in `changes` | `people.rs`, `people/change.rs` | `PeopleTool` |
 | `roci_settings` | same | `read`, `update` | `settings.rs` | `SettingsTool` |
 | `show` | `roci_chart` | none | `chart.rs` | `ChartTool` |
 | `generate_image` | `roci_image` | none | `image.rs` | `ImageTool` |

@@ -1,5 +1,6 @@
 //! The people, organizations and projects as cards: when each last came up, and the one thing worth knowing now.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::Connection;
@@ -7,10 +8,10 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::EntityId;
-use super::entities::{MeetingRef, list_meetings_by_id};
+use super::entities::{EntityHit, MeetingRef, list_meetings_by_id};
 use super::graph::query_rows;
-use super::names::find_self;
-use super::pages::{EntityRelation, FoundEntity, OwnedTodo, due_order, find_among, is_membership, list_owned_todos};
+use super::names::{find_self, normalize_name};
+use super::pages::{EntityRelation, OwnedTodo, due_order, find_entities, is_membership, list_owned_todos};
 use super::profiles::USER_SOURCE;
 use crate::Result;
 use crate::meetings::MeetingId;
@@ -20,7 +21,7 @@ use crate::memories::is_memory_on;
 /// An entity as its card shows it.
 #[derive(Debug)]
 pub struct EntityCard {
-    pub found: FoundEntity,
+    pub entity: EntityHit,
     /// The user said this is them.
     pub is_self: bool,
     /// A person's, as their card has it.
@@ -46,26 +47,24 @@ pub enum EntityLine {
     Relation(EntityRelation),
 }
 
-/// `find_entities`, each as its card.
+/// `find_entities`, each as its card; with no query, those with open to-dos first, then the last met.
 pub fn list_entity_cards(conn: &Connection, query: &str, kind: Option<&str>, limit: i64) -> Result<Vec<EntityCard>> {
     let todos = list_owned_todos(conn)?;
-    let found = find_among(conn, query, kind, limit, &todos)?;
+    let found = find_entities(conn, query, kind, limit)?;
     let user = find_self(conn)?;
-    let shown: HashSet<&EntityId> = found.iter().map(|f| &f.entity.id).collect();
+    let shown: HashSet<&EntityId> = found.iter().map(|hit| &hit.id).collect();
     let mut met = list_last_meetings(conn, &shown)?;
     let mut facts = list_last_facts(conn, user.as_ref())?;
     let mut relations = list_main_relations(conn, &shown)?;
     let mut roles = list_roles(conn)?;
     let mut owned = group_by_owner(&todos);
-    Ok(found
+    let mut cards: Vec<EntityCard> = found
         .into_iter()
-        .map(|found| {
-            let id = &found.entity.id;
+        .map(|entity| {
+            let id = &entity.id;
             let open = owned.remove(id).unwrap_or_default();
             let relation = relations.remove(id);
-            let of = relation
-                .as_ref()
-                .filter(|r| is_membership(&found.entity.entity_type, r));
+            let of = relation.as_ref().filter(|r| is_membership(&entity.entity_type, r));
             let organization = of.map(|r| r.other.clone());
             let next = open.iter().min_by_key(|todo| due_order(todo));
             let line = next
@@ -81,14 +80,21 @@ pub fn list_entity_cards(conn: &Connection, query: &str, kind: Option<&str>, lim
                 line,
                 open_todos: i64::try_from(open.len()).unwrap_or(i64::MAX),
                 late_todos: i64::try_from(late).unwrap_or(i64::MAX),
-                found,
+                entity,
             }
         })
-        .collect())
+        .collect();
+    if normalize_name(query).is_empty() {
+        cards.sort_by_key(|card| {
+            let seen = card.last_meeting.as_ref().map(|meeting| meeting.created_at);
+            Reverse((card.open_todos > 0, seen))
+        });
+    }
+    Ok(cards)
 }
 
 /// The role on each card that has one.
-fn list_roles(conn: &Connection) -> Result<HashMap<EntityId, String>> {
+pub(super) fn list_roles(conn: &Connection) -> Result<HashMap<EntityId, String>> {
     #[derive(Deserialize)]
     struct Held {
         id: EntityId,
@@ -178,7 +184,10 @@ fn list_last_facts(conn: &Connection, user: Option<&EntityId>) -> Result<HashMap
 }
 
 /// The relation that says most about each of `shown`: their organization, else the newest stated.
-fn list_main_relations(conn: &Connection, shown: &HashSet<&EntityId>) -> Result<HashMap<EntityId, EntityRelation>> {
+pub(super) fn list_main_relations(
+    conn: &Connection,
+    shown: &HashSet<&EntityId>,
+) -> Result<HashMap<EntityId, EntityRelation>> {
     #[derive(Deserialize)]
     struct Stated {
         relation: String,
@@ -232,7 +241,7 @@ fn list_main_relations(conn: &Connection, shown: &HashSet<&EntityId>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::knowledge::testing::find_id;
+    use crate::knowledge::testing::{admit, find_id};
     use crate::knowledge::{
         EntityRef, MeetingKnowledge, ORGANIZATION, PERSON, RelationRef, record_meeting_knowledge, set_self,
     };
@@ -266,6 +275,8 @@ mod tests {
             entities: vec![entity("Priya", PERSON), entity("Me", PERSON)],
             relations: vec![relation("Priya", "works with", "Me")],
         };
+        admit(&conn, PERSON, &["Priya", "Me"]);
+        admit(&conn, ORGANIZATION, &["Acme"]);
         record_meeting_knowledge(&conn, &"old".into(), &old, 1).unwrap();
         record_meeting_knowledge(&conn, &"new".into(), &new, 2).unwrap();
         set_self(&conn, &find_id(&conn, "Me")).unwrap();
@@ -277,7 +288,7 @@ mod tests {
         .unwrap();
         let read = |name: &str| {
             let cards = list_entity_cards(&conn, "", None, 50).unwrap();
-            cards.into_iter().find(|c| c.found.entity.name == name).unwrap()
+            cards.into_iter().find(|c| c.entity.name == name).unwrap()
         };
 
         let priya = read("Priya");

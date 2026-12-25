@@ -21,6 +21,7 @@ pub mod versions;
 use rusqlite::Connection;
 
 use crate::events::Event;
+use crate::integrations::calendar::CalendarEvent;
 use crate::store::Store;
 use crate::{Result, define_id};
 use records::{MeetingCreateInput, MeetingStatus};
@@ -162,6 +163,17 @@ pub async fn correct_name(store: &Store, id: MeetingId, heard: String, name: Str
     })
     .await?;
     announce_todos(store, todo_ids);
+    Ok(())
+}
+
+/// Says which calendar event a meeting was, or none.
+pub async fn attach_event(store: &Store, id: MeetingId, event: Option<CalendarEvent>) -> Result<()> {
+    let target = id.clone();
+    write_meeting(store, &id, move |conn| {
+        records::attach_event(conn, &target, event.as_ref())
+    })
+    .await?;
+    store.events().send_event(Event::EntitiesChanged);
     Ok(())
 }
 

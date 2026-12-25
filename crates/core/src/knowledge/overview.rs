@@ -136,7 +136,7 @@ fn list_discussed(conn: &Connection, since: i64) -> Result<Vec<EntityHit>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::knowledge::{EntityRef, MeetingKnowledge, PERSON, record_meeting_knowledge};
+    use crate::knowledge::testing::discuss;
     use crate::meetings::due::local_today;
     use crate::meetings::open_test_db;
 
@@ -152,14 +152,7 @@ mod tests {
                  VALUES ('stuck', 'stuck', 'failed', 'summarize', 'offline', 50, 50);",
         )
         .unwrap();
-        let knowledge = MeetingKnowledge {
-            entities: vec![EntityRef {
-                name: "Priya Raman".into(),
-                entity_type: PERSON.into(),
-            }],
-            relations: vec![],
-        };
-        record_meeting_knowledge(&conn, &"new".into(), &knowledge, 100).unwrap();
+        discuss(&conn, "new", 100, &["Priya Raman"]);
         conn.execute(
             "INSERT INTO todos (id, meeting_id, text, owner, due_date, completed, source, created_at) VALUES
                  ('late', NULL, 'a', NULL, '2000-01-02', 0, 'user', 1),

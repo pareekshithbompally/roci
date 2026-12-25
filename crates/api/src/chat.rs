@@ -743,7 +743,7 @@ impl Backend {
         question.parts.extend(self.save_attachments(&attachments).await?);
         let own_meeting = chat.meeting_id.clone().map(MeetingId);
         let context = self
-            .read_reference_context(&references, input.session_id.as_deref(), own_meeting.as_ref())
+            .read_reference_context(&text, &references, input.session_id.as_deref(), own_meeting.as_ref())
             .await?;
         if !context.is_empty() || !references.is_empty() {
             question.parts.push(json!({

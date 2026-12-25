@@ -1,17 +1,21 @@
 //! An entity's card: what the user says about a person, organization or project, which wins over what meetings say.
 
+use std::collections::HashSet;
+
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::entities::{EntityHit, delete_orphans, merge_into};
+use super::entities::{EntityHit, delete_entity, delete_orphans, merge_into};
 use super::graph::{RELATES, link_nodes, query_ids, query_rows, run_cypher};
+use super::meetings::{admit_entity, link_heard, link_meeting};
 use super::names::{
-    SELF_NAME, add_other_name, find_current_id, find_entity, find_self, list_other_names, normalize_name,
-    resolve_entity, set_self,
+    SELF_NAME, add_other_name, dismiss_name, find_current_id, find_entity, find_self, list_other_names, name_self,
+    normalize_name, resolve_entity, restore_name,
 };
 use super::pages::get_hit;
 use super::{EntityId, EntityRef, MAX_NAME_CHARS, ORGANIZATION, PERSON, PROJECT, check_text, find_label};
+use crate::meetings::MeetingId;
 use crate::{Error, Result, collapse_spaces};
 
 /// Longest text about an entity.
@@ -79,10 +83,47 @@ impl EntityProfile {
         self.other_names.extend(other.other_names);
     }
 
+    /// This card with what changed from `was` to `new`; None where it holds something else than either.
+    fn revise(self, was: &Self, new: Self) -> Option<Self> {
+        Some(Self {
+            name: revise_field(Some(self.name), Some(&was.name), Some(new.name))??,
+            other_names: revise_list(self.other_names, &was.other_names, new.other_names),
+            emails: revise_list(self.emails, &was.emails, new.emails),
+            organization: revise_field(self.organization, was.organization.as_ref(), new.organization)?,
+            role: revise_field(self.role, was.role.as_ref(), new.role)?,
+            about: revise_field(self.about, was.about.as_ref(), new.about)?,
+        })
+    }
+
     /// Every name it goes by.
     fn list_names(&self) -> impl Iterator<Item = &String> {
         std::iter::once(&self.name).chain(&self.other_names).chain(&self.emails)
     }
+
+    /// Every name it goes by, as lookups compare them.
+    fn list_keys(&self) -> HashSet<String> {
+        self.list_names().map(|name| normalize_name(name)).collect()
+    }
+}
+
+/// A field that went from `was` to `new`, on a card that has `now`; None when it was changed to something else meanwhile.
+fn revise_field(now: Option<String>, was: Option<&String>, new: Option<String>) -> Option<Option<String>> {
+    if new.as_ref() == was || new == now {
+        return Some(now);
+    }
+    (now.as_ref() == was).then_some(new)
+}
+
+/// A list with what was added and taken out between `was` and `new`.
+fn revise_list(mut now: Vec<String>, was: &[String], new: Vec<String>) -> Vec<String> {
+    now.retain(|text| new.contains(text) || !was.contains(text));
+    let added = new.into_iter().filter(|text| !was.contains(text));
+    for text in added {
+        if !now.contains(&text) {
+            now.push(text);
+        }
+    }
+    now
 }
 
 fn read_node(conn: &Connection, id: &EntityId) -> Result<Node> {
@@ -94,6 +135,11 @@ fn read_node(conn: &Connection, id: &EntityId) -> Result<Node> {
     )?
     .pop()
     .ok_or_else(|| Error::NotFound("That entity is no longer there".into()))
+}
+
+/// What an entity is; an error when it is gone.
+pub(super) fn read_kind(conn: &Connection, id: &EntityId) -> Result<String> {
+    Ok(read_node(conn, id)?.kind)
 }
 
 /// Whether the user filled in this card: what they left blank stays blank.
@@ -238,24 +284,49 @@ fn find_own(conn: &Connection, edit: &EntityEdit) -> Result<Option<EntityId>> {
 
 /// Saves a card: every later meeting, to-do and invitation that uses one of its names means this entity.
 pub fn save_entity(conn: &Connection, edit: EntityEdit, now: i64) -> Result<SavedEntity> {
+    let tx = conn.unchecked_transaction()?;
+    let saved = save_card(&tx, edit, now)?;
+    tx.commit()?;
+    Ok(saved)
+}
+
+/// Saves what `edit` changed in `original`, a card as the user was shown it, on the card as it is now; refused where both changed a field.
+pub fn revise_entity(
+    conn: &Connection,
+    edit: EntityEdit,
+    original: Option<&EntityProfile>,
+    now: i64,
+) -> Result<SavedEntity> {
+    let (Some(id), Some(original)) = (&edit.id, original) else {
+        return save_entity(conn, edit, now);
+    };
+    // Fails for one combined into another since: it isn't the card the user was shown.
+    let current = read_profile(conn, id)?;
+    let changed = format!("\"{}\" changed after this was proposed. Ask again.", current.name);
+    let profile = current.revise(original, edit.profile).ok_or(Error::Conflict(changed))?;
+    save_entity(conn, EntityEdit { profile, ..edit }, now)
+}
+
+/// `save_entity` in the caller's transaction; one it doesn't save writes nothing.
+pub(super) fn save_card(conn: &Connection, edit: EntityEdit, now: i64) -> Result<SavedEntity> {
     if edit.is_self && edit.entity_type != PERSON {
         return Err(Error::InvalidInput("Only a person can be the user".into()));
     }
-    let tx = conn.unchecked_transaction()?;
-    let own = find_own(&tx, &edit)?;
+    let own = find_own(conn, &edit)?;
     if let Some(id) = &own
-        && read_node(&tx, id)?.kind != edit.entity_type
+        && read_node(conn, id)?.kind != edit.entity_type
     {
         return Err(Error::InvalidInput("What it is can't be changed".into()));
     }
     let kind = edit.entity_type.as_str();
     let mut profile = check_profile(kind, edit.profile)?;
-    let mut same = list_same(&tx, kind, &profile, own.as_ref())?;
+    let mut same = list_same(conn, kind, &profile, own.as_ref())?;
     if !edit.combine && !same.is_empty() {
-        return Ok(SavedEntity::Known(read_hits(&tx, &same)?));
+        return Ok(SavedEntity::Known(read_hits(conn, &same)?));
     }
+    let before = own.as_ref().map(|id| read_profile(conn, id)).transpose()?;
     for id in &same {
-        profile.absorb(read_profile(&tx, id)?);
+        profile.absorb(read_profile(conn, id)?);
     }
     let id = match own {
         Some(id) => id,
@@ -264,19 +335,80 @@ pub fn save_entity(conn: &Connection, edit: EntityEdit, now: i64) -> Result<Save
                 name: profile.name.clone(),
                 entity_type: kind.into(),
             };
-            resolve_entity(&tx, &entity, now)?
+            resolve_entity(conn, &entity, now)?
         }
         None => same.remove(0),
     };
     for other in &same {
-        merge_into(&tx, &id, other)?;
+        merge_into(conn, &id, other)?;
     }
-    write_profile(&tx, &id, kind, profile, now)?;
+    write_profile(conn, &id, kind, profile, now)?;
+    follow_names(conn, &id, kind, before.as_ref())?;
     if edit.is_self {
-        set_self(&tx, &id)?;
+        become_self(conn, &id)?;
     }
-    tx.commit()?;
     Ok(SavedEntity::Saved(id))
+}
+
+/// Links again the meetings that heard a name this card gained or lost since `before`; none of its names is removed any more.
+fn follow_names(conn: &Connection, id: &EntityId, kind: &str, before: Option<&EntityProfile>) -> Result<()> {
+    let now = read_profile(conn, id)?.list_keys();
+    for name in &now {
+        restore_name(conn, kind, name)?;
+    }
+    let before = before.map(EntityProfile::list_keys).unwrap_or_default();
+    let changed: Vec<String> = now.symmetric_difference(&before).cloned().collect();
+    link_heard(conn, kind, &changed)
+}
+
+/// Says which person the user is.
+pub fn set_self(conn: &Connection, person: &EntityId) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    become_self(&tx, person)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Makes "you" this person, and links them to the meetings that said it.
+fn become_self(conn: &Connection, person: &EntityId) -> Result<()> {
+    if find_self(conn)?.as_ref() == Some(person) {
+        return Ok(());
+    }
+    name_self(conn, person)?;
+    link_heard(conn, PERSON, &[SELF_NAME.to_string()])
+}
+
+/// Takes an entity out of People: its card, links and the memories about it. Its names stay in the meetings that said them.
+pub fn remove_entity(conn: &Connection, id: &EntityId) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    // Fails for one combined into another since, whose card must not go in its place.
+    let kind = read_kind(&tx, id)?;
+    if find_self(&tx)?.as_ref() == Some(id) {
+        return Err(Error::InvalidInput("Your own card can't be removed".into()));
+    }
+    let removed = json!({ "id": id });
+    let meetings = query_ids(
+        &tx,
+        "MATCH (m:Meeting)-->({id: $id}) RETURN DISTINCT m.id AS id",
+        removed.clone(),
+    )?;
+    let beside = query_ids(
+        &tx,
+        "MATCH ({id: $id})-[:RELATES]-(o) RETURN DISTINCT o.id AS id",
+        removed.clone(),
+    )?;
+    for name in read_profile(&tx, id)?.list_names() {
+        dismiss_name(&tx, &kind, name)?;
+    }
+    // Left about no one, a memory would be about the user.
+    run_cypher(&tx, "MATCH (f:Fact)-[:ABOUT]->({id: $id}) DETACH DELETE f", removed)?;
+    delete_entity(&tx, id.as_str())?;
+    for meeting in meetings {
+        link_meeting(&tx, &MeetingId(meeting))?;
+    }
+    delete_orphans(&tx, &beside)?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// Writes a card in the caller's transaction; the name it had stays one it goes by.
@@ -326,7 +458,7 @@ fn write_organization(
             name,
             entity_type: ORGANIZATION.into(),
         };
-        let organization = resolve_entity(conn, &entity, now)?;
+        let organization = admit_entity(conn, &entity, now)?;
         let relation = if kind == PERSON { "works at" } else { "is for" };
         let params = json!({ "type": relation, "source": USER_SOURCE });
         link_nodes(conn, id.as_str(), organization.as_str(), RELATES, params)?;
@@ -342,12 +474,14 @@ pub fn merge_entities(conn: &Connection, keep: &EntityId, other: &EntityId, now:
         return Err(Error::InvalidInput("Only two of the same kind can be the same".into()));
     }
     let edited = [&kept, &merged].iter().any(|node| node.edited == Some(true));
-    let mut profile = read_profile(&tx, keep)?;
+    let before = read_profile(&tx, keep)?;
+    let mut profile = before.clone();
     profile.absorb(read_profile(&tx, other)?);
     merge_into(&tx, keep, other)?;
     if edited {
         write_profile(&tx, keep, &kept.kind, profile, now)?;
     }
+    follow_names(&tx, keep, &kept.kind, Some(&before))?;
     tx.commit()?;
     Ok(())
 }
@@ -391,42 +525,27 @@ pub(crate) fn adopt_settings_profile(conn: &Connection, name: &str, about: &str,
         }
     };
     write_profile(conn, &id, PERSON, profile, now)?;
-    set_self(conn, &id)
+    name_self(conn, &id)
 }
 
-/// Whether nothing links to it any more, yet it stays: the user filled in its card, or it is the user.
+/// Those that stay with nothing linking to them: the user filled in the card, said a heard name is them, or it is the user.
 pub(super) fn list_kept(conn: &Connection) -> Result<Vec<String>> {
     let mut kept = query_ids(conn, "MATCH (e) WHERE e.edited = true RETURN e.id AS id", json!({}))?;
     kept.extend(find_self(conn)?.map(|id| id.0));
+    let mut chosen = conn.prepare("SELECT DISTINCT entity_id FROM meeting_names WHERE entity_id IS NOT NULL")?;
+    for id in chosen.query_map([], |row| row.get(0))? {
+        kept.push(id?);
+    }
     Ok(kept)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::knowledge::testing::find_id;
-    use crate::knowledge::{
-        MeetingKnowledge, forget_meeting_knowledge, get_entity, get_self, record_meeting_knowledge,
-    };
+    use crate::knowledge::testing::{discuss, find_id, hear};
+    use crate::knowledge::{forget_meeting_knowledge, get_entity, get_self};
     use crate::meetings::open_test_db;
     use crate::settings::values::{SettingsSetInput, set_setting};
-
-    fn discuss(conn: &Connection, id: &str, people: &[&str]) {
-        conn.execute(
-            "INSERT OR IGNORE INTO meetings (id, title, created_at, updated_at) VALUES (?1, ?1, 1, 1)",
-            [id],
-        )
-        .unwrap();
-        let entities = people.iter().map(|name| EntityRef {
-            name: (*name).into(),
-            entity_type: PERSON.into(),
-        });
-        let knowledge = MeetingKnowledge {
-            entities: entities.collect(),
-            relations: vec![],
-        };
-        record_meeting_knowledge(conn, &id.into(), &knowledge, 1).unwrap();
-    }
 
     fn edit(name: &str, other_names: &[&str]) -> EntityEdit {
         EntityEdit {
@@ -446,7 +565,7 @@ mod tests {
     #[test]
     fn the_users_card_takes_in_who_meetings_call_them() {
         let conn = open_test_db();
-        discuss(&conn, "m1", &["Noor", "Sam"]);
+        discuss(&conn, "m1", 1, &["Noor", "Sam"]);
         let mut card = edit("Noor Khan", &["Noor", "NK"]);
         card.profile.emails = vec!["noor@example.com".into()];
         card.profile.organization = Some("Crestline".into());
@@ -462,7 +581,7 @@ mod tests {
         let SavedEntity::Saved(me) = save_entity(&conn, card, 2).unwrap() else {
             panic!("not saved");
         };
-        discuss(&conn, "m2", &["NK"]);
+        hear(&conn, "m2", 1, &["NK"]);
         let page = get_entity(&conn, &me).unwrap().unwrap();
         assert_eq!((page.entity.name.as_str(), page.meetings.len()), ("Noor Khan", 2));
         assert_eq!(page.profile.other_names, ["NK", "Noor"], "as they were typed");
@@ -478,13 +597,13 @@ mod tests {
     #[test]
     fn a_card_outlives_its_meetings_and_keeps_its_old_name() {
         let conn = open_test_db();
-        discuss(&conn, "m1", &["Smithe"]);
+        discuss(&conn, "m1", 1, &["Smithe"]);
         let id = find_id(&conn, "Smithe");
         let mut card = edit("Smith", &[]);
         (card.id, card.is_self) = (Some(id.clone()), false);
         card.profile.organization = Some("Acme".into());
         save_entity(&conn, card.clone(), 2).unwrap();
-        discuss(&conn, "m2", &["Smithe"]);
+        hear(&conn, "m2", 1, &["Smithe"]);
         assert_eq!(get_entity(&conn, &id).unwrap().unwrap().meetings.len(), 2);
 
         card.profile.organization = None;

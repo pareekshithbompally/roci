@@ -1,6 +1,6 @@
 //! What a question names or has attached, as its model reads it: things to read, and things to use.
 
-use roci_core::knowledge::{EntityId, get_entity};
+use roci_core::knowledge::{EntityBrief, EntityId, get_entity};
 use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::{MeetingDetail, find_meeting};
 use roci_core::meetings::todos::{TodoWithReminder, list_meeting_todos};
@@ -17,7 +17,7 @@ use crate::prompts::make_attached_context_text;
 use crate::structured::excerpt_transcript;
 use crate::tools::MAX_TRANSCRIPT_FOR_LLM;
 use crate::tools::knowledge::read::{
-    DEFAULT_PARTS, format_chat, format_entity, format_meeting_header, format_meeting_part,
+    DEFAULT_PARTS, describe_brief, format_chat, format_entity, format_meeting_header, format_meeting_part,
 };
 
 /// What a reference points to.
@@ -92,6 +92,21 @@ pub async fn load_references(
         (!to_use.is_empty()).then(|| format!("## What the user asks you to use\n\n{}", to_use.join(SEPARATOR))),
     ];
     Ok(blocks.into_iter().flatten().collect::<Vec<_>>().join("\n\n"))
+}
+
+/// Those in People a question's words name, a line each; empty for none.
+pub fn make_named_people_text(people: &[EntityBrief]) -> String {
+    if people.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = people
+        .iter()
+        .map(|one| format!("- {} — ID: {}", describe_brief(one), one.id.as_str()))
+        .collect();
+    format!(
+        "## In the user's People, by a name in this message\n\nThe message may mean them. roci_knowledge read with the ID as entity_id says more.\n\n{}",
+        lines.join("\n")
+    )
 }
 
 fn is_for_use(kind: ReferenceKind) -> bool {

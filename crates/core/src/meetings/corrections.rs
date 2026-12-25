@@ -3,6 +3,7 @@
 use rusqlite::Connection;
 use serde_json::Value;
 
+use crate::knowledge::respell_heard;
 use crate::meetings::MeetingId;
 use crate::meetings::records::{NewTranscript, get_names, get_transcript, save_names};
 use crate::meetings::steps::refuse_while_running;
@@ -148,7 +149,7 @@ pub fn count_name(conn: &Connection, id: &MeetingId, heard: &str, name: &str) ->
     Ok(total)
 }
 
-/// Writes `heard` as `name` in the title, transcript, summary and to-dos, and keeps `name` for the meeting's next run.
+/// Writes `heard` as `name` in the title, transcript, summary, to-dos and the names heard, and keeps `name` for the meeting's next run.
 pub fn correct_name(conn: &Connection, id: &MeetingId, heard: &str, name: &str) -> Result<()> {
     let name = collapse_spaces(name);
     if heard.trim().is_empty() || name.is_empty() {
@@ -174,8 +175,9 @@ pub fn correct_name(conn: &Connection, id: &MeetingId, heard: &str, name: &str) 
     let mut names = get_names(&tx, id)?;
     let replaced = [heard.trim().to_lowercase(), name.to_lowercase()];
     names.retain(|known| !replaced.contains(&known.to_lowercase()));
-    names.insert(0, name);
+    names.insert(0, name.clone());
     save_names(&tx, id, &names)?;
+    respell_heard(&tx, id, heard, &name)?;
     tx.commit()?;
     Ok(())
 }

@@ -3,13 +3,15 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value, json};
 
 use crate::knowledge::graph::{query_rows, run_cypher};
-use crate::knowledge::{EntityId, EntityRef, PROJECT, adopt_settings_profile, move_links, resolve_entity};
+use crate::knowledge::{
+    EntityId, EntityRef, PROJECT, adopt_settings_profile, move_links, resolve_entity, separate_heard_names,
+};
 use crate::meetings::due::normalize_due;
 use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 35;
+pub const SCHEMA_VERSION: u32 = 36;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -47,11 +49,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v34 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v35 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=34 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=35 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -190,7 +192,52 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 33 {
         upgrade_to_v34(conn)?;
     }
-    upgrade_to_v35(conn)
+    if version <= 34 {
+        upgrade_to_v35(conn)?;
+    }
+    upgrade_to_v36(conn)
+}
+
+/// The names each summary heard and the relations it stated between them, and the names the user removed from People.
+const MEETING_NAMES_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS meeting_names (
+        meeting_id TEXT    NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+        kind       TEXT    NOT NULL,
+        name_key   TEXT    NOT NULL,
+        name       TEXT    NOT NULL,
+        -- Who the user said it is; none with by_user: no one of theirs.
+        entity_id  TEXT,
+        by_user    INTEGER NOT NULL DEFAULT 0,
+        -- 0: an earlier summary heard it; what the user said about it waits for the name to come back.
+        heard      INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (meeting_id, kind, name_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_meeting_names_name ON meeting_names(kind, name_key);
+    CREATE TABLE IF NOT EXISTS meeting_relations (
+        meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+        from_key   TEXT NOT NULL,
+        relation   TEXT NOT NULL,
+        to_key     TEXT NOT NULL,
+        PRIMARY KEY (meeting_id, from_key, relation, to_key)
+    );
+    CREATE TABLE IF NOT EXISTS dismissed_names (
+        kind     TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        PRIMARY KEY (kind, name_key)
+    );";
+
+/// v35 → v36: a name only heard in a meeting stays with the meeting; People keeps who the user deals with.
+fn upgrade_to_v36(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(MEETING_NAMES_DDL)?;
+    if !has_column(&tx, "meeting_versions", "knowledge")? {
+        tx.execute_batch("ALTER TABLE meeting_versions ADD COLUMN knowledge TEXT;")?;
+    }
+    separate_heard_names(&tx)?;
+    write_schema_version(&tx, 36)?;
+    tx.commit()?;
+    tracing::info!("Schema v35→v36 (names only heard stay with their meetings)");
+    Ok(())
 }
 
 /// v34 → v35: a routine can do without a skill.
@@ -1123,7 +1170,7 @@ const ARTIFACT_VERSIONS_DDL: &str = "
         PRIMARY KEY (asset_id, version)
     );";
 
-/// The version of a meeting its last redo replaced, one per meeting; `todos` are its untouched AI to-dos as JSON.
+/// The version of a meeting its last redo replaced, one per meeting; `todos` are its untouched AI to-dos and `knowledge` the names it heard, as JSON.
 const MEETING_VERSIONS_DDL: &str = "
     CREATE TABLE IF NOT EXISTS meeting_versions (
         meeting_id TEXT PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
@@ -1134,7 +1181,8 @@ const MEETING_VERSIONS_DDL: &str = "
         overview   TEXT    NOT NULL,
         data       TEXT    NOT NULL,
         todos      TEXT    NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        knowledge  TEXT
     );";
 
 /// Documents that say how to do a job; `meta` is an imported one's other header fields as written.
@@ -1391,6 +1439,7 @@ fn create_tables(conn: &Connection) -> Result<()> {
         .map_err(|e| Error::Database(format!("create artifact versions: {}", e)))?;
     conn.execute_batch(MEETING_VERSIONS_DDL)
         .map_err(|e| Error::Database(format!("create meeting versions: {}", e)))?;
+    conn.execute_batch(MEETING_NAMES_DDL)?;
     conn.execute_batch(SKILLS_DDL)
         .map_err(|e| Error::Database(format!("create skills: {}", e)))?;
     create_routines(conn)?;
@@ -1806,6 +1855,51 @@ mod tests {
         assert_eq!(count("SELECT COUNT(*) FROM chats"), 0);
     }
 
+    // The upgrade to v36 keeps a stranger, or loses someone the user deals with, a name a meeting said or a link to who it meant.
+    #[test]
+    fn a_v35_databases_people_are_who_the_user_deals_with() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "DROP TABLE meeting_names; DROP TABLE meeting_relations; DROP TABLE dismissed_names;
+             ALTER TABLE meeting_versions DROP COLUMN knowledge;
+             INSERT INTO meetings (id, title, created_at, updated_at) VALUES ('m', 'Sync', 1, 1);
+             UPDATE meta SET value = '35' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        for cypher in [
+            "CREATE (:Meeting {id: 'm'})",
+            "CREATE (:Fact {id: 'f', text: 'Prefers Slack'})",
+            "CREATE (:Person {id: 'invited', key: 'ada stone', name: 'Ada Stone', kind: 'person'})",
+            "CREATE (:Person {id: 'edited', key: 'sam', name: 'Sam', kind: 'person', edited: true})",
+            "CREATE (:Person {id: 'remembered', key: 'priya', name: 'Priya', kind: 'person'})",
+            "CREATE (:Person {id: 'stranger', key: 'famous guest', name: 'Famous Guest', kind: 'person'})",
+            "MATCH (m:Meeting), (e {id: 'invited'}) CREATE (m)-[:INVITED {name: 'ada stone'}]->(e)",
+            "MATCH (m:Meeting), (e {id: 'invited'}) CREATE (m)-[:DISCUSSED {name: 'ada'}]->(e)",
+            "MATCH (m:Meeting), (e {id: 'edited'}) CREATE (m)-[:DISCUSSED {name: 'sam'}]->(e)",
+            "MATCH (m:Meeting), (e {id: 'stranger'}) CREATE (m)-[:DISCUSSED {name: 'famous guest'}]->(e)",
+            "MATCH (f:Fact), (e {id: 'remembered'}) CREATE (f)-[:ABOUT]->(e)",
+            "MATCH (a {id: 'stranger'}), (b {id: 'invited'}) CREATE (a)-[:RELATES {type: 'interviews', source: 'm'}]->(b)",
+        ] {
+            run_cypher(&conn, cypher, json!({})).unwrap();
+        }
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let people = crate::knowledge::find_entities(&conn, "", None, 50).unwrap();
+        let mut people: Vec<&str> = people.iter().map(|hit| hit.id.as_str()).collect();
+        people.sort_unstable();
+        assert_eq!(people, ["edited", "invited", "remembered"]);
+        let relations = crate::knowledge::get_meeting_relations(&conn, &"m".into()).unwrap();
+        let mentioned: Vec<&str> = relations.mentioned.iter().map(|name| name.name.as_str()).collect();
+        assert_eq!((relations.entities.len(), mentioned), (2, vec!["Famous Guest"]));
+        let read = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!(read("SELECT entity_id FROM meeting_names WHERE by_user = 1"), "invited");
+        assert_eq!(
+            read("SELECT from_key || '>' || to_key FROM meeting_relations"),
+            "famous guest>ada"
+        );
+    }
+
     // The upgrade to v34 loses who the user said they are, or leaves them apart from the person meetings mention.
     #[test]
     fn a_v33_databases_profile_becomes_the_users_card() {
@@ -1925,7 +2019,7 @@ mod tests {
         init_db(&conn);
         for cypher in [
             "CREATE (:Meeting {id: 'm'}), (:Fact {id: 'f', text: 'Owns it'})",
-            "CREATE (:Person {id: 'p', key: 'priya', name: 'Priya', kind: 'person'})",
+            "CREATE (:Person {id: 'p', key: 'priya', name: 'Priya', kind: 'person', edited: true})",
             "CREATE (:Project {id: 'j', key: 'pricing', name: 'Pricing', kind: 'project'})",
             "CREATE (:Topic {id: 't', key: 'pricing', name: 'Pricing', kind: 'topic'})",
             "CREATE (:Event {id: 'e', key: 'offsite', name: 'Offsite', kind: 'event'})",
@@ -2220,6 +2314,9 @@ mod tests {
             "tool_calls",
             "entity_names",
             "merged_entities",
+            "meeting_names",
+            "meeting_relations",
+            "dismissed_names",
             "skills",
             // GraphQLite's own (it creates and owns them; an update that renames them fails here).
             "nodes",

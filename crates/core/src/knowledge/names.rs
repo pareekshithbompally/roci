@@ -103,8 +103,35 @@ pub(super) fn add_other_name(conn: &Connection, kind: &str, name: &str, id: &Ent
     Ok(())
 }
 
-/// Says which person the user is.
-pub fn set_self(conn: &Connection, person: &EntityId) -> Result<()> {
+/// Whether the user removed who goes by `name` from People.
+pub(super) fn is_dismissed(conn: &Connection, kind: &str, name: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM dismissed_names WHERE kind = ?1 AND name_key = ?2)",
+        [kind, &normalize_name(name)],
+        |row| row.get(0),
+    )?)
+}
+
+/// Notes that the user removed who goes by `name`: an invitation doesn't bring them back.
+pub(super) fn dismiss_name(conn: &Connection, kind: &str, name: &str) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO dismissed_names (kind, name_key) VALUES (?1, ?2)",
+        [kind, &normalize_name(name)],
+    )?;
+    Ok(())
+}
+
+/// Forgets that `name` was removed: the user wants it again.
+pub(super) fn restore_name(conn: &Connection, kind: &str, name: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM dismissed_names WHERE kind = ?1 AND name_key = ?2",
+        [kind, &normalize_name(name)],
+    )?;
+    Ok(())
+}
+
+/// Makes "you" mean this person.
+pub(super) fn name_self(conn: &Connection, person: &EntityId) -> Result<()> {
     if query_ids(
         conn,
         "MATCH (p:Person {id: $id}) RETURN p.id AS id",
@@ -127,7 +154,7 @@ pub(super) fn mark_seen(conn: &Connection, id: EntityId, now: i64) -> Result<Ent
     Ok(id)
 }
 
-/// The entity this name means (`find_entity`), created when new.
+/// The entity this name means (`find_entity`), created when new; `admit_entity` is the way in that links its meetings too.
 pub(crate) fn resolve_entity(conn: &Connection, entity: &EntityRef, now: i64) -> Result<EntityId> {
     let name = check_text(&entity.name, MAX_NAME_CHARS, "name")?;
     let kind = entity.entity_type.as_str();

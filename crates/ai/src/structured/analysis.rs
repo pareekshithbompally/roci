@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use roci_core::knowledge::{ENTITY_KINDS, MAX_MEETING_ENTITIES, MeetingKnowledge};
+use roci_core::knowledge::{ENTITY_KINDS, EntityBrief, MAX_MEETING_ENTITIES, MeetingKnowledge};
 use roci_core::models::Catalog;
 use roci_core::models::registry::profile::read_profile;
 use roci_core::models::registry::sources::ResolvedModel;
@@ -135,7 +135,7 @@ pub fn make_meeting_summary_schema(with_notes: bool) -> Field {
     )])
 }
 
-/// What the meeting was about, for the knowledge graph: who and what it discussed, and what it stated between them.
+/// Whom and what the user's work in this meeting involves, by the names it used, and what it stated between them.
 fn make_knowledge_schema() -> Field {
     Field::object(vec![
         (
@@ -153,7 +153,7 @@ fn make_knowledge_schema() -> Field {
                 ),
             ]))
             .describe(&format!(
-                "The people, organizations and projects this meeting was about, each once, at most {MAX_MEETING_ENTITIES}."
+                "The people who took part, and the people, organizations and projects the user's work involves, each once, at most {MAX_MEETING_ENTITIES}. Leave out those only talked about: someone in a video or the news, an author, a public figure, a company or product given as an example."
             )),
         ),
         (
@@ -169,7 +169,7 @@ fn make_knowledge_schema() -> Field {
             .describe("Lasting facts the meeting stated between two of the entities. Empty if none."),
         ),
     ])
-    .describe("Who and what the meeting was about.")
+    .describe("Whom and what the user's work in this meeting involves.")
 }
 
 /// The analysis: a title, the summary, categories (only the user's own when they have some), and what it was about.
@@ -206,6 +206,8 @@ pub struct TranscriptionRequestOptions<'a> {
     pub categories: &'a [String],
     /// Calendar meeting context for action-item owners.
     pub meeting_context: Option<&'a MeetingContext>,
+    /// Those in People it likely means.
+    pub people: &'a [EntityBrief],
     /// The user's notes from the meeting.
     pub user_notes: &'a [UserNote],
     /// What the user asks of a summary written again.
@@ -223,6 +225,7 @@ pub fn make_transcription_request(options: &TranscriptionRequestOptions<'_>) -> 
     let prompt = make_transcription_prompt(&TranscriptionPromptOptions {
         categories: options.categories,
         meeting_context: options.meeting_context,
+        people: options.people,
         user_notes: options.user_notes,
         change: options.change,
         personalization: options.personalization,
@@ -297,6 +300,8 @@ pub struct AnalysisInput {
     pub transcript: String,
     pub categories: Vec<String>,
     pub meeting_context: Option<MeetingContext>,
+    /// Those in People it likely means.
+    pub people: Vec<EntityBrief>,
     /// The user's notes from the meeting.
     pub user_notes: Vec<UserNote>,
     /// What the user asks of a summary written again.
@@ -318,6 +323,7 @@ pub async fn analyze_meeting(
     let (instructions, schema) = make_transcription_request(&TranscriptionRequestOptions {
         categories: &input.categories,
         meeting_context: input.meeting_context.as_ref(),
+        people: &input.people,
         user_notes: &input.user_notes,
         change: input.change.as_ref(),
         personalization: Some(&input.personalization),

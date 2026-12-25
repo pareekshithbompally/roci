@@ -157,7 +157,7 @@ impl Backend {
         query: String,
         kind: Option<String>,
         limit: i64,
-    ) -> Result<Vec<FoundEntity>, ApiError> {
+    ) -> Result<Vec<EntityHit>, ApiError> {
         Ok(convert_all(self.inner.find_entities(query, kind, limit).await?))
     }
 
@@ -186,7 +186,7 @@ impl Backend {
         Ok(self.inner.get_overview().await?.into())
     }
 
-    /// What a meeting discussed, and the meetings that relate to it.
+    /// Who and what a meeting is linked to, the other names it heard, and the meetings that relate to it.
     pub async fn get_meeting_relations(&self, meeting_id: String) -> Result<MeetingRelations, ApiError> {
         Ok(self.inner.get_meeting_relations(meeting_id).await?.into())
     }
@@ -194,6 +194,36 @@ impl Backend {
     /// Makes `other` the same entity as `keep`; it can't be undone.
     pub async fn merge_entities(&self, keep: String, other: String) -> Result<(), ApiError> {
         Ok(self.inner.merge_entities(keep, other).await?)
+    }
+
+    /// Takes an entity out of People with the memories about it; meetings keep its name.
+    pub async fn remove_entity(&self, id: String) -> Result<(), ApiError> {
+        Ok(self.inner.remove_entity(id).await?)
+    }
+
+    /// The names meetings heard that are in no one's card, matching `query`.
+    pub async fn list_heard_names(&self, query: String, limit: u32) -> Result<Vec<HeardName>, ApiError> {
+        Ok(convert_all(self.inner.list_heard_names(query, limit).await?))
+    }
+
+    /// Says who a name in one meeting is: `entity`, or a new card by that name; that card's id.
+    pub async fn link_name(
+        &self,
+        meeting_id: String,
+        heard: EntityRef,
+        entity: Option<String>,
+    ) -> Result<String, ApiError> {
+        Ok(self.inner.link_name(meeting_id, heard.into(), entity).await?)
+    }
+
+    /// Says the names a meeting links to `entity` are no one of the user's there.
+    pub async fn unlink_entity(&self, meeting_id: String, entity: String) -> Result<(), ApiError> {
+        Ok(self.inner.unlink_entity(meeting_id, entity).await?)
+    }
+
+    /// Links a meeting to a calendar event, whose guests are then its people; nil unlinks it.
+    pub async fn attach_event(&self, meeting_id: String, event: Option<CalendarEvent>) -> Result<(), ApiError> {
+        Ok(self.inner.attach_event(meeting_id, event.map(Into::into)).await?)
     }
 
     /// Saves a card, or says who else goes by one of its names.
@@ -613,10 +643,6 @@ impl Backend {
 
     pub async fn list_meeting_todos(&self, meeting_id: String) -> Result<Vec<TodoWithReminder>, ApiError> {
         Ok(convert_all(self.inner.list_meeting_todos(meeting_id).await?))
-    }
-
-    pub async fn get_todos(&self, ids: Vec<String>) -> Result<Vec<TodoWithReminder>, ApiError> {
-        Ok(convert_all(self.inner.get_todos(ids).await?))
     }
 
     pub async fn save_todo(&self, input: TodoUpsertInput) -> Result<(), ApiError> {

@@ -27,10 +27,20 @@ pub(crate) fn delete_orphans(conn: &Connection, among: &[String]) -> Result<()> 
         list_kept(conn)?
     };
     for id in orphans.iter().filter(|id| !kept.contains(id)) {
-        run_cypher(conn, "MATCH (e {id: $id}) DELETE e", json!({ "id": id }))?;
-        conn.execute("DELETE FROM entity_names WHERE entity_id = ?1", [id])?;
-        conn.execute("DELETE FROM merged_entities WHERE entity_id = ?1", [id])?;
+        delete_entity(conn, id)?;
     }
+    Ok(())
+}
+
+/// Removes an entity with its links and other names; the meetings that said its name keep the name. The one delete.
+pub(super) fn delete_entity(conn: &Connection, id: &str) -> Result<()> {
+    run_cypher(conn, "MATCH (e {id: $id}) DETACH DELETE e", json!({ "id": id }))?;
+    conn.execute("DELETE FROM entity_names WHERE entity_id = ?1", [id])?;
+    conn.execute("DELETE FROM merged_entities WHERE entity_id = ?1", [id])?;
+    conn.execute(
+        "UPDATE meeting_names SET entity_id = NULL, by_user = 0 WHERE entity_id = ?1",
+        [id],
+    )?;
     Ok(())
 }
 
@@ -93,6 +103,10 @@ pub(super) fn merge_into(conn: &Connection, keep: &EntityId, other: &EntityId) -
     )?;
     add_other_name(conn, &merged.kind, &merged.name, keep)?;
     conn.execute(
+        "UPDATE meeting_names SET entity_id = ?1 WHERE entity_id = ?2",
+        rusqlite::params![keep, other],
+    )?;
+    conn.execute(
         "UPDATE merged_entities SET entity_id = ?1 WHERE entity_id = ?2",
         rusqlite::params![keep, other],
     )?;
@@ -114,7 +128,7 @@ pub struct EntityHit {
 }
 
 /// A meeting that discussed an entity, as `meetings` has it now.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct MeetingRef {
     pub id: MeetingId,

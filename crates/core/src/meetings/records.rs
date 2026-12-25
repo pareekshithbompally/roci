@@ -3,10 +3,11 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::knowledge::{forget_meeting_knowledge, invite_people};
+use crate::integrations::calendar::CalendarEvent;
+use crate::knowledge::{forget_meeting_knowledge, invite_people, replace_invited};
 use crate::library::AssetId;
 use crate::library::assets::{extract_recording_filename, insert_recording};
-use crate::meetings::calendar_meta::CalendarMeta;
+use crate::meetings::calendar_meta::{CalendarMeta, make_calendar_meta};
 use crate::meetings::categories::{list_categories_for_meetings, list_meeting_categories};
 use crate::meetings::notes::{MeetingNotes, get_meeting_notes};
 use crate::meetings::todos::list_todo_ids;
@@ -468,6 +469,28 @@ pub fn create_meeting(conn: &Connection, input: &MeetingCreateInput) -> Result<b
     }
     tx.commit()?;
     Ok(true)
+}
+
+/// Says which calendar event a meeting was, or none: its guests are who it invited. Its title stays.
+pub fn attach_event(conn: &Connection, id: &MeetingId, event: Option<&CalendarEvent>) -> Result<()> {
+    let meta = event.map(make_calendar_meta);
+    let now = now_ms();
+    let tx = conn.unchecked_transaction()?;
+    let changed = tx.execute(
+        "UPDATE meetings SET calendar_event_id = ?2, calendar_meta = ?3, updated_at = ?4 WHERE id = ?1",
+        rusqlite::params![
+            id,
+            event.map(|event| &event.event_id),
+            meta.as_ref().map(CalendarMeta::to_json),
+            now
+        ],
+    )?;
+    if changed == 0 {
+        return Err(Error::NotFound("Meeting not found".into()));
+    }
+    replace_invited(&tx, id, meta.as_ref(), now)?;
+    tx.commit()?;
+    Ok(())
 }
 
 pub fn set_meeting_status(conn: &Connection, id: &MeetingId, status: &MeetingStatus) -> Result<()> {

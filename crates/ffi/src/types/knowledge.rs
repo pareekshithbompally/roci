@@ -24,19 +24,25 @@ impl From<knowledge::EntityHit> for EntityHit {
     }
 }
 
-/// An entity found by name.
+/// A name in recordings that is in no one's card.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct FoundEntity {
-    pub entity: EntityHit,
-    /// One of the main ones: in two or more meetings, or with an open to-do or a saved fact.
-    pub prominent: bool,
+pub struct HeardName {
+    pub name: String,
+    pub entity_type: String,
+    /// How many meetings heard it.
+    pub meetings: i64,
+    pub last_meeting: MeetingRef,
+    pub open_todos: i64,
 }
 
-impl From<knowledge::FoundEntity> for FoundEntity {
-    fn from(found: knowledge::FoundEntity) -> Self {
+impl From<knowledge::HeardName> for HeardName {
+    fn from(heard: knowledge::HeardName) -> Self {
         Self {
-            entity: found.entity.into(),
-            prominent: found.prominent,
+            name: heard.name,
+            entity_type: heard.entity_type,
+            meetings: heard.meetings,
+            last_meeting: heard.last_meeting.into(),
+            open_todos: heard.open_todos,
         }
     }
 }
@@ -45,8 +51,6 @@ impl From<knowledge::FoundEntity> for FoundEntity {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EntityCard {
     pub entity: EntityHit,
-    /// One of the main ones, as `FoundEntity` has it.
-    pub prominent: bool,
     /// The user said this is them.
     pub is_self: bool,
     /// A person's, as their card has it.
@@ -64,8 +68,7 @@ pub struct EntityCard {
 impl From<knowledge::EntityCard> for EntityCard {
     fn from(card: knowledge::EntityCard) -> Self {
         Self {
-            entity: card.found.entity.into(),
-            prominent: card.found.prominent,
+            entity: card.entity.into(),
             is_self: card.is_self,
             role: card.role,
             organization: card.organization,
@@ -207,6 +210,8 @@ pub struct EntityDetail {
     /// What the user approved; none while Memory is off.
     pub facts: Vec<String>,
     pub fact_count: i64,
+    /// Every memory about it, whether Memory is on or off: what removing it takes along.
+    pub memory_count: i64,
     pub open_todos: Vec<TodoWithReminder>,
     pub open_todo_count: i64,
     /// The user's own, from meetings with this person.
@@ -228,6 +233,7 @@ impl From<knowledge::EntityDetail> for EntityDetail {
             profile: detail.profile.into(),
             facts: detail.facts,
             fact_count: detail.fact_count,
+            memory_count: detail.memory_count,
             open_todos: convert_all(detail.open_todos),
             open_todo_count: detail.open_todo_count,
             your_todos: convert_all(detail.your_todos),
@@ -285,7 +291,10 @@ impl From<knowledge::SharedMeeting> for SharedMeeting {
 /// What a meeting relates to.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MeetingRelations {
+    /// Those in People it is linked to.
     pub entities: Vec<EntityHit>,
+    /// The other names it heard.
+    pub mentioned: Vec<EntityRef>,
     pub shared: Vec<SharedMeeting>,
     /// Close in meaning, sharing no names.
     pub similar: Vec<MeetingRef>,
@@ -295,6 +304,7 @@ impl From<knowledge::MeetingRelations> for MeetingRelations {
     fn from(relations: knowledge::MeetingRelations) -> Self {
         Self {
             entities: convert_all(relations.entities),
+            mentioned: convert_all(relations.mentioned),
             shared: convert_all(relations.shared),
             similar: convert_all(relations.similar),
         }
@@ -326,7 +336,7 @@ impl From<knowledge::EntityRelation> for EntityRelation {
     }
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MeetingRef {
     pub id: String,
     pub title: String,
@@ -487,11 +497,20 @@ impl From<MemoryInput> for memories::MemoryInput {
     }
 }
 
-/// An entity by kind and name (any case); created when new.
-#[derive(Debug, Clone, uniffi::Record)]
+/// An entity by kind and name (any case).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EntityRef {
     pub name: String,
     pub entity_type: String,
+}
+
+impl From<knowledge::EntityRef> for EntityRef {
+    fn from(entity: knowledge::EntityRef) -> Self {
+        Self {
+            name: entity.name,
+            entity_type: entity.entity_type,
+        }
+    }
 }
 
 impl From<EntityRef> for knowledge::EntityRef {

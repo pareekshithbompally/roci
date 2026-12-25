@@ -369,7 +369,11 @@ pub(crate) fn access_off(app: AppleApp) -> ToolResult {
 pub enum Proposal {
     Todo(todo::TodoChange),
     Memory(memory::MemoryChange),
-    Entity(Box<people::EntityChange>),
+    Entity(Box<people::change::EntityChange>),
+    /// Several changes to People, approved together.
+    Entities {
+        changes: Vec<people::change::EntityChange>,
+    },
     Event(EventDraft),
     Settings(settings::SettingsChange),
     Skill(skill::SkillChange),
@@ -384,7 +388,8 @@ impl Proposal {
         match self {
             Self::Todo(change) => todo::describe_todo_change(change),
             Self::Memory(change) => format!("{} memory \"{}\"", change.action.as_str(), change.text),
-            Self::Entity(change) => people::describe_entity_change(change),
+            Self::Entity(change) => people::change::describe_entity_change(change),
+            Self::Entities { changes } => people::change::describe_entity_changes(changes),
             Self::Event(draft) => apple_calendar::describe_event_draft(draft),
             Self::Settings(change) => settings::describe_settings_change(change),
             Self::Skill(change) => skill::describe_skill_change(change),
@@ -400,7 +405,12 @@ impl Proposal {
             Self::Todo(change) => change.text = words,
             Self::Memory(change) => change.text = words,
             Self::Event(draft) => draft.title = words,
-            Self::Entity(_) | Self::Settings(_) | Self::Skill(_) | Self::Routine(_) | Self::Call(_) => {}
+            Self::Entity(_)
+            | Self::Entities { .. }
+            | Self::Settings(_)
+            | Self::Skill(_)
+            | Self::Routine(_)
+            | Self::Call(_) => {}
         }
         self
     }
@@ -488,7 +498,7 @@ pub async fn commit_proposal(
     match proposal {
         Proposal::Todo(change) => todo::commit_todo_change(store, change, reminders).await,
         Proposal::Memory(change) => memory::commit_memory_change(store, change).await,
-        Proposal::Entity(change) => people::commit_entity_change(store, change).await,
+        Proposal::Entity(change) => people::change::commit_entity_change(store, change).await,
         Proposal::Event(draft) => {
             let calendar = calendar.ok_or_else(|| roci_core::Error::Unavailable("no calendar here".into()))?;
             apple_calendar::commit_event(calendar, draft).await
@@ -497,7 +507,7 @@ pub async fn commit_proposal(
             Some(problem) => Err(roci_core::Error::InvalidInput(problem).into()),
             None => Ok(()),
         },
-        Proposal::Settings(_) | Proposal::Routine(_) | Proposal::Call(_) => {
+        Proposal::Entities { .. } | Proposal::Settings(_) | Proposal::Routine(_) | Proposal::Call(_) => {
             Err(roci_core::Error::Unavailable("this is carried out in the app".into()).into())
         }
     }
@@ -795,6 +805,12 @@ impl Args {
         } else {
             format!("✖ {message}\n  → at {field}")
         });
+    }
+
+    /// Takes over what was wrong with `part`, the arguments nested at `field`.
+    pub fn add_problems_of(&mut self, field: &str, part: Self) {
+        let problems = part.problems.into_iter().map(|problem| format!("{field}: {problem}"));
+        self.problems.extend(problems);
     }
 
     /// The raw value of `field`, when given.

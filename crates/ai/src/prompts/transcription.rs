@@ -2,6 +2,7 @@
 
 use jiff::ZonedDateTime as Zoned;
 use jiff::tz::TimeZone;
+use roci_core::knowledge::EntityBrief;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -11,6 +12,7 @@ use super::personalization::{
     make_personalization_sections,
 };
 use super::transcript::{SPEAKER_NAMING, TRANSCRIPT_GUIDE};
+use crate::tools::knowledge::read::describe_brief;
 
 /// One calendar participant.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +53,8 @@ pub struct SummaryChange {
 pub struct TranscriptionPromptOptions<'a> {
     pub categories: &'a [String],
     pub meeting_context: Option<&'a MeetingContext>,
+    /// Those in People it likely means.
+    pub people: &'a [EntityBrief],
     /// The user's own notes from the meeting, oldest first.
     pub user_notes: &'a [UserNote],
     pub change: Option<&'a SummaryChange>,
@@ -181,6 +185,17 @@ fn make_meeting_details(context: Option<&MeetingContext>, tz: &TimeZone) -> Opti
     Some(format!("## Meeting details (from the calendar)\n\n{lines}"))
 }
 
+/// Those in People the meeting likely means, so their names are spelled and their tasks owned right.
+fn make_people_section(people: &[EntityBrief]) -> Option<String> {
+    let lines: Vec<String> = people.iter().map(|one| format!("- {}", describe_brief(one))).collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "## People the user works with\n\nWhere the transcript means one of these, write the name as it is here. That someone is listed doesn't mean they took part.\n\n{}",
+            lines.join("\n")
+        )
+    })
+}
+
 fn make_user_notes_section(notes: &[UserNote], tz: &TimeZone) -> Option<String> {
     if notes.is_empty() {
         return None;
@@ -237,6 +252,7 @@ pub fn make_transcription_prompt(options: &TranscriptionPromptOptions<'_>) -> St
             Some(format!("## Output\n\nReply with JSON holding these fields:\n\n{guide}")),
             make_category_line(options.categories),
             make_meeting_details(options.meeting_context, options.time_zone),
+            make_people_section(options.people),
             make_user_notes_section(options.user_notes, options.time_zone),
             options.change.map(make_change_section),
             Some(options.temporal_context.to_string()),

@@ -45,7 +45,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `settings` | Key-value settings and provider rows. |
 | `sessions` | Chats, and the sidebar list of meetings and chats. |
 | `meetings` | Meetings, transcripts, summaries, notes, categories, to-dos, reminders, pipeline steps, call links, reminder timing, call detection. |
-| `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. `knowledge::cards` reads the People tab's cards in one pass (last meeting, the one thing to say, open and late to-dos). `knowledge::profiles` owns the card of a person, organization or project, and the user's own: Edit and roci_people save through `save_entity`, and what the user wrote wins over what meetings say. `knowledge::user` guesses which person the user is, from the guest their calendar marks as them and then the Mac's account name; it only asks, and `set_self` keeps the answer. `knowledge::overview` reads the Agenda's lists in one pass: late and due-today to-dos that are the user's, meetings whose steps failed, others' open to-dos grouped by person, the week's most discussed. `api`'s `get_overview` takes today and the week on this Mac's clock (`read_local_days`), keeps the calendar's meetings (`is_meeting`, as reminders do), and splits them into Next Up (with its people's briefs), Later Today and This Week; the app only lays them out. |
+| `knowledge`, `memories` | The knowledge graph and memories, as Cypher on GraphQLite. An entity in the graph is in People; only an invitation, the user or an approved suggestion makes one (ADR 0042). `knowledge::heard` keeps the names each meeting heard, in SQL, and `link_meeting` alone turns them into links; `link_name`, `unlink_entity`, `remove_entity` and `meetings::attach_event` are the user's changes. `knowledge::briefs` gives a summary or a chat the one-line cards of who it is about. `knowledge::cards` reads the People tab's cards in one pass (last meeting, the one thing to say, open and late to-dos). `knowledge::profiles` owns the card of a person, organization or project, and the user's own: Edit and roci_people save through `save_entity`, and what the user wrote wins over what meetings say. `knowledge::user` guesses which person the user is, from the guest their calendar marks as them and then the Mac's account name; it only asks, and `set_self` keeps the answer. `knowledge::overview` reads the Agenda's lists in one pass: late and due-today to-dos that are the user's, meetings whose steps failed, others' open to-dos grouped by person, the week's most discussed. `api`'s `get_overview` takes today and the week on this Mac's clock (`read_local_days`), keeps the calendar's meetings (`is_meeting`, as reminders do), and splits them into Next Up (with its people's briefs), Later Today and This Week; the app only lays them out. |
 | `skills` | Documents that say how to do a job (ADR 0037): the app's own, rewritten at launch, and the user's; the rules for saving one, and `skills::document`, which reads and writes `SKILL.md`. |
 | `routines` | What the app does by itself (ADR 0038): each routine's request, skill (optional), trigger, tools and next time, `routines::triggers` (when each is due, missed times), and `routines::runs` (the queue, the history, how a run ended). Its limits are in `settings::routines`. |
 | `library` | Kept files (`assets/`), and the `DocumentReader` trait for PDF text. `library::artifacts` is the one place an artifact (a web page a chat made) is written: its file is the page, a change keeps the page it replaces in `artifact_versions` and then swaps the new one in, and `artifacts::runtime` is the one list of bundled files a page may load (three libraries and the app's stylesheet), and frames a page written as a body with the app's head (`frame_page`); `ArtifactPage` carries both, `content` as written and `shown` as it runs. The Gallery (`library::gallery`) lists images, audio and artifacts, artifacts by tag too. |
@@ -115,6 +115,7 @@ chats) in one ranked answer, and on sending turns the picks into the model's wor
 make ready. A message keeps them in one `data-references` part; the `data-meetings` parts of older messages are still read.
 A finished meeting goes as its summary, notes and to-dos, and says its transcript is left out; the system prompt says how to
 read it, as only that knows whether the reply has `roci_knowledge`.
+People a question names without "@" go with it as one line each, at most three; a first name two people share adds no one.
 A chat's page is read with what each reference is now: its sort, and whether it was deleted.
 
 ## A routine's run
@@ -140,8 +141,8 @@ goes before the vocabulary in `vocabulary::list_terms`, and each engine takes th
 file writes them into its own request. `redo_meeting` saves the names and runs a finished meeting again with one run's `RunChoices` (model,
 languages, a note on the summary); Settings stay, and a step that doesn't finish leaves the text it would have replaced. `meetings.redoing`
 keeps that true over a quit. The version a redo
-replaces is kept once in `meeting_versions` (`meetings::versions`), and Restore Previous Version swaps the two. Correct Name
-(`meetings::corrections`) respells one name in the title, transcript, summary and to-dos by the vocabulary's own rules; People & Projects keep theirs. Its form opens from ⋯, or at a name right-clicked in the text (`textAction`, ADR 0039).
+replaces is kept once in `meeting_versions` (`meetings::versions`), with the names it heard, and Restore Previous Version swaps the two. Correct Name
+(`meetings::corrections`) respells one name in the title, transcript, summary, to-dos and the names it heard by the vocabulary's own rules, then links the meeting again; cards in People & Projects keep theirs. Its form opens from ⋯, or at a name right-clicked in the text (`textAction`, ADR 0039).
 Who spoke when is saved at Stop in `meetings.spoken`, so labels don't depend on when the recording is transcribed.
 On stop, a whole draft that passes the output check is the transcript; else `transcribe_meeting` runs the recording through the chosen speech model (on-device unless the user picked a cloud one) and saves the transcript;
 then `ai::structured::analyze_meeting` writes the summary, to-dos and categories, saved by `meetings::save_summary`.
@@ -203,7 +204,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v35; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v36; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors
