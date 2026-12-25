@@ -160,7 +160,15 @@ settle (`search::sources::list_stale_sources`). A missed save never waits for th
 `chat_parts` turns them into `ReplySource::Document { passages }`, `search::pick_quote` choosing the sentences that answer
 the search. A click opens `Destination.document(path, place)`; `ShellViewModel.open` hands the place to
 `KnowledgeViewModel` and only turns a page when another one is open. The reader finds the quote in the text it shows
-(`DocumentPlace.quoteRange`, spaces aside), so nothing depends on stored positions.
+(`DocumentPlace.quoteRange`, spaces aside), so nothing depends on stored positions. A link inside the answer
+(`search::passage`, ADR 0041) opens the same way, through `find_passage`.
+
+**Replacing a kept file:** `library::make_draft_path` names a draft beside the file, the draft is written, and one commit
+renames it over the file and stores its new hash, so the file is the old one or the new one, never half of one. Text goes
+through `save_file_text` and sends `FileAdded`. A marked-up PDF is written by PDFKit (`UI`'s `PDFMarkup`), checked by
+opening it, and kept with `commit_markup`, which sends `FileMarked`: the indexer then reads only the PDF's notes and text
+boxes, kept as pieces of their own after the document's. `PendingSave` (`Features/Shared`) is the one wait-then-save for
+written notes and markup.
 
 ## Settings
 

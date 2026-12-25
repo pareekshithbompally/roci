@@ -38,7 +38,8 @@
   changes anything. Routines run while Roci is open and your Mac is awake.
 - **Skills.** Tell Roci how you like a job done, once. Chat and your routines follow it.
 - **Type @.** Name a skill, tool, app, meeting, person, project, file or chat right in your sentence, and chat uses it.
-- **Knowledge.** Add your own files, and chat can read them. Click a source to see the words it came from.
+- **Knowledge.** Add your own files, and chat can read them. Click a source, or a link in the answer, to
+  see the words it came from. Mark up PDFs in Knowledge. Your marks are saved in the file.
 - **Search.** Press ⌘K to find any meeting, chat or dictation.
 
 <p align="center">
