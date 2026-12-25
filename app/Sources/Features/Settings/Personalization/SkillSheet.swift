@@ -148,7 +148,7 @@ struct SkillReader: View {
 
     var body: some View {
         FormSheet(
-            text.name, action: String(localized: "Done"), showsCancel: false, failure: failure, leading: leading,
+            text.name, action: String(localized: "Done"), failure: failure, showsCancel: false, leading: leading,
             onCancel: onDone,
             onSubmit: onDone
         ) {
