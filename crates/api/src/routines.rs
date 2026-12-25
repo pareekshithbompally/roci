@@ -3,7 +3,9 @@
 pub(crate) mod needs;
 pub(crate) mod worker;
 
+use futures::future::BoxFuture;
 use roci_core::events::Event;
+use roci_core::models::registry::spine::ModelJob;
 use roci_core::routines::runs::{self, Occasion, Run, RunEnd, RunStatus, RunsSummary};
 use roci_core::routines::{self, Routine, RoutineContents, RoutineDraft, RoutineId, RunId, write_routines};
 use roci_core::sessions::items::ItemCursor;
@@ -12,7 +14,9 @@ use roci_core::settings::routines::{RoutineSettings, RoutineSettingsChange, read
 
 use crate::{ApiError, ApiResult, Backend};
 use needs::Missing;
-use roci_ai::tools::routine::{RoutineAction, RoutineChange, commit_routine_change};
+use roci_ai::tools::routine::{
+    Checked, ROUTINE_TOOL, RoutineAccess, RoutineAction, RoutineChange, RoutineModelChoice, commit_routine_change,
+};
 
 /// A routine's one state: the first of these that is true.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -423,6 +427,35 @@ impl Backend {
             Ok(None) => {}
             Err(error) => tracing::warn!("routines: a message's run not read: {error}"),
         }
+    }
+}
+
+/// What `roci_routine` asks of the backend.
+pub(crate) struct RoutineBridge(pub(crate) Backend);
+
+impl RoutineAccess for RoutineBridge {
+    fn list_models(&self) -> BoxFuture<'_, roci_ai::Result<Vec<RoutineModelChoice>>> {
+        Box::pin(async move {
+            let offered = self.0.list_model_choices(ModelJob::Chat).await;
+            let offered = offered.map_err(|error| roci_ai::Error::Tool {
+                tool: ROUTINE_TOOL.into(),
+                message: error.message,
+            })?;
+            let ready = offered.groups.into_iter().flat_map(|group| group.choices);
+            Ok(ready
+                .map(|choice| RoutineModelChoice {
+                    key: choice.value,
+                    label: choice.label,
+                })
+                .collect())
+        })
+    }
+
+    fn run_routine<'a>(&'a self, id: &'a RoutineId) -> BoxFuture<'a, roci_ai::Result<Checked<()>>> {
+        Box::pin(async move {
+            let run = self.0.run_routine(id.to_string()).await;
+            Ok(run.map(|_| ()).map_err(|error| error.message))
+        })
     }
 }
 

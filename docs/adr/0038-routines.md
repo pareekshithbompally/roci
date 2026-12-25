@@ -15,7 +15,7 @@ Everything the app did waited for someone to start it. Work that repeats (follow
 - Every run keeps to three limits: tool calls, minutes, and what all runs may cost in a day. Calls with no known price aren't counted.
 - Deleting a routine deletes its runs and their chats. A chat the user replied in stays, as their own.
 - A run is told the routine's last result, looked up from that run's chat and never copied: a schedule or Run Now builds on the last one, a meeting brief on the last for the same calendar event, and a meeting's follow-up on none. A correction in a result's chat becomes a proposed change to the routine's request, never to its skill (2026-12-23).
-- `roci_routine` drafts, changes and reads routines in chat; nothing is saved without its card. Try It saves the draft turned off and runs it once.
+- `roci_routine` drafts, changes and reads routines in chat; nothing is saved without its card. Try It saves the draft turned off and runs it once. It also starts a saved routine when the user asks, without a card, as Run Now does (2026-12-25).
 
 ## Consequences
 - Routines run only while the app is open and the Mac is awake. There is no background service: a second process would write the same database and need its own permissions. Open at Login is offered once.

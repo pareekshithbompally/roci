@@ -144,6 +144,9 @@ enum RoutinesCopy {
     static let model = String(localized: "Model")
     static let notifyMe = String(localized: "Notify me")
     static let chatModel = String(localized: "Your chat model")
+    static let whatToDo = String(localized: "What should it do?")
+    static let chooseSkill = String(localized: "Choose…")
+    static let newSkill = String(localized: "New Skill…")
     static let showSkill = String(localized: "Show Skill")
 
     /// The tools it is granted, its own by name and each app's once: "Meetings & Chats, To-dos, Linear".

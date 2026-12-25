@@ -217,6 +217,6 @@ extension RoutineChange {
     init(_ value: Bindings.RoutineChange) {
         self.init(
             routine: RoutineDraft(value.routine), original: value.original.map(RoutineDraft.init),
-            skillName: value.skillName, newSkill: value.newSkill.map(SkillText.init))
+            skillName: value.skillName, modelName: value.modelName, newSkill: value.newSkill.map(SkillText.init))
     }
 }

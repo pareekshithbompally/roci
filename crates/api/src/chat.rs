@@ -73,6 +73,7 @@ use crate::mcp::{LiveTail, ReplyApprover};
 use crate::personalization::make_prompt_personalization;
 use crate::proposals::ReplyApproval;
 use crate::references::{SentReference, list_named_tools, place_references};
+use crate::routines::RoutineBridge;
 use crate::settings_catalog::SettingsCatalog;
 use crate::tool_activity::{ToolActivity, read_preparing};
 use crate::{ApiError, ApiResult, Backend};
@@ -1144,7 +1145,11 @@ impl Backend {
     /// roci_routine, knowing the tools and connected apps there are now.
     async fn routine_tool(&self) -> ApiResult<RoutineTool> {
         let choices = self.list_routine_tools().await?.list_choices();
-        Ok(RoutineTool::new(self.tool_data(), choices))
+        Ok(RoutineTool::new(
+            self.tool_data(),
+            choices,
+            Arc::new(RoutineBridge(self.clone())),
+        ))
     }
 
     /// apple_notes, while the app can use Notes.

@@ -111,12 +111,14 @@ struct RoutineView: View {
             tone: status.tone, action: PageAction(SharedCopy.tryAgain) { Task { await routines.run(routine) } })
     }
 
-    /// What it was asked, and how it is set up.
+    /// What its skill does and what the user added, then how it is set up.
     @ViewBuilder private func setUp(_ routine: Routine) -> some View {
         let skill = routines.skills.skills.first { $0.id == routine.skillId }
-        if let purpose = routine.request ?? skill?.purpose, !purpose.isEmpty {
+        let words = [skill?.purpose, routine.request].compactMap { $0 }.filter { !$0.isEmpty }
+        if !words.isEmpty {
             PageSection(RoutinesCopy.whatItDoes) {
-                Text(purpose).font(Typography.body).foregroundStyle(Palette.primaryText).textSelection(.enabled)
+                Text(words.joined(separator: "\n\n"))
+                    .font(Typography.body).foregroundStyle(Palette.primaryText).textSelection(.enabled)
             }
         }
         PageSection(RoutinesCopy.setup) {

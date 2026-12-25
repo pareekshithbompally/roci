@@ -245,13 +245,19 @@ public struct RoutineChange: Sendable, Hashable {
     /// Before an update or a delete.
     public var original: RoutineDraft?
     public var skillName: String
+    /// The model it is given, by name; nil: the chat model, or the one it had.
+    public var modelName: String?
     /// The skill saved with it; nil when it uses one there already.
     public var newSkill: SkillText?
 
-    public init(routine: RoutineDraft, original: RoutineDraft? = nil, skillName: String, newSkill: SkillText? = nil) {
+    public init(
+        routine: RoutineDraft, original: RoutineDraft? = nil, skillName: String, modelName: String? = nil,
+        newSkill: SkillText? = nil
+    ) {
         self.routine = routine
         self.original = original
         self.skillName = skillName
+        self.modelName = modelName
         self.newSkill = newSkill
     }
 }

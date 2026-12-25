@@ -45,6 +45,10 @@ public final class RoutinesViewModel {
     private(set) var isSaving = false
     /// Why the last Save was refused, in the form.
     private(set) var formFailure: String?
+    /// The skill read or added over the form.
+    var skillSheet: SkillSheet.Target?
+    /// The skills there were when it opened, to tell which one was added.
+    private var knownSkills: Set<String> = []
     private(set) var tools = RoutineTools()
     private(set) var models = ModelChoices(groups: [])
 
@@ -193,6 +197,26 @@ public final class RoutinesViewModel {
         self.tools = (try? await tools) ?? self.tools
         self.models = (try? await models) ?? self.models
         await skills
+    }
+
+    var chosenSkill: Skill? { skills.skills.first { $0.id == draft.skillId } }
+
+    /// The skills that can run, and the one it has even when that is turned off.
+    var offeredSkills: [Skill] { skills.skills.filter { $0.enabled || $0.id == draft.skillId } }
+
+    func openSkill(_ target: SkillSheet.Target) {
+        knownSkills = Set(skills.skills.map(\.id))
+        skillSheet = target
+    }
+
+    /// Closes the skill's sheet: a skill added there is the routine's now, and one deleted there no longer is.
+    func closeSkill() {
+        skillSheet = nil
+        if let added = skills.skills.first(where: { !knownSkills.contains($0.id) }) {
+            draft.skillId = added.id
+        } else if chosenSkill == nil {
+            draft.skillId = nil
+        }
     }
 
     func saveDraft() async {

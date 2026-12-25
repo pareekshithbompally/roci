@@ -270,7 +270,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - **The card:** every person, organization and project has one, and so do you. Edit turns its rows into fields in
       place, with Cancel (Esc) and Done (⌘Return) in the toolbar; what is blank isn't shown. A name someone else goes
       by asks whether they are the same. Your own is also the first row of Settings (`SelfCardView`) and first in People.
-    - **A routine:** What it does (what it was asked, else its skill's purpose, never the model's "use when"), Setup on a card (the skill's name opens it, `SkillFact`), then Runs with the
+    - **A routine:** What it does (its skill's purpose, never the model's "use when", then what the user added), Setup on a card (the skill's name opens it, `SkillFact`), then Runs with the
       newest on a card of its own at the top. What stops it, or a failed run, is a notice under the banner. Before its
       first run, Runs has one quiet line: when the first is.
   - **Which person is you:** `SelfQuestionNotice` asks over People and the Overview, with Rust's guess, until

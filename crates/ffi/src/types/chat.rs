@@ -388,6 +388,8 @@ pub struct RoutineChange {
     /// It before an update or a delete.
     pub original: Option<RoutineDraft>,
     pub skill_name: String,
+    /// The model it is given, by name; none: the chat model, or the one it had.
+    pub model_name: Option<String>,
     /// The skill saved with it; none when it uses one there already.
     pub new_skill: Option<SkillText>,
 }
@@ -617,6 +619,7 @@ impl From<ai_tools::ProposedWrite> for ProposedWrite {
                         routine: change.routine.into(),
                         original: change.original.map(Into::into),
                         skill_name: change.skill_name,
+                        model_name: change.model_name,
                         new_skill: change.new_skill.map(Into::into),
                     }),
                     ..Self::new(ProposalKind::Routine, action, decision, name)

@@ -16,9 +16,10 @@ struct RoutineFormContent: View {
             TextField(RoutinesCopy.nameLabel, text: $model.draft.name, prompt: Text(RoutinesCopy.nameLabel))
                 .labelsHidden()
                 .focused($nameFocused)
+            task
             when
-            skill
             Section {
+                modelMenu
                 Picker(RoutinesCopy.notifyMe, selection: $model.draft.notify) {
                     ForEach(RoutineNotify.allCases, id: \.self) { Text(RoutinesCopy.notify($0)).tag($0) }
                 }
@@ -28,6 +29,13 @@ struct RoutineFormContent: View {
             unavailableTools
         }
         .onAppear { nameFocused = model.draft.isNew }
+        .sheet(item: $model.skillSheet) { target in
+            SkillSheet(
+                model: model.skills, target: target, onOpen: { model.skillSheet = .open($0) },
+                onDone: { model.closeSkill() }
+            )
+            .id(target.id)
+        }
     }
 
     // MARK: When
@@ -64,22 +72,35 @@ struct RoutineFormContent: View {
         }
     }
 
-    // MARK: Skill and model
+    // MARK: What it does
 
-    private var skill: some View {
-        Section {
-            Picker(RoutinesCopy.skill, selection: $model.draft.skillId) {
-                if model.draft.skillId == nil { Text("Choose…").tag(String?.none) }
-                ForEach(model.skills.skills) { Text($0.name).tag(String?.some($0.id)) }
-            }
-            .formMenu()
-            modelMenu
+    /// The user's own words first, then the skill they add to.
+    private var task: some View {
+        Section(RoutinesCopy.whatToDo) {
             TextField(
-                RoutinesCopy.alsoTold, text: $model.draft.request,
-                prompt: Text("Anything else, such as: focus on one project"), axis: .vertical
+                RoutinesCopy.whatToDo, text: $model.draft.request,
+                prompt: Text("In your words, such as: focus on one project"), axis: .vertical
             )
             .labelsHidden()
+            LabeledContent(RoutinesCopy.skill) { skillMenu }
         }
+    }
+
+    private var skillMenu: some View {
+        let chosen = model.chosenSkill
+        return Menu {
+            Picker(RoutinesCopy.skill, selection: $model.draft.skillId) {
+                ForEach(model.offeredSkills) { Text($0.name).tag(String?.some($0.id)) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            if let chosen { Button(RoutinesCopy.showSkill) { model.openSkill(.open(chosen)) } }
+            Button(RoutinesCopy.newSkill) { model.openSkill(.new) }
+        } label: {
+            Text(chosen?.name ?? RoutinesCopy.chooseSkill)
+        }
+        .settingsMenu()
     }
 
     // MARK: Tools

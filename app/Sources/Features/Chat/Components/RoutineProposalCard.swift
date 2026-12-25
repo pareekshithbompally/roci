@@ -44,6 +44,12 @@ struct RoutineProposalCard: View {
             fact(RoutinesCopy.alsoTold) { $0.request ?? String(localized: "nothing") }
         }
         fact(RoutinesCopy.uses) { RoutinesCopy.uses($0.tools) }
+        if change.routine.model != before?.model {
+            CardFact(RoutinesCopy.model, change.modelName ?? RoutinesCopy.chatModel)
+        }
+        if change.routine.notify != (before?.notify ?? .result) {
+            fact(RoutinesCopy.notifyMe) { RoutinesCopy.notify($0.notify) }
+        }
         if isWaiting, proposal.action == .create, tried == nil, let onTry {
             HStack {
                 CardFact(String(localized: "Test"), String(localized: "Run it once before turning it on"))
@@ -51,6 +57,9 @@ struct RoutineProposalCard: View {
             }
         }
     }
+
+    /// What it was; a new one was nothing, even once Try It saved it.
+    private var before: RoutineDraft? { proposal.action == .create ? nil : change.original }
 
     /// One of its facts, with what it was when an update changes it.
     private func fact(_ label: String, _ value: (RoutineDraft) -> String) -> CardFact<Text> {
