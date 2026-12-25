@@ -59,11 +59,11 @@ private struct SplitLayout: SwiftUI.Layout {
     VStack(alignment: .leading, spacing: Layout.sectionGap) {
         ForEach([Layout.pageWideColumn, Layout.pageColumn], id: \.self) { width in
             SplitColumns {
-                PageSection("Needs You", count: 1) {
+                PageSection("Needs you", count: 1) {
                     ItemRow("Finish the docs", systemImage: "circle", when: "Yesterday", isLate: true)
                 }
             } aside: {
-                PageSection("Waiting On", count: 1) {
+                PageSection("Waiting on", count: 1) {
                     ItemRow("Priya Raman", systemImage: "person", context: "Send the pricing", when: "Friday")
                 }
             }

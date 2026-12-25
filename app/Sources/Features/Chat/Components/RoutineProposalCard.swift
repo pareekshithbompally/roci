@@ -39,10 +39,7 @@ struct RoutineProposalCard: View {
 
     @ViewBuilder private var rows: some View {
         fact(RoutinesCopy.whenLabel) { RoutinesCopy.when($0.trigger) }
-        HStack {
-            CardFact(RoutinesCopy.skill, change.skillName)
-            if skill != nil { Button(RoutinesCopy.showSkill) { isReading = true }.buttonStyle(.textLink) }
-        }
+        SkillFact(name: change.skillName, onOpen: skill == nil ? nil : { isReading = true })
         if change.routine.request != nil || change.original?.request != nil {
             fact(RoutinesCopy.alsoTold) { $0.request ?? String(localized: "nothing") }
         }

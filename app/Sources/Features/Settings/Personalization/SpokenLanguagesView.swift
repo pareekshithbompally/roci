@@ -21,7 +21,7 @@ struct SpokenLanguagesView: View {
                 ForEach(spoken) { row($0) }
             }
             SearchField(String(localized: "Search Languages"), text: $query)
-            SettingsSection(String(localized: "Other Languages")) {
+            SettingsSection(String(localized: "Other languages")) {
                 if others.isEmpty { SettingsRow(String(localized: "No languages found")) }
                 ForEach(others) { row($0) }
             }

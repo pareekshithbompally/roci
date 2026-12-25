@@ -39,7 +39,7 @@ struct RoutineView: View {
                 SurfaceAction(
                     Action.run.rawValue, title: RoutinesCopy.runNow, systemImage: "play",
                     isEnabled: routine.status != .running),
-                SurfaceAction(Action.edit.rawValue, title: RoutinesCopy.editEllipsis),
+                SurfaceAction(Action.edit.rawValue, title: RoutinesCopy.editEllipsis, systemImage: "pencil"),
                 SurfaceAction(
                     Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
                     kind: .menu([SurfaceSection(items: [power]), SurfaceSection(items: [delete])])),
@@ -114,19 +114,14 @@ struct RoutineView: View {
     /// What it was asked, and how it is set up.
     @ViewBuilder private func setUp(_ routine: Routine) -> some View {
         let skill = routines.skills.skills.first { $0.id == routine.skillId }
-        if let purpose = routine.request ?? skill?.description, !purpose.isEmpty {
+        if let purpose = routine.request ?? skill?.purpose, !purpose.isEmpty {
             PageSection(RoutinesCopy.whatItDoes) {
                 Text(purpose).font(Typography.body).foregroundStyle(Palette.primaryText).textSelection(.enabled)
             }
         }
-        PageSection(RoutinesCopy.setUp) {
+        PageSection(RoutinesCopy.setup) {
             ContentCard {
-                HStack(alignment: .firstTextBaseline) {
-                    CardFact(RoutinesCopy.skill, routine.skillName)
-                    if let skill {
-                        Button(RoutinesCopy.showSkill) { self.skill = .open(skill) }.buttonStyle(.textLink)
-                    }
-                }
+                SkillFact(name: routine.skillName, onOpen: skill.map { skill in { self.skill = .open(skill) } })
                 CardFact(RoutinesCopy.uses, RoutinesCopy.uses(routine.tools))
                 CardFact(RoutinesCopy.notifyMe, RoutinesCopy.notify(routine.notify))
             }

@@ -249,6 +249,7 @@ struct SurfaceActionView: View {
                 } label: {
                     label
                 }
+                .menuIndicator(isInMenu || action.systemImage == nil ? .automatic : .hidden)
             }
         }
         .systemIcons()

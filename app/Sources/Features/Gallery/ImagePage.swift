@@ -61,6 +61,7 @@ struct ImagePage: View {
             } label: {
                 Label(GalleryCopy.more, systemImage: "ellipsis")
             }
+            .menuIndicator(.hidden)
             .help(GalleryCopy.more)
         }
     }

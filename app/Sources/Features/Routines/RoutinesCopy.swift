@@ -135,8 +135,8 @@ enum RoutinesCopy {
 
     // MARK: A routine
 
-    static let whatItDoes = String(localized: "What It Does")
-    static let setUp = String(localized: "Set Up")
+    static let whatItDoes = String(localized: "What it does")
+    static let setup = String(localized: "Setup")
     static let runs = String(localized: "Runs")
     static let skill = String(localized: "Skill")
     static let uses = String(localized: "Uses")
@@ -144,7 +144,7 @@ enum RoutinesCopy {
     static let model = String(localized: "Model")
     static let notifyMe = String(localized: "Notify me")
     static let chatModel = String(localized: "Your chat model")
-    static let showSkill = String(localized: "Show")
+    static let showSkill = String(localized: "Show Skill")
 
     /// The tools it is granted, its own by name and each app's once: "Meetings & Chats, To-dos, Linear".
     static func uses(_ tools: [String: ToolGrant]?) -> String {

@@ -3,8 +3,8 @@ import Bindings
 extension Skill {
     init(_ v: Bindings.Skill) {
         self.init(
-            id: v.id, name: v.name, description: v.description, body: v.body, source: Source(v.source),
-            enabled: v.enabled)
+            id: v.id, name: v.name, description: v.description, purpose: v.purpose, body: v.body,
+            source: Source(v.source), enabled: v.enabled)
     }
 }
 

@@ -36,7 +36,7 @@ extension PageSection where Footer == EmptyView {
 }
 
 #Preview("Page section", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewShort)) {
-    PageSection("Waiting On", count: 2) {
+    PageSection("Waiting on", count: 2) {
         ItemRow("Priya Raman", systemImage: "person")
         ItemRow("Sam Rivera", systemImage: "person")
     } footer: {

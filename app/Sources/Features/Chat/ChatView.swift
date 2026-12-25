@@ -429,6 +429,7 @@ private struct ChatMenu: View {
         } label: {
             Label(SharedCopy.chatActions, systemImage: "ellipsis")
         }
+        .menuIndicator(.hidden)
         .help(SharedCopy.chatActions)
     }
 }

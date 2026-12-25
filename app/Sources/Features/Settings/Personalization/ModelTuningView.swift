@@ -55,7 +55,7 @@ struct ModelTuningView: View {
                 }
             }
         }
-        SettingsSection(String(localized: "How It Writes")) {
+        SettingsSection(String(localized: "How it writes")) {
             SettingsMenuRow(
                 String(localized: "Style"), m.style, StyleChoice.allCases, label: PersonalizationWords.style
             ) { await model.tune(m.id, .style($0)) }

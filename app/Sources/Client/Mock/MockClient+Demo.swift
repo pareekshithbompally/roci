@@ -81,6 +81,7 @@ extension MockClient {
             Skill(
                 id: "app-weekly-review", name: "Weekly Review",
                 description: "Shows what a week decided and what it dropped. Use for a weekly review.",
+                purpose: "Shows what a week decided and what it dropped.",
                 body: "Goal\nShow what this week settled and what it dropped.", source: .app),
         ]
         addDemoEntities(to: &state, standup: standup, review: review)

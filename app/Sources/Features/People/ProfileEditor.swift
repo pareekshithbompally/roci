@@ -62,7 +62,7 @@ public final class ProfileEditor {
     /// Edit; while editing, Cancel (when there is a card to go back to) and Done.
     func actions(canCancel: Bool = true) -> [SurfaceAction] {
         guard isEditing else {
-            return [SurfaceAction(Action.edit.rawValue, title: PeopleCopy.edit)]
+            return [SurfaceAction(Action.edit.rawValue, title: PeopleCopy.edit, systemImage: "pencil")]
         }
         let isNamed = !draft.name.trimmingCharacters(in: .whitespaces).isEmpty
         let done = SurfaceAction(

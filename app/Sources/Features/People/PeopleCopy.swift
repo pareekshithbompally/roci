@@ -136,10 +136,10 @@ enum PeopleCopy {
     static func openEntity(_ entity: Entity) -> String { String(localized: "Open \(entity.name)") }
 
     /// A page's sections.
-    static let yourTodos = String(localized: "Your To-dos")
-    static let openTodos = String(localized: "Open To-dos")
-    static func owesYou(_ entity: Entity) -> String { String(localized: "\(firstName(entity)) Owes You") }
-    static func youOwe(_ entity: Entity) -> String { String(localized: "You Owe \(firstName(entity))") }
+    static let yourTodos = String(localized: "Your to-dos")
+    static let openTodos = String(localized: "Open to-dos")
+    static func owesYou(_ entity: Entity) -> String { String(localized: "\(firstName(entity)) owes you") }
+    static func youOwe(_ entity: Entity) -> String { String(localized: "You owe \(firstName(entity))") }
     private static func firstName(_ entity: Entity) -> String {
         entity.name.split(separator: " ").first.map(String.init) ?? entity.name
     }
@@ -196,8 +196,8 @@ enum PeopleCopy {
 
     /// A meeting's Related tab.
     static let related = String(localized: "Related")
-    static let sharedMeetings = String(localized: "Meetings About the Same")
-    static let similarMeetings = String(localized: "Similar Meetings")
+    static let sharedMeetings = String(localized: "Meetings about the same")
+    static let similarMeetings = String(localized: "Similar meetings")
     static let nothingRelated = String(localized: "Nothing Related Yet")
     static let nothingRelatedYet = String(
         localized: "The people and projects this meeting is about, and other meetings like it, appear here.")

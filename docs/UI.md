@@ -88,8 +88,9 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
   Colour is never the only signal; each state also has a symbol and words.
 - **Type:** only `Typography` roles. Body text is the chat's style; figures use `Typography.figure`, with tabular
   digits.
-- **Words:** sentence case, short, from the screen's copy enum. An error says what happened and what to do, in the
-  app's words or the provider's own words, never a log string.
+- **Words:** sentence case, headings included; buttons, menus and page titles in title case, as macOS writes them.
+  Short, from the screen's copy enum. An error says what happened and what to do, in the app's words or the provider's
+  own words, never a log string.
 
 ## 6. States and loading
 

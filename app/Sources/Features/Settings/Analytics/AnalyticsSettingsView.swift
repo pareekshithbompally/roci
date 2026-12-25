@@ -135,7 +135,7 @@ struct AnalyticsSettingsView: View {
     private var mostUsedSection: some View {
         let parts = showingAll ? report.parts : Array(report.parts.prefix(Self.mostUsedRows))
         let top = report.parts.first?.value ?? 0
-        return SettingsSection(String(localized: "Most Used")) {
+        return SettingsSection(String(localized: "Most used")) {
             ForEach(parts) { part in
                 SettingsLink(
                     AnalyticsWords.part(part), detail: part.model.map(AnalyticsWords.provider),

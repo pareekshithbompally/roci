@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// People, organizations and projects as chips, each opening its page (the Overview's Most Discussed).
+/// People, organizations and projects as chips, each opening its page (the Overview's Most discussed).
 struct EntityChips: View {
     let entities: [Entity]
     @Environment(\.openDestination) private var openDestination

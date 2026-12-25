@@ -33,11 +33,11 @@ enum AgendaCopy {
     static let clearTitle = String(localized: "Nothing Needs You")
     static let clearMessage = String(
         localized: "Routine results, late to-dos, your next meeting and what others owe you appear here.")
-    static let newResults = String(localized: "New Results")
-    static let needsYou = String(localized: "Needs You")
-    static let waitingOn = String(localized: "Waiting On")
-    static let thisWeek = String(localized: "This Week")
-    static let discussed = String(localized: "Most Discussed")
+    static let newResults = String(localized: "New results")
+    static let needsYou = String(localized: "Needs you")
+    static let waitingOn = String(localized: "Waiting on")
+    static let thisWeek = String(localized: "This week")
+    static let discussed = String(localized: "Most discussed")
     static let calendarUnread = String(localized: "Your meetings can’t be shown")
 
     /// "3 need you", the sidebar's count read out.

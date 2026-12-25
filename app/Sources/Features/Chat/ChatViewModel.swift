@@ -202,7 +202,7 @@ public final class ChatViewModel {
     /// The user wrote here: the run is over, and the chat is their own.
     var isRunReplied: Bool { turns.contains { $0.isUser && !$0.isRunTask } }
 
-    /// Its result is on screen: it leaves New Results once nothing in it waits.
+    /// Its result is on screen: it leaves New results once nothing in it waits.
     func noteRunSeen() async {
         guard let run, !run.seen, !run.status.isLive else { return }
         try? await client.markRunSeen(id: run.id)

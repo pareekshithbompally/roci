@@ -7,16 +7,20 @@ public struct Skill: Sendable, Hashable, Identifiable {
     public var name: String
     /// What it does and when to use it; empty: only "@" and "/" offer it.
     public var description: String
+    /// What it does, for people to read.
+    public var purpose: String
     public var body: String
     public var source: Source
     public var enabled: Bool
 
     public init(
-        id: String, name: String, description: String = "", body: String, source: Source = .user, enabled: Bool = true
+        id: String, name: String, description: String = "", purpose: String? = nil, body: String,
+        source: Source = .user, enabled: Bool = true
     ) {
         self.id = id
         self.name = name
         self.description = description
+        self.purpose = purpose ?? description
         self.body = body
         self.source = source
         self.enabled = enabled

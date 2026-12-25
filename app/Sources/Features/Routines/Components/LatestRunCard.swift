@@ -8,20 +8,7 @@ struct LatestRunCard: View {
     @Environment(\.openDestination) private var openDestination
 
     var body: some View {
-        if let chat = run.chatId {
-            Button {
-                openDestination(.result(chatId: chat))
-            } label: {
-                card.contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-        } else {
-            card
-        }
-    }
-
-    private var card: some View {
-        ContentCard {
+        ContentCard(onOpen: run.chatId.map { chat in { openDestination(.result(chatId: chat)) } }) {
             Text(RoutinesCopy.headline(run))
                 .font(Typography.title3)
                 .foregroundStyle(Palette.primaryText)

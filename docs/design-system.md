@@ -72,6 +72,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
   It goes on the items (a button, a toggle, a menu), never on their label, where a menu ignores it.
 - **Toolbar glass:** a toolbar item is a plain system button or menu with a `Label`; macOS sizes its glyph and its Liquid
   Glass. A kit button (`IconButton`) never goes in a toolbar: its own size makes the glass narrower than its neighbours'.
+  A page's actions are icons, named by their tooltip, so they share one capsule: Edit is `pencil`, ⋯ has no arrow. Only
+  Cancel, Done and Save are words.
 - **Row glyphs (one rule, in `Glyph`):** every row's leading glyph sits in one column, `IconSize.rowGlyph` (20), so
   titles line up whatever the symbol's shape. A list draws all its glyphs in one style, chosen by its kit component,
   never by a screen:
@@ -146,7 +148,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `pageColumn()` | Centres content in the page column (680, or a width given; `DestinationPage` uses it) with the page's gutter: every part of an item page, its bars' controls too. It hands what is inside the page's room (the page inside its gutter, up to the wide column, 1040); `pageOutset(wanting:)` lets a block draw that wide, centred on the column, the column keeping its width |
 | `CardFact` | A labelled value in a card: the label in a column (`Layout.cardLabel`), the value beside it, whole: text, a field or tokens. A person's and a routine's page, and the cards for a drafted routine, a changed card and a held call |
 | `TokenListField` | Several short texts (other names, emails) typed as macOS's own tokens, `NSTokenField`, without their colour; a comma or Return ends one; read, they are plain words |
-| `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page |
+| `ContentCard` | A quiet grouped surface for a section's items: `raised` ground, `Radius.card`, `hairline` ring, rows 8 apart, 12 padding; the Settings card, used for lists inside a page. With `onOpen` the whole card is a button, lit under the pointer as a row is |
 | `ActionCard` | One thing the app did or asks to do in a chat, on a `ContentCard`: the app's own icon (24), its title, one line (how it went, then facts), Open on that line, rows under it, and at most two main choices, which go once one worked. To-dos, memories, notes and events all use it |
 | `NotesEditor` | Notes in Markdown as Apple Notes writes them, on the system text view (swift-markdown-engine, ADR 0029): marks style as typed and hide once the caret leaves; tables, task boxes, code and formulas drawn. A paste keeps its structure (Markdown stays Markdown, a web page's HTML becomes Markdown) and drops its fonts and colours; files and images aren't dropped in. Commands (`MarkdownCommand`, one list for the toolbar's **Aa** and the Format menu, sent to the focused notes alone): Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Highlight (`==`), Code, Title ⇧⌘T, Heading ⇧⌘H, Subheading ⇧⌘J, Bulleted ⇧⌘7, Numbered ⇧⌘9, Checklist ⇧⌘L (toggles), Block Quote ⌘', Table, Text Color (`NoteColor`, `@color(red){…}`, Default takes it off); each writes the Markdown and is one undo step. It grows with its text in the page's one scroll, the page going on 240 below it (a click there writes on); one editor is kept across meetings, so undo stays. Every edit goes to the model, which saves 600 ms after the last, in order, again after a failure, and before the app quits. No underline: Markdown has none |
 | `MarkdownReader` | Markdown read with every mark hidden, set as `NotesEditor` writes it (`MarkdownEditorStyle`, the one configuration from the tokens), in its own scroll at the window's edge with the text in the page column, so a long file lays out only what shows: a Markdown document in Knowledge |
@@ -256,24 +258,24 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     meeting's is, and a link to a tab while on Agenda only switches it, never a page turn; the shell reads all four lists
     once from launch and events keep them current, so a tab never re-reads when shown. A page pushed on one (a
     person) has no tabs. The row opens the tab shown last.
-  - **Routines:** one `ListPage` (name · last result, or what stops it · schedule, or its state · last run) in Rust's sections (Needs You, On, Off), in each the one that
+  - **Routines:** one `ListPage` (name · last result, or what stops it · schedule, or its state · last run) in Rust's sections (Needs you, On, Off), in each the one that
     ran last first; ＋ opens the form in the side pane, ⋯ pauses them all. A routine is a sections page. A
     result is the chat view, with Stop while it runs and `RunNotice` over the composer when it failed.
   - **Sections pages** (a person, a routine, the Overview, a meeting's Summary): `PageSection` per section (heading and
     count, flush rows, then a link to all or a note), hidden when empty, in one column
     (the Overview stands in two, `SplitColumns`). Each reads: what it is, its details, its activity. Rows that open a page are `DestinationLink`s.
     - **A person:** their card (`ProfileCard`), what they owe you, what you owe them, the meetings, Connections and
-      Remembered. An organization or a project has one Open To-dos; your own page says Your To-dos. With no to-dos or
+      Remembered. An organization or a project has one Open to-dos; your own page says Your to-dos. With no to-dos or
       meetings, one quiet line.
     - **The card:** every person, organization and project has one, and so do you. Edit turns its rows into fields in
       place, with Cancel (Esc) and Done (⌘Return) in the toolbar; what is blank isn't shown. A name someone else goes
       by asks whether they are the same. Your own is also the first row of Settings (`SelfCardView`) and first in People.
-    - **A routine:** What It Does (what it was asked, else its skill's description), Set Up on a card, then Runs with the
+    - **A routine:** What it does (what it was asked, else its skill's purpose, never the model's "use when"), Setup on a card (the skill's name opens it, `SkillFact`), then Runs with the
       newest on a card of its own at the top. What stops it, or a failed run, is a notice under the banner. Before its
       first run, Runs has one quiet line: when the first is.
   - **Which person is you:** `SelfQuestionNotice` asks over People and the Overview, with Rust's guess, until
     answered or put off (Not Now); your card in Settings can always say.
-    This Week's rows name their day. A screen that changes on its own (an offer opening, a
+    This week's rows name their day. A screen that changes on its own (an offer opening, a
     meeting ending) reads again at Rust's `next_change_at` through one `NextDeadline`; the day turning is a calendar
     change event.
   - **Column:** centred, `Layout.sectionGap` (24) from the edges. The sidebar's screens take `Layout.pageWideColumn`
@@ -305,7 +307,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 
     | Screen | Subtitle | Body | Filter menu | ＋ and Ask |
     |---|---|---|---|---|
-    | Overview | the day · N need you | two columns, 5 to 3, one under the other below 840. Needs You (results to approve, late to-dos, failed meetings: the sidebar's count), Today (the next meeting's `ContentCard`: the event, Record, its people's briefs; then the rest of the day), New Results (`RunRow`). Beside them Waiting On, This Week, Most Discussed (chips). A next meeting on a later day stands under that day; a to-do section shows 5, then Show All n (the To-dos tab, which lists them all); Waiting On lists everyone | none | ＋ New To-do (form) |
+    | Overview | the day · N need you | two columns, 5 to 3, one under the other below 840. Needs you (results to approve, late to-dos, failed meetings: the sidebar's count), Today (the next meeting's `ContentCard`: the event, Record, its people's briefs; then the rest of the day), New results (`RunRow`). Beside them Waiting on, This week, Most discussed (chips). A next meeting on a later day stands under that day; a to-do section shows 5, then Show All n (the To-dos tab, which lists them all); Waiting on lists everyone | none | ＋ New To-do (form) |
     | To-dos | N open · N done | rows in due sections | Show | ＋ New To-do (form) |
     | Calendar | this week's range | time grid (week; day on iPhone) | Calendars | none |
     | People | N main · N in all | the main ones as cards by kind and Others as rows, or the graph (Show › View); drills in | Show | none |
@@ -357,8 +359,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
     - Notes: the `NotesEditor`, growing in the frame; its text on the column's edges.
     - To-dos: the To-dos screen's own list (`ListPage` + `TodoList`: to-do, owner, reminder and due, its groups), filtered to the meeting: what the summary found and what was added here.
     - Related: `RelatedTab`, everything about other meetings, so the Meeting tab holds only this one. Three groups of rows,
-      each with its count: People & Projects (badge, kind, meetings), Meetings About the Same (what both discussed beside
-      the title), Similar Meetings.
+      each with its count: People & Projects (badge, kind, meetings), Meetings about the same (what both discussed beside
+      the title), Similar meetings.
     - Empty tabs: the system's empty view centred, under the notice.
     - Bottom: its `pageDock`: `MeetingDock` (the pill while recording, the player once the file is whole, else a quiet
       line), then Ask; on Notes while writing, the Format tools. Stop morphs the pill into the player and crossfades

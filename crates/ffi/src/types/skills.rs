@@ -16,6 +16,8 @@ pub struct Skill {
     pub name: String,
     /// What it does and when to use it; empty: only "@" and "/" offer it.
     pub description: String,
+    /// What it does, for people to read.
+    pub purpose: String,
     pub body: String,
     pub source: SkillSource,
     pub enabled: bool,
@@ -24,6 +26,7 @@ pub struct Skill {
 impl From<core_skills::Skill> for Skill {
     fn from(skill: core_skills::Skill) -> Self {
         Self {
+            purpose: skill.purpose().to_owned(),
             id: skill.id.0,
             name: skill.name,
             description: skill.description,

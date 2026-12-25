@@ -126,6 +126,13 @@ fn read_skill(row: &Row<'_>) -> rusqlite::Result<Skill> {
     })
 }
 
+impl Skill {
+    /// What it does, for people: the app's own words, else the description its owner wrote.
+    pub fn purpose(&self) -> &str {
+        app_skills::find_purpose(&self.id).unwrap_or(&self.description)
+    }
+}
+
 /// Every skill: the user's own first, each part by name.
 pub fn list_skills(conn: &Connection) -> Result<Vec<Skill>> {
     let mut stmt = conn.prepare(&format!(
@@ -356,6 +363,7 @@ mod tests {
             .write_now(|conn| {
                 write_app_skills(conn, 1)?;
                 let app = find_skill(conn, "morning plan")?.unwrap();
+                assert_eq!(app.purpose(), "Plans the day from the calendar and to-dos.");
                 let edit = SkillDraft {
                     id: Some(app.id.clone()),
                     ..draft("Mine now")

@@ -67,7 +67,7 @@ enum TodosCopy {
         case .overdue: String(localized: "Overdue")
         case .today: String(localized: "Today")
         case .upcoming: String(localized: "Upcoming")
-        case .noDate: String(localized: "No Date")
+        case .noDate: String(localized: "No date")
         case .completed: String(localized: "Completed")
         }
     }

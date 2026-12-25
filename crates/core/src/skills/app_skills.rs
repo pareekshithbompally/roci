@@ -8,15 +8,25 @@ use crate::Result;
 struct AppSkill {
     id: &'static str,
     name: &'static str,
-    description: &'static str,
+    /// What it does, in words for people and the model alike.
+    purpose: &'static str,
+    /// When the model should pick it.
+    use_when: &'static str,
     body: &'static str,
+}
+
+impl AppSkill {
+    fn description(&self) -> String {
+        format!("{} {}", self.purpose, self.use_when)
+    }
 }
 
 const APP_SKILLS: [AppSkill; 4] = [
     AppSkill {
         id: "app-meeting-follow-through",
         name: "Meeting Follow-Through",
-        description: "Checks a finished meeting against open to-dos. Use after a meeting, or when asked what a meeting changed.",
+        purpose: "Checks a finished meeting against open to-dos.",
+        use_when: "Use after a meeting, or when asked what a meeting changed.",
         body: "\
 Goal
 Show what a finished meeting changed in the open to-dos.
@@ -37,7 +47,8 @@ If the meeting changed nothing, say so and stop. Never guess that something is d
     AppSkill {
         id: "app-meeting-brief",
         name: "Meeting Brief",
-        description: "Prepares the user for a meeting from their earlier ones. Use before a meeting, or when asked to prepare for one.",
+        purpose: "Sums up what to know before a meeting, from the earlier ones.",
+        use_when: "Use before a meeting, or when asked to prepare for one.",
         body: "\
 Goal
 Prepare me for a meeting in one minute of reading.
@@ -59,7 +70,8 @@ If there is no earlier meeting and no open to-do, say this is a first meeting an
     AppSkill {
         id: "app-morning-plan",
         name: "Morning Plan",
-        description: "Plans the day from the calendar and to-dos. Use when asked to plan today or what to do first.",
+        purpose: "Plans the day from the calendar and to-dos.",
+        use_when: "Use when asked to plan today or what to do first.",
         body: "\
 Goal
 Plan today around my meetings and what is due.
@@ -80,7 +92,8 @@ If nothing is due and there are no meetings, say the day is clear and stop.",
     AppSkill {
         id: "app-weekly-review",
         name: "Weekly Review",
-        description: "Shows what a week decided and what it dropped. Use for a weekly review, or when asked what slipped this week.",
+        purpose: "Shows what a week decided and what it dropped.",
+        use_when: "Use for a weekly review, or when asked what slipped this week.",
         body: "\
 Goal
 Show what this week settled and what it dropped.
@@ -101,6 +114,14 @@ If there were no meetings and nothing is late, say so and stop.",
     },
 ];
 
+/// What the app's own skill `id` does; `None` for any other skill.
+pub(super) fn find_purpose(id: &SkillId) -> Option<&'static str> {
+    APP_SKILLS
+        .iter()
+        .find(|skill| skill.id == id.0)
+        .map(|skill| skill.purpose)
+}
+
 /// Writes the app's own skills as this build words them; each keeps its on or off, and a name the user took stays theirs.
 pub fn write_app_skills(conn: &Connection, now: i64) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
@@ -119,7 +140,7 @@ pub(crate) fn write_app_skill_rows(conn: &Connection, now: i64) -> Result<()> {
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description,
                  body = excluded.body, updated_at = excluded.updated_at
              WHERE name <> excluded.name OR description <> excluded.description OR body <> excluded.body",
-            params![skill.id, name, skill.description, skill.body, now],
+            params![skill.id, name, skill.description(), skill.body, now],
         )?;
     }
     Ok(())
