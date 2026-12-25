@@ -8,24 +8,15 @@ struct QuestionView: View {
     /// Each sent document's index state, and how far one being read has come, by its app path.
     var fileStates: [String: SourceState] = [:]
     var fileProgress = IndexProgress()
-
-    var body: some View {
-        BubbleLayout { QuestionBubble(turn: turn, fileStates: fileStates, fileProgress: fileProgress) }
-    }
-}
-
-/// The question's bubble and chips, wherever they are laid out.
-struct QuestionBubble: View {
-    let turn: ChatTurn
-    var fileStates: [String: SourceState] = [:]
-    var fileProgress = IndexProgress()
-    /// False while its words are still only words, over the composer.
-    var hasGround = true
     @Environment(\.openDestination) private var openDestination
 
     var body: some View {
+        BubbleLayout { bubble }
+    }
+
+    private var bubble: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
-            if !turn.attached.isEmpty || !turn.uploads.isEmpty { chips.opacity(hasGround ? 1 : 0) }
+            if !turn.attached.isEmpty || !turn.uploads.isEmpty { chips }
             ExpandableText(turn.words) { token in
                 ShownReference(token).flatMap(\.destination).map { page in { openDestination(page) } }
             }
@@ -34,7 +25,7 @@ struct QuestionBubble: View {
             .textSelection(.enabled)
             .padding(.horizontal, Spacing.large)
             .padding(.vertical, Spacing.medium)
-            .background(Palette.bubble.opacity(hasGround ? 1 : 0), in: .rect(cornerRadius: Radius.bubble))
+            .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
             .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
         }
     }

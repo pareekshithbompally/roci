@@ -244,27 +244,30 @@ struct PriceSheet: View {
             row.name.label, action: String(localized: "Save"), isBusy: busy,
             canSubmit: problem == nil,
             isDirty: input != start?.inputPer1m || output != start?.outputPer1m || perMinute != start?.perMinute,
-            failure: problem.map(AnalyticsWords.problem), onCancel: done, onSubmit: save
+            failure: problem.map(AnalyticsWords.problem), leading: row.yours == nil ? nil : catalogPrice,
+            onCancel: done, onSubmit: save
         ) {
             SettingsSection(String(localized: "Price")) {
                 field(String(localized: "Input $ / 1M"), $input)
                 field(String(localized: "Output $ / 1M"), $output)
                 field(String(localized: "Audio $ / min"), $perMinute)
             }
-            if row.yours != nil {
-                SettingsAction(String(localized: "Use models.dev Price")) {
-                    Task {
-                        busy = true
-                        if await model.setPrice(row, input: nil, output: nil, perMinute: nil) { done() }
-                        busy = false
-                    }
-                }
-            }
         }
         .onAppear {
             input = start?.inputPer1m
             output = start?.outputPer1m
             perMinute = start?.perMinute
+        }
+    }
+
+    /// Drops the user's own price for the catalog's.
+    private var catalogPrice: FormSheetButton {
+        FormSheetButton(String(localized: "Use models.dev Price")) {
+            Task {
+                busy = true
+                if await model.setPrice(row, input: nil, output: nil, perMinute: nil) { done() }
+                busy = false
+            }
         }
     }
 

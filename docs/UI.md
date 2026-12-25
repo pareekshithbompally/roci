@@ -151,7 +151,7 @@ Every changed screen is checked against this table:
 | The live mic mark | Moves with the voice; still under Reduce Motion |
 | A sent message moving into place | `Motion.messageSend` |
 | Reply text streaming | Words fading in at the end, code too; a table's rows fade in whole, its columns set once. The text can be selected once the reply is done |
-| Dictation in the composer | The box closes to the voice row and opens again from its bottom edge (`Motion.Voice.softIn`, `softOut`). The same words travel: Stop, they drop into the box as its text; Send, they rise and become the message; ✕, they fade. Reduce Motion: a short fade in each place, nothing travels |
+| Dictation in the composer | The box closes to the voice row and opens again from its bottom edge (`Motion.Voice.softIn`, `softOut`). Stop: the words drop into the box as its text. Send: they are sent as typed ones are, and the box is back at once. ✕: they fade. Reduce Motion: a short fade in each place, nothing travels |
 | Live dictation words (the overlay) | A live text plate: one line, newest word at the end, settled words full and settling ones dimmer; each word is its own view, so a new word comes in at the end and pushes the line along on `Motion.Voice.push`, never crossfaded; a revised word fades in where it stands. Changing sides fades out of one side and into the other, never across the pill |
 | The overlay dragged | The system's window drag; on release it settles inside the screen and its words line up with the near edge |
 | The work line's words changing (a reply's wait → thinking → a tool); the model's line above it never moves | Slides over with no crossfade: the old moves up and out, the new up in from below (`Rolling`, `Motion.roll`); the line never moves |

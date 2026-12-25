@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// A form sheet's other button, at the start of its row: Delete…, Duplicate.
+/// A form sheet's other button, at the start of its row: Delete…, Duplicate, Reset to Default.
 public struct FormSheetButton {
     let title: String
     let role: ButtonRole?
+    let isEnabled: Bool
     let action: () -> Void
 
-    public init(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+    public init(_ title: String, role: ButtonRole? = nil, isEnabled: Bool = true, action: @escaping () -> Void) {
         self.title = title
         self.role = role
+        self.isEnabled = isEnabled
         self.action = action
     }
 }
@@ -56,7 +58,8 @@ public struct FormSheet<Content: View>: View {
             if let failure { FailureNote(failure) }
             HStack(spacing: Spacing.small) {
                 if let leading {
-                    Button(leading.title, role: leading.role, action: leading.action).disabled(isBusy)
+                    Button(leading.title, role: leading.role, action: leading.action)
+                        .disabled(isBusy || !leading.isEnabled)
                 }
                 Spacer()
                 if isBusy { ProgressView().controlSize(.small) }

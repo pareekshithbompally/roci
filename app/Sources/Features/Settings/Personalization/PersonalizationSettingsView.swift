@@ -131,14 +131,19 @@ struct TemplateSheet: View {
         FormSheet(
             String(localized: "Edit \(PersonalizationWords.template(template.id))"), action: String(localized: "Save"),
             canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isDirty: text != template.text,
-            failure: failure, onCancel: done, onSubmit: save
+            failure: failure, leading: reset, onCancel: done, onSubmit: save
         ) {
             SourceEditor(text: $text)
                 .frame(height: Layout.sheetListHeight)
-            SettingsAction(String(localized: "Reset to Default")) { text = template.defaultText }
-                .disabled(text == template.defaultText)
         }
         .onAppear { text = template.text }
+    }
+
+    /// Puts the default back in the editor; Save keeps it.
+    private var reset: FormSheetButton {
+        FormSheetButton(String(localized: "Reset to Default"), isEnabled: text != template.defaultText) {
+            text = template.defaultText
+        }
     }
 
     private func save() {

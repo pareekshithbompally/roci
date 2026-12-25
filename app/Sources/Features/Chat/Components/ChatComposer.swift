@@ -28,35 +28,12 @@ struct ChatComposer: View {
     @Environment(\.openDestination) private var openDestination
     @State private var isDropTarget = false
     @State private var boxHeight: CGFloat = 0
-    /// The box's height with its text, whatever its face.
-    @State private var openHeight: CGFloat = 0
-    @State private var face = Face.box
-    /// How much of the spoken words shows, and the room they take over the row.
-    @State private var spokenTextHeight: CGFloat = 0
-    @State private var spokenHeight: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// What the box shows, as drawn: it follows `voiceUp`.
-    private enum Face {
-        case box, voice
-        /// Opening, the spoken words dropping into it as its text.
-        case landing
-    }
 
     /// The row is up in this chat's composer (only the chat that started the dictation shows it).
     private var voiceUp: Bool { voice?.isShowing(in: model) == true }
 
-    /// The box never unmounts: while dictating it closes to one row and takes no keys, the words over it.
     var body: some View {
         box
-            .overlay(alignment: .bottom) { spokenWords }
-            // Centred, the row keeps the box's bottom edge, and its words need no room of their own.
-            .frame(minHeight: face == .voice && !isDocked ? openHeight : nil, alignment: .bottom)
-            .padding(.top, face == .voice && isDocked && showsSpoken ? spokenHeight : .zero)
-            .motion(Motion.Voice.softIn, value: showsSpoken)
-            .onChange(of: voiceUp, initial: true) { was, up in
-                if up { closeToRow() } else if was { openFromRow() }
-            }
             .onChange(of: voice?.speech.saving.failure) { _, failure in
                 if let failure { model.show(failure: failure) }
             }
@@ -70,83 +47,13 @@ struct ChatComposer: View {
     /// At the bottom, the conversation over it; else centred on the landing.
     private var isDocked: Bool { pickerEdge == .top }
 
-    private func closeToRow() {
-        focused = false
-        withAnimation(Motion.Voice.animation(Motion.Voice.softIn, reduceMotion: reduceMotion)) { face = .voice }
-    }
-
-    /// The box opens from its bottom edge; words that are its text now drop into it, and only then does it show its own.
-    private func openFromRow() {
-        let lands = voice?.landsInBox == true && !reduceMotion
-        withAnimation(Motion.Voice.animation(Motion.Voice.softOut, reduceMotion: reduceMotion)) {
-            face = lands ? .landing : .box
-        } completion: {
-            // The mic may have been pressed again meanwhile.
-            guard face != .voice else { return }
-            face = .box
-            focused = true
-        }
-    }
-
-    // MARK: The words
-
-    /// Something stands over the row: the words, or what must be said.
-    private var showsSpoken: Bool { voice.map { $0.hasWords || $0.notice != nil } ?? false }
-
-    /// The words over the row, on the page itself: no surface of their own.
-    @ViewBuilder private var spokenWords: some View {
-        if let voice, face != .box, showsSpoken {
-            SpokenWords(
-                given: voice.typed, committed: voice.message, tentative: voice.tentative,
-                isOver: voice.phase != .starting && voice.phase != .recording, notice: voice.notice,
-                lines: face == .landing ? Layout.composerMaxLines : Motion.Voice.liveTextLines,
-                onTextHeight: { spokenTextHeight = $0 }
-            )
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                spokenHeight = $0
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .offset(y: face == .landing ? dropIntoBox : .zero)
-            .padding(.bottom, Layout.voiceRow)
-            .allowsHitTesting(face == .voice)
-            // Sent, the same words are already rising over the chat (`RisingQuestion`): gone at once here.
-            .opacity(voice.rising == nil ? 1 : 0)
-            .transaction(value: voice.rising) { $0.animation = nil }
-            .transition(SpokenWords.transition(reduceMotion: reduceMotion))
-        }
-    }
-
-    /// How far the words' last line drops to stand where the box draws it.
-    private var dropIntoBox: CGFloat {
-        let overRow = Layout.voiceRow + Spacing.medium
-        let controls = Spacing.xSmall + Control.small + Spacing.small
-        return overRow - controls - max(Layout.composerMinText - spokenTextHeight, .zero)
-    }
-
-    // MARK: The box
-
-    /// One surface with two faces, its text and controls or the voice row, both held to its bottom edge.
+    /// Its text and controls, or the voice row while dictating; focus leaves it for voice and comes back after.
     private var box: some View {
-        ZStack(alignment: .bottom) {
-            contents
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: {
-                    openHeight = $0
-                }
-                .opacity(face == .voice ? 0 : 1)
-                .allowsHitTesting(!voiceUp)
-                .accessibilityHidden(voiceUp)
-            if let voice, face == .voice {
-                row(voice).transition(VoicePill.transition)
-            }
-        }
-        .frame(height: face == .voice ? Layout.voiceRow : nil, alignment: .bottom)
-        .clipShape(.rect(cornerRadius: Radius.composer))
-        .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
+        ComposerBox(
+            isVoice: voiceUp, isDocked: isDocked, isHighlighted: isDropTarget, landsWords: voice?.landsInBox == true,
+            opensAtOnce: voice?.hasSent == true, row: voice.map(row), words: voice.flatMap(spokenWords),
+            onClose: { focused = false }, onOpen: { focused = true }, contents: contents
+        )
         .clickArea(clickArea)
         .onClick(outside: clickArea, isActive: model.picker.isShown, perform: model.picker.close)
         .onAppear { model.picker.onOutcome = finish }
@@ -179,10 +86,10 @@ struct ChatComposer: View {
             boxHeight = $0
         }
         // Over the box's own click area, which ends at its edge: the list lies outside it and takes its own clicks.
-        .overlay(alignment: pickerEdge == .top ? .top : .bottom) { picker }
+        .overlay(alignment: isDocked ? .top : .bottom) { picker }
     }
 
-    private var contents: some View {
+    private func contents(showsText: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !model.attachments.isEmpty || !model.attached.isEmpty {
                 ComposerChips(model: model, fileMenu: menu(ofFile:name:remove:))
@@ -199,8 +106,7 @@ struct ChatComposer: View {
             .padding(.horizontal, Spacing.medium)
             .padding(.top, Spacing.medium)
             .padding(.bottom, Spacing.xSmall)
-            // Its own text only once the words over it have landed: never both.
-            .opacity(face == .box ? 1 : 0)
+            .opacity(showsText ? 1 : 0)
             .accessibilityIdentifier("chat.composer")
             HStack(spacing: Spacing.hairline) {
                 addMenu
@@ -220,19 +126,19 @@ struct ChatComposer: View {
         }
     }
 
-    /// The voice row, on the box's own surface; Esc cancels.
-    private func row(_ voice: VoiceViewModel) -> some View {
+    private func row(_ voice: VoiceViewModel) -> VoicePill {
         VoicePill(
             phase: voice.phase, levels: voice.levels, label: voice.label, words: VoiceCopy.words,
             onCancel: voice.cancel, onStop: { voice.stop(.box) },
-            onSend: model.isStreaming ? nil : { voice.stop(.send) }
-        )
-        .background {
-            Button(action: voice.cancel) { EmptyView() }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityHidden(true)
-        }
+            onSend: model.isStreaming ? nil : { voice.stop(.send) })
+    }
+
+    /// The words over the row, or what must be said there; nil while there is neither.
+    private func spokenWords(_ voice: VoiceViewModel) -> SpokenWords? {
+        guard voice.hasWords || voice.notice != nil else { return nil }
+        return SpokenWords(
+            given: voice.typed, committed: voice.message, tentative: voice.tentative,
+            isOver: voice.phase != .starting && voice.phase != .recording, notice: voice.notice)
     }
 
     /// The page's room for what "@" offers, less the gap off the box and one off the page's edge.

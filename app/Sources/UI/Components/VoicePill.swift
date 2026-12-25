@@ -74,6 +74,13 @@ public struct VoicePill: View {
         .frame(height: Layout.voiceRow)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+        .background {
+            // Esc cancels.
+            Button(action: onCancel) { EmptyView() }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityHidden(true)
+        }
     }
 
     /// ✕ shows from the mic press until the words are in.

@@ -33,8 +33,8 @@ import UI
         #expect(voice.landsInBox)
     }
 
-    // T2: Send sends the draft with the words at once, and names the question they rise into.
-    @Test func sendSendsTheDraftWithTheWordsAndTheyRise() async {
+    // T2: Send sends the draft with the words at once, as a typed one is; the row has left by then.
+    @Test func sendSendsTheDraftWithTheWords() async {
         let (voice, chat) = await recording(MockClient())
         #expect(voice.message == "Hi Dictated text", "what was typed stands before the words")
         voice.stop(.send)
@@ -43,10 +43,8 @@ import UI
         #expect(!voice.isActive)
         #expect(chat.turns.first?.text == "Hi Dictated text")
         #expect(chat.draft.isEmpty)
-        #expect(voice.rising == chat.turns.first?.id)
+        #expect(voice.hasSent && !voice.isPillUp)
         #expect(!voice.landsInBox)
-        voice.hasRisen()
-        #expect(voice.rising == nil)
     }
 
     // T3
@@ -241,7 +239,7 @@ import UI
         nonisolated(unsafe) var changed = false
         withObservationTracking {
             _ = (voice.isActive, voice.surface, voice.phase, voice.committed, voice.tentative, voice.liveLost)
-            _ = (voice.rising, voice.ending, voice.delivered, voice.micSwitch == nil, voice.failure)
+            _ = (voice.ending, voice.delivered, voice.micSwitch == nil, voice.failure)
         } onChange: {
             changed = true
         }

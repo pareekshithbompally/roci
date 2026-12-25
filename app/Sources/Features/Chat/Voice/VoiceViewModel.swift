@@ -49,8 +49,6 @@ public final class VoiceViewModel {
     public private(set) var committed = ""
     public private(set) var tentative = ""
     public private(set) var liveLost = false
-    /// The question the shown words were sent as, while they rise into the chat.
-    public private(set) var rising: String?
     /// How the last dictation ended; nil while it runs.
     public private(set) var ending: DictationEnding?
     /// Where the last dictation into another app went, once its paste is settled; the HUD shows it before it leaves.
@@ -142,9 +140,12 @@ public final class VoiceViewModel {
     public var hasWords: Bool { hasLiveWords || !draft.isEmpty }
     private var hasLiveWords: Bool { !committed.isEmpty || !tentative.isEmpty }
 
+    /// The words were sent: they are the chat's now, and its box is as it is after any send.
+    public var hasSent: Bool { ending == .send && !hasWords }
+
     /// The words over the composer are now its box's text, set just as it sets them (no tokens, no lines of its own).
     public var landsInBox: Bool {
-        guard ending == .box || ending == .send, hasWords, rising == nil else { return false }
+        guard ending == .box || ending == .send, hasWords else { return false }
         return draft.tokens.isEmpty && !message.contains(where: \.isNewline)
     }
 
@@ -180,7 +181,6 @@ public final class VoiceViewModel {
 
     private func start(_ destination: Destination) async {
         guard !isCapturing else { return }
-        rising = nil
         listen()
         holding?.cancel()
         self.destination = destination
@@ -269,9 +269,7 @@ public final class VoiceViewModel {
 
     /// `chat`'s page has gone: a dictation started from it is cancelled. Leaving any other chat changes nothing.
     public func leave(_ chat: ChatViewModel) {
-        guard owner === chat else { return }
-        rising = nil
-        guard isCapturing else { return }
+        guard owner === chat, isCapturing else { return }
         cancel()
     }
 
@@ -300,11 +298,6 @@ public final class VoiceViewModel {
             }
         }
         await request.then()
-    }
-
-    /// The sent words have reached their place in the chat.
-    public func hasRisen() {
-        rising = nil
     }
 
     /// Cancel: nothing changes.
@@ -394,16 +387,15 @@ public final class VoiceViewModel {
         }
     }
 
-    /// The words join the chat's draft, and are sent for Send; shown live, they end as the text that lands.
+    /// The words join the chat's draft; for Send it is then sent, as a typed one is.
     private func fill(_ chat: ChatViewModel, with text: String, send: Bool) {
-        let wereShown = hasWords
-        if wereShown { (committed, tentative) = (text, "") }
+        if hasWords { (committed, tentative) = (text, "") }
         chat.appendDictation(text)
         guard send else { return }
         let before = chat.sentQuestion
         chat.send()
         // Refused, the words stay in the box.
-        if wereShown, chat.sentQuestion != before { rising = chat.sentQuestion }
+        if chat.sentQuestion != before { (draft, committed, tentative) = (TokenText(), "", "") }
     }
 
     /// Keeps the row up for `seconds` so its ending can be read, then lets it go.

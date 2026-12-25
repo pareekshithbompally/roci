@@ -16,8 +16,8 @@ public struct SpokenWords: View {
     private let tentative: String
     private let isOver: Bool
     private let notice: Notice?
-    private let lines: Int
-    private let onTextHeight: (CGFloat) -> Void
+    private var lines = Motion.Voice.liveTextLines
+    private var onTextHeight: (CGFloat) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The words' full height and the room they wrap in, measured.
     @State private var textHeight: CGFloat = Typography.proseLineHeight
@@ -27,19 +27,24 @@ public struct SpokenWords: View {
     @State private var following = true
     @State private var resuming: Task<Void, Never>?
 
-    /// `given`: the start of `committed`, typed before; `isOver`: the speaking has stopped; past `lines` they scroll;
-    /// `onTextHeight`: how much of the words shows, as it changes.
-    public init(
-        given: String = "", committed: String, tentative: String, isOver: Bool, notice: Notice? = nil,
-        lines: Int = Motion.Voice.liveTextLines, onTextHeight: @escaping (CGFloat) -> Void = { _ in }
-    ) {
+    /// The room around the words: the box's own, so they land where its text stands.
+    static let margin = Spacing.medium
+
+    /// `given`: the start of `committed`, typed before; `isOver`: the speaking has stopped.
+    public init(given: String = "", committed: String, tentative: String, isOver: Bool, notice: Notice? = nil) {
         self.given = given
         self.committed = committed
         self.tentative = tentative
         self.isOver = isOver
         self.notice = notice
-        self.lines = lines
-        self.onTextHeight = onTextHeight
+    }
+
+    /// Past `lines` they scroll; `onTextHeight`: how much of them shows, as it changes.
+    func showing(lines: Int, onTextHeight: @escaping (CGFloat) -> Void) -> SpokenWords {
+        var words = self
+        words.lines = lines
+        words.onTextHeight = onTextHeight
+        return words
     }
 
     /// Rises a little into its place, and settles back down as it goes; Reduce Motion: fades only.
@@ -59,7 +64,7 @@ public struct SpokenWords: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.medium)
+        .padding(Self.margin)
     }
 
     private func message(_ text: String, _ color: Color) -> some View {

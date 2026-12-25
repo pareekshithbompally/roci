@@ -153,6 +153,8 @@ public enum Layout {
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
     public static let composerMinText: CGFloat = 36
     public static let composerMaxLines = 10
+    /// The composer's controls under its text, with the room around them.
+    public static let composerControls: CGFloat = Spacing.xSmall + Control.small + Spacing.small
     /// The composer while voice is on: one row, half its resting height.
     public static let voiceRow: CGFloat = Horizon.height
     /// What "@" offers, floating by the composer: ten rows, or the page's room when that is less, then it scrolls.
