@@ -28,18 +28,32 @@ struct SourcesButton: View {
             ListPopover(title) {
                 ForEach(kinds, id: \.self) { kind in
                     SidebarSectionLabel(kind.heading).frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(sources.filter { $0.kind == kind }, id: \.key) { source in
-                        ForEach(Array(source.openings.enumerated()), id: \.offset) { _, opening in
-                            ListPopoverRow(
-                                source.title, detail: opening.detail, excerpt: opening.excerpt, systemImage: kind.symbol
-                            ) {
-                                isOpen = false
-                                open(source, at: opening)
-                            }
-                            .disabled(source.kind == .web && source.webURL == nil)
+                    ForEach(rows(of: kind)) { row in
+                        ListPopoverRow(
+                            row.source.title, detail: row.opening.detail, excerpt: row.opening.excerpt,
+                            systemImage: kind.symbol
+                        ) {
+                            isOpen = false
+                            open(row.source, at: row.opening)
                         }
+                        .disabled(kind == .web && row.source.webURL == nil)
                     }
                 }
+            }
+        }
+    }
+
+    /// A source at one of its places. Its id is the list's own: a lazy list leaves out rows whose ids repeat.
+    private struct SourceRow: Identifiable {
+        let id: String
+        let source: ReplySource
+        let opening: ReplySource.Opening
+    }
+
+    private func rows(of kind: ReplySource.Kind) -> [SourceRow] {
+        sources.filter { $0.kind == kind }.flatMap { source in
+            source.openings.enumerated().map { place, opening in
+                SourceRow(id: "\(source.key)#\(place)", source: source, opening: opening)
             }
         }
     }
