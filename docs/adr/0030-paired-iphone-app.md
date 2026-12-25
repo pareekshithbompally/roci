@@ -49,3 +49,11 @@ after a reconnect. Hex (`anomalyco/hex`, MIT) ships the iOS dictation keyboard. 
 - `UI` builds on both platforms: AppKit uses get `#if os(macOS)` branches. The Markdown engine stays Mac-only, and
   chat on iPhone reads Markdown without it.
 - Code adapted from opencode or Hex is credited in `THIRD_PARTY_NOTICES.md`.
+
+## Changed 2026-12-25
+The owner split the work in two:
+- **Iteration 1** is the paired app (pairing, Chat, the Dictations list, settings), up to TestFlight. It has no keyboard
+  and no microphone.
+- **Iteration 2** adds the keyboard and dictating in the app. Speech becomes text on the iPhone with Apple's models, so it
+  works without the Mac. A dictation the Mac hasn't got yet waits on the iPhone, the only thing it queues.
+- Rust gains `save_dictation` instead of `dictate_audio`.
