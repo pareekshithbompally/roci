@@ -140,7 +140,6 @@ struct MarkdownBlockView: View, Equatable {
     var highlight: SpokenHighlight?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.textAction) private var action
 
     nonisolated static func == (lhs: MarkdownBlockView, rhs: MarkdownBlockView) -> Bool {
         lhs.block == rhs.block && lhs.style == rhs.style && lhs.edge == rhs.edge && lhs.highlight == rhs.highlight
@@ -169,7 +168,7 @@ struct MarkdownBlockView: View, Equatable {
         case .math(let latex):
             MathBlockView(latex: latex)
         case .table(let header, let rows):
-            MarkdownTableView(header: header, rows: rows, isLive: live != nil)
+            MarkdownTableView(header: header, rows: rows, style: style, isLive: live != nil)
         case .rule:
             Divider().padding(.vertical, Spacing.large)
         }
@@ -179,18 +178,13 @@ struct MarkdownBlockView: View, Equatable {
         text.text(dark: colorScheme == .dark, highlight: highlight)
     }
 
-    /// A line on the system text view where the page has a `textAction` and nothing in it moves; else as SwiftUI draws it.
-    @ViewBuilder private func settled<Line: View>(
+    /// A line as `ProseLine` draws it once nothing in it moves; `line` until then.
+    private func settled<Line: View>(
         _ text: InlineMarkdown, font: TextStyle? = nil, color: Color? = nil, @ViewBuilder line: () -> Line
     ) -> some View {
-        if let action, edge == nil, highlight == nil,
-            let words = ProseWords.markdown(
-                text, style: font ?? style.font, color: color ?? style.color, lineSpacing: style.lineSpacing)
-        {
-            ProseText(words: words, action: action)
-        } else {
-            line()
-        }
+        ProseLine(
+            text: text, style: font ?? style.font, color: color ?? style.color, lineSpacing: style.lineSpacing,
+            isStill: edge == nil && highlight == nil, line: line)
     }
 
     /// The edge to fade in with; none under Reduce Motion.

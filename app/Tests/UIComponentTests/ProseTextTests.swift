@@ -30,4 +30,18 @@ struct ProseTextTests {
         view.keepsSelection = true
         #expect(!view.validateUserInterfaceItem(item))
     }
+
+    /// A link shows the hand only on the system text view: a still line with one is drawn there, and no other line is.
+    @Test func onlyALineWithALinkIsOnTheSystemTextView() {
+        func isOnTextView(_ text: InlineMarkdown, isStill: Bool = true) -> Bool {
+            let line = ProseLine(text: text, style: Typography.prose, isStill: isStill) { Text(text.shown) }
+            let host = NSHostingView(rootView: line.frame(width: 400))
+            host.layoutSubtreeIfNeeded()
+            func holds(_ view: NSView) -> Bool { view is ProseTextView || view.subviews.contains(where: holds) }
+            return holds(host)
+        }
+        #expect(isOnTextView("Twelve minutes. [p. 12](passage:3fa1c2)"))
+        #expect(!isOnTextView("Twelve minutes. [p. 12](passage:3fa1c2)", isStill: false))
+        #expect(!isOnTextView("Twelve minutes."))
+    }
 }

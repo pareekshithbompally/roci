@@ -35,14 +35,17 @@ import SwiftUI
         return words
     }
 
-    /// Inline Markdown in the kit's styles, as `InlineMarkdown.text` sets them; nil with a formula, which stays SwiftUI's.
+    /// Inline Markdown in the kit's styles, as `InlineMarkdown.text` sets them; its formulas for `dark`.
     static func markdown(
-        _ line: InlineMarkdown, style: TextStyle, color: Color, lineSpacing: CGFloat
-    ) -> NSAttributedString? {
+        _ line: InlineMarkdown, style: TextStyle, color: Color, lineSpacing: CGFloat, dark: Bool
+    ) -> NSAttributedString {
         let base = attributes(style, color: color, lineSpacing: lineSpacing)
         let words = NSMutableAttributedString()
         for piece in line.pieces {
-            guard case .text(let text) = piece else { return nil }
+            guard case .text(let text) = piece else {
+                if case .math(let latex) = piece { words.append(formula(latex, attributes: base, dark: dark)) }
+                continue
+            }
             for run in text.runs {
                 let marks = marks(run.inlinePresentationIntent ?? [], link: run.link, style: style)
                 words.append(
@@ -51,6 +54,21 @@ import SwiftUI
             }
         }
         return words
+    }
+
+    /// An inline formula on the text's baseline; its LaTeX between `$` where it can't be drawn.
+    private static func formula(
+        _ latex: String, attributes: [NSAttributedString.Key: Any], dark: Bool
+    ) -> NSAttributedString {
+        let size = Typography.proseSize
+        guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
+            return NSAttributedString(string: "$\(latex)$", attributes: attributes)
+        }
+        let drawn = NSTextAttachment()
+        drawn.image = image
+        let descent = MathRenderer.descent(latex: latex, fontSize: size, dark: dark)
+        drawn.bounds = CGRect(origin: CGPoint(x: .zero, y: -descent), size: image.size)
+        return NSAttributedString(attachment: drawn, attributes: attributes)
     }
 
     private static func marks(
@@ -62,7 +80,11 @@ import SwiftUI
         var marks: [NSAttributedString.Key: Any] = [.font: type.appKitFont(isItalic: intent.contains(.emphasized))]
         if isCode { marks[.backgroundColor] = Palette.appKit(Palette.layer2) }
         if intent.contains(.strikethrough) { marks[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        if let link { marks[.link] = link }
+        if let link {
+            marks[.link] = link
+            // The Mac shows a link's address; a passage's is only a key.
+            if PassageLink.key(of: link) != nil { marks[.toolTip] = String(localized: "Open the source") }
+        }
         return marks
     }
 }

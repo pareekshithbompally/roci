@@ -41,6 +41,14 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
         hasher.combine(isOpen)
     }
 
+    /// Whether it says a link.
+    var hasLink: Bool {
+        pieces.contains { piece in
+            guard case .text(let text) = piece else { return false }
+            return text.runs.contains { $0.link != nil }
+        }
+    }
+
     /// The words as they show, markup read (a formula as its LaTeX).
     var shown: String { words { String($0.characters) } }
 

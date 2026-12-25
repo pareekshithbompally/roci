@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Text on the system's text view, laid out as SwiftUI's is, for a `textAction`: only that view selects the word
-/// right-clicked and lets its menu be added to.
+/// Text on the system's text view, laid out as SwiftUI's is: only that view has a cursor of its own for a link, selects
+/// the word right-clicked and lets its menu be added to (a `textAction`).
 struct ProseText: View {
     let words: NSAttributedString
     /// The stretch being heard, on `HeardWash`'s wash.
     var heard: NSRange?
-    let action: TextAction
+    let action: TextAction?
     /// The words last picked and where they are; kept while the popover closes.
     @State private var picked = ProseTextView.Pick(words: "", rect: .zero)
     @State private var isOpen = false
@@ -19,7 +19,7 @@ struct ProseText: View {
         }
         .alignmentGuide(.firstTextBaseline) { _ in ascent }
         .anchoredPopover(isPresented: $isOpen, anchor: .rect(.rect(picked.rect)), arrowEdge: .bottom) {
-            action.panel(picked.words) { isOpen = false }
+            action?.panel(picked.words) { isOpen = false }
         }
     }
 
@@ -32,7 +32,7 @@ struct ProseText: View {
 private struct ProseTextHost: NSViewRepresentable {
     let words: NSAttributedString
     let heard: NSRange?
-    let action: TextAction
+    let action: TextAction?
     let isOpen: Bool
     let onPick: (ProseTextView.Pick) -> Void
 
@@ -89,7 +89,7 @@ final class ProseTextView: ReadingTextView, NSTextViewDelegate {
         needsDisplay = true
     }
 
-    func offer(_ action: TextAction, onPick: @escaping (Pick) -> Void) {
+    func offer(_ action: TextAction?, onPick: @escaping (Pick) -> Void) {
         self.action = action
         self.onPick = onPick
     }

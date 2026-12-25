@@ -5,6 +5,7 @@ import SwiftUI
 struct MarkdownTableView: View {
     let header: [InlineMarkdown]
     let rows: [[InlineMarkdown]]
+    var style = MarkdownStyle.prose
     /// Still arriving: a new row fades in.
     var isLive = false
     @Environment(\.colorScheme) private var colorScheme
@@ -30,10 +31,12 @@ struct MarkdownTableView: View {
 
     private func table(_ columns: TableColumns, isScrolling: Bool) -> some View {
         VStack(alignment: .leading, spacing: .zero) {
-            row(header, columns: columns, ground: Palette.layer2, isPinned: isScrolling).font(Typography.proseStrong)
+            row(
+                header, font: Typography.proseStrong, columns: columns, ground: Palette.layer2, isPinned: isScrolling)
             ForEach(Array(rows.enumerated()), id: \.offset) { index, cells in
                 row(
-                    cells, columns: columns, ground: index.isMultiple(of: 2) ? Palette.page : Palette.raised,
+                    cells, font: style.font, columns: columns,
+                    ground: index.isMultiple(of: 2) ? Palette.page : Palette.raised,
                     isPinned: isScrolling
                 )
                 .transition(.opacity)
@@ -42,10 +45,12 @@ struct MarkdownTableView: View {
         .motion(Motion.standard, value: isLive ? rows.count : 0)
     }
 
-    private func row(_ cells: [InlineMarkdown], columns: TableColumns, ground: Color, isPinned: Bool) -> some View {
+    private func row(
+        _ cells: [InlineMarkdown], font: TextStyle, columns: TableColumns, ground: Color, isPinned: Bool
+    ) -> some View {
         TableRowLayout(columns: columns) {
             ForEach(header.indices, id: \.self) { index in
-                let cell = cell(index < cells.count ? cells[index] : "")
+                let cell = cell(index < cells.count ? cells[index] : "", font: font)
                 if index == 0, isPinned {
                     // Held at the leading edge, over the columns passing under it.
                     cell.background(ground)
@@ -61,11 +66,15 @@ struct MarkdownTableView: View {
         .background(ground)
     }
 
-    private func cell(_ text: InlineMarkdown) -> some View {
-        text.text(dark: colorScheme == .dark, highlight: nil)
-            .padding(.horizontal, Spacing.medium)
-            .padding(.vertical, Spacing.small)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    private func cell(_ text: InlineMarkdown, font: TextStyle) -> some View {
+        ProseLine(text: text, style: font, color: style.color, lineSpacing: style.lineSpacing, isStill: !isLive) {
+            text.text(dark: colorScheme == .dark, highlight: nil).font(font)
+        }
+        // A right-click in a table copies the table: a page's action stays with its prose.
+        .environment(\.textAction, nil)
+        .padding(.horizontal, Spacing.medium)
+        .padding(.vertical, Spacing.small)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var markdown: String {
