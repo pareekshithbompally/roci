@@ -13,6 +13,8 @@ struct ChatComposer: View {
     let openSettings: (SettingsPane) -> Void
     /// Which side of the box what "@" offers floats on: below a centred box, above one at the bottom.
     let pickerEdge: VerticalEdge
+    /// The chat's whole height: what "@" offers stays inside it.
+    let pageHeight: CGFloat
     /// Dictation, where the window offers it; the mic shows only then.
     var voice: VoiceViewModel?
     /// What the open file picker is for.
@@ -23,6 +25,7 @@ struct ChatComposer: View {
     @State private var editor = TokenEditor()
     @Environment(\.openDestination) private var openDestination
     @State private var isDropTarget = false
+    @State private var boxHeight: CGFloat = 0
     /// The pill as drawn: follows `voiceUp` inside the animation whose completion says the pill has gone.
     @State private var pillShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -104,7 +107,6 @@ struct ChatComposer: View {
             .padding(.bottom, Spacing.small)
         }
         .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
-        .overlay(alignment: pickerEdge == .top ? .top : .bottom) { picker }
         .onAppear { model.picker.onOutcome = finish }
         .contentShape(.rect)
         // The arrow everywhere but the words.
@@ -128,6 +130,13 @@ struct ChatComposer: View {
         } isTargeted: {
             isDropTarget = $0
         }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            boxHeight = $0
+        }
+        // Over the box's own click area, which ends at its edge: the list lies outside it and takes its own clicks.
+        .overlay(alignment: pickerEdge == .top ? .top : .bottom) { picker }
     }
 
     /// The pill in the box's place, on the same surface; Esc cancels.
@@ -150,11 +159,20 @@ struct ChatComposer: View {
         }
     }
 
+    /// The page's room for what "@" offers, less the gap off the box and one off the page's edge.
+    private var pickerRoom: CGFloat {
+        let room = ComposerPage.roomBesideComposer(
+            pageHeight: pageHeight, composerHeight: boxHeight, bottomGap: ChatView.composerGap,
+            isDocked: pickerEdge == .top)
+        return max(room - Spacing.small * 2, 0)
+    }
+
     /// What "@" offers, floating off the box's edge so the box never moves; one crossfade as it opens or closes.
     private var picker: some View {
         ZStack {
             if model.picker.isShown {
-                ReferencePicker(model: model.picker, openSettings: openSettings).transition(.opacity)
+                ReferencePicker(model: model.picker, room: pickerRoom, openSettings: openSettings)
+                    .transition(.opacity)
             }
         }
         .alignmentGuide(pickerEdge == .top ? .top : .bottom) { size in

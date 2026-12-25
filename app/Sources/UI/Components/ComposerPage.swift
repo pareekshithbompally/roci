@@ -41,6 +41,14 @@ extension ComposerPage {
         isDocked ? 0 : max((pageHeight - composerHeight) / 2 - bottomGap, 0)
     }
 
+    /// The page's room on the side of the composer a list floats on: under it while it is centred, over it once docked.
+    public static func roomBesideComposer(
+        pageHeight: CGFloat, composerHeight: CGFloat, bottomGap: CGFloat, isDocked: Bool
+    ) -> CGFloat {
+        let free = pageHeight - composerHeight
+        return max(isDocked ? free - bottomGap : free / 2, 0)
+    }
+
     /// The conversation's visible band: down to the composer's top edge, and on up under the title bar.
     public struct Band: Shape {
         public var bottomInset: CGFloat

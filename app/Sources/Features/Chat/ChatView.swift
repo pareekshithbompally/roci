@@ -126,7 +126,7 @@ public struct ChatView: View {
     }
 
     /// The room under the docked composer, also what the conversation keeps clear of it.
-    private static let composerGap = Spacing.medium
+    static let composerGap = Spacing.medium
     /// The room between the conversation's end and the composer, as the landing keeps over it.
     private static let endGap = Layout.sectionGap
     /// How far over its end a conversation rests under a sent question: resting on it, SwiftUI follows the reply.
@@ -146,7 +146,8 @@ public struct ChatView: View {
                 ComposerRequest(model: model, openSettings: openSettings)
                 ChatComposer(
                     model: model, focused: $composerFocused, recorder: recorder, onRecord: onRecord,
-                    openSettings: openSettings, pickerEdge: isLanding ? .bottom : .top, voice: voice)
+                    openSettings: openSettings, pickerEdge: isLanding ? .bottom : .top, pageHeight: pageHeight,
+                    voice: voice)
             }
         }
         .pageColumn()

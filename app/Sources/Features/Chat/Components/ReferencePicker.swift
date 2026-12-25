@@ -5,13 +5,16 @@ import UI
 /// What "@" offers, floating by the composer: the groups, a group's own rows, or what matches the words typed.
 struct ReferencePicker: View {
     @Bindable var model: ReferencePickerViewModel
+    /// The room there is for it: past that, or ten rows, it scrolls.
+    let room: CGFloat
     let openSettings: (SettingsPane) -> Void
 
     var body: some View {
         ResultList(
             model.groups, phase: model.phase, header: header, empty: empty,
-            noMatch: ListNote(String(localized: "No matches for “\(model.query)”")), maxHeight: Layout.pickerMaxHeight,
-            selection: $model.selection, retry: model.retry, onChoose: model.choose, trailing: fact
+            noMatch: ListNote(String(localized: "No matches for “\(model.query)”")),
+            maxHeight: min(Layout.pickerMaxHeight, room), selection: $model.selection, retry: model.retry,
+            onChoose: model.choose, trailing: fact
         )
         .loadsMore(model.paging)
         .floatingSurface(cornerRadius: Radius.card)

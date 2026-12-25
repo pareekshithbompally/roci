@@ -151,7 +151,7 @@ public enum Layout {
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
     public static let composerMinText: CGFloat = 36
     public static let composerMaxLines = 10
-    /// What "@" offers, floating by the composer: ten rows, then it scrolls.
+    /// What "@" offers, floating by the composer: ten rows, or the page's room when that is less, then it scrolls.
     public static let pickerMaxHeight: CGFloat = Control.medium * 10 + Spacing.small * 2
     /// A native menu's switch rows, measured on macOS's own: one line, two lines, the text's and the highlight's insets.
     static let menuRow: CGFloat = 24
