@@ -52,7 +52,7 @@ struct SidebarView: View {
     @ViewBuilder private var destinations: some View {
         agenda
         destination(.routines, RoutinesCopy.title, RoutinesCopy.symbol)
-        destination(.knowledge, String(localized: "Knowledge"), "books.vertical")
+        destination(.knowledge, KnowledgeCopy.title, SessionSymbol.knowledge)
         destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
         destination(.dictations, String(localized: "Dictations"), "mic")
     }

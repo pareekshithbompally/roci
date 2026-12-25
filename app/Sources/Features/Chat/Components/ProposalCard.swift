@@ -118,7 +118,7 @@ struct ProposalCard: View {
         case .memory: .symbol("brain")
         case .entity: .symbol(SessionSymbol.of(entityType: entity?.entityType ?? ""))
         case .event: apps.glyph(.calendar)
-        case .skill: .symbol(SkillsCopy.symbol)
+        case .skill: .symbol(SessionSymbol.skill)
         // Each has a card of its own.
         case .settings, .routine, .call: .symbol("gearshape")
         }

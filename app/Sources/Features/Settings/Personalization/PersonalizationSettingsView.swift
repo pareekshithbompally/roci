@@ -18,7 +18,7 @@ struct PersonalizationSettingsView: View {
                     String(localized: "Prompts"), glyph: .symbol("text.bubble"),
                     value: PersonalizationViewModel.Route.prompts)
                 SettingsLink(
-                    SkillsCopy.title, glyph: .symbol(SkillsCopy.symbol),
+                    SkillsCopy.title, glyph: .symbol(SessionSymbol.skill),
                     value: PersonalizationViewModel.Route.skills
                 ) {
                     let count = model.skills.skills.count

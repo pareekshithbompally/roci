@@ -36,7 +36,7 @@ struct TurnRow: View, Equatable {
                 .foregroundStyle(Palette.secondaryText)
                 .textSelection(.enabled)
         } label: {
-            ActivityLabel(RoutinesCopy.instructionsGiven, glyph: .symbol(SkillsCopy.symbol), running: false) {
+            ActivityLabel(RoutinesCopy.instructionsGiven, glyph: .symbol(SessionSymbol.document), running: false) {
                 EmptyView()
             }
         }

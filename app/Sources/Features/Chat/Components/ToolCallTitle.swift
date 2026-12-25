@@ -157,7 +157,7 @@ enum ToolCallTitle {
         "roci_knowledge": "magnifyingglass", "roci_todo": "checklist", "roci_memory": "brain",
         "roci_people": PeopleCopy.symbol,
         "roci_chart": "chart.bar", "roci_image": "photo", "roci_audio": "waveform", "roci_artifact": "macwindow",
-        "roci_settings": "gearshape", "roci_skill": SkillsCopy.symbol, "roci_routine": RoutinesCopy.symbol,
+        "roci_settings": "gearshape", "roci_skill": SessionSymbol.skill, "roci_routine": RoutinesCopy.symbol,
         "tool_search": "wrench.and.screwdriver",
         "apple_notes": AppleApp.notes.symbol, "apple_calendar": AppleApp.calendar.symbol,
     ]

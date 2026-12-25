@@ -536,7 +536,7 @@ public final class ShellViewModel {
         let destinations: [(Destination, String, String)] =
             agendaTabs.map { (.agenda($0), AgendaCopy.tab($0), AgendaCopy.symbol($0)) } + [
                 (.routines, RoutinesCopy.title, RoutinesCopy.symbol),
-                (.knowledge, String(localized: "Knowledge"), "books.vertical"),
+                (.knowledge, KnowledgeCopy.title, SessionSymbol.knowledge),
                 (.library, String(localized: "Gallery"), "photo.on.rectangle"),
                 (.dictations, String(localized: "Dictations"), "mic"),
             ]

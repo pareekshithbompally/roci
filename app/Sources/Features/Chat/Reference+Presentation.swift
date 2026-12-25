@@ -6,7 +6,7 @@ extension Reference {
     /// Its line symbol; `sort` as a `ShownReference` has it.
     func symbol(sort: String) -> String {
         switch kind {
-        case .skill: SkillsCopy.symbol
+        case .skill: SessionSymbol.skill
         case .tool: ToolCallTitle.symbol(tool: id)
         case .app: ToolCallTitle.mcpSymbol
         case .meeting: SessionSymbol.meeting
@@ -87,7 +87,7 @@ extension ReferenceGroup {
         case .tools: String(localized: "Apps & Tools")
         case .meetings: String(localized: "Meetings")
         case .people: PeopleCopy.title
-        case .files: String(localized: "Files")
+        case .files: KnowledgeCopy.title
         case .chats: String(localized: "Chats")
         }
     }
@@ -95,11 +95,11 @@ extension ReferenceGroup {
     var symbol: String {
         switch self {
         case .recent: "clock"
-        case .skills: SkillsCopy.symbol
+        case .skills: SessionSymbol.skill
         case .tools: ToolCallTitle.mcpSymbol
         case .meetings: SessionSymbol.meeting
         case .people: PeopleCopy.symbol
-        case .files: SessionSymbol.document
+        case .files: SessionSymbol.knowledge
         case .chats: SessionSymbol.chat
         }
     }

@@ -67,7 +67,7 @@ public struct KnowledgeView: View {
     @ViewBuilder private var content: some View {
         ListPage(
             phase: model.phase,
-            empty: ListNote(KnowledgeCopy.title, systemImage: "books.vertical", message: KnowledgeCopy.empty),
+            empty: ListNote(KnowledgeCopy.title, systemImage: SessionSymbol.knowledge, message: KnowledgeCopy.empty),
             noMatch: ListNote(KnowledgeCopy.noMatch, systemImage: "magnifyingglass"), failure: model.failure,
             paging: model.paging, place: model.place
         ) {
