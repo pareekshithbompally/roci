@@ -255,6 +255,20 @@ import Testing
         #expect(rows == 2)
     }
 
+    /// A link to a passage keeps its key, and Read Aloud leaves it out; an address that opens a file is no link.
+    @Test func aPassageLinkKeepsItsKey() {
+        func links(_ source: String) -> [URL] {
+            InlineMarkdown(source).pieces.flatMap { piece -> [URL] in
+                guard case .text(let text) = piece else { return [] }
+                return text.runs.compactMap(\.link)
+            }
+        }
+        let source = "It takes 12 minutes. [p. 12](passage:3fa1c2.4)"
+        #expect(links(source).map(PassageLink.key) == ["3fa1c2.4"])
+        #expect(InlineMarkdown(source).spoken == "It takes 12 minutes.")
+        #expect(links("[p. 12](file:///etc/hosts)").isEmpty)
+    }
+
     /// A code block never loses a line as it streams in and closes.
     @Test func aStreamingCodeBlockOnlyGrows() {
         let full = "```swift\nlet a = 1\nlet b = 2\n```\n\nDone"

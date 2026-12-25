@@ -40,7 +40,9 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     }
 
     /// The words to copy or save: a reply's without its links to passages, which open only here.
-    public private(set) var plainText = ""
+    public var plainText: String { savedText ?? PassageLink.strip(text) }
+    /// Those words as Rust gives them with the saved message; nil for one not saved.
+    private var savedText: String?
 
     /// Every document and picture sent with it.
     public var files: [AttachedFile] {
@@ -95,7 +97,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         messageId = message.id
         isRunTask = message.isRunTask
         parts = message.parts
-        plainText = message.text
+        savedText = message.text
         provider = message.provider
         model = message.model
         usage = message.usage

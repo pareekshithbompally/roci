@@ -283,7 +283,7 @@ fn embed_next_picture(context: &Context) -> bool {
         Err(error) => {
             tracing::warn!("picture {} of file {} left out: {error}", task.chunk_id, task.file_id);
             let dropped = context.store.write_now(|conn| drop_piece(conn, task.chunk_id));
-            dropped.and_then(|()| finish_pictures(context, &task.file_id)).is_ok()
+            dropped.and_then(|()| settle_file(context, &task.file_id)).is_ok()
         }
     }
 }
@@ -299,11 +299,11 @@ fn embed_picture(context: &Context, task: &PictureTask) -> Result<()> {
     context
         .store
         .write_now(|conn| save_file_vector(conn, task.chunk_id, &vector))?;
-    finish_pictures(context, &task.file_id)
+    settle_file(context, &task.file_id)
 }
 
-/// A file's state after one of its pictures: ready once nothing is left, else pending (the apps see the count move).
-fn finish_pictures(context: &Context, file_id: &str) -> Result<()> {
+/// A file's state by the vectors it lacks: ready once nothing is left, else pending (the apps see the count move).
+fn settle_file(context: &Context, file_id: &str) -> Result<()> {
     let left = context
         .store
         .read_now(|conn| count_missing_vectors(conn, ItemKind::File, file_id))?;
@@ -357,15 +357,11 @@ fn index_notes(context: &Context, id: &str) -> Result<()> {
     let pieces = split_notes(&file.name, &read_notes(context, &file), first);
     if pieces.is_empty() {
         store.write_now(|conn| index::clear_notes(conn, id))?;
-        record_state(context, ItemKind::File, id, SourceState::Ready, None);
     } else {
         save_and_embed(context, ItemKind::File, id, pieces)?;
     }
-    // Its own pictures may still be waiting.
-    if file.pictures {
-        finish_pictures(context, id)?;
-    }
-    Ok(())
+    // Its own pieces and pictures may still be waiting for their vectors.
+    settle_file(context, id)
 }
 
 /// The texts of a source's pieces that have their vector.
@@ -1192,6 +1188,19 @@ mod tests {
         index_notes(&context, "f1").unwrap();
         assert_eq!(read_pieces(), own);
         assert_eq!(reader.reads.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // One of its own pieces still waits for the model: marking the PDF up doesn't call it done.
+        store
+            .write_now(|conn| {
+                conn.execute("DELETE FROM vec_chunks WHERE chunk_id = ?1", [own[0].0])?;
+                Ok(())
+            })
+            .unwrap();
+        index_notes(&context, "f1").unwrap();
+        let state = store
+            .read_now(|conn| get_index_state(conn, ItemKind::File, "f1"))
+            .unwrap();
+        assert!(!state.unwrap().is_done(INDEXER_VERSION));
     }
 
     /// No vectors until `ready` is set: the model is still downloading.

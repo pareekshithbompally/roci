@@ -55,11 +55,11 @@ import PDFKit
         canMarkUp = document.map { $0.allowsCommenting && !$0.isLocked && !$0.isEncrypted } ?? false
     }
 
-    /// Another app wrote the file: read again, unless marks made here are still to be saved.
+    /// Another app wrote the file: read again, unless marks made here, one being written too, are still to be saved.
     private func takeOutsideChange() {
+        finishEditing()
         guard !hasUnsaved else { return }
         undo.removeAllActions()
-        openNote = nil
         open()
         canvas?.showDocument()
     }
@@ -69,8 +69,10 @@ import PDFKit
     /// The toolbar's Highlight: marks the words already selected, else turns marking as you select on or off.
     func highlight() {
         if canvas?.markSelection(as: look.highlight) == true { return }
-        isHighlighting.toggle()
-        if isHighlighting { hold(.text) }
+        let turnsOn = !isHighlighting
+        // First: ending a text box picks a tool, which turns highlighting off.
+        if turnsOn { hold(.text) }
+        isHighlighting = turnsOn
     }
 
     func pick(_ mark: HighlightMark) {

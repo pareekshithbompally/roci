@@ -10,8 +10,8 @@ enum LinkAddress {
     }
 
     private static let webPrefixes = ["https://", "http://", "www."]
-    /// What a link in a reply may open: never a file, an app or a share on the network.
-    private static let safeSchemes = ["https", "http", "mailto"]
+    /// What a link in a reply may open: the web, an email or a passage, never a file, an app or a share on the network.
+    private static let safeSchemes = ["https", "http", "mailto", PassageLink.scheme]
     private static let wideStops = "，。；：！？、）」』】》”"
 
     /// The address after a link's `(`, and where the link ends.

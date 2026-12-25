@@ -1588,7 +1588,8 @@ async fn run_reply(reply: Reply) {
             if !ending.suggestions.is_empty() {
                 metadata["suggestions"] = json!(ending.suggestions);
             }
-            Some((text, ending.title))
+            // Its links to passages open nothing in a headline or a notice.
+            Some((strip_passage_links(&text), ending.title))
         }
         Ending::Stopped => {
             metadata["state"] = json!("complete");

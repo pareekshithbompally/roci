@@ -5,7 +5,6 @@ public enum HighlightMark: String, CaseIterable, Sendable {
     case yellow, green, blue, pink, purple, underline, strikethrough
 
     static let colors: [HighlightMark] = [.yellow, .green, .blue, .pink, .purple]
-    static let lines: [HighlightMark] = [.underline, .strikethrough]
 
     var title: String {
         switch self {

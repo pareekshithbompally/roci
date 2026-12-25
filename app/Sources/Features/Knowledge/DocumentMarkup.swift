@@ -49,8 +49,8 @@ final class DocumentMarkup {
         await saving.flush()
     }
 
-    /// The file is being deleted.
-    func discard() { saving.cancel() }
+    /// The file is about to be deleted.
+    func discard() async { await saving.cancel() }
 }
 
 extension MarkupLook {

@@ -35,8 +35,11 @@ final class PendingSave {
         await save.value
     }
 
-    /// What was to be saved is gone.
-    func cancel() { pause.cancel() }
+    /// What was to be saved is going: nothing more is saved, and a save on its way has ended.
+    func cancel() async {
+        pause.cancel()
+        await chain?.value
+    }
 
     private func save() async {
         do {

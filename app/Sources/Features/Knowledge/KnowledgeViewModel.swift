@@ -305,8 +305,9 @@ public final class KnowledgeViewModel {
         listed.remove { $0.id == item.id }
         found.remove { $0.id == item.id }
         opened[item.path] = nil
-        markups.removeValue(forKey: item.path)?.discard()
+        let markup = markups.removeValue(forKey: item.path)
         selection.forget(item.id)
+        await markup?.discard()
         do {
             try await client.deleteAsset(id: item.id)
         } catch {

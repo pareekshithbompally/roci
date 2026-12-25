@@ -71,7 +71,10 @@ final class PDFKitTextReader: PDFTextReader {
 
     /// A PDF page (from 1) drawn to fit `maxSide`.
     private static func drawPage(_ url: URL, number: Int, maxSide: CGFloat) throws -> CGImage {
-        guard let document = PDFDocument(url: url), let page = document.page(at: number - 1) else {
+        // PDFKit raises for a page the file no longer has.
+        guard let document = PDFDocument(url: url), (1...max(document.pageCount, 1)).contains(number),
+            let page = document.page(at: number - 1)
+        else {
             throw PlatformFailure.failed("PDFKit can't open page \(number)")
         }
         let size = page.bounds(for: .mediaBox).size

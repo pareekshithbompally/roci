@@ -72,19 +72,22 @@ struct MarkdownTableView: View {
         let line = { (cells: [String]) in
             "| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|") }.joined(separator: " | ") + " |"
         }
-        let header = header.map(\.source)
-        let rows = rows.map { $0.map(\.source) }
+        let header = header.map { copied($0) }
+        let rows = rows.map { row in row.map { copied($0) } }
         return ([line(header), line(header.map { _ in "---" })] + rows.map(line)).joined(separator: "\n")
     }
 
     private func separated(by separator: String) -> String {
         ([header] + rows).map { row in
-            row.map(\.source).map { cell in
+            row.map { copied($0) }.map { cell in
                 separator == "," && (cell.contains(",") || cell.contains("\""))
                     ? "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : cell
             }.joined(separator: separator)
         }.joined(separator: "\n")
     }
+
+    /// A cell as it is copied: its links to passages open only here.
+    private func copied(_ cell: InlineMarkdown) -> String { PassageLink.strip(cell.source) }
 
     private func copy(_ text: String) {
         Clipboard.copy(text)

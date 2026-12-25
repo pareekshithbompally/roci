@@ -56,7 +56,7 @@ final class MarkupCanvas: PDFView {
     /// The quote highlighted as PDFKit marks a search's match (never written to the file), or its page alone.
     private func showPlace() {
         cite(nil)
-        guard let place, let number = place.page, let page = document?.page(at: number - 1) else { return }
+        guard let place, let number = place.page, let page = page(at: number - 1) else { return }
         guard let range = place.quoteRange(in: page.string ?? ""), let words = page.selection(for: range) else {
             return go(to: page)
         }
@@ -64,6 +64,12 @@ final class MarkupCanvas: PDFView {
         cite(words)
         // Room over the words, as the text reader leaves.
         go(to: words.bounds(for: page).insetBy(dx: .zero, dy: -Layout.sectionGap), on: page)
+    }
+
+    /// The page at `index`; nil past the document's ends, where PDFKit would raise.
+    private func page(at index: Int) -> PDFPage? {
+        guard let document, (0..<document.pageCount).contains(index) else { return nil }
+        return document.page(at: index)
     }
 
     private func cite(_ words: PDFSelection?) {
@@ -75,12 +81,11 @@ final class MarkupCanvas: PDFView {
     func showDocument() {
         let number = currentPage.flatMap { document?.index(for: $0) }
         gesture = nil
-        editor = nil
         select(nil)
         cite(nil)
         document = markup.document
         layOver()
-        if let page = number.flatMap({ document?.page(at: $0) }) { go(to: page) }
+        if let page = number.flatMap({ page(at: $0) }) { go(to: page) }
     }
 
     // MARK: Over the pages
