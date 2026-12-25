@@ -60,7 +60,7 @@ struct EntityPage: View {
         return PageSurface(
             banner: PageBanner(
                 title: entity.name, line: PeopleCopy.line(detail, isSelf: model.isSelf), badge: .of(entity)),
-            actions: model.editor.actions() + (model.editor.isEditing ? [] : [more(entity)]),
+            actions: model.editor.actions(), more: model.editor.isEditing ? nil : more(entity),
             dock: SurfaceDock(hasAsk: true),
             pane: detail.openTodos.isEmpty && detail.yourTodos.isEmpty ? [.ask] : [.ask, .form])
     }

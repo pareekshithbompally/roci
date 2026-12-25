@@ -12,6 +12,8 @@ public struct PageSurface: Equatable {
     public var filters: [SurfaceFilter]
     /// The page's own actions: one toolbar group, one glass capsule.
     public var actions: [SurfaceAction]
+    /// The page's ⋯ menu; it ends that group on every page.
+    public var more: SurfaceAction?
     /// What the page adds (＋), a toolbar button of its own.
     public var create: SurfaceAction?
     public var search: SurfaceSearch?
@@ -21,7 +23,7 @@ public struct PageSurface: Equatable {
 
     public init(
         banner: PageBanner? = nil, subtitle: String? = nil, tabs: SurfaceTabs? = nil, filters: [SurfaceFilter] = [],
-        actions: [SurfaceAction] = [], create: SurfaceAction? = nil,
+        actions: [SurfaceAction] = [], more: SurfaceAction? = nil, create: SurfaceAction? = nil,
         search: SurfaceSearch? = nil, dock: SurfaceDock? = nil, pane: Set<SurfacePane> = []
     ) {
         self.banner = banner
@@ -29,6 +31,7 @@ public struct PageSurface: Equatable {
         self.tabs = tabs
         self.filters = filters
         self.actions = actions
+        self.more = more
         self.create = create
         self.search = search
         self.dock = dock

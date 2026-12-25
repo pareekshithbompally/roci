@@ -68,7 +68,7 @@ public struct MeetingView: View {
                 title: model.title, line: model.detail.map(MeetingCopy.subtitle),
                 badge: .symbol(SessionSymbol.meeting), faces: model.detail?.guests ?? []),
             tabs: SurfaceTabs(model.tabs.map { .init($0.surfaceID, title: title($0)) }, selected: model.tab.surfaceID),
-            actions: [more],
+            more: more,
             create: model.tab == .todos
                 ? SurfaceAction(Action.newTodo.rawValue, title: MeetingCopy.newTodo, systemImage: "plus") : nil,
             search: model.canFind

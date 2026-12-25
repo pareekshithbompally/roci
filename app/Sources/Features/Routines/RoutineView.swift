@@ -42,10 +42,10 @@ struct RoutineView: View {
                     Action.run.rawValue, title: RoutinesCopy.runNow, systemImage: "play",
                     isEnabled: routine.status != .running),
                 SurfaceAction(Action.edit.rawValue, title: RoutinesCopy.editEllipsis, systemImage: "pencil"),
-                SurfaceAction(
-                    Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
-                    kind: .menu([SurfaceSection(items: [power]), SurfaceSection(items: [delete])])),
             ],
+            more: SurfaceAction(
+                Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
+                kind: .menu([SurfaceSection(items: [power]), SurfaceSection(items: [delete])])),
             pane: [.form])
     }
 

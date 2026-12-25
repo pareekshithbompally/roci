@@ -48,36 +48,49 @@ public struct DocumentPage: View {
     /// The page's chrome: the file's actions, Ask in the dock, its chat in the pane.
     private var surface: PageSurface {
         let file = model.item(path: path)
-        var actions: [SurfaceAction] = []
-        if let file {
-            actions.append(
-                SurfaceAction(
-                    Action.openWithApp.rawValue, title: KnowledgeCopy.openWithApp, systemImage: "arrow.up.forward.app"))
-            if let pdf = markup?.pdf {
-                actions.append(
-                    SurfaceAction(
-                        Action.markup.rawValue, title: KnowledgeCopy.markup, systemImage: "pencil.tip.crop.circle",
-                        kind: .toggle(isOn: pdf.isBarShown), isEnabled: pdf.canMarkUp,
-                        shortcut: KeyboardShortcut("a", modifiers: [.command, .shift])))
-            }
-            if URL(filePath: file.name).canBePictured {
-                actions.append(
-                    SurfaceAction(
-                        Action.pictures.rawValue, title: SharedCopy.pictures, systemImage: "photo.on.rectangle",
-                        kind: .toggle(isOn: file.pictures)))
-            }
-            actions.append(
-                SurfaceAction(Action.showInFinder.rawValue, title: ShowInFinderAction.title, systemImage: "folder"))
-            actions.append(
-                SurfaceAction(
-                    Action.delete.rawValue, title: SharedCopy.delete, systemImage: "trash", role: .destructive))
-        }
-        return PageSurface(actions: actions, dock: SurfaceDock(hasAsk: true, isReady: file != nil), pane: [.ask])
+        return PageSurface(
+            actions: file.map(actions) ?? [], more: file.map(more),
+            dock: SurfaceDock(hasAsk: true, isReady: file != nil), pane: [.ask])
+    }
+
+    /// A PDF's is Markup, once it is open; any other file's opens it in its app.
+    private func actions(_ file: KnowledgeFile) -> [SurfaceAction] {
+        isPDF(file) ? markup.map { [markUp($0.pdf)] } ?? [] : [openWithApp]
+    }
+
+    private func isPDF(_ file: KnowledgeFile) -> Bool { file.mediaType == "application/pdf" }
+
+    private func markUp(_ pdf: PDFMarkup) -> SurfaceAction {
+        SurfaceAction(
+            Action.markup.rawValue, title: KnowledgeCopy.markup, systemImage: "pencil.tip.crop.circle",
+            kind: .toggle(isOn: pdf.isBarShown), isEnabled: pdf.canMarkUp,
+            shortcut: KeyboardShortcut("a", modifiers: [.command, .shift]))
+    }
+
+    private var openWithApp: SurfaceAction {
+        SurfaceAction(
+            Action.openWithApp.rawValue, title: KnowledgeCopy.openWithApp, systemImage: "arrow.up.forward.app")
+    }
+
+    /// ⋯: the file's other actions; a PDF, whose toolbar holds its marks, is opened in its app from here.
+    private func more(_ file: KnowledgeFile) -> SurfaceAction {
+        let showInFinder = SurfaceAction(Action.showInFinder.rawValue, title: ShowInFinderAction.title)
+        let pictures = SurfaceAction(
+            Action.pictures.rawValue, title: SharedCopy.pictures, kind: .toggle(isOn: file.pictures))
+        let delete = SurfaceAction(Action.delete.rawValue, title: SharedCopy.deleteEllipsis, role: .destructive)
+        let sections = [
+            isPDF(file) ? [openWithApp, showInFinder] : [showInFinder],
+            URL(filePath: file.name).canBePictured ? [pictures] : [],
+            [delete],
+        ]
+        return SurfaceAction(
+            Action.more.rawValue, title: KnowledgeCopy.more, systemImage: "ellipsis",
+            kind: .menu(sections.filter { !$0.isEmpty }.map { SurfaceSection(items: $0) }))
     }
 
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
-        case openWithApp, markup, pictures, showInFinder, delete
+        case openWithApp, markup, more, pictures, showInFinder, delete
     }
 
     private func perform(_ event: SurfaceEvent) {
@@ -95,6 +108,7 @@ public struct DocumentPage: View {
         case .pictures: Task { await model.setPictures(file, on: !file.pictures) }
         case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(path)])
         case .delete: deleting = file
+        case .more: break
         }
     }
 
@@ -103,7 +117,7 @@ public struct DocumentPage: View {
             let url = model.fileURL(path)
             if DocumentView.isMarkdown(url: url, mediaType: item.mediaType) {
                 editor
-            } else if item.mediaType == "application/pdf" {
+            } else if isPDF(item) {
                 PDFPage(model: model, path: path).id(path)
             } else {
                 DocumentView(url: url, isText: item.isText, place: model.documentPlace(path: path))

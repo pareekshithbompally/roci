@@ -30,7 +30,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
     let surface: PageSurface
     let query: Binding<String>?
     let perform: (SurfaceEvent) -> Void
-    /// Controls data can't describe, at the end of the actions' group; nil for none.
+    /// Controls data can't describe, after the page's actions; nil for none.
     let accessory: Accessory?
     @Environment(\.sidePane) private var sidePane
     @State private var isFinding = false
@@ -86,8 +86,8 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 SurfaceTabsPicker(tabs: tabs, isFolded: foldsTabs, perform: perform)
             }
         }
-        // The page's own actions in one group, one glass capsule; a document's Find ends it.
-        if !surface.toolbarActions.isEmpty || findPrompt != nil || accessory != nil {
+        // One order on every page, one glass capsule: the filter, the page's actions and controls, Find, then ⋯.
+        if !surface.toolbarActions.isEmpty || accessory != nil || findPrompt != nil || surface.more != nil {
             ToolbarItemGroup {
                 ForEach(surface.toolbarActions) { SurfaceActionView(action: $0, perform: perform) }
                 if let accessory { accessory.systemIcons() }
@@ -99,6 +99,7 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                     .keyboardShortcut("f")
                     .help(findPrompt)
                 }
+                if let more = surface.more { SurfaceActionView(action: more, perform: perform) }
             }
         }
         // What the page adds, set apart from what acts on it.

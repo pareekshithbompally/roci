@@ -11,6 +11,7 @@ enum KnowledgeCopy {
     static let search = String(localized: "Search Knowledge")
     static let add = String(localized: "Add files")
     static let addFailed = String(localized: "Couldn’t add that file.")
+    static let more = String(localized: "More")
     static let openWithApp = String(localized: "Open with its app")
 
     static let deleteQuestion = String(localized: "Delete this file?")

@@ -22,11 +22,9 @@ struct RoutinesView: View {
         return PageSurface(
             subtitle: model.subtitle,
             filters: [show],
-            actions: [
-                SurfaceAction(
-                    Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
-                    kind: .menu([SurfaceSection(items: [pause])]))
-            ],
+            more: SurfaceAction(
+                Action.more.rawValue, title: RoutinesCopy.more, systemImage: "ellipsis",
+                kind: .menu([SurfaceSection(items: [pause])])),
             create: SurfaceAction(Action.new.rawValue, title: RoutinesCopy.new, systemImage: "plus"),
             search: .field(prompt: RoutinesCopy.search),
             pane: [.form])

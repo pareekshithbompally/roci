@@ -52,12 +52,13 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
   and a routine in `Layout.pageWideColumn`. The gutter comes from `WidthClass`.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
 - **Toolbar groups:** a toolbar's own actions are one `ToolbarItemGroup`, so they share one glass capsule with no gap
-  (a page's ⋯ and 🔍, the side pane's tabs and actions). The sidebar has one button, New Chat, so nothing of it is
+  (the side pane's tabs and actions too). One order on every page, set by the kit: the filter, the page's actions and controls,
+  🔍, ⋯; then, apart, ＋; then the search field or the side pane's toggle. The sidebar has one button, New Chat, so nothing of it is
   pushed behind the toolbar's overflow arrow when the sidebar is hidden; Record is in the composer's + menu. Only ＋ and the side pane's
   toggle are set apart (`ToolbarSpacer(.fixed)`), and the system search field is always its own capsule.
 - **Toolbars:** title and count (as the window subtitle) on the left, tabs in the centre (a menu where the page is too
-  narrow for them, `Layout.tabRoom` a tab), filter menu and `.searchable` on the right, the
-  page's actions in its ⋯ menu.
+  narrow for them, `Layout.tabRoom` a tab), the rest on the right; a page's
+  main actions are buttons, the others, Delete always, in its ⋯ menu (`PageSurface.more`).
 - **Chrome as data:** every screen declares its subtitle, tabs, actions, search, dock and side pane as its surface
   (`pageSurface`); the kit draws them alike. Create is ＋ in the toolbar; forms and Ask open
   in the side pane from the window's right edge. No screen draws its own toolbar, bottom bar or floating button.
