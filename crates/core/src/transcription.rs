@@ -34,7 +34,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use crate::models::catalog::{Kind, find_model_of_kind};
-use crate::models::{ModelId, storage};
+use crate::models::{ModelId, reservation, storage};
 use crate::{Error, Paths, Result};
 
 pub use apple::AppleSpeech;
@@ -147,6 +147,8 @@ impl Transcription {
         let engine = Arc::clone(&self.inner.engine);
         runtime.spawn(async move {
             tokio::time::sleep(idle).await;
+            // A conversation keeps its model warm between sentences, however long the quiet.
+            reservation::wait_until_released().await;
             engine.unload_if_idle(generation);
         });
     }
@@ -195,9 +197,11 @@ impl Transcription {
         self.schedule_idle_unload();
     }
 
-    /// Frees the model under memory pressure, unless it is transcribing right now.
+    /// Frees the model under memory pressure, unless it is transcribing right now or a conversation needs it.
     pub fn release_idle_model(&self) {
-        self.inner.engine.release_if_idle();
+        if !reservation::is_reserved() {
+            self.inner.engine.release_if_idle();
+        }
     }
 
     /// Lets go of a speech model about to be deleted (no-op when another is warm).

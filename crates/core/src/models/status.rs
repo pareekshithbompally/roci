@@ -112,6 +112,7 @@ impl Models {
 
     /// Deletes a model's files, after its engine lets go of it.
     pub async fn delete_model(&self, id: &ModelId) -> Result<()> {
+        super::reservation::check_unreserved()?;
         let model = catalog::find_model(id.as_str())?;
         let models = self.clone();
         tokio::task::spawn_blocking(move || {

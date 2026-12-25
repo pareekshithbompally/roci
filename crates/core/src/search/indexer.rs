@@ -24,6 +24,7 @@ use crate::events::Event;
 use crate::library::assets::is_plain_text;
 use crate::library::{DocumentReader, PageWord};
 use crate::models::gpu::Priority;
+use crate::models::reservation::follow_reservation;
 use crate::sessions::items::ItemKind;
 use crate::settings::general::read_general;
 use crate::settings::read_settings;
@@ -172,6 +173,8 @@ async fn follow_saves(
     let mut due: Option<Instant> = None;
     // Pictures may be waiting: they are embedded one per turn of this loop, after anything else that is due.
     let mut pictures_due = true;
+    // Texts and pictures that came during a voice conversation are saved without vectors; its end is when they get them.
+    let mut reservation = follow_reservation();
     loop {
         let settle_at = due;
         let settled = async move {
@@ -234,6 +237,12 @@ async fn follow_saves(
                 }
                 None => return,
             },
+            Ok(()) = reservation.changed() => {
+                if !*reservation.borrow_and_update() {
+                    run_indexing(&context, catch_up_pending).await;
+                    pictures_due = true;
+                }
+            }
             () = settled => {
                 due = None;
                 let sources = std::mem::take(&mut pending);

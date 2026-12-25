@@ -15,6 +15,7 @@ use roci_core::meetings::MeetingId;
 use roci_core::meetings::records::get_meeting;
 use roci_core::meetings::reminder_schedule::CalendarMeeting;
 use roci_core::models::registry::keys::parse_model_key;
+use roci_core::models::reservation::{follow_reservation, is_reserved};
 use roci_core::routines::runs::{self, Occasion, Run, RunEnd};
 use roci_core::routines::triggers::Trigger;
 use roci_core::routines::{self, Routine, RoutineId, RunId};
@@ -129,7 +130,7 @@ async fn run_worker(weak: Weak<Inner>) {
                 None
             }
         };
-        if !worker.is_recording.load(Ordering::Relaxed) {
+        if !worker.is_recording.load(Ordering::Relaxed) && !is_reserved() {
             match backend.claim_run().await {
                 Ok(Some(run)) => {
                     backend.carry_out_run(run).await;
@@ -151,14 +152,20 @@ async fn run_worker(weak: Weak<Inner>) {
     }
 }
 
-/// Recording starting and stopping, first summaries, and the calendar, clock or wake changes the Mac app reports.
+/// Recording and voice conversations starting and stopping, first summaries, and the calendar, clock or wake changes the Mac app reports.
 fn follow_changes(backend: &Backend) {
     let mut core = backend.store().events().subscribe_events();
     let mut own = backend.inner.own_events.subscribe_events();
+    let mut reservation = follow_reservation();
     let weak = Arc::downgrade(&backend.inner);
     tokio::spawn(async move {
         loop {
             let event = tokio::select! {
+                Ok(()) = reservation.changed() => {
+                    let Some(backend) = Backend::upgrade(&weak) else { return };
+                    backend.inner.routines.wake();
+                    continue;
+                }
                 event = core.recv() => event.map(|event| ApiEvent::Core { event }),
                 event = own.recv() => event,
             };

@@ -32,6 +32,7 @@ use roci_core::meetings::{self, MeetingId, TodoId};
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::read_setting_values;
 use roci_core::models::registry::summary::require_summary_model;
+use roci_core::models::reservation::{wait_until_released, wait_until_reserved};
 use roci_core::settings::personalization::read_personalization;
 use roci_core::transcription::format::parse_clock;
 use roci_core::transcription::list_terms;
@@ -369,9 +370,15 @@ impl Backend {
         cancel: &CancelToken,
     ) -> ApiResult<StepOutcome> {
         if first == Step::Summarize {
-            return self.run_summarize_step(id, choices, true, cancel).await;
+            return run_outside_conversations(cancel, async |stop| {
+                self.run_summarize_step(id, choices, true, stop).await
+            })
+            .await;
         }
-        let transcribed = self.run_transcribe_step(id, from, choices, cancel).await?;
+        let transcribed = run_outside_conversations(cancel, async |stop| {
+            self.run_transcribe_step(id, from, choices, stop).await
+        })
+        .await?;
         if transcribed != StepOutcome::Done {
             return Ok(transcribed);
         }
@@ -380,7 +387,10 @@ impl Backend {
             model: None,
             ..choices.clone()
         };
-        self.run_summarize_step(id, &choices, false, cancel).await
+        run_outside_conversations(cancel, async |stop| {
+            self.run_summarize_step(id, &choices, false, stop).await
+        })
+        .await
     }
 
     /// The meeting's cancel token for the run starting now; none when a run of it is already going (it keeps its own).
@@ -542,6 +552,37 @@ impl Backend {
             knowledge: Some(analysis.knowledge),
         };
         Ok(meetings::save_summary(store, input).await?)
+    }
+}
+
+/// Runs a pipeline step while no voice conversation holds the models: one that starts stops it, and it runs again after.
+async fn run_outside_conversations(
+    cancel: &CancelToken,
+    step: impl AsyncFn(&CancelToken) -> ApiResult<StepOutcome>,
+) -> ApiResult<StepOutcome> {
+    loop {
+        tokio::select! {
+            () = wait_until_released() => {}
+            () = cancel.cancelled() => return Ok(StepOutcome::Cancelled),
+        }
+        let stop = CancelToken::new();
+        let running = step(&stop);
+        tokio::pin!(running);
+        let ran = tokio::select! {
+            ran = &mut running => return ran,
+            () = cancel.cancelled() => {
+                stop.cancel();
+                return running.await;
+            }
+            () = wait_until_reserved() => {
+                stop.cancel();
+                running.await?
+            }
+        };
+        // It may have ended just before it was stopped.
+        if ran != StepOutcome::Cancelled {
+            return Ok(ran);
+        }
     }
 }
 

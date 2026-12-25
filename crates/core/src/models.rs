@@ -12,6 +12,7 @@ pub mod pricing;
 pub mod readings;
 pub mod registry;
 pub mod reranker;
+pub mod reservation;
 pub mod status;
 pub mod storage;
 pub mod tuning;

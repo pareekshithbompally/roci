@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::catalog::{self, Kind};
 use super::gpu::{self, Priority};
 use super::readings::{log_memory, read_memory_figure, take_reply, to_c_path};
+use super::reservation::check_unreserved;
 use super::{ModelId, storage};
 use crate::events::{Event, Events};
 use crate::{Error, Paths, Result};
@@ -440,7 +441,7 @@ impl LocalEngine {
         log_memory(&format!("{why}: freed {freed} model(s)"));
     }
 
-    /// Runs `work` on `role`'s model: one job per role, in a GPU turn at `priority`.
+    /// Runs `work` on `role`'s model: one job per role, in a GPU turn at `priority`; refused during a conversation.
     fn run_model<T>(
         &self,
         role: Role,
@@ -450,6 +451,8 @@ impl LocalEngine {
     ) -> Result<T> {
         let _queue = self.inner.jobs[role as usize].lock();
         run_in_gpu_turn(priority, || {
+            // Asked in the turn, so nothing that was already waiting for it slips in behind the conversation.
+            check_unreserved()?;
             let engine = open(&mut self.inner.loaded.lock())?;
             work(engine.0)
         })

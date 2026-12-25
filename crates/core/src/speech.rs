@@ -18,6 +18,7 @@ use serde::Serialize;
 use crate::events::{Event, Events};
 use crate::models::catalog::{Kind, LocalModel};
 use crate::models::registry::keys::ModelRef;
+use crate::models::reservation::check_unreserved;
 use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
 use crate::transcription::audio::{encode_wav_at, resample};
 use crate::{Error, Paths, Result};
@@ -187,6 +188,7 @@ impl Speech {
         if speakable.is_empty() {
             return Ok(());
         }
+        check_unreserved()?;
         let stop = self.begin_reply();
         let events = self.inner.events.clone();
         let report = move |progress: Progress| events.send_event(make_progress_event(request_id, progress));
@@ -217,6 +219,7 @@ impl Speech {
         if speakable.is_empty() {
             return Err(Error::InvalidInput("There's nothing to read in this reply".into()));
         }
+        check_unreserved()?;
         let engine = engine.to_string();
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();

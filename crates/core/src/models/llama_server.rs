@@ -14,13 +14,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::catalog::{self, Kind, LocalModel};
-use super::storage;
+use super::{reservation, storage};
 use crate::{Error, Paths, Result};
 
 /// The longest a start may take before it is given up (the router reads its presets; no model loads yet).
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// What the server prints once it takes requests.
 const READY_LINE: &str = "listening on http://";
+
+/// How the router names a model that has no process (`GET /models`).
+const UNLOADED: &str = "unloaded";
 
 /// The running server: its process, address, and the flags and presets it started with.
 struct Running {
@@ -123,8 +126,9 @@ fn end_process(child: &mut Child) {
 }
 
 /// A model of `kind` was downloaded or removed: the server restarts only when it serves that kind.
+/// During a conversation it runs on; `apply_waiting_presets` follows once that ends.
 pub fn restart_for_model(kind: Kind) {
-    if serves_kind(kind) {
+    if serves_kind(kind) && !reservation::is_reserved() {
         stop_server();
     }
 }
@@ -142,6 +146,51 @@ pub fn is_restart_pending(paths: &Paths) -> bool {
     };
     let args = build_engine_args(&CONFIG.lock().engine);
     running != build_config_text(&args, &build_presets(paths))
+}
+
+/// Stops a server that runs with older presets: a model that came during a conversation is there from the next start.
+pub fn apply_waiting_presets(paths: &Paths) {
+    if is_restart_pending(paths) {
+        stop_server();
+    }
+}
+
+/// The router's list of its models (`GET /models`), as far as the app reads it.
+#[derive(Deserialize)]
+struct ServedModels {
+    data: Vec<ServedModel>,
+}
+
+#[derive(Deserialize)]
+struct ServedModel {
+    id: String,
+    status: ServedStatus,
+}
+
+#[derive(Deserialize)]
+struct ServedStatus {
+    value: String,
+}
+
+/// Unloads every model but `kept`, which are then loaded in order: what a conversation runs, and nothing else.
+pub async fn keep_only_models(paths: &Paths, kept: &[String]) -> Result<()> {
+    let served: ServedModels = send_to_server(paths, |client, address| client.get(format!("{address}/models")))
+        .await?
+        .json()
+        .await?;
+    // Loading and sleeping models count as running: the server refuses to load one again.
+    let is_running = |id: &str| served.data.iter().any(|m| m.id == id && m.status.value != UNLOADED);
+    for model in served
+        .data
+        .iter()
+        .filter(|m| is_running(&m.id) && !kept.contains(&m.id))
+    {
+        post_to_server(paths, "/models/unload", json!({ "model": model.id })).await?;
+    }
+    for id in kept.iter().filter(|id| !is_running(id)) {
+        post_to_server(paths, "/models/load", json!({ "model": id })).await?;
+    }
+    Ok(())
 }
 
 /// Applies changed presets or engine settings: stops the server and starts it again (blocking).
@@ -167,13 +216,20 @@ pub async fn speak_on_server(paths: &Paths, id: &str, text: &str, voice: Option<
 
 /// Sends `body` to the server's `path`, starting the server first when needed.
 async fn post_to_server(paths: &Paths, path: &str, body: Value) -> Result<reqwest::Response> {
+    send_to_server(paths, |client, address| {
+        client.post(format!("{address}{path}")).json(&body)
+    })
+    .await
+}
+
+/// Sends the request `build` makes for the server's address, starting the server first when needed.
+async fn send_to_server(
+    paths: &Paths,
+    build: impl FnOnce(&reqwest::Client, &str) -> reqwest::RequestBuilder,
+) -> Result<reqwest::Response> {
     let paths = paths.clone();
     let address = tokio::task::spawn_blocking(move || get_server_address(&paths)).await??;
-    let response = reqwest::Client::new()
-        .post(format!("{address}{path}"))
-        .json(&body)
-        .send()
-        .await?;
+    let response = build(&reqwest::Client::new(), &address).send().await?;
     let status = response.status();
     if status.is_success() {
         return Ok(response);
