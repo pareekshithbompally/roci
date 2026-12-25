@@ -881,6 +881,7 @@ pub enum SettingKey {
     Haptics,
     SilenceCheckMinutes,
     Routines,
+    PdfMarkup,
 }
 
 impl From<roci_core::settings::SettingKey> for SettingKey {
@@ -922,6 +923,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::Haptics => Self::Haptics,
             K::SilenceCheckMinutes => Self::SilenceCheckMinutes,
             K::Routines => Self::Routines,
+            K::PdfMarkup => Self::PdfMarkup,
         }
     }
 }

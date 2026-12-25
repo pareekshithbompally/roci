@@ -302,8 +302,13 @@ impl KnowledgeRead {
         } else {
             String::new()
         };
+        let links = if document.text.is_empty() {
+            String::new()
+        } else {
+            format!("\n{}", citation.describe_links(document.page_count))
+        };
         ok(
-            format!("{header}\n\n{body}{more}"),
+            format!("{header}{links}\n\n{body}{more}"),
             ToolResultMeta {
                 result_count: Some(1),
                 document_citations: vec![citation],

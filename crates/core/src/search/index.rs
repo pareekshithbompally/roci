@@ -15,6 +15,8 @@ use crate::store::schema::PICTURE_PIECE;
 /// The type of a PDF page's text pieces, and of the text pieces of a document without pages (saved as one page).
 pub const PAGE_PIECE: &str = "page";
 pub const UNPAGED_PIECE: &str = "text";
+/// The type of a PDF's notes and text boxes: pieces of their own after all others, so marking up moves none of those.
+pub const NOTE_PIECE: &str = "note";
 
 /// One piece to save, with its vector when it has one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -152,9 +154,14 @@ pub fn save_chunks(tx: &Connection, owner: ItemKind, owner_id: &str, chunks: &[C
             put_vector(tx, owner, chunk_id, embedding)?;
         }
     }
+    drop_pieces_after(tx, owner, owner_id, chunks.last())
+}
+
+/// Removes the owner's pieces after `last` (all of them without one).
+fn drop_pieces_after(tx: &Connection, owner: ItemKind, owner_id: &str, last: Option<&ChunkData>) -> Result<()> {
     tx.execute(
-        "DELETE FROM chunks WHERE owner_kind = ?1 AND owner_id = ?2 AND chunk_index >= ?3",
-        rusqlite::params![kind, owner_id, chunks.len() as i64],
+        "DELETE FROM chunks WHERE owner_kind = ?1 AND owner_id = ?2 AND chunk_index > ?3",
+        rusqlite::params![owner.index_kind(), owner_id, last.map_or(-1, |c| c.chunk_index)],
     )?;
     Ok(())
 }
@@ -164,6 +171,25 @@ pub fn save_pieces(conn: &Connection, owner: ItemKind, id: &str, pieces: &[Chunk
     let tx = conn.unchecked_transaction()?;
     save_chunks(&tx, owner, id, pieces)?;
     tx.commit()?;
+    Ok(())
+}
+
+/// Where a PDF's note pieces go, after every other piece it has; none when it has no other.
+pub fn find_notes_start(conn: &Connection, id: &str) -> Result<Option<usize>> {
+    let last: Option<i64> = conn.query_row(
+        "SELECT MAX(chunk_index) FROM chunks WHERE owner_kind = 'file' AND owner_id = ?1 AND chunk_type <> ?2",
+        [id, NOTE_PIECE],
+        |row| row.get(0),
+    )?;
+    Ok(last.map(|index| index as usize + 1))
+}
+
+/// Removes a PDF's note pieces.
+pub fn clear_notes(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM chunks WHERE owner_kind = 'file' AND owner_id = ?1 AND chunk_type = ?2",
+        [id, NOTE_PIECE],
+    )?;
     Ok(())
 }
 

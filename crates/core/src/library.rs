@@ -25,6 +25,8 @@ pub(crate) const OLD_DIRS: &[&str] = &["recordings", "images", "speech"];
 pub trait DocumentReader: Send + Sync {
     /// A PDF's text, one string per page in order; a scanned page is read by OCR, a page with no text is empty.
     fn read_pdf_pages(&self, path: &Path) -> Result<Vec<String>>;
+    /// What is written on each of a PDF's pages in notes and text boxes, in order; empty for a page with none.
+    fn read_pdf_notes(&self, path: &Path) -> Result<Vec<String>>;
     /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
     fn read_text(&self, path: &Path) -> Result<String>;
     /// A PDF page (from 1) or an image (`page` none) as a PNG whose longer side is at most `max_side` pixels.
@@ -139,31 +141,53 @@ pub async fn set_file_pictures(store: &Store, path: String, on: bool) -> Result<
     Ok(())
 }
 
+/// Where a new version of the kept file at `target` is written before it takes its place.
+fn draft_of(target: &Path) -> PathBuf {
+    target.with_extension("saving")
+}
+
 /// Writes `text` beside `target`, then swaps it in, so a crash mid-write never leaves the file half written.
 pub(crate) fn swap_file(target: &Path, text: &str) -> std::io::Result<()> {
-    let draft = target.with_extension("saving");
+    let draft = draft_of(target);
     std::fs::write(&draft, text)?;
     std::fs::rename(&draft, target)
 }
 
-/// Writes `text` over the kept text file at `path`; its content hash follows and it is indexed again.
+/// Writes `text` over the kept text file at `path`.
 pub async fn save_file_text(store: &Store, path: String, text: String) -> Result<()> {
-    let key = path.clone();
-    store.read_blocking(move |conn| assets::file_id(conn, &key)).await?;
+    let draft = make_draft_path(store, path.clone()).await?;
+    tokio::fs::write(draft, text).await?;
+    let asset_id = commit_draft(store, path).await?.to_string();
+    store.events().send_event(Event::FileAdded { asset_id });
+    Ok(())
+}
+
+/// Keeps the marked-up draft of the PDF at `path`; only its notes are indexed again, as its own words can't have changed.
+pub async fn commit_markup(store: &Store, path: String) -> Result<()> {
+    let asset_id = commit_draft(store, path).await?.to_string();
+    store.events().send_event(Event::FileMarked { asset_id });
+    Ok(())
+}
+
+/// Where a new version of the kept file at `path` is written, to take its place whole.
+pub async fn make_draft_path(store: &Store, path: String) -> Result<PathBuf> {
+    let target = store.paths().app_data.join(&path);
+    store.read_blocking(move |conn| assets::file_id(conn, &path)).await?;
+    Ok(draft_of(&target))
+}
+
+/// Puts the draft of the kept file at `path` in its place, whole or not at all; its content hash follows.
+async fn commit_draft(store: &Store, path: String) -> Result<AssetId> {
     let target = store.paths().app_data.join(&path);
     let hash = tokio::task::spawn_blocking(move || {
-        swap_file(&target, &text)?;
+        std::fs::rename(draft_of(&target), &target)?;
         crate::models::storage::hash_file_sha256(&target)
     })
     .await
     .map_err(|e| crate::Error::Io(std::io::Error::other(e)))??;
-    let id = store
+    store
         .write_blocking(move |conn| assets::set_file_hash(conn, &path, &hash))
-        .await?;
-    store.events().send_event(Event::FileAdded {
-        asset_id: id.to_string(),
-    });
-    Ok(())
+        .await
 }
 
 /// Deletes a file the person sees; a meeting's recording goes with its meeting.
@@ -182,4 +206,37 @@ pub async fn delete_asset(store: &Store, id: AssetId) -> Result<()> {
         store.events().send_event(Event::AssetsChanged { kind });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::testing::open_test_store_at;
+
+    /// A save swaps in whole and follows with its hash; with no draft the file stays as it was.
+    #[tokio::test]
+    async fn a_draft_takes_the_files_place_or_leaves_it_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = open_test_store_at(folder.path().to_path_buf());
+        let file = NewFile {
+            kind: FILE_KIND,
+            bytes: b"first",
+            media_type: "text/html",
+            duration_seconds: None,
+            meta: r#"{"name":"Plan"}"#.into(),
+            kept: true,
+        };
+        let (_, path) = save_file(&store, file).await.unwrap();
+        let kept = folder.path().join(&path);
+        assert!(commit_markup(&store, path.clone()).await.is_err());
+        assert_eq!(std::fs::read(&kept).unwrap(), b"first");
+
+        let draft = make_draft_path(&store, path.clone()).await.unwrap();
+        std::fs::write(&draft, "second").unwrap();
+        commit_markup(&store, path.clone()).await.unwrap();
+        assert_eq!(std::fs::read(&kept).unwrap(), b"second");
+        assert!(!draft.exists());
+        let (_, copy) = find_kept_copy(&store, kept).await.unwrap();
+        assert_eq!(copy, Some(path), "found again by what it holds now");
+    }
 }

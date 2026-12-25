@@ -336,6 +336,25 @@ impl Backend {
         Ok(self.inner.save_knowledge_text(path, text).await?)
     }
 
+    /// Where the app writes the marked-up PDF at `path`, for `commit_markup`.
+    pub async fn make_draft_path(&self, path: String) -> Result<String, ApiError> {
+        Ok(self.inner.make_draft_path(path).await?)
+    }
+
+    /// Puts the marked-up draft of the PDF at `path` in its place, whole or not at all; its notes are indexed again.
+    pub async fn commit_markup(&self, path: String) -> Result<(), ApiError> {
+        Ok(self.inner.commit_markup(path).await?)
+    }
+
+    /// The style a PDF was last marked up in.
+    pub async fn get_markup_style(&self) -> Result<MarkupStyle, ApiError> {
+        Ok(self.inner.get_markup_style().await?.into())
+    }
+
+    pub async fn save_markup_style(&self, style: MarkupStyle) -> Result<(), ApiError> {
+        Ok(self.inner.save_markup_style(style.into()).await?)
+    }
+
     /// An app path as the file on disk.
     pub fn resolve_file(&self, path: String) -> String {
         self.inner.resolve_file(path)
@@ -1222,6 +1241,11 @@ impl Backend {
         limit: u32,
     ) -> Result<ChatMessagePage, ApiError> {
         Ok(self.inner.get_chat_messages(id, before_seq, limit).await?.into())
+    }
+
+    /// The place in a document a link in chat `chat_id` opens, by its key; None when nothing there cited it.
+    pub async fn find_passage(&self, chat_id: String, key: String) -> Result<Option<ReplySource>, ApiError> {
+        Ok(self.inner.find_passage(chat_id, key).await?.map(Into::into))
     }
 
     /// Saves a chat whole (its messages replace the stored ones).

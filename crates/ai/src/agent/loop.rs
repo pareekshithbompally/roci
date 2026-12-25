@@ -33,6 +33,7 @@ use rig_core::tool::ToolOutput;
 use roci_core::models::registry::spine::Modality;
 use roci_core::search::Indexer;
 use roci_core::sessions::chats::ChatMessageRow;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::citations::CitationFilter;
@@ -46,7 +47,8 @@ use crate::providers::{CallSettings, TOOL_CONFIG_PARAM, anthropic};
 use crate::tools::knowledge::KNOWLEDGE_TOOL;
 use crate::tools::tool_search::{DeferredTools, TOOL_SEARCH_TOOL, ToolSearchTool};
 use crate::tools::{
-    AgentTool, ToolCallRecord, ToolContext, ToolRegistry, ToolResult, estimate_tool_tokens, to_rig_tool,
+    AgentTool, DocumentCitation, ToolCallRecord, ToolContext, ToolRegistry, ToolResult, estimate_tool_tokens,
+    to_rig_tool,
 };
 use crate::{Error, Result};
 
@@ -437,6 +439,17 @@ fn list_revealed_tools(messages: &[ChatMessage]) -> Vec<String> {
         .collect()
 }
 
+/// The document passages the chat's earlier tool calls gave the model: it still reads their links, and may use them.
+fn list_cited_passages(messages: &[ChatMessage]) -> Vec<DocumentCitation> {
+    messages
+        .iter()
+        .flat_map(|m| m.parts.iter())
+        .filter_map(|part| part.pointer("/output/meta/document_citations"))
+        .filter_map(|cited| Vec::<DocumentCitation>::deserialize(cited).ok())
+        .flatten()
+        .collect()
+}
+
 /// The deferred tools the chat's questions name: the app's own, and a connected app's when it has few enough to load whole.
 fn list_named_tools(messages: &[ChatMessage], tools: &ToolRegistry) -> Vec<String> {
     let parts = messages.iter().filter(|m| m.is_user()).flat_map(|m| m.parts.iter());
@@ -530,8 +543,6 @@ pub struct ChatRequest {
     /// What the model reads, for attached files.
     pub input: Vec<Modality>,
     pub files: HistoryFiles,
-    /// The provider's own web search is on: its citation markers are cleaned from the answer.
-    pub web_search: bool,
     /// Provider-run tools (web search), sent beside ours.
     pub provider_tools: Vec<ProviderToolDefinition>,
     /// Provider settings for the call (reasoning effort and the like).
@@ -561,7 +572,6 @@ impl ChatRequest {
                 app_data: PathBuf::new(),
                 indexer: None,
             },
-            web_search: false,
             provider_tools: Vec::new(),
             additional_params: None,
             settings: CallSettings::default(),
@@ -800,7 +810,6 @@ fn compute_context(usage: &rig_core::completion::Usage) -> Option<ContextTokens>
 
 /// Turns the run's stream into events.
 struct EventMapper {
-    web_search: bool,
     citations: CitationFilter,
     ending: EndingFilter,
     answer: String,
@@ -900,11 +909,7 @@ impl EventMapper {
                     key: self.call_key(part),
                 }),
                 StreamEvent::Text { text, .. } => {
-                    let text = if self.web_search {
-                        self.citations.filter_delta(&text)
-                    } else {
-                        text
-                    };
+                    let text = self.citations.filter_delta(&text);
                     let text = self.ending.filter_delta(&text);
                     self.push_text(text, &mut events);
                 }
@@ -917,11 +922,9 @@ impl EventMapper {
                     content: AssistantContent::Text(text),
                     ..
                 } => {
-                    if self.web_search {
-                        let held = self.citations.finish_text();
-                        let held = self.ending.filter_delta(&held);
-                        self.push_text(held, &mut events);
-                    }
+                    let held = self.citations.finish_text();
+                    let held = self.ending.filter_delta(&held);
+                    self.push_text(held, &mut events);
                     let held = self.ending.finish_text();
                     self.push_text(held, &mut events);
                     let sources: Vec<WebSource> = text
@@ -968,6 +971,7 @@ impl EventMapper {
                         is_error: tool_result.is_error,
                         ..ToolResult::default()
                     });
+                self.citations.allow_passages(&result.meta.document_citations);
                 events.push(AgentEvent::ToolCallFinished {
                     call_id,
                     result: Box::new(result),
@@ -1017,11 +1021,9 @@ impl EventMapper {
         if self.failed {
             return None;
         }
-        if self.web_search {
-            let held = self.citations.finish_text();
-            let held = self.ending.filter_delta(&held);
-            self.answer.push_str(&held);
-        }
+        let held = self.citations.finish_text();
+        let held = self.ending.filter_delta(&held);
+        self.answer.push_str(&held);
         let held = self.ending.finish_text();
         self.answer.push_str(held.trim_end());
         if self.answer.is_empty() {
@@ -1155,7 +1157,6 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
         context_tokens,
         input,
         files,
-        web_search,
         provider_tools,
         additional_params,
         settings,
@@ -1163,6 +1164,8 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
 
     let deferred = DeferredTools::from_registry(&tools);
     deferred.reveal_tools(&list_revealed_tools(&messages));
+    let mut citations = CitationFilter::default();
+    citations.allow_passages(&list_cited_passages(&messages));
     deferred.reveal_tools(&list_named_tools(&messages, &tools));
     let mut sent: Vec<Arc<dyn AgentTool>> = tools.list_tools().to_vec();
     // Deferred tools load only once the model finds them with tool_search (sent only when something is deferred).
@@ -1226,8 +1229,7 @@ async fn start_run(request: ChatRequest) -> Result<BoxStream<'static, AgentEvent
     let run = RunStream::start(agent, prompt, history, max_turns, Arc::clone(&state));
 
     let mapper = Arc::new(Mutex::new(EventMapper {
-        web_search,
-        citations: CitationFilter::default(),
+        citations,
         ending: EndingFilter::default(),
         answer: String::new(),
         usage: Usage::default(),
@@ -1632,15 +1634,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cleans_citation_markers_while_web_search_is_on() {
+    async fn cleans_web_citation_markers() {
         let model = MockCompletionModel::from_stream_turns([vec![
             MockStreamEvent::text("Paris is \u{e200}cite\u{e202}tu"),
             MockStreamEvent::text("rn0\u{e201}the capital."),
             MockStreamEvent::final_response_with_total_tokens(1),
         ]]);
-        let mut request = request(&model, ToolRegistry::new());
-        request.web_search = true;
-        let events: Vec<AgentEvent> = stream_chat(request).collect().await;
+        let events: Vec<AgentEvent> = stream_chat(request(&model, ToolRegistry::new())).collect().await;
         assert!(
             matches!(events.last(), Some(AgentEvent::Finished { text, .. }) if text == "Paris is the capital."),
             "{events:?}"

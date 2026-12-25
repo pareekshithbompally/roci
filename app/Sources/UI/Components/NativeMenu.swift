@@ -5,7 +5,9 @@ import SwiftUI
 /// One entry of a `MenuButton`'s menu.
 public enum MenuEntry {
     /// A row that does something and closes the menu.
-    case action(_ title: String, detail: String? = nil, icon: MenuIcon? = nil, run: @MainActor () -> Void)
+    case action(
+        _ title: String, detail: String? = nil, icon: MenuIcon? = nil, isChosen: Bool = false,
+        run: @MainActor () -> Void)
     /// A row with a switch: flipping it keeps the menu open.
     case toggle(
         _ title: String, detail: String? = nil, icon: MenuIcon? = nil, isOn: Bool, isEnabled: Bool = true,
@@ -55,6 +57,19 @@ public enum MenuIcon {
         isOpen = false
     }
 
+    /// The rows as a right-click's menu, over `system`'s own when there is one; this keeps their actions, so hold on to it.
+    func contextMenu(over system: NSMenu? = nil) -> NSMenu {
+        let rows = entries().map { entry in
+            let item = makeItem(entry)
+            update(item, to: entry)
+            return item
+        }
+        let menu = system ?? NSMenu()
+        if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
+        for item in rows.reversed() { menu.insertItem(item, at: 0) }
+        return menu
+    }
+
     /// Fills the menu, and again whenever what its entries read changes while it is open.
     private func follow() {
         guard isOpen else { return }
@@ -91,8 +106,9 @@ public enum MenuIcon {
 
     private func update(_ item: NSMenuItem, to entry: MenuEntry) {
         switch entry {
-        case .action(_, let detail, let icon, let run):
+        case .action(_, let detail, let icon, let isChosen, let run):
             item.subtitle = detail
+            item.state = isChosen ? .on : .off
             item.show(icon)
             item.representedObject = run
             item.target = self
@@ -156,7 +172,7 @@ extension NSImage {
 extension MenuEntry {
     fileprivate var title: String {
         switch self {
-        case .action(let title, _, _, _), .toggle(let title, _, _, _, _, _), .submenu(let title, _, _, _),
+        case .action(let title, _, _, _, _), .toggle(let title, _, _, _, _, _), .submenu(let title, _, _, _),
             .section(let title):
             title
         case .facts, .divider: ""

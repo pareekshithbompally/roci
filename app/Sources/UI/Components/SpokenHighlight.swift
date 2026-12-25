@@ -13,18 +13,25 @@ public struct SpokenHighlight: Hashable, Sendable {
 
     /// `text` with the sentence heard and its word underlined where the sentence is found; untouched where it isn't.
     func apply(to text: inout AttributedString) {
-        let plain = String(text.characters)
+        let spoken = text.spoken
+        let plain = String(spoken.map(\.character))
         guard let found = plain.range(of: sentence) else { return }
         let start = plain.distance(from: plain.startIndex, to: found.lowerBound)
-        text.markHeard(characters(start..<start + sentence.count, of: text))
-        guard let word, word.upperBound <= sentence.count else { return }
-        text[characters(start + word.lowerBound..<start + word.upperBound, of: text)].underlineStyle =
-            Text.LineStyle(pattern: .solid, color: Palette.accent)
+        let places = spoken.map(\.at)
+        guard let heard = Self.stretch(start..<start + sentence.count, of: places, in: text) else { return }
+        text.markHeard(heard)
+        guard let word, word.upperBound <= sentence.count,
+            let said = Self.stretch(start + word.lowerBound..<start + word.upperBound, of: places, in: text)
+        else { return }
+        text[said].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.accent)
     }
 
-    private func characters(_ range: Range<Int>, of text: AttributedString) -> Range<AttributedString.Index> {
-        let lower = text.index(text.startIndex, offsetByCharacters: range.lowerBound)
-        return lower..<text.index(lower, offsetByCharacters: range.count)
+    /// The stretch of `text` from the first to the last of the characters `range` picks from `places`.
+    private static func stretch(
+        _ range: Range<Int>, of places: [AttributedString.Index], in text: AttributedString
+    ) -> Range<AttributedString.Index>? {
+        guard !range.isEmpty, range.upperBound <= places.count else { return nil }
+        return places[range.lowerBound]..<text.characters.index(after: places[range.upperBound - 1])
     }
 }
 
@@ -32,8 +39,8 @@ extension MarkdownBlock {
     /// Whether the block's words hold `sentence` (as they show, parsed once with the block), so only that block is lit.
     func holds(_ sentence: String) -> Bool {
         switch self {
-        case .heading(_, let text), .paragraph(let text), .quote(let text): text.shown.contains(sentence)
-        case .bulletList(let items), .numberedList(_, let items): items.contains { $0.shown.contains(sentence) }
+        case .heading(_, let text), .paragraph(let text), .quote(let text): text.spoken.contains(sentence)
+        case .bulletList(let items), .numberedList(_, let items): items.contains { $0.spoken.contains(sentence) }
         case .code, .math, .table, .rule: false
         }
     }

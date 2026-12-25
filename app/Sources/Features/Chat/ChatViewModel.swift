@@ -680,6 +680,12 @@ public final class ChatViewModel {
         }
     }
 
+    /// The place in a document the passage link `key` in an answer opens; nil when it can't be found.
+    func findPassage(_ key: String) async -> ReplySource? {
+        guard let sessionId else { return nil }
+        return try? await client.findPassage(chatId: sessionId, key: key)
+    }
+
     /// The failed older page, read again (the failure line's Try Again).
     public func retryOlder() async {
         olderFailed = false

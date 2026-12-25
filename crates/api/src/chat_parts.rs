@@ -3,13 +3,14 @@
 use std::collections::HashSet;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use roci_ai::agent::citations::split_key;
 use roci_ai::agent::{ContextTokens, TokenUsage, WebSource};
 use roci_ai::prompts::attached::{REFERENCES_PART, ReferenceKind};
 use roci_ai::tools::{AppleResult, DocumentCitation, ToolMedia, ToolResultMeta};
 use roci_core::knowledge::EntityHit;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::routines::runs::Run;
-use roci_core::search::pick_quote;
+use roci_core::search::{list_linked_sentences, pick_quote, strip_passage_links};
 use roci_core::sessions::chats::{ChatMessagePage as CoreMessagePage, ChatMessageRow, ChatRow, RUN_TASK_KEY};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -33,7 +34,7 @@ pub struct ChatMessageView {
     pub role: String,
     /// What a routine's run was told, not something the user wrote.
     pub is_run_task: bool,
-    /// The words, without thinking or tool calls.
+    /// The words to copy, save or search: without thinking, tool calls or links to passages.
     pub text: String,
     pub parts: Vec<MessagePart>,
     pub provider: Option<String>,
@@ -246,6 +247,30 @@ fn pick_passages(mut drawn: Vec<DrawnOn>) -> Vec<SourcePassage> {
         }
     }
     passages
+}
+
+/// The place the passage link `key` opens, from `messages`' stored parts: its quote is what the linked words draw on.
+pub fn find_passage(messages: &[Vec<Value>], key: &str) -> Option<ReplySource> {
+    let (own, page) = split_key(key);
+    let cited = messages
+        .iter()
+        .flatten()
+        .filter_map(|part| part.pointer("/output/meta"));
+    let mut citation = cited
+        .filter_map(ToolResultMeta::read_stored)
+        .flat_map(|meta| meta.document_citations)
+        .find(|citation| citation.make_key() == own)?;
+    citation.page = page.or(citation.page);
+    let texts = messages.iter().flatten().filter(|part| part["type"] == "text");
+    let about: Vec<String> = texts
+        .filter_map(|part| part["text"].as_str())
+        .flat_map(|text| list_linked_sentences(text, key))
+        .collect();
+    Some(ReplySource::Document {
+        passages: vec![make_passage(&citation, &about.join(" "))],
+        path: citation.path,
+        name: citation.name,
+    })
 }
 
 /// Whether a citation says where in its document it is from.
@@ -520,7 +545,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
         id: id.to_string(),
         role: role.to_string(),
         is_run_task: metadata.get(RUN_TASK_KEY).and_then(Value::as_bool).unwrap_or(false),
-        text: words(&shown),
+        text: strip_passage_links(&words(&shown)),
         provider: text_of("provider"),
         model: text_of("model"),
         created_at,
@@ -752,6 +777,39 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// A reply's link opens the words of its passage that the linked sentence drew on, or a page of a document read whole.
+    #[test]
+    fn a_link_opens_the_words_its_sentence_drew_on() {
+        let passage = "Store it dry. A swap takes 12 minutes. Two people sign it off.";
+        let found: DocumentCitation = serde_json::from_value(json!({
+            "path": "assets/h.pdf", "name": "Handbook", "page": 12, "excerpt": "", "passage": passage, "score": 0.8
+        }))
+        .unwrap();
+        let whole = DocumentCitation {
+            page: None,
+            passage: None,
+            ..found.clone()
+        };
+        let meta = json!({ "tool_name": "roci_knowledge", "execution_ms": 1, "document_citations": [found, whole] });
+        let reply = vec![
+            json!({ "type": "tool-roci_knowledge", "toolCallId": "a", "state": "output-available", "input": {},
+                    "output": { "content": "", "isError": false, "meta": meta } }),
+            json!({ "type": "text", "text": format!("Swaps are quick. Two people must sign. {}", found.make_link()) }),
+        ];
+        let open = |key: &str| match find_passage(std::slice::from_ref(&reply), key) {
+            Some(ReplySource::Document { mut passages, .. }) => passages.pop().map(|p| (p.page, p.quote)),
+            _ => None,
+        };
+        assert_eq!(
+            open(&found.make_key()),
+            Some((Some(12), Some("Two people sign it off.".into())))
+        );
+        assert_eq!(open(&format!("{}.7", whole.make_key())), Some((Some(7), None)));
+        assert_eq!(open("made0up"), None);
+        let message = read_message("r", "model", 0, &reply, &json!({}));
+        assert_eq!(message.text, "Swaps are quick. Two people must sign.");
     }
 
     /// A page an MCP server's search returned is a source once the reply links to it, and once only.

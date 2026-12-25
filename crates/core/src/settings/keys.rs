@@ -43,6 +43,7 @@ pub enum SettingKey {
     Haptics,
     SilenceCheckMinutes,
     Routines,
+    PdfMarkup,
 }
 
 /// The JSON a key's readable value has. `null` (a cleared value) is readable for every key.
@@ -56,7 +57,7 @@ pub enum ValueShape {
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 35] = [
+    pub const ALL: [SettingKey; 36] = [
         SettingKey::ChatModel,
         SettingKey::AnalyzeModel,
         SettingKey::TranscriptionProvider,
@@ -92,6 +93,7 @@ impl SettingKey {
         SettingKey::Haptics,
         SettingKey::SilenceCheckMinutes,
         SettingKey::Routines,
+        SettingKey::PdfMarkup,
     ];
 
     /// The key as the database stores it.
@@ -132,6 +134,7 @@ impl SettingKey {
             SettingKey::Haptics => "haptics",
             SettingKey::SilenceCheckMinutes => "silenceCheckMinutes",
             SettingKey::Routines => "routines",
+            SettingKey::PdfMarkup => "pdfMarkup",
         }
     }
 
@@ -176,7 +179,8 @@ impl SettingKey {
             | SettingKey::Personalization
             | SettingKey::StorageRetention
             | SettingKey::Onboarding
-            | SettingKey::Routines => ValueShape::Object,
+            | SettingKey::Routines
+            | SettingKey::PdfMarkup => ValueShape::Object,
         }
     }
 

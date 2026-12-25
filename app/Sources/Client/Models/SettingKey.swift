@@ -35,4 +35,5 @@ public enum SettingKey: Sendable, Hashable {
     case haptics
     case silenceCheckMinutes
     case routines
+    case pdfMarkup
 }

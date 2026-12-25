@@ -51,6 +51,8 @@ pub enum Event {
     // library
     /// A file was added to the library or to a chat.
     FileAdded { asset_id: String },
+    /// A kept PDF was marked up: its own words are as they were, its notes may not be.
+    FileMarked { asset_id: String },
     /// A kept file of `kind` (image, speech, file …) was added or deleted: the Gallery reloads that folder.
     AssetsChanged { kind: String },
 

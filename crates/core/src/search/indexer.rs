@@ -15,7 +15,7 @@ use super::index::{
     drop_piece, find_file_id, find_next_picture, get_file_source, list_embedded_texts, list_source_ids,
     read_chat_lines, read_dictation_text, read_meeting_text, save_file_vector, save_pieces,
 };
-use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_pictures};
+use super::pieces::{split_chat, split_dictation, split_document, split_meeting, split_notes, split_pictures};
 use super::sources::{
     SourceState, get_index_state, list_pending_sources, list_stale_sources, list_unindexed_sources, set_index_state,
 };
@@ -38,7 +38,7 @@ const EMBED_BATCH: usize = 8;
 /// The longer side, in pixels, a page or image is drawn at for its picture (the model reads it at 280 image tokens).
 const PICTURE_MAX_SIDE: u32 = 1024;
 /// The indexer's version: raise it when how sources are read or split changes, and every library file is indexed again.
-const INDEXER_VERSION: i64 = 3;
+const INDEXER_VERSION: i64 = 4;
 /// A file read as PDF pages (the apps save every PDF with this type).
 const PDF_MEDIA_TYPE: &str = "application/pdf";
 /// The media types of images, whose picture is the image itself.
@@ -167,6 +167,8 @@ async fn follow_saves(
     mut commands: mpsc::UnboundedReceiver<Command>,
 ) {
     let mut pending: BTreeSet<(ItemKind, String)> = BTreeSet::new();
+    // PDFs whose notes alone changed.
+    let mut marked: BTreeSet<String> = BTreeSet::new();
     let mut due: Option<Instant> = None;
     // Pictures may be waiting: they are embedded one per turn of this loop, after anything else that is due.
     let mut pictures_due = true;
@@ -186,6 +188,10 @@ async fn follow_saves(
                     Ok(Event::MeetingUpdated { meeting_id }) => vec![(ItemKind::Meeting, meeting_id)],
                     Ok(Event::ChatSaved { session_id }) => vec![(ItemKind::Chat, session_id)],
                     Ok(Event::FileAdded { asset_id }) => vec![(ItemKind::File, asset_id)],
+                    Ok(Event::FileMarked { asset_id }) => {
+                        marked.insert(asset_id);
+                        Vec::new()
+                    }
                     Ok(Event::DictationSaved { id }) => vec![(ItemKind::Dictation, id)],
                     Ok(Event::StoreOpened) => {
                         run_indexing(&context, |context| {
@@ -207,8 +213,8 @@ async fn follow_saves(
                     }
                     Err(RecvError::Closed) => return,
                 };
-                if !queued.is_empty() {
-                    pending.extend(queued);
+                pending.extend(queued);
+                if !(pending.is_empty() && marked.is_empty()) {
                     due = due.or_else(|| Some(Instant::now() + SETTLE));
                 }
             }
@@ -231,9 +237,13 @@ async fn follow_saves(
             () = settled => {
                 due = None;
                 let sources = std::mem::take(&mut pending);
+                let marked = std::mem::take(&mut marked);
                 run_indexing(&context, move |context| {
-                    for (owner, id) in sources {
-                        log_failure(index_source(context, owner, &id), owner, &id);
+                    for (owner, id) in &sources {
+                        log_failure(index_source(context, *owner, id), *owner, id);
+                    }
+                    for id in marked.into_iter().map(|id| (ItemKind::File, id)).filter(|s| !sources.contains(s)) {
+                        log_failure(index_notes(context, &id.1), id.0, &id.1);
                     }
                 })
                 .await;
@@ -325,20 +335,51 @@ fn index_source(context: &Context, owner: ItemKind, id: &str) -> Result<()> {
         Ok(None) => return Ok(()),
         Err(error) => return mark_failed(context, owner, id, error),
     };
-    let read_have = || -> Result<BTreeSet<String>> {
-        Ok(store
-            .read_now(|conn| list_embedded_texts(conn, owner, id))?
-            .into_iter()
-            .collect())
-    };
-    if is_unchanged(&pieces, &read_have()?) && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
+    if is_unchanged(&pieces, &read_embedded(context, owner, id)?) && state.is_some_and(|s| s.is_done(INDEXER_VERSION)) {
         // Checked now, so a launch doesn't take it for stale.
         return store
             .write_now(|conn| set_index_state(conn, owner, id, INDEXER_VERSION, SourceState::Ready, None, now_ms()));
     }
+    save_and_embed(context, owner, id, pieces)
+}
+
+/// Indexes a marked-up PDF's notes alone: its own pieces and pictures stay, with their vectors.
+fn index_notes(context: &Context, id: &str) -> Result<()> {
+    let store = &context.store;
+    let state = store.read_now(|conn| get_index_state(conn, ItemKind::File, id))?;
+    let first = store.read_now(|conn| index::find_notes_start(conn, id))?;
+    let (Some(first), true) = (first, state.is_some_and(|s| s.version == INDEXER_VERSION)) else {
+        return index_source(context, ItemKind::File, id);
+    };
+    let Some(file) = store.read_now(|conn| get_file_source(conn, id))? else {
+        return Ok(());
+    };
+    let pieces = split_notes(&file.name, &read_notes(context, &file), first);
+    if pieces.is_empty() {
+        store.write_now(|conn| index::clear_notes(conn, id))?;
+        record_state(context, ItemKind::File, id, SourceState::Ready, None);
+    } else {
+        save_and_embed(context, ItemKind::File, id, pieces)?;
+    }
+    // Its own pictures may still be waiting.
+    if file.pictures {
+        finish_pictures(context, id)?;
+    }
+    Ok(())
+}
+
+/// The texts of a source's pieces that have their vector.
+fn read_embedded(context: &Context, owner: ItemKind, id: &str) -> Result<BTreeSet<String>> {
+    let texts = context.store.read_now(|conn| list_embedded_texts(conn, owner, id))?;
+    Ok(texts.into_iter().collect())
+}
+
+/// Saves `pieces`, searchable by words at once, then the vectors they lack; its state follows.
+fn save_and_embed(context: &Context, owner: ItemKind, id: &str, pieces: Vec<ChunkData>) -> Result<()> {
+    let store = &context.store;
     store.write_now(|conn| save_pieces(conn, owner, id, &pieces))?;
     // Read after the save: a piece that moved to another place lost its vector and is embedded again.
-    let have = read_have()?;
+    let have = read_embedded(context, owner, id)?;
     if !is_searched_by_meaning(owner) || pieces.iter().all(|p| have.contains(&p.chunk_text)) {
         record_state(context, owner, id, SourceState::Ready, None);
         return Ok(());
@@ -401,6 +442,8 @@ struct DocumentText {
     /// Its name, which heads each of its pieces.
     name: String,
     pages: Vec<String>,
+    /// What is written on a PDF's pages in notes and text boxes, page by page; empty for any other document.
+    notes: Vec<String>,
     /// Its pieces' type: `page` for a PDF's, `text` for any other document's.
     kind: &'static str,
     /// Its pages (a PDF) or the image are searched as pictures too.
@@ -440,6 +483,7 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
         return Ok(DocumentText {
             name: file.name.clone(),
             pages: vec![String::from_utf8_lossy(&bytes).into_owned()],
+            notes: Vec::new(),
             kind: index::UNPAGED_PIECE,
             pictures: false,
         });
@@ -451,6 +495,7 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
         DocumentText {
             name: file.name.clone(),
             pages: reader.read_pdf_pages(&path)?,
+            notes: read_notes(context, file),
             kind: index::PAGE_PIECE,
             pictures: file.pictures,
         }
@@ -458,10 +503,31 @@ fn read_document_text(context: &Context, file: &FileSource) -> Result<DocumentTe
         DocumentText {
             name: file.name.clone(),
             pages: vec![reader.read_text(&path)?],
+            notes: Vec::new(),
             kind: index::UNPAGED_PIECE,
             pictures: file.pictures && file.media_type.starts_with(IMAGE_MEDIA_TYPE),
         }
     })
+}
+
+/// What is written on a PDF's pages in notes and text boxes; none (logged) when they can't be read, as its own words can.
+fn read_notes(context: &Context, file: &FileSource) -> Vec<String> {
+    let Some(reader) = &context.reader else {
+        return Vec::new();
+    };
+    reader
+        .read_pdf_notes(&context.store.paths().app_data.join(&file.path))
+        .inspect_err(|error| tracing::warn!("the notes on {} left out: {error}", file.path))
+        .unwrap_or_default()
+}
+
+/// Each page's words with the notes written on it after them.
+fn join_notes(mut pages: Vec<String>, notes: Vec<String>) -> Vec<String> {
+    for (page, note) in pages.iter_mut().zip(notes).filter(|(_, note)| !note.is_empty()) {
+        page.push_str("\n\nNotes on this page:\n");
+        page.push_str(&note);
+    }
+    pages
 }
 
 /// The pieces a source is saved as; `None` leaves its index as it is; an error for a file with no text to search.
@@ -476,6 +542,7 @@ fn split_source(source: Source) -> Result<Option<Vec<ChunkData>>> {
                 let pages = (text.kind == index::PAGE_PIECE).then_some(text.pages.len());
                 pieces.extend(split_pictures(&text.name, pages, pieces.len()));
             }
+            pieces.extend(split_notes(&text.name, &text.notes, pieces.len()));
             if pieces.is_empty() {
                 return Err(Error::InvalidInput(NO_TEXT.into()));
             }
@@ -704,9 +771,10 @@ impl Indexer {
                 .store
                 .read_now(|conn| get_file_source(conn, &id))?
                 .ok_or_else(missing)?;
+            let text = read_document_text(&context, &file)?;
             Ok(DocumentPages {
-                pages: read_document_text(&context, &file)?.pages,
-                name: file.name,
+                name: text.name,
+                pages: join_notes(text.pages, text.notes),
             })
         })
         .await?
@@ -759,6 +827,7 @@ mod tests {
         let scan = |pictures| DocumentText {
             name: "scan.pdf".into(),
             pages: vec![String::new(), "  ".into()],
+            notes: Vec::new(),
             kind: "page",
             pictures,
         };
@@ -1049,6 +1118,80 @@ mod tests {
         );
         let pages = indexer.get_document_pages("assets/q3.pdf".into()).await.unwrap_err();
         assert_eq!(pages.code(), "unavailable");
+    }
+
+    /// A two-page PDF read once, whose second page's note changes.
+    #[derive(Default)]
+    struct MarkedPdf {
+        reads: std::sync::atomic::AtomicUsize,
+        note: std::sync::Mutex<String>,
+    }
+
+    impl DocumentReader for MarkedPdf {
+        fn read_pdf_pages(&self, _: &std::path::Path) -> Result<Vec<String>> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(vec!["Revenue rose.".into(), "Costs fell.".into()])
+        }
+
+        fn read_pdf_notes(&self, _: &std::path::Path) -> Result<Vec<String>> {
+            Ok(vec![String::new(), self.note.lock().unwrap().clone()])
+        }
+
+        fn read_text(&self, _: &std::path::Path) -> Result<String> {
+            Err(Error::Unavailable("not a PDF".into()))
+        }
+
+        fn read_picture(&self, _: &std::path::Path, _: Option<u32>, _: u32) -> Result<Vec<u8>> {
+            Err(Error::Unavailable("not drawn".into()))
+        }
+    }
+
+    /// Marking up a PDF makes its notes searchable without reading its pages (a scan's by OCR) or embedding them again.
+    #[tokio::test]
+    async fn a_marked_up_pdf_has_its_notes_indexed_and_nothing_else_read_again() {
+        let store = open_test_store();
+        store
+            .write_blocking(|conn| {
+                conn.execute(
+                    "INSERT INTO assets (id, kind, path, meta, created_at, kept)
+                     VALUES ('f1', 'file', 'assets/q3.pdf', '{\"name\":\"Q3.pdf\",\"mediaType\":\"application/pdf\"}', 1, 1)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let reader = Arc::new(MarkedPdf::default());
+        let context = Context {
+            store: store.clone(),
+            embedder: Arc::new(FakeEmbedder),
+            reranker: None,
+            reader: Some(reader.clone()),
+        };
+        let read_pieces = || {
+            store
+                .read_now(|conn| {
+                    Ok(conn
+                        .prepare("SELECT c.id, c.chunk_text, c.page FROM chunks c JOIN vec_chunks v ON v.chunk_id = c.id ORDER BY c.chunk_index")?
+                        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                        .collect::<rusqlite::Result<Vec<(i64, String, i64)>>>()?)
+                })
+                .unwrap()
+        };
+        index_source(&context, ItemKind::File, "f1").unwrap();
+        let own = read_pieces();
+        assert_eq!(own.len(), 2);
+
+        *reader.note.lock().unwrap() = "Ask finance about this.".into();
+        index_notes(&context, "f1").unwrap();
+        let noted = read_pieces();
+        assert_eq!(noted[..2], own[..]);
+        assert_eq!((noted[2].1.as_str(), noted[2].2), ("Q3\nAsk finance about this.", 2));
+
+        reader.note.lock().unwrap().clear();
+        index_notes(&context, "f1").unwrap();
+        assert_eq!(read_pieces(), own);
+        assert_eq!(reader.reads.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     /// No vectors until `ready` is set: the model is still downloading.

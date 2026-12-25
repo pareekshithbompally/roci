@@ -1,6 +1,7 @@
 import Client
 import Foundation
 import Testing
+import UI
 
 @testable import Features
 

@@ -271,7 +271,12 @@ public enum Palette {
         static func black(_ alpha: CGFloat) -> NSColor { NSColor(white: 0, alpha: alpha) }
     }
 
-    private static func hex(_ value: Int) -> NSColor {
+    /// A colour as a file has it.
+    static func written(red: CGFloat, green: CGFloat, blue: CGFloat) -> NSColor {
+        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
+    }
+
+    static func hex(_ value: Int) -> NSColor {
         NSColor(
             srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
             blue: CGFloat(value & 0xFF) / 255, alpha: 1)

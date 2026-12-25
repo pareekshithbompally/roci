@@ -1,6 +1,7 @@
 //! A reply's markdown as plain sentences, one chunk each, so playback starts after the first and each lights alone.
 
 use crate::collapse_spaces;
+use crate::search::strip_passage_links;
 
 /// Sentences shorter than this pack with the next, so a fragment isn't a chunk (and a request) of its own.
 const MIN_CHUNK_CHARS: usize = 60;
@@ -9,6 +10,7 @@ const MAX_CHUNK_CHARS: usize = 600;
 
 /// A reply's markdown as the plain text every engine reads.
 pub fn to_speakable_text(markdown: &str) -> String {
+    let markdown = strip_passage_links(markdown);
     let mut text = String::with_capacity(markdown.len());
     // One line per block line, so a heading or list item without a full stop never runs into the next sentence.
     let mut in_code = false;

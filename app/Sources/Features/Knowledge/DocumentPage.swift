@@ -26,7 +26,7 @@ public struct DocumentPage: View {
 
     public var body: some View {
         content
-            .pageSurface(surface, perform: perform)
+            .pageSurface(surface, perform: perform, accessory: markup.map { HighlightButton($0.pdf) })
             .askPane(about: model.item(path: path)?.path, start: onAsk)
             .task(id: path) {
                 await model.find(path: path)
@@ -42,6 +42,9 @@ public struct DocumentPage: View {
             }
     }
 
+    /// The PDF shown, once it is open.
+    private var markup: DocumentMarkup? { model.markup(path: path) }
+
     /// The page's chrome: the file's actions, Ask in the dock, its chat in the pane.
     private var surface: PageSurface {
         let file = model.item(path: path)
@@ -50,6 +53,13 @@ public struct DocumentPage: View {
             actions.append(
                 SurfaceAction(
                     Action.openWithApp.rawValue, title: KnowledgeCopy.openWithApp, systemImage: "arrow.up.forward.app"))
+            if let pdf = markup?.pdf {
+                actions.append(
+                    SurfaceAction(
+                        Action.markup.rawValue, title: KnowledgeCopy.markup, systemImage: "pencil.tip.crop.circle",
+                        kind: .toggle(isOn: pdf.isBarShown), isEnabled: pdf.canMarkUp,
+                        shortcut: KeyboardShortcut("a", modifiers: [.command, .shift])))
+            }
             if URL(filePath: file.name).canBePictured {
                 actions.append(
                     SurfaceAction(
@@ -67,7 +77,7 @@ public struct DocumentPage: View {
 
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
-        case openWithApp, pictures, showInFinder, delete
+        case openWithApp, markup, pictures, showInFinder, delete
     }
 
     private func perform(_ event: SurfaceEvent) {
@@ -75,7 +85,13 @@ public struct DocumentPage: View {
             return
         }
         switch action {
-        case .openWithApp: NSWorkspace.shared.open(model.fileURL(path))
+        case .openWithApp:
+            // The other app opens the file with every mark made here.
+            Task {
+                await markup?.finish()
+                NSWorkspace.shared.open(model.fileURL(path))
+            }
+        case .markup: markup?.pdf.isBarShown.toggle()
         case .pictures: Task { await model.setPictures(file, on: !file.pictures) }
         case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([model.fileURL(path)])
         case .delete: deleting = file
@@ -87,9 +103,10 @@ public struct DocumentPage: View {
             let url = model.fileURL(path)
             if DocumentView.isMarkdown(url: url, mediaType: item.mediaType) {
                 editor
+            } else if item.mediaType == "application/pdf" {
+                PDFPage(model: model, path: path).id(path)
             } else {
-                DocumentView(
-                    url: url, mediaType: item.mediaType, isText: item.isText, place: model.documentPlace(path: path))
+                DocumentView(url: url, isText: item.isText, place: model.documentPlace(path: path))
             }
         } else if lookedUp != path {
             Color.clear

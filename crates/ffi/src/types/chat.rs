@@ -746,6 +746,10 @@ pub enum Event {
     FileAdded {
         asset_id: String,
     },
+    /// A kept PDF was marked up.
+    FileMarked {
+        asset_id: String,
+    },
     /// A kept file of `kind` was added or deleted.
     AssetsChanged {
         kind: String,
@@ -936,6 +940,7 @@ impl From<core_events::Event> for Event {
             Core::DictationSaved { id } => Self::DictationSaved { id },
             Core::DictationDeleted { id } => Self::DictationDeleted { id },
             Core::FileAdded { asset_id } => Self::FileAdded { asset_id },
+            Core::FileMarked { asset_id } => Self::FileMarked { asset_id },
             Core::AssetsChanged { kind } => Self::AssetsChanged { kind },
             Core::IndexProgressed { done, total } => Self::IndexProgressed { done, total },
             Core::SourceProgressed {

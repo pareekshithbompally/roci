@@ -8,12 +8,9 @@ public final class PendingText {
     /// The text as written here.
     public private(set) var text: String
     /// Why the last save failed, until one succeeds.
-    public private(set) var failure: String?
+    public var failure: String? { saving.failure }
     private var saved: String
-    @ObservationIgnored private let pause = TypingPause(Motion.saveDebounce)
-    @ObservationIgnored private var chain: Task<Void, Never>?
-    @ObservationIgnored private let failureNote: String
-    @ObservationIgnored private let write: @MainActor (String) async throws -> Void
+    private let saving: PendingSave
 
     /// `text`: Rust's copy; `failureNote`: what a failed save says; `write`: one save to Rust.
     public init(
@@ -21,8 +18,13 @@ public final class PendingText {
     ) {
         self.text = text
         saved = text
-        self.failureNote = failureNote
-        self.write = write
+        saving = PendingSave(after: Motion.saveDebounce, failureNote: failureNote)
+        saving.write = { [weak self] in
+            guard let self, hasUnsaved else { return }
+            let text = self.text
+            try await write(text)
+            saved = text
+        }
     }
 
     /// Whether text written here hasn't reached Rust yet.
@@ -38,30 +40,9 @@ public final class PendingText {
     /// Takes an edit; it saves once writing pauses.
     public func edit(_ text: String) {
         self.text = text
-        pause.restart { await self.flush() }
+        saving.schedule()
     }
 
     /// Saves now if Rust doesn't have the text yet, after any save on its way.
-    public func flush() async {
-        pause.cancel()
-        let previous = chain
-        let save = Task {
-            await previous?.value
-            await self.save()
-        }
-        chain = save
-        await save.value
-    }
-
-    private func save() async {
-        let text = text
-        guard text != saved else { return }
-        do {
-            try await write(text)
-            saved = text
-            failure = nil
-        } catch {
-            failure = failureNote
-        }
-    }
+    public func flush() async { await saving.flush() }
 }

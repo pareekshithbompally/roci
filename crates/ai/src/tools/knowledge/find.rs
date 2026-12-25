@@ -18,10 +18,10 @@ use serde_json::{Map, Value, json};
 use super::KNOWLEDGE_TOOL;
 use crate::Result;
 use crate::tools::{
-    Args, ChatCitation, DocumentCitation, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS, MAX_SNIPPET_CHARS,
-    MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolData, ToolResult, ToolResultMeta, core_error, format_todo_line,
-    format_tool_date, meeting_not_found, more_of, ok, ok_counted, rank_by_words, read_document, start_of_day_ms,
-    take_chars,
+    Args, ChatCitation, DocumentCitation, LINK_RULE, MAX_CITATION_EXCERPT_CHARS, MAX_DOCUMENT_CITATIONS,
+    MAX_SNIPPET_CHARS, MAX_TODOS_FOR_LLM, MeetingCitation, MeetingRow, ToolData, ToolResult, ToolResultMeta,
+    core_error, format_todo_line, format_tool_date, meeting_not_found, more_of, ok, ok_counted, rank_by_words,
+    read_document, start_of_day_ms, take_chars,
 };
 
 const SCOPES: [&str; 6] = [
@@ -586,14 +586,16 @@ impl KnowledgeFind {
                 )),
             };
         }
+        let citations = document_citations_of(&results);
         let mut lines = vec![format!(
-            "Found {} passage(s). {}\n",
+            "Found {} passage(s). {}\n{LINK_RULE} the one after \"Link:\".\n",
             results.len(),
             describe_match(&assess_match(query, &results))
         )];
         for (i, r) in results.iter().enumerate() {
             lines.push(format!("{}. \"{}\"{}", i + 1, r.name, on_page(r.page)));
             lines.push(format!("   \"{}\"", one_line(&r.chunk_text)));
+            lines.extend(citations.get(i).map(|c| format!("   Link: {}", c.make_link())));
             lines.push(format!("   Document ID: {}", r.path));
             lines.push(String::new());
         }
@@ -601,7 +603,7 @@ impl KnowledgeFind {
             lines.join("\n"),
             ToolResultMeta {
                 result_count: Some(results.len()),
-                document_citations: document_citations_of(&results),
+                document_citations: citations,
                 ..ToolResultMeta::default()
             },
         ))
@@ -628,8 +630,10 @@ impl KnowledgeFind {
         };
         ok(
             format!(
-                "Nothing in \"{}\" matched those words (it may still be indexing). Its first pages:\n\n{}{more}",
-                document.name, document.text
+                "Nothing in \"{}\" matched those words (it may still be indexing). {}\n\nIts first pages:\n\n{}{more}",
+                document.name,
+                citation.describe_links(document.page_count),
+                document.text
             ),
             ToolResultMeta {
                 result_count: Some(1),

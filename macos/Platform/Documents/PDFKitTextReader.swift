@@ -12,6 +12,21 @@ final class PDFKitTextReader: PDFTextReader {
     private static let scanScale: CGFloat = 2
 
     func pages(path: String) throws -> [String] {
+        try Self.readPages(path) { page in
+            let text = page.string ?? ""
+            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.scan(page) : text
+        }
+    }
+
+    func notes(path: String) throws -> [String] {
+        try Self.readPages(path) { page in
+            page.annotations.filter { ["Text", "FreeText"].contains($0.type) }.compactMap(\.contents)
+                .filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+    }
+
+    /// `read` over a PDF's pages in order.
+    private static func readPages(_ path: String, _ read: (PDFPage) -> String) throws -> [String] {
         // The backend calls from long-lived threads with no pool of their own: PDFKit's objects are freed here.
         try autoreleasepool {
             guard let document = PDFDocument(url: URL(filePath: path)) else {
@@ -19,11 +34,7 @@ final class PDFKitTextReader: PDFTextReader {
             }
             guard !document.isLocked else { throw PlatformFailure.failed("It's locked with a password") }
             return (0..<document.pageCount).map { index in
-                autoreleasepool {
-                    guard let page = document.page(at: index) else { return "" }
-                    let text = page.string ?? ""
-                    return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Self.scan(page) : text
-                }
+                autoreleasepool { document.page(at: index).map(read) ?? "" }
             }
         }
     }

@@ -33,6 +33,7 @@ extension AppEvent {
         case .dictationSaved(let id): self = .dictationSaved(id: id)
         case .dictationDeleted(let id): self = .dictationDeleted(id: id)
         case .fileAdded(let id): self = .fileAdded(assetId: id)
+        case .fileMarked(let id): self = .fileMarked(assetId: id)
         case .assetsChanged(let kind): self = .assetsChanged(kind: kind)
         case .indexProgressed(let done, let total): self = .indexProgressed(done: Int(done), total: Int(total))
         case .sourceProgressed(let kind, let id, let done, let total):

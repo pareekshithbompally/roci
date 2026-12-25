@@ -8,6 +8,22 @@ extension NSImage {
         symbol?.isTemplate = true
         return symbol
     }
+
+    /// A colour as a menu's glyph: a disc of it, which the menu leaves as it is.
+    static func swatch(_ color: NSColor) -> NSImage {
+        let disc = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [color]))
+        disc?.isTemplate = false
+        return disc ?? NSImage()
+    }
+}
+
+extension Image {
+    static func swatch(_ color: NSColor) -> Image { Image(nsImage: .swatch(color)) }
+}
+
+extension MenuIcon {
+    static func swatch(_ color: NSColor) -> MenuIcon { .image(.swatch(color)) }
 }
 
 /// A view drawn into an image at the screen's scale, in the app's light or dark look, for native menus.

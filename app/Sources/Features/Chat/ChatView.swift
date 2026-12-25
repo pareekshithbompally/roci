@@ -67,6 +67,7 @@ public struct ChatView: View {
     public var body: some View {
         page.measuresWidthClass($widthClass)
             .modifier(ChatSurface(model: model, isPage: isPage, actions: actions, widthClass: widthClass))
+            .modifier(PassageLinks(model: model))
             // Only while it shows: a run that ends out of sight stays a new result.
             .task(id: model.run?.status) { await model.noteRunSeen() }
             .sheet(item: $model.pendingAttach) { pending in
@@ -363,6 +364,27 @@ extension ChatViewModel {
 #Preview("Chat: Ask panel", traits: .fixedLayout(width: Layout.paneWidth, height: Layout.previewWindowHeight)) {
     let context = ChatContext.meeting(id: "meeting-standup", title: "Weekly standup")
     ChatView(model: ChatViewModel(client: MockClient.demo(), context: context), appName: "App").dotGround()
+}
+
+/// Opens an answer's links to passages at their place; any other link opens as the system does. A modifier of its own,
+/// so a reply streaming in never sets the action again.
+private struct PassageLinks: ViewModifier {
+    let model: ChatViewModel
+    @Environment(\.openDestination) private var openDestination
+
+    func body(content: Content) -> some View {
+        content.environment(
+            \.openURL,
+            OpenURLAction { url in
+                guard let key = PassageLink.key(of: url) else { return .systemAction }
+                Task {
+                    if let source = await model.findPassage(key), let place = source.openings.first?.destination {
+                        openDestination(place)
+                    }
+                }
+                return .handled
+            })
+    }
 }
 
 /// A chat page's chrome: its ⋯ menu once it is saved, and its artifacts in the side pane; an Ask panel has none.

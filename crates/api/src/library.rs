@@ -14,6 +14,8 @@ use roci_core::search::{
     get_knowledge_file, list_knowledge, list_knowledge_files, search_text,
 };
 use roci_core::sessions::items::ItemCursor;
+use roci_core::settings::markup::{MarkupStyle, read_markup_style};
+use roci_core::settings::read_settings;
 use roci_core::transcription::catalog::ModelCredit;
 use serde_json::{Value, json};
 
@@ -255,6 +257,26 @@ impl Backend {
     /// Saves `text` as the kept text file at `path` (edited in Knowledge); it is indexed again.
     pub async fn save_knowledge_text(&self, path: String, text: String) -> ApiResult<()> {
         Ok(library::save_file_text(self.store(), path, text).await?)
+    }
+
+    /// Where the app writes the marked-up PDF at `path`, for `commit_markup`.
+    pub async fn make_draft_path(&self, path: String) -> ApiResult<String> {
+        let draft = library::make_draft_path(self.store(), path).await?;
+        Ok(draft.to_string_lossy().into_owned())
+    }
+
+    /// Puts the marked-up draft of the PDF at `path` in its place, whole or not at all; its notes are indexed again.
+    pub async fn commit_markup(&self, path: String) -> ApiResult<()> {
+        Ok(library::commit_markup(self.store(), path).await?)
+    }
+
+    /// The style a PDF was last marked up in.
+    pub async fn get_markup_style(&self) -> ApiResult<MarkupStyle> {
+        Ok(read_markup_style(&read_settings(self.store()).await?))
+    }
+
+    pub async fn save_markup_style(&self, style: MarkupStyle) -> ApiResult<()> {
+        Ok(roci_core::settings::save_markup_style(self.store(), style).await?)
     }
 
     /// An artifact with its page and the earlier pages it keeps.

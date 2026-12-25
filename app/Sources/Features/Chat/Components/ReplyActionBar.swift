@@ -34,7 +34,7 @@ struct ReplyActionBar: View {
                 }
                 Spacer(minLength: .zero)
                 if !turn.sources.isEmpty { SourcesButton(sources: turn.sources) }
-                CopyButton(turn.text, help: ReplyWords.copy)
+                CopyButton(turn.plainText, help: ReplyWords.copy)
                 more
             }
             .padding(.vertical, Spacing.xSmall)
@@ -117,18 +117,18 @@ struct ReplyActionBar: View {
     private func saveAnswer() {
         guard save == .idle || save == .failed else { return }
         save = .saving
-        Task { save = await saveToKnowledge(noteTitle, turn.text) ? .saved : .failed }
+        Task { save = await saveToKnowledge(noteTitle, turn.plainText) ? .saved : .failed }
     }
 
     private func saveAudio() {
         guard audio == .idle || audio == .failed else { return }
         audio = .saving
-        Task { audio = await saveSpeech(turn.text) ? .saved : .failed }
+        Task { audio = await saveSpeech(turn.plainText) ? .saved : .failed }
     }
 
     /// A saved answer's title: its first line, without Markdown's marks, cut to a title's length.
     private var noteTitle: String {
-        let firstLine = turn.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let firstLine = turn.plainText.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         let words = firstLine.trimmingCharacters(in: CharacterSet(charactersIn: "#*_>`- ").union(.whitespaces))
         return words.isEmpty ? ReplyWords.savedAnswer : String(words.prefix(Self.noteTitleLength))
     }

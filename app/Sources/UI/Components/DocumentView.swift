@@ -1,24 +1,20 @@
 import QuickLookUI
 import SwiftUI
 
-/// The one reader of a file that isn't written in: a PDF or text (`isText`) at `place`, anything else in Quick Look.
+/// The one reader of a file that isn't written in: text (`isText`) at `place`, anything else in Quick Look (a PDF: `PDFMarkupView`).
 public struct DocumentView: View {
     private let url: URL
-    private let mediaType: String
     private let isText: Bool
     private let place: DocumentPlace?
 
-    public init(url: URL, mediaType: String, isText: Bool, place: DocumentPlace? = nil) {
+    public init(url: URL, isText: Bool, place: DocumentPlace? = nil) {
         self.url = url
-        self.mediaType = mediaType
         self.isText = isText
         self.place = place
     }
 
     public var body: some View {
-        if mediaType == "application/pdf" {
-            UnderBottomBar { PDFReader(url: url, place: place, bottomInset: $0) }
-        } else if isText {
+        if isText {
             UnderBottomBar { TextReader(url: url, place: place, bottomInset: $0) }
         } else {
             UnderBottomBar { QuickLookReader(url: url, bottomInset: $0) }
@@ -52,7 +48,7 @@ private struct QuickLookReader: NSViewRepresentable {
 }
 
 /// An AppKit reader drawn on under the page's dock, as a SwiftUI scroll is; `content` gets the dock's height to scroll clear.
-private struct UnderBottomBar<Content: View>: View {
+struct UnderBottomBar<Content: View>: View {
     @ViewBuilder let content: (CGFloat) -> Content
 
     var body: some View {
@@ -79,6 +75,5 @@ extension NSView {
 
 #Preview("Document view", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
     DocumentView(
-        url: URL(filePath: "/System/Library/CoreServices/SystemVersion.plist"), mediaType: "application/xml",
-        isText: true)
+        url: URL(filePath: "/System/Library/CoreServices/SystemVersion.plist"), isText: true)
 }

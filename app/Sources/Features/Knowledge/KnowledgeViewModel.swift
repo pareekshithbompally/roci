@@ -37,6 +37,8 @@ public final class KnowledgeViewModel {
     private var opened: [String: KnowledgeFile] = [:]
     /// Markdown files opened to write in, by path: each read once, then ahead of Rust's copy until it saves.
     private var texts: [String: PendingText] = [:]
+    /// PDFs open to read and mark up, by path; one left stays only until it is saved.
+    private var markups: [String: DocumentMarkup] = [:]
 
     /// Where a chat's source last pointed in each document, by path.
     private var pointed: [String: DocumentPlace] = [:]
@@ -153,9 +155,29 @@ public final class KnowledgeViewModel {
         }
     }
 
-    /// Writes what is still on its way: every file's words not saved yet.
+    /// The PDF at `path` while its page is up; nil until `openMarkup` has opened it.
+    func markup(path: String) -> DocumentMarkup? { markups[path] }
+
+    /// Opens the PDF at `path` to read and mark up, in the look last used.
+    func openMarkup(path: String) async {
+        if let markup = markups[path] { return markup.isShown = true }
+        let style = try? await client.getMarkupStyle()
+        guard !Task.isCancelled, markups[path] == nil else { return }
+        markups[path] = DocumentMarkup(path: path, look: style.map(MarkupLook.init) ?? .standard, client: client)
+    }
+
+    /// Its page was left: saves it and lets it go, unless the save failed or it was opened again meanwhile.
+    func leaveMarkup(path: String) async {
+        guard let markup = markups[path] else { return }
+        markup.isShown = false
+        await markup.finish()
+        if !markup.isShown, !markup.pdf.hasUnsaved { markups[path] = nil }
+    }
+
+    /// Writes what is still on its way: every file's words and marks not saved yet.
     public func finishWrites() async {
         for text in texts.values { await text.flush() }
+        for markup in markups.values { await markup.finish() }
     }
 
     /// Loads the first page, then follows the index: a file added reads the first page again.
@@ -283,6 +305,7 @@ public final class KnowledgeViewModel {
         listed.remove { $0.id == item.id }
         found.remove { $0.id == item.id }
         opened[item.path] = nil
+        markups.removeValue(forKey: item.path)?.discard()
         selection.forget(item.id)
         do {
             try await client.deleteAsset(id: item.id)

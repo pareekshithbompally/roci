@@ -54,6 +54,7 @@ use roci_core::models::registry::spine::Modality;
 use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::routines::runs::find_chat_run;
 use roci_core::routines::{RunId, ToolGrants};
+use roci_core::search::strip_passage_links;
 use roci_core::sessions::chats::{self, ChatMessageInput, ChatsUpsertInput, RUN_TASK_KEY};
 use roci_core::sessions::items::count_items;
 use roci_core::sessions::{self, SessionId};
@@ -65,7 +66,9 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use crate::chat_attachments::MAX_ATTACHMENTS;
-use crate::chat_parts::{ChatMessageView, STOPPED_TOOL_TEXT, ToolCallPart, read_message, read_tool, split_data};
+use crate::chat_parts::{
+    ChatMessageView, ReplySource, STOPPED_TOOL_TEXT, ToolCallPart, find_passage, read_message, read_tool, split_data,
+};
 use crate::chat_tools::{ToolPick, WEB_SEARCH_TOOL, choose_tools, read_tool_choices};
 use crate::chat_wait::{LoadWatch, ReplyWait, Waited};
 use crate::excerpt::{NOTICE_CHARS, make_excerpt};
@@ -263,8 +266,9 @@ impl Message {
         }
     }
 
+    /// Its words, as search and the list of chats keep them.
     fn read_text(&self) -> String {
-        read_message_text(&self.to_model_message())
+        strip_passage_links(&read_message_text(&self.to_model_message()))
     }
 
     /// The message as the chat shows it.
@@ -861,7 +865,6 @@ impl Backend {
             app_data: self.store().paths().app_data.clone(),
             indexer: Some(self.inner.indexer.clone()),
         };
-        request.web_search = chosen.web_search;
         request.settings = chosen.model.settings.clone();
 
         let run_chat = run.as_ref().map(|_| chat.id.clone());
@@ -973,6 +976,19 @@ impl Backend {
             .write_blocking(move |conn| chats::update_message_data(conn, &message.id, &message.to_data()))
             .await?;
         Ok(changed)
+    }
+
+    /// The place a link in chat `chat_id` opens, by its key: from its saved replies, or the one being written.
+    pub async fn find_passage(&self, chat_id: String, key: String) -> ApiResult<Option<ReplySource>> {
+        let writing: Vec<_> = self.inner.replies.lock().iter().map(|r| r.parts.clone()).collect();
+        let mut messages: Vec<Vec<Value>> = writing.iter().map(|parts| parts.lock().parts.clone()).collect();
+        let id = SessionId(chat_id);
+        let saved = self.store().read_blocking(move |conn| chats::get_chat(conn, &id)).await;
+        // A new chat's first reply is linked from before its chat is read back.
+        if let Ok(saved) = saved {
+            messages.extend(saved.messages.iter().map(|row| Message::from_row(row).parts));
+        }
+        Ok(find_passage(&messages, &key))
     }
 
     fn find_running_parts(&self, reply_id: &str) -> Option<Arc<Mutex<PartsBuilder>>> {

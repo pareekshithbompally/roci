@@ -19,6 +19,12 @@ enum KnowledgeCopy {
     static let missing = String(localized: "This file isn’t in Knowledge any more.")
     static let notSaved = String(localized: "Your changes aren’t saved yet. They’ll be saved again as you write.")
     static let placeholder = String(localized: "Write")
+    static let markup = String(localized: "Markup")
+    static let markupNotSaved = String(
+        localized: "Your markup couldn’t be saved, so the file wasn’t changed. It’s still here.")
+    static let tryAgain = String(localized: "Try Again")
+    static let locked = String(localized: "This PDF is locked")
+    static let lockedMessage = String(localized: "It can’t be marked up. You can still read, search and ask about it.")
     static let notSearched = String(localized: "Not searched")
     static func indexingPictures(_ file: KnowledgeFile) -> String {
         String(localized: "Pictures \(file.picturesDone) of \(file.picturesTotal)")

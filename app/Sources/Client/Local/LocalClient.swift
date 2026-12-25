@@ -163,6 +163,10 @@ public final class LocalClient: BackendClient {
         }
     }
 
+    @concurrent public func findPassage(chatId: String, key: String) async throws -> ReplySource? {
+        try await ClientError.mapping { try await backend.findPassage(chatId: chatId, key: key).map(ReplySource.init) }
+    }
+
     @concurrent public func saveChat(_ input: ChatSaveInput) async throws {
         try await ClientError.mapping { try await backend.saveChat(input: input.bindings) }
     }
@@ -638,6 +642,22 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func saveKnowledgeText(path: String, text: String) async throws {
         try await ClientError.mapping { try await backend.saveKnowledgeText(path: path, text: text) }
+    }
+
+    @concurrent public func makeDraftPath(path: String) async throws -> URL {
+        try await ClientError.mapping { URL(filePath: try await backend.makeDraftPath(path: path)) }
+    }
+
+    @concurrent public func commitMarkup(path: String) async throws {
+        try await ClientError.mapping { try await backend.commitMarkup(path: path) }
+    }
+
+    @concurrent public func getMarkupStyle() async throws -> MarkupStyle {
+        try await ClientError.mapping { MarkupStyle(try await backend.getMarkupStyle()) }
+    }
+
+    @concurrent public func saveMarkupStyle(_ style: MarkupStyle) async throws {
+        try await ClientError.mapping { try await backend.saveMarkupStyle(style: .init(style)) }
     }
 
     public func fileURL(path: String) -> URL {

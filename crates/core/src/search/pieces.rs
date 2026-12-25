@@ -1,6 +1,6 @@
 //! How meetings, chats, documents and dictations are split into search pieces.
 
-use super::index::{ChatLine, ChunkData, MeetingText};
+use super::index::{ChatLine, ChunkData, MeetingText, NOTE_PIECE};
 use crate::store::schema::PICTURE_PIECE;
 
 /// Longest piece, in characters; long text is cut at sentence ends below it.
@@ -218,6 +218,15 @@ pub fn split_document(name: &str, pages: &[String], kind: &str) -> Vec<ChunkData
                 pieces.push(piece);
             }
         }
+    }
+    pieces
+}
+
+/// A PDF's note pieces after its `first` other pieces: what is written on each page in notes and text boxes.
+pub fn split_notes(name: &str, notes: &[String], first: usize) -> Vec<ChunkData> {
+    let mut pieces = split_document(name, notes, NOTE_PIECE);
+    for piece in &mut pieces {
+        piece.chunk_index += first as i32;
     }
     pieces
 }

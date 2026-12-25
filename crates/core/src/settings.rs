@@ -5,6 +5,7 @@ pub mod engine;
 pub mod general;
 pub mod integrations;
 pub mod keys;
+pub mod markup;
 pub mod notification_prefs;
 pub mod patch;
 pub mod personalization;
@@ -75,6 +76,12 @@ pub async fn update_notifications(store: &Store, change: NotificationsChange) ->
 
 pub async fn update_storage(store: &Store, change: storage::StorageChange) -> Result<()> {
     update_settings(store, move |_| change.to_patches()).await?;
+    Ok(())
+}
+
+/// Keeps the style a PDF was last marked up in.
+pub async fn save_markup_style(store: &Store, style: markup::MarkupStyle) -> Result<()> {
+    update_settings(store, move |_| style.to_patches()).await?;
     Ok(())
 }
 

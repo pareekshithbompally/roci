@@ -429,6 +429,12 @@ public final class MockClient: BackendClient {
         chat.summary(messageCount: state.chatMessages[chat.id]?.count ?? 0)
     }
 
+    public func findPassage(chatId: String, key: String) async throws -> ReplySource? {
+        try enter()
+        let sources = store.withLock { $0.chatMessages[chatId] ?? [] }.flatMap(\.sources)
+        return sources.first { if case .document = $0 { true } else { false } }
+    }
+
     public func saveChat(_ input: ChatSaveInput) async throws {
         try enter()
         store.withLock { state in
@@ -1262,6 +1268,23 @@ public final class MockClient: BackendClient {
     }
 
     public func saveKnowledgeText(path: String, text: String) async throws { try enter() }
+
+    public func makeDraftPath(path: String) async throws -> URL {
+        try enter()
+        return fileURL(path: path).deletingPathExtension().appendingPathExtension("saving")
+    }
+
+    public func commitMarkup(path: String) async throws {
+        try enter()
+        _ = try FileManager.default.replaceItemAt(fileURL(path: path), withItemAt: try await makeDraftPath(path: path))
+    }
+
+    public func getMarkupStyle() async throws -> MarkupStyle {
+        try enter()
+        return MarkupStyle(textMark: .yellow, border: .red, fill: nil, lineWidth: 2, textSize: 14)
+    }
+
+    public func saveMarkupStyle(_ style: MarkupStyle) async throws { try enter() }
 
     public func fileURL(path: String) -> URL {
         URL(filePath: "/tmp/mock/\(path)")

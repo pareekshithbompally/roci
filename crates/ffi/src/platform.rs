@@ -157,6 +157,8 @@ impl apple_speech::AppleSpeech for AppleSpeechAdapter {
 pub trait DocumentReader: Send + Sync {
     /// A PDF's text, one string per page in order; a scanned page is read by OCR, a page with no text is empty.
     fn read_pdf_pages(&self, path: String) -> Result<Vec<String>, PlatformError>;
+    /// What is written on each of a PDF's pages in notes and text boxes, in order; empty for a page with none.
+    fn read_pdf_notes(&self, path: String) -> Result<Vec<String>, PlatformError>;
     /// Any other document's text whole: Word, RTF, HTML or OpenDocument converted, an image read by OCR.
     fn read_text(&self, path: String) -> Result<String, PlatformError>;
     /// A PDF page (from 1) or an image (`page` none) as a PNG whose longer side is at most `max_side` pixels.
@@ -168,6 +170,10 @@ pub(crate) struct DocumentReaderAdapter(pub(crate) Arc<dyn DocumentReader>);
 impl roci_core::library::DocumentReader for DocumentReaderAdapter {
     fn read_pdf_pages(&self, path: &Path) -> roci_core::Result<Vec<String>> {
         Ok(self.0.read_pdf_pages(path.to_string_lossy().into_owned())?)
+    }
+
+    fn read_pdf_notes(&self, path: &Path) -> roci_core::Result<Vec<String>> {
+        Ok(self.0.read_pdf_notes(path.to_string_lossy().into_owned())?)
     }
 
     fn read_text(&self, path: &Path) -> roci_core::Result<String> {

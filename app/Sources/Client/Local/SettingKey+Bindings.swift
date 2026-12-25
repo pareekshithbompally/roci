@@ -39,6 +39,7 @@ extension SettingKey {
             case .haptics: .haptics
             case .silenceCheckMinutes: .silenceCheckMinutes
             case .routines: .routines
+            case .pdfMarkup: .pdfMarkup
             }
     }
 }

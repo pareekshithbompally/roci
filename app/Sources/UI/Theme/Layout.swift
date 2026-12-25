@@ -254,6 +254,9 @@ public enum Layout {
     public static let outlinePanelMaxHeight: CGFloat = 420
     /// The player in a page's dock: beside Ask, it fits the narrowest page (`pageMinWidth`).
     public static let dockPlayerWidth: CGFloat = 400
+    /// A PDF note, open to write in.
+    static let noteWidth: CGFloat = 240
+    static let noteHeight: CGFloat = 120
     /// A find bar's field, at its widest.
     public static let findFieldWidth: CGFloat = 420
 }

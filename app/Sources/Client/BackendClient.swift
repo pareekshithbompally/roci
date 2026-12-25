@@ -36,6 +36,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func setChatModel(id: String, model: String) async throws
     /// Up to `limit` of a chat's messages before `beforeSeq` (the latest when nil), oldest first.
     func getChatMessages(id: String, beforeSeq: Int64?, limit: Int) async throws -> ChatMessagePage
+    /// The place in a document a link in chat `chatId` opens, by its key; nil when nothing there cited it.
+    func findPassage(chatId: String, key: String) async throws -> ReplySource?
     func saveChat(_ input: ChatSaveInput) async throws
     func renameChat(id: String, title: String) async throws
     func deleteChat(id: String) async throws
@@ -253,6 +255,13 @@ public protocol BackendClient: AnyObject, Sendable {
     func saveToKnowledge(title: String, text: String) async throws -> String
     /// Saves `text` as the kept text file at `path` (edited in Knowledge); it is indexed again.
     func saveKnowledgeText(path: String, text: String) async throws
+    /// Where the marked-up PDF at `path` is written, for `commitMarkup` to put in its place.
+    func makeDraftPath(path: String) async throws -> URL
+    /// Puts the marked-up draft in the PDF's place, whole or not at all.
+    func commitMarkup(path: String) async throws
+    /// The style a PDF was last marked up in.
+    func getMarkupStyle() async throws -> MarkupStyle
+    func saveMarkupStyle(_ style: MarkupStyle) async throws
     /// An app path (`assets/…`) as the file on disk.
     func fileURL(path: String) -> URL
 

@@ -29,7 +29,7 @@ use roci_core::integrations::calendar::{CalendarEvent, CalendarSource, EventDraf
 use roci_core::knowledge::EntityHit;
 use roci_core::library::assets::{ARTIFACT_KIND, AUDIO_KIND, IMAGE_KIND};
 use roci_core::meetings::todos::TodoWithReminder;
-use roci_core::search::Indexer;
+use roci_core::search::{Indexer, make_passage_key, make_passage_link};
 use roci_core::sessions::SessionId;
 use roci_core::store::Store;
 use serde::{Deserialize, Serialize};
@@ -55,6 +55,10 @@ pub const MAX_DOCUMENT_FOR_LLM: usize = 12_000;
 pub const MAX_READ_CHARS: usize = MAX_TRANSCRIPT_FOR_LLM as usize + MAX_TOOL_RESULT_CHARS;
 /// Most document passages one search cites: the best few.
 pub const MAX_DOCUMENT_CITATIONS: usize = 5;
+
+/// How the model shows where a fact from a document is: in the result that gives the links, so nothing else carries it.
+pub const LINK_RULE: &str =
+    "In your reply, right after each sentence that uses one of these facts, copy its link exactly:";
 /// Most messages read reads back from a chat: its newest, about a transcript's budget at most.
 pub const MAX_CHAT_MESSAGES_FOR_LLM: usize = 30;
 /// The share of the model's window one tool result may take (a quarter), so a long read can't crowd out the reply.
@@ -148,6 +152,32 @@ pub struct DocumentCitation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passage: Option<String>,
     pub score: f64,
+}
+
+impl DocumentCitation {
+    /// What a link to it names it by.
+    pub fn make_key(&self) -> String {
+        make_passage_key(&self.path, self.page, self.passage.as_deref())
+    }
+
+    /// The link the model puts after a fact it takes from here.
+    pub fn make_link(&self) -> String {
+        make_passage_link(&self.name, self.page, &self.make_key())
+    }
+
+    /// How the model links a fact to this document, read whole: to its page where it has pages.
+    pub fn describe_links(&self, page_count: usize) -> String {
+        let (link, which) = if page_count > 1 {
+            let key = format!("{}.1", self.make_key());
+            (
+                make_passage_link(&self.name, Some(1), &key),
+                ", with that page's number in place of both 1s",
+            )
+        } else {
+            (self.make_link(), "")
+        };
+        format!("{LINK_RULE} {link}{which}.")
+    }
 }
 
 /// An earlier chat an answer drew on: the chat, its title, the words that matched.

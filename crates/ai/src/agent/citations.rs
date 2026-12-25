@@ -1,4 +1,11 @@
-//! Web search citations in the answer: GPT's private-use citation markers become source links or go.
+//! Citations in the answer as it streams: GPT's private-use web markers become source links or go, and a link to a
+//! passage stays only when a tool gave the model that passage.
+
+use std::collections::HashSet;
+
+use roci_core::search::{find_open_link, retain_passage_links};
+
+use crate::tools::DocumentCitation;
 
 /// GPT's private-use citation marker: open, kind, separator, field(s), close.
 const MARKER_OPEN: char = '\u{e200}';
@@ -66,38 +73,79 @@ fn parse_marker(text: &str) -> Option<(&str, &str, usize)> {
 }
 
 /// Where `text` stops being safe to clean: an unclosed marker is held back until its close arrives.
-fn find_held_from(text: &str) -> usize {
+fn find_open_marker(text: &str) -> usize {
     match text.rfind(MARKER_OPEN) {
         Some(open) if !text[open..].contains(MARKER_CLOSE) => open,
         _ => text.len(),
     }
 }
 
-/// The answer's text as it streams, without citation markers.
+/// The answer's text as it streams, its citations made links or gone.
 #[derive(Debug, Default)]
 pub struct CitationFilter {
     held: String,
+    /// The passages the model was given, by key.
+    given: HashSet<String>,
 }
 
 impl CitationFilter {
+    /// Lets the answer link to `citations`.
+    pub fn allow_passages<'a>(&mut self, citations: impl IntoIterator<Item = &'a DocumentCitation>) {
+        self.given.extend(citations.into_iter().map(DocumentCitation::make_key));
+    }
+
+    fn clean(&self, text: &str) -> String {
+        retain_passage_links(&replace_markers(text), |key| self.given.contains(split_key(key).0))
+    }
+
     /// The clean text of one delta (possibly empty while a marker is open).
     pub fn filter_delta(&mut self, delta: &str) -> String {
         let text = std::mem::take(&mut self.held) + delta;
-        let cut = find_held_from(&text);
+        let cut = find_open_marker(&text).min(find_open_link(&text));
         self.held = text[cut..].to_owned();
-        replace_markers(&text[..cut])
+        self.clean(&text[..cut])
     }
 
     /// What was held when the text ends, cleaned.
     pub fn finish_text(&mut self) -> String {
         let held = std::mem::take(&mut self.held);
-        replace_markers(&held)
+        self.clean(&held)
+    }
+}
+
+/// A link's key as (the citation's own, the page added to it): `3fa1c2.7` is page 7 of a document read whole.
+pub fn split_key(key: &str) -> (&str, Option<i32>) {
+    match key.split_once('.') {
+        Some((own, page)) => (own, page.parse().ok()),
+        None => (key, None),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_stays_only_to_a_passage_the_model_was_given() {
+        let citation = DocumentCitation {
+            path: "assets/h.pdf".into(),
+            name: "Handbook".into(),
+            page: Some(12),
+            excerpt: String::new(),
+            passage: Some("A swap takes 12 minutes.".into()),
+            score: 1.0,
+        };
+        let mut filter = CitationFilter::default();
+        filter.allow_passages([&citation]);
+        let link = citation.make_link();
+        let (start, end) = link.split_at(9);
+        assert_eq!(filter.filter_delta(&format!("It takes 12. {start}")), "It takes 12.");
+        assert_eq!(
+            filter.filter_delta(&format!("{end} Two people [p. 9](passage:made0up). x[0")),
+            format!(" {link} Two people. x")
+        );
+        assert_eq!(filter.finish_text(), "[0");
+    }
 
     #[test]
     fn code_and_html_come_through_whole() {

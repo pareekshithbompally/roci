@@ -41,11 +41,16 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
         hasher.combine(isOpen)
     }
 
-    /// The words as they show, markup read (a formula as its LaTeX): where Read Aloud's sentence is looked for.
-    var shown: String {
+    /// The words as they show, markup read (a formula as its LaTeX).
+    var shown: String { words { String($0.characters) } }
+
+    /// The words as Read Aloud says them: where its sentence is looked for.
+    var spoken: String { words { String($0.spoken.map(\.character)) } }
+
+    private func words(of text: (AttributedString) -> String) -> String {
         pieces.map { piece in
             switch piece {
-            case .text(let text): String(text.characters)
+            case .text(let run): text(run)
             case .math(let latex): latex
             }
         }.joined()

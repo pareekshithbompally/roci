@@ -4,6 +4,7 @@ pub mod hybrid;
 pub mod index;
 pub mod indexer;
 pub mod names;
+pub mod passage;
 pub mod pieces;
 pub mod quote;
 pub mod sources;
@@ -19,6 +20,10 @@ pub use hybrid::{ChatSearchHit, ChunkHit, RRF_K, SearchHit, SearchQuery, hybrid_
 pub use index::{ChunkData, FileHit, IndexStats, get_index_stats};
 pub use indexer::{DocumentPages, Indexer, Scope};
 pub use names::{KnownName, NameHit, NameKind, NameMatch, NameRank, find_names, match_name, read_name};
+pub use passage::{
+    find_open_link, list_linked_sentences, make_passage_key, make_passage_link, retain_passage_links,
+    strip_passage_links,
+};
 pub use pieces::strip_header;
 pub use quote::pick_quote;
 pub use sources::{

@@ -39,6 +39,9 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
     }
 
+    /// The words to copy or save: a reply's without its links to passages, which open only here.
+    public private(set) var plainText = ""
+
     /// Every document and picture sent with it.
     public var files: [AttachedFile] {
         parts.compactMap { if case .file(let file) = $0 { file } else { nil } }
@@ -92,6 +95,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         messageId = message.id
         isRunTask = message.isRunTask
         parts = message.parts
+        plainText = message.text
         provider = message.provider
         model = message.model
         usage = message.usage

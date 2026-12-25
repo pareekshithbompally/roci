@@ -115,7 +115,7 @@ mod tests {
         let model_id = rig_core::providers::anthropic::CLAUDE_SONNET_4_6;
         let server = serve(replies).await;
         let model = make_model("sk-ant", model_id, Some(&server.root()));
-        let mut request = ChatRequest::new(
+        let request = ChatRequest::new(
             model.into(),
             "Be brief.".into(),
             vec![ChatMessage {
@@ -125,7 +125,6 @@ mod tests {
             }],
             chat_context().0,
         );
-        request.web_search = true;
         let events: Vec<AgentEvent> = stream_chat(request).collect().await;
         let sent = server.requests().iter().map(|r| r.json()).collect();
         let output_tokens = events.iter().rev().find_map(|event| match event {
