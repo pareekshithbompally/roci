@@ -37,11 +37,4 @@ public struct AppIdentity: Sendable, Hashable {
             bundleId: bundleId, displayName: name, urlScheme: scheme, version: version, copyright: copyright,
             repository: repository)
     }
-
-    /// `~/Library/Application Support/<bundle id>`.
-    public var appData: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support", directoryHint: .isDirectory)
-            .appending(path: bundleId, directoryHint: .isDirectory)
-    }
 }

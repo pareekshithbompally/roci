@@ -313,6 +313,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func listUsageTools(period: UsagePeriod, offset: Int) async throws -> [ToolUsage]
     /// Every used or saved model with its price and where it comes from.
     func listModelPrices() async throws -> [PriceRow]
+    /// Why a price's fields can't be saved, checked as they are typed; nil when they can (all empty clears the price).
+    func checkModelPrice(inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?) -> PriceProblem?
     func listVoices(engine: ReadAloudEngine) async throws -> [Voice]
     /// Speaks a reply with the read-aloud engine and voice the settings name.
     func speakReply(requestId: UInt64, text: String) async throws
@@ -417,6 +419,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func reportCalendarChanged()
     func snoozeCalendarCall(keys: [String], until: Date)
     func getHexStatus() async throws -> HexStatus
+    /// The app's links for other apps, built with its `scheme`, in the order Settings lists them.
+    func listUrlActionLinks(scheme: String) -> [UrlActionLink]
     /// The Hex row's state: the meeting watcher and the last catch-up.
     func getHexSync() async -> HexSyncState
     /// Sync now: imports every finished Hex meeting not yet in the app; the state after.

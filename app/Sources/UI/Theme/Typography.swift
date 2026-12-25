@@ -1,22 +1,7 @@
-import AppKit
 import SwiftUI
 
-/// Text styles, weighted as macOS weights its own: regular for reading, its emphasized weight for titles and headings.
+/// Text styles, sized per system (`Typography+Mac`, `Typography+Phone`): regular for reading, its emphasized weight for titles and headings.
 public enum Typography {
-    /// The scale's sizes, points: macOS's text-style sizes, and prose, the reading size between Body and Title 3.
-    public enum Size {
-        /// macOS Subheadline.
-        public static let caption: CGFloat = 11
-        public static let callout: CGFloat = 12
-        public static let body: CGFloat = 13
-        /// Replies, the composer, user bubbles.
-        public static let prose: CGFloat = 14
-        public static let title3: CGFloat = 15
-        public static let title2: CGFloat = 17
-        public static let title1: CGFloat = 22
-        public static let largeTitle: CGFloat = 26
-    }
-
     /// Text beside a heavier title that stays as it is (a row's second line).
     public static let regularWeight = Font.Weight.regular
     /// A small label that must hold its own at its size (a badge, a code block's language).
@@ -55,16 +40,14 @@ public enum Typography {
     // MARK: Reading
 
     public static let proseSize = Size.prose
-    /// 14 on a 22 line.
+    /// 14 on a 22 line on the Mac.
     public static let prose = TextStyle(Size.prose)
     public static let proseLineSpacing: CGFloat = 5
-    /// One prose line's own height, without the space under it.
-    static let proseLineHeight: CGFloat = 17
     /// Strong text at the prose size: a table's header row, a reply's minor heading.
     public static let proseStrong = TextStyle(Size.prose, weight: strongWeight)
 
     /// Prose for the system text view (Markdown pages): the same size.
-    public static var appKitProse: NSFont { NSFont.systemFont(ofSize: Size.prose) }
+    public static var appKitProse: PlatformFont { PlatformFont.systemFont(ofSize: Size.prose) }
     /// Thinking and other asides: callout at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
     /// A formula on its own line: Title 2's size.
@@ -77,9 +60,6 @@ public enum Typography {
     public static let codeLineSpacing: CGFloat = 2
     /// Code inside a line of prose.
     public static let inlineCode = code
-
-    /// Letter spacing on every non-code style: offsets macOS's SF Pro tightening (−0.15 pt at 14).
-    public static let tracking: CGFloat = 0.2
 }
 
 /// One text style: a size from `Typography.Size`, a weight, a design.
@@ -100,19 +80,11 @@ public struct TextStyle: Sendable, Hashable {
 
     /// The style's font.
     public func font() -> Font {
-        let font = Font.system(size: size, weight: weight, design: design)
+        let font = systemFont
         return evenDigits ? font.monospacedDigit() : font
     }
 
-    /// The style's font for the system text view (`ProseText`).
-    @MainActor func appKitFont(isItalic: Bool = false) -> NSFont {
-        let sized = NSFont.systemFont(ofSize: size, weight: appKitWeight)
-        let designed = design == .monospaced ? NSFont.monospacedSystemFont(ofSize: size, weight: appKitWeight) : sized
-        guard isItalic else { return designed }
-        return NSFontManager.shared.convert(designed, toHaveTrait: .italicFontMask)
-    }
-
-    private var appKitWeight: NSFont.Weight {
+    var appKitWeight: PlatformFont.Weight {
         switch weight {
         case .medium: .medium
         case .semibold: .semibold

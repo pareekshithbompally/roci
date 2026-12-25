@@ -7,10 +7,11 @@ import PackageDescription
 let package = Package(
     name: "App",
     // The minimum macOS is written in .cargo/config.toml (docs/adr/0022); scripts/build-macos.sh checks this matches.
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "Gallery", targets: ["Gallery"]),
         .library(name: "Client", targets: ["Client"]),
+        .library(name: "LocalClient", targets: ["LocalClient"]),
         .library(name: "UI", targets: ["UI"]),
         .library(name: "Features", targets: ["Features"]),
     ],
@@ -45,14 +46,21 @@ let package = Package(
                 .linkedFramework("SystemConfiguration"),
             ]
         ),
-        .target(name: "Client", dependencies: ["Bindings"]),
+        .target(name: "Client"),
+        // The backend in this process: Mac only, so the iPhone never links it (docs/adr/0030).
+        .target(name: "LocalClient", dependencies: ["Client", "Bindings"]),
         .target(
             name: "UI",
             dependencies: [
                 .product(name: "SwiftMath", package: "SwiftMath"),
-                .product(name: "MarkdownEngine", package: "swift-markdown-engine"),
-                .product(name: "MarkdownEngineCodeBlocks", package: "swift-markdown-engine"),
-                .product(name: "MarkdownEngineLatex", package: "swift-markdown-engine"),
+                .product(
+                    name: "MarkdownEngine", package: "swift-markdown-engine", condition: .when(platforms: [.macOS])),
+                .product(
+                    name: "MarkdownEngineCodeBlocks", package: "swift-markdown-engine",
+                    condition: .when(platforms: [.macOS])),
+                .product(
+                    name: "MarkdownEngineLatex", package: "swift-markdown-engine", condition: .when(platforms: [.macOS])
+                ),
             ],
             resources: [.process("Resources")]),
         // Resources: the acknowledgements and the licence texts About shows.
@@ -61,8 +69,8 @@ let package = Package(
         .target(
             name: "Gallery",
             dependencies: ["UI", "Features", .product(name: "PreviewGallery", package: "SnapshotPreviews")]),
-        .testTarget(name: "ClientTests", dependencies: ["Client", "Bindings"]),
+        .testTarget(name: "ClientTests", dependencies: ["Client", "LocalClient", "Bindings"]),
         .testTarget(name: "UIComponentTests", dependencies: ["UI"]),
-        .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client"]),
+        .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client", "LocalClient"]),
     ]
 )

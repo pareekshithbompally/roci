@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import LocalClient
 
 /// The app binary's entry.
 @main

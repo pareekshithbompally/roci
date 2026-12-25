@@ -1,5 +1,6 @@
 import Client
 import Foundation
+import LocalClient
 import Testing
 import UI
 

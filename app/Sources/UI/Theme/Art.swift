@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The app's own pictures: brand logo tiles, Settings pane art, coding agents' marks.
@@ -10,6 +9,8 @@ public enum Art {
     /// A one-colour brand mark (`claudecode`, `codex`, `opencode`, `github`).
     public static func mark(_ name: String) -> Image { Image("Marks/\(name)", bundle: .module) }
     public static func picture(_ name: String) -> Image { Image("Pictures/\(name)", bundle: .module) }
-    /// The app's own icon, as the Dock, Finder and update alerts show it (the bundle's `AppIcon`): never a copy.
-    @MainActor public static var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
+    #if os(macOS)
+        /// The app's own icon, as the Dock, Finder and update alerts show it (the bundle's `AppIcon`): never a copy.
+        @MainActor public static var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
+    #endif
 }

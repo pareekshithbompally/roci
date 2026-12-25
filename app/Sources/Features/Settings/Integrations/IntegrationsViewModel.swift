@@ -28,7 +28,7 @@ public final class IntegrationsViewModel {
     public init(client: any BackendClient, system: any SystemServices) {
         self.client = client
         self.system = system
-        links = UrlActionLink.list(scheme: system.identity.urlScheme)
+        links = client.listUrlActionLinks(scheme: system.identity.urlScheme)
     }
 
     public var appName: String { system.identity.displayName }

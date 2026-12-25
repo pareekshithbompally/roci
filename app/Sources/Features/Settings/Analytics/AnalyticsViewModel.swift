@@ -90,6 +90,11 @@ public final class AnalyticsViewModel {
         await saving.run { tools = try await client.listUsageTools(period: period, offset: offset) }
     }
 
+    /// Why these rates can't be saved; nil when they can.
+    func checkPrice(inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?) -> PriceProblem? {
+        client.checkModelPrice(inputPer1m: inputPer1m, outputPer1m: outputPer1m, perMinute: perMinute)
+    }
+
     public func loadPrices() async {
         await saving.run { prices = try await client.listModelPrices() }
     }

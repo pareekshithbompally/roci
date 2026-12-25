@@ -53,6 +53,8 @@ targets:
       - package: App
         product: Client
       - package: App
+        product: LocalClient
+      - package: App
         product: UI
       - package: App
         product: Features

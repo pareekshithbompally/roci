@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The app's colours: the old app's tokens, primitives then roles, each role with its light and dark value.
@@ -10,7 +9,7 @@ public enum Palette {
     /// The sidebar: a step below the page.
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
-    public static let raised = Color(nsColor: appKitRaised)
+    public static let raised = Color(platform: appKitRaised)
     /// The composer: solid, so nothing behind them shows through; set off the page by its ring and shadow.
     public static let bar = role(light: Grey.g50, dark: Grey.g1000)
     /// Chips, key caps and bubbles on a raised ground.
@@ -21,13 +20,13 @@ public enum Palette {
 
     // MARK: Text
 
-    public static let primaryText = Color(nsColor: appKitText)
-    public static let secondaryText = Color(nsColor: appKitSecondaryText)
-    public static let tertiaryText = Color(nsColor: appKitTertiaryText)
+    public static let primaryText = Color(platform: appKitText)
+    public static let secondaryText = Color(platform: appKitSecondaryText)
+    public static let tertiaryText = Color(platform: appKitTertiaryText)
     /// A search's matched words (`HighlightedText`): the primary text, as the old app's ⌘K drew them.
     public static let matchText = primaryText
     /// The soft accent behind a search's matched words.
-    public static let matchFill = Color(nsColor: noteHighlight)
+    public static let matchFill = Color(platform: noteHighlight)
     /// Words being heard (Read Aloud's sentence, a playing transcript's line; `markHeard`): the accent.
     public static let heardText = accent
     /// Their wash (`HeardWash`): the accent, lighter than a search's, so the two never read the same.
@@ -47,14 +46,16 @@ public enum Palette {
     public static let hoverDim: Double = 0.8
     /// How much a row that can't be used dims.
     public static let disabledDim: Double = 0.5
-    /// The row the pointer or the keys are on in a native menu, as macOS draws its own.
-    static let menuSelection = Color(nsColor: .controlAccentColor)
-    static let menuSelectedText = Color(nsColor: .selectedMenuItemTextColor)
+    #if os(macOS)
+        /// The row the pointer or the keys are on in a native menu, as macOS draws its own.
+        static let menuSelection = Color(platform: .controlAccentColor)
+        static let menuSelectedText = Color(platform: .selectedMenuItemTextColor)
+    #endif
     /// A menu's switch (`NativeMenu`): its track when off, on the highlighted row, and its knob.
     static let menuSwitchOff = role(light: Overlay.black(0.15), dark: Overlay.white(0.15))
-    static let menuSwitchSelectedOn = Color(nsColor: Overlay.white(0.5))
-    static let menuSwitchSelectedOff = Color(nsColor: Overlay.white(0.25))
-    static let menuSwitchKnob = Color(nsColor: Overlay.white(1))
+    static let menuSwitchSelectedOn = Color(platform: Overlay.white(0.5))
+    static let menuSwitchSelectedOff = Color(platform: Overlay.white(0.25))
+    static let menuSwitchKnob = Color(platform: Overlay.white(1))
     /// A hovered row or control.
     public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))
@@ -64,13 +65,13 @@ public enum Palette {
     /// The dim behind a floating panel (the palette).
     public static let scrim = role(light: Overlay.black(0.2), dark: Overlay.black(0.4))
     /// The bar shadow: a faint ring and a soft drop.
-    public static let shadow = Color(nsColor: Overlay.black(0.25))
+    public static let shadow = Color(platform: Overlay.black(0.25))
     public static let shadowRing = role(light: Overlay.black(0.08), dark: Overlay.white(0.12))
     /// A floating surface's soft drop (`floatingSurface`): lighter than a panel's, the ring does the edge.
     public static let floatShadow = role(light: Overlay.black(0.08), dark: Overlay.black(0.4))
 
     /// The text colour for something drawn outside SwiftUI (formulas), in one appearance.
-    public static func textColor(dark: Bool) -> NSColor { dark ? Grey.g150 : Grey.g1100 }
+    public static func textColor(dark: Bool) -> PlatformColor { dark ? Grey.g150 : Grey.g1100 }
 
     // MARK: AppKit roles (the system text view draws Markdown pages; the SwiftUI roles above are built from these)
 
@@ -82,7 +83,7 @@ public enum Palette {
     /// Cards and code blocks over the page (`raised`).
     static let appKitRaised = appKitRole(light: Grey.g100, dark: Grey.g1000)
     /// `role` for the system text view, light and dark as the role is.
-    static func appKit(_ role: Color) -> NSColor { NSColor(role) }
+    static func appKit(_ role: Color) -> PlatformColor { PlatformColor(role) }
     /// The soft accent on a PDF's page, which is white in dark mode too.
     static let paperHighlight = Copper.c600.withAlphaComponent(0.22)
     /// Highlighted words (`==text==`) and a search's matches: the soft accent.
@@ -92,16 +93,16 @@ public enum Palette {
     // MARK: Brand
 
     /// The accent: copper-600 in light mode, copper-400 in dark.
-    public static let accent = Color(nsColor: appKitLink)
+    public static let accent = Color(platform: appKitLink)
     /// Symbols and text on the accent (a floating button).
-    public static let onAccent = Color(nsColor: Grey.g50)
+    public static let onAccent = Color(platform: Grey.g50)
     /// The mark's lit port wing and shaded starboard wing.
-    public static let shipLight = Color(nsColor: hex(0xE8925A))
-    public static let shipShade = Color(nsColor: hex(0xA9461F))
+    public static let shipLight = Color(platform: hex(0xE8925A))
+    public static let shipShade = Color(platform: hex(0xA9461F))
     /// The landing glow's three layers: copper core, amber companion, copper wash.
-    public static let glowCore = Color(nsColor: Copper.c500)
-    public static let glowCompanion = Color(nsColor: Copper.c400)
-    public static let glowWash = Color(nsColor: Copper.c600)
+    public static let glowCore = Color(platform: Copper.c500)
+    public static let glowCompanion = Color(platform: Copper.c400)
+    public static let glowWash = Color(platform: Copper.c600)
     /// The dot ground (`dotGround`): its dots at rest, and lit by its glow: a copper brighter than the accent.
     public static let dotRest = role(light: Overlay.black(0.12), dark: Overlay.white(0.1))
     public static let dotLit = role(light: Copper.c500, dark: Copper.c300)
@@ -136,18 +137,18 @@ public enum Palette {
     public static let horizonWork = role(light: Teal.t600, dark: Teal.t500)
     public static let horizonWorkCore = role(light: Teal.t800, dark: Teal.t300)
     /// Red when transcription fails (danger solid).
-    public static let horizonFail = Color(nsColor: Red.r600)
+    public static let horizonFail = Color(platform: Red.r600)
 
     // MARK: Status
 
-    public static let recording = Color(nsColor: appKitRecording)
+    public static let recording = Color(platform: appKitRecording)
     /// Recording's red for AppKit drawing (the menu bar icon's dot).
     static let appKitRecording = appKitRole(light: Red.r600, dark: Red.r400)
     public static let failure = recording
     /// A quiet red ground for a cancel that throws work away (the voice pill's ✕), its glyph in `failure`.
     public static let failureTint = role(
         light: Red.r600.withAlphaComponent(Red.tintAlpha), dark: Red.r400.withAlphaComponent(Red.tintAlpha))
-    public static let success = Color(nsColor: appKitSuccess)
+    public static let success = Color(platform: appKitSuccess)
     /// Success's green for AppKit drawing (the menu bar's status dots).
     static let appKitSuccess = appKitRole(light: hex(0x198B43), dark: hex(0x6BD586))
     public static let warning = role(light: hex(0xCB9F34), dark: hex(0xF2CF76))
@@ -156,7 +157,7 @@ public enum Palette {
     // MARK: Calendar (`WeekGrid`)
 
     /// Today's date and the current-time line, in the system's red as Calendar draws them.
-    public static let today = Color(nsColor: .systemRed)
+    public static let today = Color(platform: .systemRed)
     /// An event's ground: its calendar's colour at this strength, stronger while its popover is open.
     public static let eventFill: Double = 0.18
     public static let eventFillSelected: Double = 0.34
@@ -166,20 +167,20 @@ public enum Palette {
     /// A calendar's colour from EventKit (`#rrggbb`, sRGB); the accent when it has none.
     public static func calendar(_ hex: String?) -> Color {
         guard let hex, hex.hasPrefix("#"), let value = Int(hex.dropFirst(), radix: 16) else { return accent }
-        return Color(nsColor: self.hex(value))
+        return Color(platform: self.hex(value))
     }
 
     // MARK: File types (tokens.css `--file-*`, `FileTypeIcon`): a page is paper in both appearances
 
-    public static let fileSheet = Color(nsColor: Grey.g100)
+    public static let fileSheet = Color(platform: Grey.g100)
     /// A file page's folded corner and its edge.
-    public static let fileFold = Color(nsColor: Grey.g400)
+    public static let fileFold = Color(platform: Grey.g400)
     public static let fileEdge = fileFold
-    public static let filePDF = Color(nsColor: Red.r600)
-    public static let fileMarkdown = Color(nsColor: Copper.c600)
-    public static let fileText = Color(nsColor: Grey.g600)
-    public static let fileCSV = Color(nsColor: hex(0x49C970))
-    public static let fileJSON = Color(nsColor: hex(0xF6C251))
+    public static let filePDF = Color(platform: Red.r600)
+    public static let fileMarkdown = Color(platform: Copper.c600)
+    public static let fileText = Color(platform: Grey.g600)
+    public static let fileCSV = Color(platform: hex(0x49C970))
+    public static let fileJSON = Color(platform: hex(0xF6C251))
 
     // MARK: Code
 
@@ -189,17 +190,17 @@ public enum Palette {
     }
 
     /// A code token's colour, following the appearance (GitHub's syntax colours, as the old app's code blocks showed).
-    public static func syntax(_ kind: SyntaxKind) -> Color { Color(nsColor: appKitSyntax(kind)) }
+    public static func syntax(_ kind: SyntaxKind) -> Color { Color(platform: appKitSyntax(kind)) }
 
     /// A code token's colour for the highlighter, which draws outside SwiftUI; one instance per kind.
-    static func appKitSyntax(_ kind: SyntaxKind) -> NSColor { appKitSyntaxRoles[kind] ?? appKitText }
+    static func appKitSyntax(_ kind: SyntaxKind) -> PlatformColor { appKitSyntaxRoles[kind] ?? appKitText }
 
     private static let appKitSyntaxRoles = Dictionary(
         uniqueKeysWithValues: SyntaxKind.allCases.map {
             ($0, appKitRole(light: syntaxColor($0, dark: false), dark: syntaxColor($0, dark: true)))
         })
 
-    private static func syntaxColor(_ kind: SyntaxKind, dark: Bool) -> NSColor {
+    private static func syntaxColor(_ kind: SyntaxKind, dark: Bool) -> PlatformColor {
         switch kind {
         case .keyword: dark ? hex(0xFF7B72) : hex(0xCF222E)
         case .string: dark ? hex(0xA5D6FF) : hex(0x0A3069)
@@ -213,7 +214,7 @@ public enum Palette {
     /// Chart and graph series, in fixed order.
     public static let categories: [Color] = [
         0x3987E5, 0xD95926, 0x199E70, 0xC98500, 0xD55181, 0x0CA30C, 0x9085E9, 0xE66767,
-    ].map { Color(nsColor: hex($0)) }
+    ].map { Color(platform: hex($0)) }
 
     /// What a graph's selection or search leaves unlit.
     public static let graphUnlit: Double = 0.18
@@ -267,28 +268,26 @@ public enum Palette {
     }
 
     private enum Overlay {
-        static func white(_ alpha: CGFloat) -> NSColor { NSColor(white: 1, alpha: alpha) }
-        static func black(_ alpha: CGFloat) -> NSColor { NSColor(white: 0, alpha: alpha) }
+        static func white(_ alpha: CGFloat) -> PlatformColor { PlatformColor(white: 1, alpha: alpha) }
+        static func black(_ alpha: CGFloat) -> PlatformColor { PlatformColor(white: 0, alpha: alpha) }
     }
 
     /// A colour as a file has it.
-    static func written(red: CGFloat, green: CGFloat, blue: CGFloat) -> NSColor {
-        NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
+    static func written(red: CGFloat, green: CGFloat, blue: CGFloat) -> PlatformColor {
+        .srgb(red: red, green: green, blue: blue)
     }
 
-    static func hex(_ value: Int) -> NSColor {
-        NSColor(
-            srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
-            blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    static func hex(_ value: Int) -> PlatformColor {
+        .srgb(
+            red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255)
     }
 
-    private static func role(light: NSColor, dark: NSColor) -> Color {
-        Color(nsColor: appKitRole(light: light, dark: dark))
+    private static func role(light: PlatformColor, dark: PlatformColor) -> Color {
+        Color(platform: appKitRole(light: light, dark: dark))
     }
 
-    private static func appKitRole(light: NSColor, dark: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-        }
+    private static func appKitRole(light: PlatformColor, dark: PlatformColor) -> PlatformColor {
+        .adaptive(light: light, dark: dark)
     }
 }

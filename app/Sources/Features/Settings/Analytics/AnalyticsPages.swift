@@ -234,7 +234,7 @@ struct PriceSheet: View {
     @State private var busy = false
 
     private var problem: PriceProblem? {
-        PriceProblem.check(inputPer1m: input, outputPer1m: output, perMinute: perMinute)
+        model.checkPrice(inputPer1m: input, outputPer1m: output, perMinute: perMinute)
     }
 
     private var start: ModelPrice? { row.yours ?? row.catalog }

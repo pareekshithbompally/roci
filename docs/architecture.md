@@ -7,9 +7,10 @@ How Roci is put together: a Rust backend and a native Mac app. The rules (names,
 ## The layers
 
 ```
-macos ─► Features ─► Client ─► ffi ─┐
-                                    ├─► api ─► ai ─► core
-                              cli ──┘
+macos ─┬─► Features ─► Client
+       └─► LocalClient ─► ffi ─┐
+                               ├─► api ─► ai ─► core
+                         cli ──┘
 ```
 
 | Crate | Package | What it is |
@@ -27,9 +28,10 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | Where | What it is |
 |---|---|
 | `app/Sources/UI` | Theme tokens and shared components. Imports nothing else from this repo. |
-| `app/Sources/Client` | The `BackendClient` protocol views use, the domain models, and the platform protocols. `Local/` is `LocalClient`, the backend in this process; `Mock/` is sample data. |
+| `app/Sources/Client` | The `BackendClient` protocol views use, the domain models, and the platform protocols; `Mock/` is sample data. Builds for macOS and iOS. |
+| `app/Sources/LocalClient` | `LocalClient`, the backend in this process, and what starts it. Mac only. `ClientNames` makes a bare name `Client`'s where Bindings has the same one. |
 | `app/Sources/Features` | One folder per screen or feature: views and their view models. `Artifacts/` holds `ArtifactViewModel`, the one holder of a chat's artifacts (the reply's cards, the side pane and the full page read from it), and `ArtifactPane`, the one view of an artifact, which the pane and `ArtifactPage` both show. |
-| `app/Sources/Bindings`, `FFI` | Generated from `crates/ffi`. Never edited; only `Client` imports them. |
+| `app/Sources/Bindings`, `FFI` | Generated from `crates/ffi`. Never edited; only `LocalClient` imports them. |
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
 | `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, and typing a dictation into other apps. |
 

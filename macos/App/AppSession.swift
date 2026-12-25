@@ -2,6 +2,7 @@ import AppKit
 import Client
 import Features
 import Foundation
+import LocalClient
 import Observation
 
 /// The running app's backend: started once at launch, shut down before quitting.

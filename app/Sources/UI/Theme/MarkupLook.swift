@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 /// What marking text in a PDF does: a highlight in one of Preview's colours, or a line.
 public enum HighlightMark: String, CaseIterable, Sendable {
@@ -19,7 +19,7 @@ public enum HighlightMark: String, CaseIterable, Sendable {
     }
 
     /// Written into the file, so the same in light and dark.
-    var color: NSColor {
+    var color: PlatformColor {
         switch self {
         case .yellow: Palette.hex(0xFFE34D)
         case .green: Palette.hex(0x7CE07A)
@@ -50,7 +50,7 @@ public enum MarkupInk: String, CaseIterable, Sendable {
     }
 
     /// Written into the file, so the same in light and dark.
-    var color: NSColor {
+    var color: PlatformColor {
         switch self {
         case .black: Palette.hex(0x1D1D1F)
         case .grey: Palette.hex(0x8E8E93)
@@ -90,7 +90,7 @@ public struct MarkupLook: Equatable, Sendable {
     static let textSizes = [11, 14, 20]
 
     /// What draws a line or writes words, which are never without a colour.
-    var ink: NSColor { (border ?? .black).color }
+    var ink: PlatformColor { (border ?? .black).color }
 }
 
 /// Measures on a PDF's page, in its points.

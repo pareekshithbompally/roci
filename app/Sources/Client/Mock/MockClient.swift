@@ -1527,6 +1527,8 @@ public final class MockClient: BackendClient {
         return []
     }
 
+    public func checkModelPrice(inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?) -> PriceProblem? { nil }
+
     public func listModelPrices() async throws -> [PriceRow] {
         try enter()
         return []
@@ -2123,6 +2125,12 @@ public final class MockClient: BackendClient {
     }
 
     public func snoozeCalendarCall(keys: [String], until: Date) { log() }
+
+    public func listUrlActionLinks(scheme: String) -> [UrlActionLink] {
+        [(.record, "record"), (.stop, "stop"), (.show, "show")].map { kind, path in
+            UrlActionLink(kind: kind, link: "\(scheme)://\(path)")
+        }
+    }
 
     public func getHexStatus() async throws -> HexStatus {
         try enter()

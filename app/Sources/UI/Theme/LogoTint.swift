@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A logo's own colour, for what it marks: the mean of its saturated pixels, read once per logo.
@@ -32,25 +31,33 @@ public enum LogoTint {
     /// The tint of the logo tile `name` (`Art.logo`); nil for a mono one.
     @MainActor public static func of(logo name: String) -> Color? {
         if let known = cache[name] { return known }
-        let tint = Bundle.module.image(forResource: "Logos/\(name)").flatMap(read)
+        let tint = picture(name).flatMap(read)
         cache[name] = tint
         return tint
     }
 
-    private static func read(_ image: NSImage) -> Color? {
+    private static func picture(_ name: String) -> CGImage? {
+        #if os(macOS)
+            Bundle.module.image(forResource: "Logos/\(name)")?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+            UIImage(named: "Logos/\(name)", in: .module, with: nil)?.cgImage
+        #endif
+    }
+
+    private static func read(_ image: CGImage) -> Color? {
         let size = samplePx
-        guard
-            let bitmap = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
-                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: size * 4,
-                bitsPerPixel: 32),
-            let context = NSGraphicsContext(bitmapImageRep: bitmap)
-        else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        image.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
-        NSGraphicsContext.restoreGraphicsState()
-        guard let data = bitmap.bitmapData else { return nil }
+        var data = [UInt8](repeating: 0, count: size * size * 4)
+        let isDrawn = data.withUnsafeMutableBytes { bytes in
+            guard
+                let context = CGContext(
+                    data: bytes.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+            return true
+        }
+        guard isDrawn else { return nil }
         var sum = (r: 0.0, g: 0.0, b: 0.0)
         var coloured = 0
         var opaque = 0
