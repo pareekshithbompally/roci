@@ -64,7 +64,8 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 }
                 toolbar(isPaneShowing: isPaneShowing, foldsTabs: foldsTabs)
             }
-            .modifier(SearchFieldLayer(prompt: fieldPrompt, query: query))
+            // A search left on is still on when the page comes back, so its bar is too.
+            .onAppear { isFinding = query?.wrappedValue.isEmpty == false }
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .global).minX
             } action: {
@@ -86,19 +87,11 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
                 SurfaceTabsPicker(tabs: tabs, isFolded: foldsTabs, perform: perform)
             }
         }
-        // One order on every page, one glass capsule: the filter, the page's actions and controls, Find, then ⋯.
-        if !surface.toolbarActions.isEmpty || accessory != nil || findPrompt != nil || surface.more != nil {
+        // One order on every page, one glass capsule: the filter, the page's actions and controls, then ⋯.
+        if !surface.toolbarActions.isEmpty || accessory != nil || surface.more != nil {
             ToolbarItemGroup {
                 ForEach(surface.toolbarActions) { SurfaceActionView(action: $0, perform: perform) }
                 if let accessory { accessory.systemIcons() }
-                if let findPrompt {
-                    Button(findPrompt, systemImage: "magnifyingglass") {
-                        if isFinding { closeFind() } else { isFinding = true }
-                    }
-                    .systemIcons()
-                    .keyboardShortcut("f")
-                    .help(findPrompt)
-                }
                 if let more = surface.more { SurfaceActionView(action: more, perform: perform) }
             }
         }
@@ -107,32 +100,41 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             ToolbarSpacer(.fixed)
             ToolbarItem { SurfaceActionView(action: create, perform: perform) }
         }
-        // The side pane's toggle last, set apart, as Apple places an inspector's; an open form has it to close by.
+        // The side pane's toggle, set apart; an open form has it to close by.
         if surface.hasStandingPane || isPaneShowing {
             ToolbarSpacer(.fixed)
             ToolbarItem { SidePaneToggle(pane: sidePane, isShowing: isPaneShowing) }
         }
+        // Search ends the toolbar, so it is in the same place on every page and nothing beside it moves it.
+        if surface.search != nil {
+            ToolbarSpacer(.fixed)
+            ToolbarItem { searchButton }
+        }
+    }
+
+    private var searchButton: some View {
+        let title = searchPrompt ?? String(localized: "Search")
+        return Button(title, systemImage: "magnifyingglass") {
+            if isFinding { closeFind() } else { isFinding = true }
+        }
+        .systemIcons()
+        .disabled(searchPrompt == nil)
+        .keyboardShortcut("f")
+        .help(title)
     }
 
     @ViewBuilder private var findBar: some View {
-        if isFinding, let findPrompt, let query {
-            FindBar(findPrompt, query: query, position: position, onStep: step, onClose: closeFind)
+        if isFinding, let searchPrompt, let query {
+            FindBar(searchPrompt, query: query, position: position, onStep: step, onClose: closeFind)
                 .transition(.opacity)
         }
     }
 
-    /// The toolbar's own field, only where no side pane can open: macOS keeps the field at the window's edge, over the pane.
-    private var fieldPrompt: String? {
-        guard case .field(let prompt) = surface.search, surface.pane.isEmpty else { return nil }
-        return prompt
-    }
-
-    /// The find bar's prompt: a document's, or a list's on a page with a side pane.
-    private var findPrompt: String? {
+    /// What the find bar asks for; nil where there is nothing to search.
+    private var searchPrompt: String? {
         switch surface.search {
-        case .find(let prompt, _): prompt
-        case .field(let prompt): surface.pane.isEmpty ? nil : prompt
-        case nil: nil
+        case .find(let prompt, _), .field(let prompt): prompt
+        case .off, nil: nil
         }
     }
 
@@ -179,20 +181,6 @@ private struct DockLayer: ViewModifier {
             audio.state, model: audio.model, onPause: { perform(.audio(.pause)) },
             onResume: { perform(.audio(.resume)) }, onStop: { perform(.audio(.stop)) },
             onSaveForLater: { perform(.audio(.saveForLater)) })
-    }
-}
-
-/// A list's system search field at the toolbar's end.
-private struct SearchFieldLayer: ViewModifier {
-    let prompt: String?
-    let query: Binding<String>?
-
-    func body(content: Content) -> some View {
-        if let prompt, let query {
-            content.searchable(text: query, placement: .toolbar, prompt: prompt)
-        } else {
-            content
-        }
     }
 }
 

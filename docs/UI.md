@@ -53,9 +53,9 @@ When they disagree, the higher one wins, and the lower one is fixed to match.
 - **Spacing:** only `Spacing` and `Layout` tokens. Groups are `Layout.sectionGap` apart; rows in a group sit tight.
 - **Toolbar groups:** a toolbar's own actions are one `ToolbarItemGroup`, so they share one glass capsule with no gap
   (the side pane's tabs and actions too). One order on every page, set by the kit: the filter, the page's actions and controls,
-  🔍, ⋯; then, apart, ＋; then the search field or the side pane's toggle. The sidebar has one button, New Chat, so nothing of it is
-  pushed behind the toolbar's overflow arrow when the sidebar is hidden; Record is in the composer's + menu. Only ＋ and the side pane's
-  toggle are set apart (`ToolbarSpacer(.fixed)`), and the system search field is always its own capsule.
+  ⋯; then, each apart, ＋, the side pane's toggle and 🔍. Search is always last, one button in one place, opening the find bar (⌘F). The sidebar has one button, New Chat, so nothing of it is
+  pushed behind the toolbar's overflow arrow when the sidebar is hidden; Record is in the composer's + menu. ＋, the side pane's
+  toggle and 🔍 are set apart (`ToolbarSpacer(.fixed)`).
 - **Toolbars:** title and count (as the window subtitle) on the left, tabs in the centre (a menu where the page is too
   narrow for them, `Layout.tabRoom` a tab), the rest on the right; a page's
   main actions are buttons, the others, Delete always, in its ⋯ menu (`PageSurface.more`).

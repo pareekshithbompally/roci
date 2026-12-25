@@ -18,7 +18,7 @@ public struct PageSurface: Equatable {
     public var create: SurfaceAction?
     public var search: SurfaceSearch?
     public var dock: SurfaceDock?
-    /// What the side pane can hold on this page; its toggle ends the toolbar while it has something to show.
+    /// What the side pane can hold on this page; its toggle stands right before search while it has something to show.
     public var pane: Set<SurfacePane>
 
     public init(
@@ -137,12 +137,14 @@ public struct SurfaceTabs: Equatable {
     }
 }
 
-/// How a page is searched: a list filtered as you type, or a document's matches stepped through.
+/// How a page is searched, from one button that ends every toolbar (⌘F) and opens the find bar under it.
 public enum SurfaceSearch: Equatable {
-    /// The system search field at the toolbar's end; on a page with a side pane, a button opening the find bar.
+    /// A list, filtered as you type.
     case field(prompt: String)
-    /// A find button in the page's group opening the find bar under the toolbar; `position` "3 of 12".
+    /// A document, its matches stepped through; `position` "3 of 12".
     case find(prompt: String, position: String?)
+    /// Nothing to search on this tab, though others are: the button stays in its place, greyed.
+    case off
 }
 
 /// The page's dock: its audio, and Ask when the page has a chat. What it adds is the toolbar's (`PageSurface.create`).
