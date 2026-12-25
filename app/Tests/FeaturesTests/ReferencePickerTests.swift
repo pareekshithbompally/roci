@@ -68,6 +68,21 @@ import Testing
         #expect(picker.isShown)
     }
 
+    /// Esc undoes one step at a time, and a click back in the word starts it again.
+    @Test func escapeLeavesAGroupBeforeItCloses() async {
+        await type("Look at @")
+        picker.choose(.open(.meetings))
+        await settle()
+        #expect(picker.take(.cancel))
+        await settle()
+        #expect(picker.isShown && picker.shownGroup == nil)
+        #expect(picker.take(.cancel) && !picker.isShown)
+        #expect(!picker.take(.cancel))
+        picker.reopen()
+        await settle()
+        #expect(picker.isShown)
+    }
+
     @Test func aSlashOffersSkillsAlone() async {
         await type("/")
         #expect(picker.shownGroup == .skills && !picker.canGoBack)

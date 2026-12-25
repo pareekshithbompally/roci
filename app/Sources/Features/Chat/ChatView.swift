@@ -116,8 +116,9 @@ public struct ChatView: View {
             value: model.turns.isEmpty
         )
         .task {
-            await model.start()
+            // Before the load: a slow one never takes the keyboard back from where it has gone since.
             composerFocused = true
+            await model.start()
         }
         .onChange(of: focusRequest) { composerFocused = true }
         .onDisappear {

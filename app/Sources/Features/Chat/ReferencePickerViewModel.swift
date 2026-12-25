@@ -73,7 +73,7 @@ public final class ReferencePickerViewModel {
     private var found = ReferencePickerViewModel.makeList()
     /// The group asked for: the rows shown are the last answer's until its own are in.
     private var openGroup: ReferenceGroup?
-    /// Esc closed it, until another word is typed.
+    /// Closed for this word: until another is typed, or a click puts the caret back in it.
     private var isDismissed = false
     /// Words nothing matches: longer ones needn't be looked up.
     @ObservationIgnored private var missed: String?
@@ -123,7 +123,7 @@ public final class ReferencePickerViewModel {
 
     /// Moves the highlight, or goes into or out of a group; false leaves the key to the text.
     func take(_ key: TokenFieldKey) -> Bool {
-        guard isShown else { return false }
+        guard isShown || key == .cancel else { return false }
         switch key {
         case .up: selection = ResultGroup.move(selection, by: -1, in: groups)
         case .down: selection = ResultGroup.move(selection, by: 1, in: groups)
@@ -134,7 +134,7 @@ public final class ReferencePickerViewModel {
             guard canGoBack, query.isEmpty else { return false }
             goBack()
         case .accept, .complete: accept {}
-        case .cancel: dismiss()
+        case .cancel: return stepBack()
         }
         return true
     }
@@ -157,7 +157,7 @@ public final class ReferencePickerViewModel {
         case .use(let row, _):
             guard let word else { return }
             if let pane = row.state.pane {
-                dismiss()
+                close()
                 onOutcome(.setUp(pane))
             } else {
                 onOutcome(.insert(row.shown.token, range: word.range))
@@ -170,9 +170,25 @@ public final class ReferencePickerViewModel {
     /// Reads again after a failure.
     func retry() { read() }
 
-    private func dismiss() {
+    /// Closes it; the words stay as they are.
+    func close() {
         isDismissed = true
         heldReturn = nil
+    }
+
+    /// A click put the caret back in the word it was closed for: it starts afresh.
+    func reopen() {
+        guard isDismissed, word != nil else { return }
+        restart()
+        read()
+    }
+
+    /// Esc: out of a group, then closed; false when there is nothing to close, though its rows may still be on their way.
+    private func stepBack() -> Bool {
+        guard word != nil, !isDismissed, isShown || isReading else { return false }
+        heldReturn = nil
+        if openGroup != nil, word?.trigger == Self.anything { goBack() } else { close() }
+        return true
     }
 
     private var highlighted: ReferenceOption? {
@@ -191,14 +207,16 @@ public final class ReferencePickerViewModel {
     /// Another word starts afresh; the same one, typed on, is read again.
     private func follow(from old: TypedWord?) {
         let isSame = word?.trigger == old?.trigger && word?.range.location == old?.range.location
-        if !isSame {
-            found = Self.makeList()
-            openGroup = word?.trigger == Self.anything ? nil : .skills
-            (isDismissed, missed, heldReturn) = (false, nil, nil)
-        }
+        if !isSame { restart() }
         guard let word, !isDismissed else { return }
         if let missed, word.query.hasPrefix(missed) { return }
         read()
+    }
+
+    private func restart() {
+        found = Self.makeList()
+        openGroup = word?.trigger == Self.anything ? nil : .skills
+        (isDismissed, missed, heldReturn) = (false, nil, nil)
     }
 
     private func show(_ group: ReferenceGroup?) {

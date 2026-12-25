@@ -34,10 +34,14 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
     var onFocus: (Bool) -> Void = { _ in }
     /// Whether the owner took the key.
     var onKey: (TokenFieldKey) -> Bool = { _ in false }
+    /// A click put the caret in the text.
+    var onClick: () -> Void = {}
     /// What a clicked token's menu offers, given how to take it out.
     var tokenMenu: (TextToken, _ remove: @escaping @MainActor () -> Void) -> [MenuEntry] = { _, _ in [] }
     /// Asked to take the keys before it was in a window.
     var focusesOnAppear = false
+    /// Takes what is typed in its window while nothing there has the keyboard.
+    private(set) lazy var catcher = TypingCatcher(field: self)
     /// Text from the owner is going in: it is told nothing until that is done.
     private var isTaking = false
 
@@ -182,8 +186,14 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
         return resigns
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        window.map(catcher.leave)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        window.map(catcher.join)
         guard focusesOnAppear, let window else { return }
         focusesOnAppear = false
         window.makeFirstResponder(self)
@@ -216,7 +226,10 @@ final class TokenTextView: NSTextView, NSTextViewDelegate {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard let hit = findToken(at: point) else { return super.mouseDown(with: event) }
+        guard let hit = findToken(at: point) else {
+            super.mouseDown(with: event)
+            return onClick()
+        }
         let entries = tokenMenu(hit.token) { [weak self] in self?.replace(hit.range, with: TokenText()) }
         NativeMenu { entries }.open(at: hit.rect, in: self)
     }

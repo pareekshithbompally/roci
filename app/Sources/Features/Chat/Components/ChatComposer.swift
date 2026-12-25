@@ -23,6 +23,8 @@ struct ChatComposer: View {
     /// The file Quick Look shows.
     @State private var preview: URL?
     @State private var editor = TokenEditor()
+    /// The box and what "@" offers: a click anywhere else closes the list.
+    @State private var clickArea = ClickArea()
     @Environment(\.openDestination) private var openDestination
     @State private var isDropTarget = false
     @State private var boxHeight: CGFloat = 0
@@ -69,7 +71,9 @@ struct ChatComposer: View {
             }
             .onChange(of: focused) { _, now in
                 if now, voiceUp { focused = false }
+                if !now { model.picker.close() }
             }
+            .onDisappear { model.picker.close() }
     }
 
     private var box: some View {
@@ -81,7 +85,7 @@ struct ChatComposer: View {
             }
             TokenField(
                 model.placeholder, text: $model.draft, word: Bindable(model.picker).word, isFocused: $focused,
-                editor: editor, onKey: take
+                editor: editor, catchesTyping: !voiceUp, onClick: model.picker.reopen, onKey: take
             ) { token, remove in
                 ShownReference(token).map { menu(of: $0, remove: remove) } ?? []
             }
@@ -107,6 +111,8 @@ struct ChatComposer: View {
             .padding(.bottom, Spacing.small)
         }
         .floatingSurface(cornerRadius: Radius.composer, highlighted: isDropTarget)
+        .clickArea(clickArea)
+        .onClick(outside: clickArea, isActive: model.picker.isShown, perform: model.picker.close)
         .onAppear { model.picker.onOutcome = finish }
         .contentShape(.rect)
         // The arrow everywhere but the words.
@@ -118,14 +124,14 @@ struct ChatComposer: View {
         ) { result in
             guard case .success(let urls) = result, let pick = filePick else { return }
             switch pick {
-            case .attach: model.attach(urls)
+            case .attach: attach(urls)
             case .importMeeting(let transcript):
                 if let url = urls.first { Task { await model.importMeeting(url, transcript: transcript) } }
             }
         }
         .quickLookPreview($preview)
         .dropDestination(for: URL.self) { urls, _ in
-            model.attach(urls)
+            attach(urls)
             return !urls.isEmpty
         } isTargeted: {
             isDropTarget = $0
@@ -172,6 +178,7 @@ struct ChatComposer: View {
         ZStack {
             if model.picker.isShown {
                 ReferencePicker(model: model.picker, room: pickerRoom, openSettings: openSettings)
+                    .clickArea(clickArea)
                     .transition(.opacity)
             }
         }
@@ -219,6 +226,12 @@ struct ChatComposer: View {
 
     private func removal(_ remove: @escaping @MainActor () -> Void) -> MenuEntry {
         .action(String(localized: "Remove"), run: remove)
+    }
+
+    /// Files go beside the words, and the caret back among them.
+    private func attach(_ urls: [URL]) {
+        model.attach(urls)
+        focused = true
     }
 
     private func openPicker(_ pick: FilePick) {

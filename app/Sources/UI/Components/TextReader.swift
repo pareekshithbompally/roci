@@ -44,7 +44,7 @@ private struct TextReaderHost: NSViewRepresentable {
 }
 
 /// The system's text view, read only, which goes to its place once it has a size to go there in.
-private final class PlacedTextView: NSTextView {
+private final class PlacedTextView: ReadingTextView {
     var place: DocumentPlace? {
         didSet {
             guard place != oldValue else { return }

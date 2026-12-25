@@ -25,13 +25,18 @@ public struct TokenField: View {
     @Binding private var word: TypedWord?
     @Binding private var isFocused: Bool
     private let editor: TokenEditor
+    private let catchesTyping: Bool
+    private let onClick: () -> Void
     private let onKey: (TokenFieldKey) -> Bool
     private let menu: (TextToken, @escaping @MainActor () -> Void) -> [MenuEntry]
 
-    /// `word`: the "@" or "/" word being typed; `onKey`: whether the owner took a key; `menu`: a clicked token's.
+    /// `word`: the "@" or "/" word being typed; `catchesTyping`: what is typed in the window goes in it while no other
+    /// field has the keyboard; `onClick`: the caret was put in the text; `onKey`: whether the owner took a key;
+    /// `menu`: a clicked token's.
     public init(
         _ placeholder: String, text: Binding<TokenText>, word: Binding<TypedWord?>, isFocused: Binding<Bool>,
-        editor: TokenEditor, onKey: @escaping (TokenFieldKey) -> Bool,
+        editor: TokenEditor, catchesTyping: Bool = false, onClick: @escaping () -> Void = {},
+        onKey: @escaping (TokenFieldKey) -> Bool,
         menu: @escaping (TextToken, _ remove: @escaping @MainActor () -> Void) -> [MenuEntry]
     ) {
         self.placeholder = placeholder
@@ -39,13 +44,16 @@ public struct TokenField: View {
         _word = word
         _isFocused = isFocused
         self.editor = editor
+        self.catchesTyping = catchesTyping
+        self.onClick = onClick
         self.onKey = onKey
         self.menu = menu
     }
 
     public var body: some View {
         TokenFieldHost(
-            text: $text, word: $word, isFocused: $isFocused, editor: editor, onKey: onKey, menu: menu
+            text: $text, word: $word, isFocused: $isFocused, editor: editor, catchesTyping: catchesTyping,
+            onClick: onClick, onKey: onKey, menu: menu
         )
         .accessibilityLabel(placeholder)
         .overlay(alignment: .topLeading) {
@@ -66,6 +74,8 @@ private struct TokenFieldHost: NSViewRepresentable {
     @Binding var word: TypedWord?
     @Binding var isFocused: Bool
     let editor: TokenEditor
+    let catchesTyping: Bool
+    let onClick: () -> Void
     let onKey: (TokenFieldKey) -> Bool
     let menu: (TextToken, @escaping @MainActor () -> Void) -> [MenuEntry]
 
@@ -84,7 +94,9 @@ private struct TokenFieldHost: NSViewRepresentable {
         view.onChange = { if $0 != text { text = $0 } }
         view.onWord = { if $0 != word { word = $0 } }
         view.onFocus = { if $0 != isFocused { isFocused = $0 } }
+        view.onClick = onClick
         view.onKey = onKey
+        view.catcher.isOn = catchesTyping
         view.tokenMenu = menu
         view.take(text)
         moveFocus(of: view)

@@ -51,7 +51,7 @@ private struct ProseTextHost: NSViewRepresentable {
 }
 
 /// The read-only text view under `ProseText`: no scroll view, no insets, as tall as its words.
-final class ProseTextView: NSTextView, NSTextViewDelegate {
+final class ProseTextView: ReadingTextView, NSTextViewDelegate {
     /// Words chosen for the action, and where the first line of them is.
     struct Pick: Equatable {
         var words: String
