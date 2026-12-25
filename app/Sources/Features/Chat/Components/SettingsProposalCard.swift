@@ -46,7 +46,7 @@ struct SettingsProposalCard: View {
     private func row(_ change: SettingChange, at place: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             if isWaiting, changes.count > 1 {
-                Toggle(change.label, isOn: ticked(place)).labelsHidden().toggleStyle(.checkbox)
+                Toggle(change.label, isOn: $edits.ticks(place)).labelsHidden().toggleStyle(.checkbox)
             }
             VStack(alignment: .leading, spacing: Spacing.hairline) {
                 if changes.count > 1 { Text(change.label).font(Typography.callout) }
@@ -92,14 +92,6 @@ struct SettingsProposalCard: View {
             .filter { seen.insert($0.name).inserted }
     }
 
-    private func ticked(_ place: Int) -> Binding<Bool> {
-        Binding(
-            get: { !edits.leftOut.contains(place) },
-            set: { on in
-                if on { edits.leftOut.remove(place) } else { edits.leftOut.insert(place) }
-            })
-    }
-
     private var canApply: Bool {
         edits.leftOut.count < changes.count
             && needed.allSatisfy { $0.held || edits.keys[$0.name]?.isEmpty == false }
@@ -138,6 +130,17 @@ struct SettingsProposalCard: View {
     /// Where the first change made is in Settings.
     private var pane: SettingsPane {
         SettingsProposalWords.pane(changes.first { !$0.leftOut }?.section ?? "")
+    }
+}
+
+extension Binding<ProposalEdits> {
+    /// Whether the change at `place` on a card of several is kept.
+    @MainActor func ticks(_ place: Int) -> Binding<Bool> {
+        Binding<Bool>(
+            get: { !wrappedValue.leftOut.contains(place) },
+            set: { on in
+                if on { wrappedValue.leftOut.remove(place) } else { wrappedValue.leftOut.insert(place) }
+            })
     }
 }
 

@@ -43,6 +43,8 @@ struct ProposalCard: View {
     }
 
     private var isWaiting: Bool { proposal.decision == .proposed }
+    /// The one card it changes.
+    private var entity: EntityChange? { proposal.entities.first }
 
     var body: some View {
         switch proposal.kind {
@@ -62,6 +64,8 @@ struct ProposalCard: View {
                     proposal: proposal, call: call, answer: answer, place: place,
                     onAnswer: { onAnswer($0, ProposalEdits()) })
             }
+        case .entity where proposal.entities.count > 1:
+            PeopleProposalCard(proposal: proposal, answer: answer, place: place, onAnswer: onAnswer)
         case .todo, .memory, .entity, .event, .skill: card
         }
     }
@@ -78,7 +82,7 @@ struct ProposalCard: View {
             if editing, isWaiting {
                 TextField("Text", text: $text, axis: .vertical).textFieldStyle(.roundedBorder)
             }
-            if let change = proposal.entity { EntityChangeFacts(change: change) }
+            if let change = entity { EntityChangeFacts(change: change) }
             if let skill = proposal.skill, proposal.action != .delete {
                 Text(skill.description).font(Typography.callout).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -112,7 +116,7 @@ struct ProposalCard: View {
         switch proposal.kind {
         case .todo: .symbol("checklist")
         case .memory: .symbol("brain")
-        case .entity: .symbol(SessionSymbol.of(entityType: proposal.entity?.entityType ?? ""))
+        case .entity: .symbol(SessionSymbol.of(entityType: entity?.entityType ?? ""))
         case .event: apps.glyph(.calendar)
         case .skill: .symbol(SkillsCopy.symbol)
         // Each has a card of its own.
@@ -130,7 +134,7 @@ struct ProposalCard: View {
         switch (proposal.kind, proposal.action) {
         case (.event, _): return { openDestination(.agenda(.calendar)) }
         case (.entity, _):
-            guard let id = proposal.entity?.id else { return nil }
+            guard let id = entity?.id, proposal.action != .delete else { return nil }
             return { openDestination(.entity(id: id)) }
         case (.todo, .create), (.todo, .update): return { openDestination(.agenda(.todos)) }
         case (.skill, .create), (.skill, .update): return { openSettings(.personalization) }
@@ -140,7 +144,11 @@ struct ProposalCard: View {
 
     /// The button that saves it, and what is said once it has, or hasn’t.
     private var words: (confirm: String, done: String, declined: String) {
-        switch (proposal.kind, proposal.action) {
+        if let entity {
+            let words = EntityChangeWords(entity)
+            return (words.confirm, words.done, words.declined)
+        }
+        return switch (proposal.kind, proposal.action) {
         case (.event, .update):
             (
                 String(localized: "Change Event"), String(localized: "Changed in Calendar"),
@@ -152,12 +160,6 @@ struct ProposalCard: View {
             (String(localized: "Forget"), String(localized: "Forgotten"), String(localized: "Kept"))
         case (.memory, _):
             (String(localized: "Remember"), String(localized: "Remembered"), String(localized: "Not remembered"))
-        case (.entity, .create):
-            (String(localized: "Add Card"), String(localized: "Added to People"), String(localized: "Not added"))
-        case (.entity, _) where proposal.entity?.combined != nil:
-            (String(localized: "Combine"), String(localized: "Combined"), String(localized: "Not combined"))
-        case (.entity, _):
-            (String(localized: "Change Card"), String(localized: "Changed"), String(localized: "Not changed"))
         case (.skill, .delete):
             (String(localized: "Delete Skill"), String(localized: "Deleted"), String(localized: "Not deleted"))
         case (.skill, .update):
@@ -171,7 +173,7 @@ struct ProposalCard: View {
                 String(localized: "Change To-do"), String(localized: "Changed in To-dos"),
                 String(localized: "Not changed")
             )
-        case (.todo, _), (.settings, _), (.routine, _), (.call, _):
+        case (.todo, _), (.entity, _), (.settings, _), (.routine, _), (.call, _):
             (String(localized: "Add To-do"), String(localized: "Added to To-dos"), String(localized: "Not added"))
         }
     }
@@ -258,9 +260,12 @@ extension Proposal {
                 Proposal(kind: .memory, action: .create, text: "Ana leads pricing", aboutName: "Ana"),
                 Proposal(
                     kind: .entity, action: .update, text: "Sam Rivera",
-                    entity: EntityChange(
-                        id: "sam", entityType: "person", profile: EntityProfile(name: "Sam Rivera", role: "Engineer"),
-                        original: EntityProfile(name: "Sam Rivera"))),
+                    entities: [
+                        EntityChange(
+                            action: .update, id: "sam", entityType: "person",
+                            profile: EntityProfile(name: "Sam Rivera", role: "Engineer"),
+                            original: EntityProfile(name: "Sam Rivera"), reason: "Sam said so in the standup.")
+                    ]),
                 Proposal(
                     kind: .skill, action: .create, text: "Customer Digest",
                     skill: SkillText(

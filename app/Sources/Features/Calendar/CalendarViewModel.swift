@@ -43,6 +43,9 @@ public final class CalendarViewModel {
         self.system = system
     }
 
+    /// The calendar was read and is on.
+    var canRead: Bool { week != nil && blocked == nil }
+
     /// The days shown, each at its start.
     public var days: [Date] {
         let start = calendar.startOfDay(for: anchor)

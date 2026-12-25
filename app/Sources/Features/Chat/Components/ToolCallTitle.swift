@@ -15,6 +15,8 @@ enum ToolCallTitle {
         "roci_knowledge.find.memories.list": ("Reading memories", "Read memories"),
         "roci_knowledge.find.people_and_projects": ("Searching people and projects", "Searched people and projects"),
         "roci_knowledge.find.people_and_projects.list": ("Listing people and projects", "Listed people and projects"),
+        "roci_knowledge.find.names_in_meetings": ("Searching names in meetings", "Searched names in meetings"),
+        "roci_knowledge.find.names_in_meetings.list": ("Listing names in meetings", "Listed names in meetings"),
         "roci_knowledge.find.documents": ("Searching documents", "Searched documents"),
         "roci_knowledge.find.documents.list": ("Listing documents", "Listed documents"),
         "roci_knowledge.read.meeting": ("Retrieving meeting", "Retrieved meeting"),
@@ -26,9 +28,12 @@ enum ToolCallTitle {
         "roci_todo.delete": ("Drafting to-do removal", "Drafted to-do removal"),
         "roci_memory.create": ("Drafting memory", "Drafted memory"),
         "roci_memory.delete": ("Drafting memory removal", "Drafted memory removal"),
+        "roci_people": ("Drafting changes to People", "Drafted changes to People"),
         "roci_people.create": ("Drafting card", "Drafted card"),
         "roci_people.update": ("Drafting card change", "Drafted card change"),
         "roci_people.combine": ("Drafting combined card", "Drafted combined card"),
+        "roci_people.link": ("Drafting link to card", "Drafted link to card"),
+        "roci_people.remove": ("Drafting card removal", "Drafted card removal"),
         "apple_notes.find": ("Searching notes", "Searched notes"),
         "apple_notes.read": ("Reading note", "Read note"),
         "apple_notes.create": ("Saving to Notes", "Saved to Notes"),
@@ -68,6 +73,7 @@ enum ToolCallTitle {
         switch key {
         case "roci_knowledge.find.meetings.list": String(localized: "(up to \(subject) meetings)")
         case "roci_knowledge.find.chats.list": String(localized: "(up to \(subject) chats)")
+        case "roci_people": String(localized: "(\(subject) changes)")
         case "web_search.site": String(localized: "on \(subject)")
         case _
         where key.hasPrefix("roci_knowledge.find.") || key.hasSuffix(".find") || key == "tool_search"
@@ -88,7 +94,7 @@ enum ToolCallTitle {
         "roci_knowledge": String(localized: "Looking up…"),
         "roci_todo": String(localized: "Drafting a to-do…"),
         "roci_memory": String(localized: "Drafting a memory…"),
-        "roci_people": String(localized: "Drafting a card…"),
+        "roci_people": String(localized: "Drafting changes to People…"),
         "apple_notes": String(localized: "Opening Notes…"),
         "apple_calendar": String(localized: "Opening Calendar…"),
         "roci_settings": String(localized: "Opening settings…"),

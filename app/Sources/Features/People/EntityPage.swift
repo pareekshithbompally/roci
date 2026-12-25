@@ -9,11 +9,14 @@ struct EntityPage: View {
     /// Starts the chat about it as Ask opens.
     let onAsk: () -> Void
     let onShowInGraph: (String) -> Void
+    /// Leaves the page once its entity is gone from People.
+    let onRemoved: () -> Void
     @State private var showsAllMeetings = false
     @State private var isChoosing = false
     /// The one picked as the same, and the question about it while it shows.
     @State private var picked: Entity?
     @State private var combining: Entity?
+    @State private var removing: EntityDetail?
 
     var body: some View {
         content
@@ -32,6 +35,13 @@ struct EntityPage: View {
                 Button(PeopleCopy.combine, role: .destructive) { Task { await model.combine(other) } }
             } message: { other in
                 if let kept = model.detail?.entity { Text(PeopleCopy.combineMessage(other, into: kept)) }
+            }
+            .deleteConfirmation(
+                $removing, title: { PeopleCopy.removeQuestion($0.entity) },
+                message: { PeopleCopy.removeMessage($0.entity.name, memories: $0.memoryCount) },
+                action: PeopleCopy.remove
+            ) { _ in
+                Task { if await model.remove() { onRemoved() } }
             }
     }
 
@@ -74,15 +84,23 @@ struct EntityPage: View {
         }
         return SurfaceAction(
             Action.more.rawValue, title: PeopleCopy.more, systemImage: "ellipsis",
-            kind: .menu([
-                SurfaceSection(items: [SurfaceAction(Action.graph.rawValue, title: PeopleCopy.showInGraph)]),
-                SurfaceSection(items: who),
-            ]))
+            kind: .menu(
+                [
+                    SurfaceSection(items: [SurfaceAction(Action.graph.rawValue, title: PeopleCopy.showInGraph)]),
+                    SurfaceSection(items: who),
+                ] + (model.isSelf ? [] : [removal])))
+    }
+
+    /// Not on the user's own card: Roci needs to know who they are.
+    private var removal: SurfaceSection {
+        SurfaceSection(items: [
+            SurfaceAction(Action.remove.rawValue, title: PeopleCopy.removeEllipsis, role: .destructive)
+        ])
     }
 
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
-        case more, graph, isMe, same
+        case more, graph, isMe, same, remove
     }
 
     private func perform(_ event: SurfaceEvent) {
@@ -95,6 +113,7 @@ struct EntityPage: View {
         case .same:
             picked = nil
             isChoosing = true
+        case .remove: removing = model.detail
         case .more, nil: break
         }
     }
@@ -192,6 +211,6 @@ struct EntityPage: View {
     Page(title: "Sam Rivera") {
         EntityPage(
             model: EntityViewModel(client: client, id: "entity-sam"), client: client, onAsk: {},
-            onShowInGraph: { _ in })
+            onShowInGraph: { _ in }, onRemoved: {})
     }
 }

@@ -51,8 +51,20 @@ public enum SavedEntity: Sendable, Hashable {
     case known([Entity])
 }
 
-/// A card as a proposal leaves it.
+/// One change to a card, as a proposal shows it.
 public struct EntityChange: Sendable, Hashable {
+    /// A name in a meeting that is this card.
+    public struct Heard: Sendable, Hashable {
+        public var name: String
+        public var meeting: MeetingRef
+
+        public init(name: String, meeting: MeetingRef) {
+            self.name = name
+            self.meeting = meeting
+        }
+    }
+
+    public var action: Proposal.Action
     /// Its page; nil for one not there yet.
     public var id: String?
     public var entityType: String
@@ -62,16 +74,32 @@ public struct EntityChange: Sendable, Hashable {
     public var isSelf: Bool
     /// The one combined into it.
     public var combined: String?
+    /// The name it is linked to, when that is the change.
+    public var heard: Heard?
+    /// How many memories a removal takes along.
+    public var memoryCount: Int
+    /// Why, in the model's words.
+    public var reason: String?
+    public var leftOut: Bool
+    /// Why it couldn't be saved once approved.
+    public var problem: String?
 
     public init(
-        id: String? = nil, entityType: String, profile: EntityProfile, original: EntityProfile? = nil,
-        isSelf: Bool = false, combined: String? = nil
+        action: Proposal.Action, id: String? = nil, entityType: String, profile: EntityProfile,
+        original: EntityProfile? = nil, isSelf: Bool = false, combined: String? = nil, heard: Heard? = nil,
+        memoryCount: Int = 0, reason: String? = nil, leftOut: Bool = false, problem: String? = nil
     ) {
+        self.action = action
         self.id = id
         self.entityType = entityType
         self.profile = profile
         self.original = original
         self.isSelf = isSelf
         self.combined = combined
+        self.heard = heard
+        self.memoryCount = memoryCount
+        self.reason = reason
+        self.leftOut = leftOut
+        self.problem = problem
     }
 }

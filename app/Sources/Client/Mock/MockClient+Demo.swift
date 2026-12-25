@@ -196,7 +196,8 @@ extension MockClient {
             state.entities[entity.id] = EntityDetail(
                 entity: entity, profile: profiles[entity.id] ?? EntityProfile(name: entity.name),
                 facts: isSam ? ["Prefers Slack over email."] : [],
-                factCount: isSam ? 1 : 0, openTodos: isSam ? todos : [], openTodoCount: isSam ? todos.count : 0,
+                factCount: isSam ? 1 : 0, memoryCount: isSam ? 1 : 0, openTodos: isSam ? todos : [],
+                openTodoCount: isSam ? todos.count : 0,
                 yourTodos: isSam ? yours : [], yourTodoCount: isSam ? yours.count : 0,
                 lastMeeting: meetings.first,
                 belongsTo: entity.entityType == "person" ? related.first { $0.otherType == "organization" } : nil,
@@ -209,8 +210,16 @@ extension MockClient {
                 facts: ["Prefers Slack over email."])
         ]
         state.meetingRelations[standup.id] = MeetingRelations(
-            entities: everyone, shared: [SharedMeeting(meeting: meetings[1], names: [sam.name, launch.name])],
+            entities: everyone,
+            mentioned: [
+                EntityRef(name: "Noor", entityType: "person"),
+                EntityRef(name: "Lakeside Labs", entityType: "organization"),
+            ], shared: [SharedMeeting(meeting: meetings[1], names: [sam.name, launch.name])],
             similar: [])
+        state.heardNames = [
+            HeardName(name: "Noor", entityType: "person", meetings: 2, lastMeeting: meetings[0], openTodos: 1),
+            HeardName(name: "Lakeside Labs", entityType: "organization", meetings: 1, lastMeeting: meetings[0]),
+        ]
         let nodes =
             everyone.map { GraphNode(id: $0.id, label: $0.name, kind: $0.entityType, rank: 0.2) }
             + meetings.map { GraphNode(id: $0.id, label: $0.title, kind: "meeting", rank: 0.1) }

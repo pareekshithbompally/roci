@@ -27,7 +27,7 @@ public final class NameSearch {
     public func search() async {
         let read = typed.isEmpty ? [] : try? await client.findEntities(query: typed, kind: nil, limit: Self.limit)
         guard !Task.isCancelled else { return }
-        found = (read ?? []).map(\.entity)
+        found = read ?? []
     }
 
     static func isSame(_ a: String, _ b: String) -> Bool { a.localizedCaseInsensitiveCompare(b) == .orderedSame }

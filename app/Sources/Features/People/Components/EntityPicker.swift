@@ -5,6 +5,7 @@ import UI
 /// A sheet that picks one person, organization or project of a kind (the same as another, or the user in meetings).
 struct EntityPicker: View {
     let title: String
+    var action = PeopleCopy.choose
     let kind: String
     var excluding: String?
     let client: any BackendClient
@@ -16,7 +17,7 @@ struct EntityPicker: View {
 
     var body: some View {
         FormSheet(
-            title, action: PeopleCopy.choose, canSubmit: picked != nil, onCancel: { done(nil) },
+            title, action: action, canSubmit: picked != nil, onCancel: { done(nil) },
             onSubmit: { done(found?.first { $0.id == picked }) }
         ) {
             SearchList(
@@ -38,7 +39,7 @@ struct EntityPicker: View {
             let typed = query.trimmingCharacters(in: .whitespaces)
             let read = try? await client.findEntities(query: typed, kind: kind, limit: PeopleViewModel.listLimit)
             guard !Task.isCancelled else { return }
-            found = (read ?? []).map(\.entity).filter { $0.id != excluding }
+            found = (read ?? []).filter { $0.id != excluding }
             if !(found ?? []).contains(where: { $0.id == picked }) { picked = nil }
         }
     }

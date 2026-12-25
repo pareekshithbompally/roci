@@ -2,13 +2,16 @@ import Client
 import SwiftUI
 import UI
 
-/// Agenda › People: the main ones as cards by kind, then the others as rows; or the same as a graph (Show › View). Its chrome joins Agenda's tabs.
+/// Agenda › People: everyone and everything in People as cards by kind, or as a graph (Show › View). Its chrome joins Agenda's tabs.
 public struct PeopleView: View {
     @Bindable var model: PeopleViewModel
+    /// Asks Roci about the names that aren't here.
+    private let onReview: () -> Void
     @Environment(\.openDestination) private var openDestination
 
-    public init(model: PeopleViewModel) {
+    public init(model: PeopleViewModel, onReview: @escaping () -> Void) {
         self.model = model
+        self.onReview = onReview
     }
 
     public var body: some View {
@@ -53,14 +56,26 @@ public struct PeopleView: View {
 
     static let emptyNote = ListNote(PeopleCopy.title, systemImage: PeopleCopy.symbol, message: PeopleCopy.empty)
 
+    /// Nobody here yet: how they get here, and the names that wait.
+    private var empty: ListNote {
+        guard model.waiting > 0 else { return Self.emptyNote }
+        return ListNote(
+            PeopleCopy.title, systemImage: PeopleCopy.symbol,
+            message: PeopleCopy.empty + " " + PeopleCopy.waiting(model.waiting), action: (PeopleCopy.review, onReview))
+    }
+
     private var list: some View {
         ListPage(
-            phase: model.phase, empty: Self.emptyNote,
+            phase: model.phase, empty: empty,
             noMatch: ListNote(PeopleCopy.noMatch, systemImage: "magnifyingglass"), failure: model.todos.failure,
             place: model.place
         ) {
             SelfQuestionNotice()
-            ForEach(model.main, id: \.title) { group in
+            if model.waiting > 0 {
+                ListNote(PeopleCopy.waiting(model.waiting), action: (PeopleCopy.review, onReview))
+                    .padding(.bottom, Layout.sectionGap)
+            }
+            ForEach(model.groups, id: \.title) { group in
                 PageGroup(group.title, count: group.count) {
                     CardGrid { ForEach(group.cards) { card($0) } }
                         .onGeometryChange(for: Int.self) {
@@ -68,11 +83,6 @@ public struct PeopleView: View {
                         } action: {
                             model.columns = $0
                         }
-                }
-            }
-            if !model.others.isEmpty {
-                PageGroup(PeopleCopy.others, count: model.others.count) {
-                    ForEach(model.others) { row($0.entity) }
                 }
             }
         }
@@ -85,22 +95,11 @@ public struct PeopleView: View {
         EntityCardView(card: card, isSelected: model.selection.selectedId == card.id) { todo in
             Task { await model.finish(todo, of: card) }
         }
-        .modifier(opens(card.entity))
-    }
-
-    private func row(_ entity: Entity) -> some View {
-        ItemRow(
-            entity.name, systemImage: SessionSymbol.of(entity), context: PeopleCopy.kind(entity.entityType),
-            when: PeopleCopy.meetingCount(entity.meetings), isSelected: model.selection.selectedId == entity.id
-        )
-        .modifier(opens(entity))
-    }
-
-    private func opens(_ entity: Entity) -> OpensOnClick {
-        OpensOnClick {
-            model.select(entity.id)
-            openDestination(.entity(id: entity.id))
-        }
+        .modifier(
+            OpensOnClick {
+                model.select(card.id)
+                openDestination(.entity(id: card.id))
+            })
     }
 }
 
@@ -119,12 +118,12 @@ private struct OpensOnClick: ViewModifier {
 
 #Preview("People", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
     Page(title: "People & Projects") {
-        PeopleView(model: PeopleViewModel(client: MockClient.demo()))
+        PeopleView(model: PeopleViewModel(client: MockClient.demo()), onReview: {})
     }
 }
 
 #Preview("People graph", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
     let model = PeopleViewModel(client: MockClient.demo())
     model.reveal("entity-sam")
-    return Page(title: "People & Projects") { PeopleView(model: model) }
+    return Page(title: "People & Projects") { PeopleView(model: model, onReview: {}) }
 }

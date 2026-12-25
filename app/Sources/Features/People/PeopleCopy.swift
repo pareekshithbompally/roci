@@ -6,13 +6,15 @@ import UI
 enum PeopleCopy {
     static let title = String(localized: "People & Projects")
     static let symbol = "person.2"
-    static let empty = String(localized: "The people, organizations and projects in your meetings appear here.")
+    static let empty = String(
+        localized: "Guests of your calendar meetings appear here. You can also add a name from a meeting’s Related tab."
+    )
     static let noMatch = String(localized: "Nothing matches.")
     static let search = String(localized: "Search People & Projects")
     static let loadFailed = String(localized: "Couldn’t load people and projects.")
     static let loading = String(localized: "Loading…")
     static let actionFailed = String(localized: "Couldn’t do that. Try again.")
-    static let gone = String(localized: "Your meetings and memories don’t mention this any more.")
+    static let gone = String(localized: "This isn’t in People any more.")
 
     static let show = String(localized: "Show")
     static func show(_ show: PeopleShow) -> String {
@@ -32,9 +34,18 @@ enum PeopleCopy {
         }
     }
 
-    /// Under the main ones' cards.
-    static let others = String(localized: "Others")
-    static func count(main: Int, all: Int) -> String { String(localized: "\(main) main · \(all) in all") }
+    static func count(_ all: Int) -> String { String(localized: "\(all) in all") }
+    /// The names meetings heard that are no one's card.
+    static func waiting(_ count: Int) -> String {
+        count == 1
+            ? String(localized: "1 name from your meetings isn’t here.")
+            : String(localized: "\(count) names from your meetings aren’t here.")
+    }
+    static let review = String(localized: "Review with Roci")
+    static let reviewQuestion = String(
+        localized:
+            "Look at the names in my meetings that aren’t in People. Who should I add, and who is someone already there?"
+    )
 
     static func mostDiscussed(_ limit: Int) -> String { String(localized: "The \(limit) most discussed") }
 
@@ -179,6 +190,28 @@ enum PeopleCopy {
         )
     }
 
+    /// Remove from People….
+    static let removeEllipsis = String(localized: "Remove from People…")
+    static let remove = String(localized: "Remove")
+    static func removeQuestion(_ entity: Entity) -> String { String(localized: "Remove \(entity.name) from People?") }
+    static func removeMessage(_ name: String, memories: Int) -> String {
+        switch memories {
+        case 0: String(localized: "Your meetings keep the name \(name).")
+        case 1: String(localized: "Your meetings keep the name \(name). 1 memory goes with the card.")
+        default: String(localized: "Your meetings keep the name \(name). \(memories) memories go with the card.")
+        }
+    }
+
+    /// Changes Roci suggests, on one card.
+    static func changePeople(_ count: Int) -> String { String(localized: "\(count) Changes to People") }
+    static func approve(_ count: Int) -> String { String(localized: "Approve \(count)") }
+    static func changesSaved(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 change saved") : String(localized: "\(count) changes saved")
+    }
+    static func links(_ heard: String, in meeting: String, to name: String) -> String {
+        String(localized: "“\(heard)” in “\(meeting)” is \(name).")
+    }
+
     /// Before a meeting.
     static func lastMet(_ date: Date) -> String { String(localized: "Last met \(SharedCopy.day(date))") }
     /// A to-do of the user's own: "You · Yesterday".
@@ -196,6 +229,19 @@ enum PeopleCopy {
 
     /// A meeting's Related tab.
     static let related = String(localized: "Related")
+    static let alsoMentioned = String(localized: "Also mentioned")
+    static let whyMentioned = String(localized: "Heard in this meeting, and not linked to anyone in People.")
+    static let link = String(localized: "Link")
+    static let linkTo = String(localized: "Link To…")
+    static let addToPeople = String(localized: "Add to People")
+    static func whoIs(_ heard: EntityRef) -> String { String(localized: "Who Is “\(heard.name)”?") }
+    static func notThis(_ entity: Entity) -> String {
+        switch entity.entityType {
+        case "organization": String(localized: "Not This Organization")
+        case "project": String(localized: "Not This Project")
+        default: String(localized: "Not This Person")
+        }
+    }
     static let sharedMeetings = String(localized: "Meetings about the same")
     static let similarMeetings = String(localized: "Similar meetings")
     static let nothingRelated = String(localized: "Nothing Related Yet")

@@ -10,7 +10,7 @@ public enum PeopleShow: String, CaseIterable, Sendable {
     func includes(_ kind: String) -> Bool { self == .all || rawValue == kind }
 }
 
-/// People & Projects: everyone and everything the meetings and memories mention, as cards and rows, and as a graph.
+/// People & Projects: who and what the user works with, as cards and as a graph.
 @Observable @MainActor
 public final class PeopleViewModel {
     /// How it is drawn, from the Show menu's View section.
@@ -23,6 +23,8 @@ public final class PeopleViewModel {
     /// As many as Rust lists, and as many as it draws.
     static let listLimit = 500
     static let graphLimit = 300
+    /// Names counted, at most.
+    private static let heardLimit = 500
 
     /// Where its list was left.
     let place = PagePlace()
@@ -45,6 +47,8 @@ public final class PeopleViewModel {
     public private(set) var graphFailed = false
     /// The graph's lit point.
     public var lit: String?
+    /// How many names meetings heard are in no one's card.
+    private var heard = 0
     /// The row the keys act on.
     public private(set) var selection = ListSelection()
     /// The cards' to-dos: a tick, and what it says when that fails.
@@ -61,20 +65,21 @@ public final class PeopleViewModel {
     // MARK: The list
 
     private var shown: [EntityCard] { found.items }
-    /// The user, then the ones Rust calls prominent, a group for each kind there is; then everyone else.
-    var main: [(title: String, count: Int?, cards: [EntityCard])] {
-        let byKind = Dictionary(grouping: shown.filter { $0.prominent && !$0.isSelf }, by: \.entity.entityType)
+    /// The user, then a group for each kind there is.
+    var groups: [(title: String, count: Int?, cards: [EntityCard])] {
+        let byKind = Dictionary(grouping: shown.filter { !$0.isSelf }, by: \.entity.entityType)
         let you = shown.filter(\.isSelf)
         return (you.isEmpty ? [] : [(PeopleCopy.you, nil, you)])
             + PeopleShow.allCases.compactMap { kind in
                 byKind[kind.rawValue].map { (PeopleCopy.show(kind), $0.count, $0) }
             }
     }
-    var others: [EntityCard] { shown.filter { !$0.prominent && !$0.isSelf } }
-    /// "14 main · 30 in all", or that only the most discussed are listed.
+    /// The names waiting to be said who they are; none while the list is narrowed to something else.
+    var waiting: Int { show == .all && query.isEmpty ? heard : 0 }
+    /// "30 in all", or that only the most discussed are listed.
     var count: String {
         shown.count < Self.listLimit
-            ? PeopleCopy.count(main: shown.count(where: \.prominent), all: shown.count)
+            ? PeopleCopy.count(shown.count)
             : PeopleCopy.mostDiscussed(Self.listLimit)
     }
 
@@ -92,6 +97,7 @@ public final class PeopleViewModel {
 
     /// Reads what it shows, the list always; a graph off screen is let go.
     func reload() async {
+        if let names = try? await client.listHeardNames(query: "", limit: Self.heardLimit) { heard = names.count }
         await readList()
         if display == .graph { await readGraph() } else { graph = nil }
     }
@@ -110,16 +116,15 @@ public final class PeopleViewModel {
     }
 
     public func select(_ id: String) { selection.select(id) }
-    public func move(_ step: Int) { selection.move(step, in: (main.flatMap(\.cards) + others).map(\.id)) }
+    public func move(_ step: Int) { selection.move(step, in: groups.flatMap(\.cards).map(\.id)) }
 
-    /// ↑↓: the card above or below, in the same place across; the rows after the cards stand one by one.
+    /// ↑↓: the card above or below, in the same place across.
     func moveRow(_ step: Int) {
-        let cards = main.flatMap { group in
+        let rows = groups.flatMap { group in
             stride(from: 0, to: group.cards.count, by: columns).map { start in
                 group.cards.dropFirst(start).prefix(columns).map(\.id)
             }
         }
-        let rows = cards + others.map { [$0.id] }
         guard let selected = selection.selectedId, let row = rows.firstIndex(where: { $0.contains(selected) }),
             let place = rows[row].firstIndex(of: selected)
         else { return move(step) }

@@ -238,15 +238,17 @@ public struct ShellView: View {
             chat(chatModel, isPage: true).id(ObjectIdentifier(chatModel))
         case .meeting(let id):
             MeetingView(
-                model: model.meetingModel(id: id), openSettings: model.openSettings, onRename: rename,
-                onDelete: { deleting = $0 }, onAsk: { model.startAsk(on: .meeting(id: id)) }
+                model: model.meetingModel(id: id), canLinkEvent: model.upcoming.canRead,
+                openSettings: model.openSettings, onRename: rename, onDelete: { deleting = $0 },
+                onAsk: { model.startAsk(on: .meeting(id: id)) }
             )
             .id(id)
         case .agenda:
             AgendaView(
                 tab: $model.agendaTab, tabs: model.agendaTabs, form: model.agendaTodos, overview: model.overview,
                 todos: model.todos, calendar: model.upcoming, people: model.people, record: record,
-                openSettings: { model.openSettings(.integrations) })
+                openSettings: { model.openSettings(.integrations) },
+                onReviewNames: { model.startChat(with: PeopleCopy.reviewQuestion) })
         case .entity:
             EmptyView()
         case .routines:
@@ -331,7 +333,7 @@ public struct ShellView: View {
         return Page(title: entity.title) {
             EntityPage(
                 model: entity, client: model.client, onAsk: { model.startAsk(on: .entity(id: route.id)) },
-                onShowInGraph: model.showInGraph)
+                onShowInGraph: model.showInGraph, onRemoved: model.closePage)
         }
         .id(route.id)
     }

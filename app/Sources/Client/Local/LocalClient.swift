@@ -248,10 +248,6 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping { try await backend.listMeetingTodos(meetingId: meetingId).map(TodoItem.init) }
     }
 
-    @concurrent public func getTodos(ids: [String]) async throws -> [TodoItem] {
-        try await ClientError.mapping { try await backend.getTodos(ids: ids).map(TodoItem.init) }
-    }
-
     @concurrent public func saveTodo(_ input: TodoInput) async throws {
         try await ClientError.mapping { try await backend.saveTodo(input: input.bindings) }
     }
@@ -429,9 +425,9 @@ public final class LocalClient: BackendClient {
 
     @concurrent public func findEntities(
         query: String, kind: String?, limit: Int
-    ) async throws -> [FoundEntity] {
+    ) async throws -> [Entity] {
         try await ClientError.mapping {
-            try await backend.findEntities(query: query, kind: kind, limit: Int64(limit)).map(FoundEntity.init)
+            try await backend.findEntities(query: query, kind: kind, limit: Int64(limit)).map(Entity.init)
         }
     }
 
@@ -463,6 +459,32 @@ public final class LocalClient: BackendClient {
         try await ClientError.mapping {
             MeetingRelations(try await backend.getMeetingRelations(meetingId: meetingId))
         }
+    }
+
+    @concurrent public func listHeardNames(query: String, limit: Int) async throws -> [HeardName] {
+        try await ClientError.mapping {
+            try await backend.listHeardNames(query: query, limit: UInt32(limit)).map(HeardName.init)
+        }
+    }
+
+    @concurrent public func linkName(meetingId: String, heard: EntityRef, entity: String?) async throws {
+        try await ClientError.mapping {
+            _ = try await backend.linkName(meetingId: meetingId, heard: heard.bindings, entity: entity)
+        }
+    }
+
+    @concurrent public func unlinkEntity(meetingId: String, entity: String) async throws {
+        try await ClientError.mapping { try await backend.unlinkEntity(meetingId: meetingId, entity: entity) }
+    }
+
+    @concurrent public func attachEvent(meetingId: String, event: CalendarEvent?) async throws {
+        try await ClientError.mapping {
+            try await backend.attachEvent(meetingId: meetingId, event: event?.bindings)
+        }
+    }
+
+    @concurrent public func removeEntity(id: String) async throws {
+        try await ClientError.mapping { try await backend.removeEntity(id: id) }
     }
 
     @concurrent public func mergeEntities(keep: String, other: String) async throws {

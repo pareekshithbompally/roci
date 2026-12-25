@@ -8,6 +8,7 @@ extension EntityDetail {
             profile: EntityProfile(value.profile),
             facts: value.facts,
             factCount: Int(value.factCount),
+            memoryCount: Int(value.memoryCount),
             openTodos: value.openTodos.map(TodoItem.init),
             openTodoCount: Int(value.openTodoCount),
             yourTodos: value.yourTodos.map(TodoItem.init),

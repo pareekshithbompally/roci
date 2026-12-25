@@ -17,7 +17,7 @@ extension Proposal {
             meetingTitle: value.meetingTitle,
             aboutName: value.aboutName,
             aboutKind: value.aboutKind,
-            entity: value.entity.map(EntityChange.init),
+            entities: value.entities.map(EntityChange.init),
             event: value.event.map(EventDraft.init),
             settings: value.settings.map(SettingChange.init),
             skill: value.skill.map(SkillText.init),

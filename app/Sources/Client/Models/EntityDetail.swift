@@ -7,6 +7,8 @@ public struct EntityDetail: Sendable, Hashable {
     public var facts: [String]
     /// How many of each there are in all; the lists hold the newest.
     public var factCount: Int
+    /// Every memory about it, Memory on or off: what removing it takes along.
+    public var memoryCount: Int
     public var openTodos: [TodoItem]
     public var openTodoCount: Int
     /// The user's own, from meetings with this person.
@@ -25,6 +27,7 @@ public struct EntityDetail: Sendable, Hashable {
         profile: EntityProfile,
         facts: [String],
         factCount: Int,
+        memoryCount: Int,
         openTodos: [TodoItem],
         openTodoCount: Int,
         yourTodos: [TodoItem],
@@ -39,6 +42,7 @@ public struct EntityDetail: Sendable, Hashable {
         self.profile = profile
         self.facts = facts
         self.factCount = factCount
+        self.memoryCount = memoryCount
         self.openTodos = openTodos
         self.openTodoCount = openTodoCount
         self.yourTodos = yourTodos

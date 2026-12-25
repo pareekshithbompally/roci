@@ -16,6 +16,8 @@ struct AgendaView: View {
     @Bindable var people: PeopleViewModel
     let record: (CalendarEvent, _ join: Bool) -> Void
     let openSettings: () -> Void
+    /// Asks Roci about the names that aren't in People.
+    let onReviewNames: () -> Void
 
     var body: some View {
         content
@@ -38,7 +40,7 @@ struct AgendaView: View {
     private var overviewTab: OverviewView { OverviewView(model: overview, record: record) }
     private var todosTab: TodosView { TodosView(model: todos) }
     private var calendarTab: CalendarView { CalendarView(model: calendar, record: record, openSettings: openSettings) }
-    private var peopleTab: PeopleView { PeopleView(model: people) }
+    private var peopleTab: PeopleView { PeopleView(model: people, onReview: onReviewNames) }
 
     /// Agenda's tabs over the shown tab's own chrome.
     private var surface: PageSurface {
@@ -52,6 +54,7 @@ struct AgendaView: View {
         surface.tabs = SurfaceTabs(tabs.map { .init($0.surfaceID, title: AgendaCopy.tab($0)) }, selected: tab.surfaceID)
         surface.create = SurfaceAction(Self.newTodo, title: TodosCopy.newTodo, systemImage: "plus")
         surface.pane = [.form]
+        surface.search = surface.search ?? .off
         return surface
     }
 

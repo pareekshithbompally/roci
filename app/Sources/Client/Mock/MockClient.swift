@@ -585,11 +585,6 @@ public final class MockClient: BackendClient {
         }
     }
 
-    public func getTodos(ids: [String]) async throws -> [TodoItem] {
-        try enter()
-        return store.withLock { state in ids.compactMap { state.todos[$0] } }
-    }
-
     public func saveTodo(_ input: TodoInput) async throws {
         try enter()
         let meetingId = store.withLock { state -> String? in
@@ -959,28 +954,28 @@ public final class MockClient: BackendClient {
 
     // MARK: Knowledge and memories
 
-    public func findEntities(query: String, kind: String?, limit: Int) async throws -> [FoundEntity] {
+    public func findEntities(query: String, kind: String?, limit: Int) async throws -> [Entity] {
         try enter()
         let needle = query.lowercased()
         return store.withLock { state in
             state.entities.values.map(\.entity)
                 .filter { kind == nil || $0.entityType == kind }
                 .filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
-                .prefix(limit).map { FoundEntity(entity: $0, prominent: $0.meetings > 1) }
+                .prefix(limit).map(\.self)
         }
     }
 
     public func listEntityCards(query: String, kind: String?, limit: Int) async throws -> [EntityCard] {
         let found = try await findEntities(query: query, kind: kind, limit: limit)
         return store.withLock { state in
-            found.compactMap { found in
-                guard let detail = state.entities[found.id] else { return nil }
+            found.compactMap { entity in
+                guard let detail = state.entities[entity.id] else { return nil }
                 let todos = detail.openTodos.filter { state.todos[$0.id]?.completed != true }
                 let line =
                     todos.first.map(EntityCard.Line.todo) ?? detail.facts.first.map(EntityCard.Line.fact)
                     ?? (detail.belongsTo ?? detail.relations.first).map(EntityCard.Line.relation)
                 return EntityCard(
-                    entity: found.entity, prominent: found.prominent, isSelf: found.id == state.selfId,
+                    entity: entity, isSelf: entity.id == state.selfId,
                     role: detail.profile.role, organization: detail.profile.organization,
                     lastMeeting: detail.meetings.first, line: line, openTodos: todos.count,
                     lateTodos: todos.count { $0.section == .overdue })
@@ -1039,6 +1034,55 @@ public final class MockClient: BackendClient {
         }
     }
 
+    public func listHeardNames(query: String, limit: Int) async throws -> [HeardName] {
+        try enter()
+        let needle = query.lowercased()
+        return store.withLock { state in
+            Array(
+                state.heardNames.filter { needle.isEmpty || $0.name.lowercased().contains(needle) }.prefix(limit))
+        }
+    }
+
+    public func linkName(meetingId: String, heard: EntityRef, entity: String?) async throws {
+        try enter()
+        store.withLock { state in
+            let id = entity ?? UUID().uuidString
+            if state.entities[id] == nil {
+                let added = Entity(id: id, name: heard.name, entityType: heard.entityType, meetings: 1)
+                state.entities[id] = EntityDetail(blank: added, profile: EntityProfile(name: heard.name))
+            }
+            guard let linked = state.entities[id]?.entity else { return }
+            state.meetingRelations[meetingId]?.mentioned.removeAll { $0 == heard }
+            if state.meetingRelations[meetingId]?.entities.contains(where: { $0.id == id }) == false {
+                state.meetingRelations[meetingId]?.entities.append(linked)
+            }
+            state.heardNames.removeAll { $0.name == heard.name && $0.entityType == heard.entityType }
+        }
+        send(.entitiesChanged)
+    }
+
+    public func unlinkEntity(meetingId: String, entity: String) async throws {
+        try enter()
+        store.withLock { $0.meetingRelations[meetingId]?.unlink(entity) }
+        send(.entitiesChanged)
+    }
+
+    public func attachEvent(meetingId: String, event: CalendarEvent?) async throws {
+        try enter()
+        store.withLock { $0.meetings[meetingId]?.calendarEventId = event?.eventId }
+        send(.meetingUpdated(meetingId: meetingId))
+        send(.entitiesChanged)
+    }
+
+    public func removeEntity(id: String) async throws {
+        try enter()
+        store.withLock { state in
+            state.entities.removeValue(forKey: id)
+            for meeting in state.meetingRelations.keys { state.meetingRelations[meeting]?.unlink(id) }
+        }
+        send(.entitiesChanged)
+    }
+
     public func mergeEntities(keep: String, other: String) async throws {
         try enter()
         _ = store.withLock { $0.entities.removeValue(forKey: other) }
@@ -1061,10 +1105,7 @@ public final class MockClient: BackendClient {
                 meetings: state.entities[id]?.entity.meetings ?? 0)
             var detail =
                 state.entities[id]
-                ?? EntityDetail(
-                    entity: entity, profile: edit.profile, facts: [], factCount: 0, openTodos: [], openTodoCount: 0,
-                    yourTodos: [], yourTodoCount: 0, lastMeeting: nil, belongsTo: nil, relations: [], relationCount: 0,
-                    meetings: [])
+                ?? EntityDetail(blank: entity, profile: edit.profile)
             (detail.entity, detail.profile) = (entity, edit.profile)
             state.entities[id] = detail
             if edit.isSelf { state.selfId = id }
@@ -2099,4 +2140,23 @@ private final class StopSignal: Sendable {
     private let flag = Mutex(false)
     var isOn: Bool { flag.withLock { $0 } }
     func turnOn() { flag.withLock { $0 = true } }
+}
+
+extension EntityDetail {
+    /// A card nothing is known about yet.
+    fileprivate init(blank entity: Entity, profile: EntityProfile) {
+        self.init(
+            entity: entity, profile: profile, facts: [], factCount: 0, memoryCount: 0, openTodos: [],
+            openTodoCount: 0, yourTodos: [], yourTodoCount: 0, lastMeeting: nil, belongsTo: nil, relations: [],
+            relationCount: 0, meetings: [])
+    }
+}
+
+extension MeetingRelations {
+    /// The meeting keeps the name of `id`, no one's now.
+    fileprivate mutating func unlink(_ id: String) {
+        guard let index = entities.firstIndex(where: { $0.id == id }) else { return }
+        let gone = entities.remove(at: index)
+        mentioned.append(EntityRef(name: gone.name, entityType: gone.entityType))
+    }
 }

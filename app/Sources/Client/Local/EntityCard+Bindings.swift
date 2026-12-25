@@ -5,7 +5,6 @@ extension EntityCard {
     init(_ value: Bindings.EntityCard) {
         self.init(
             entity: Entity(value.entity),
-            prominent: value.prominent,
             isSelf: value.isSelf,
             role: value.role,
             organization: value.organization,

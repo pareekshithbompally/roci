@@ -44,7 +44,7 @@ extension NameBadge.Mark {
     CardGrid {
         EntityCardView(
             card: EntityCard(
-                entity: Entity(id: "sam", name: "Sam Rivera", entityType: "person", meetings: 2), prominent: true,
+                entity: Entity(id: "sam", name: "Sam Rivera", entityType: "person", meetings: 2),
                 line: .fact("Prefers Slack over email."), openTodos: 2, lateTodos: 1),
             isSelected: false, onDone: { _ in })
     }

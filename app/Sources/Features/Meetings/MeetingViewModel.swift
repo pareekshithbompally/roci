@@ -26,7 +26,7 @@ public final class MeetingViewModel {
     }
 
     public let id: String
-    private let client: any BackendClient
+    let client: any BackendClient
     public private(set) var detail: MeetingDetail?
     /// Who and what it discussed, and the meetings like it; nil until read.
     public private(set) var relations: MeetingRelations?
@@ -500,6 +500,25 @@ public final class MeetingViewModel {
             self.dropLaterTurns()
         }
     }
+
+    // MARK: Who it is with
+
+    /// Says who a name it heard is: `entity`, or a new card by that name when nil; its event shows the change.
+    func link(_ heard: EntityRef, to entity: Entity?) async {
+        await attempt { try await self.client.linkName(meetingId: self.id, heard: heard, entity: entity?.id) }
+    }
+
+    /// Says a linked one isn't who the meeting meant.
+    func unlink(_ entity: Entity) async {
+        await attempt { try await self.client.unlinkEntity(meetingId: self.id, entity: entity.id) }
+    }
+
+    /// Says which calendar event it was, or none.
+    func attach(_ event: CalendarEvent?) async {
+        await attempt { try await self.client.attachEvent(meetingId: self.id, event: event) }
+    }
+
+    // MARK: Correct Name
 
     /// Opens Correct Name, on ⌘F's words when it is finding.
     public func openCorrectName() {

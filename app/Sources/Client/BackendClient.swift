@@ -59,7 +59,6 @@ public protocol BackendClient: AnyObject, Sendable {
     /// The To-dos list today: what `query` matches (every word) under `show`, in one meeting or all, by section, paged.
     func listTodos(query: String, show: TodoShow, meetingId: String?, limit: Int, offset: Int) async throws -> TodoPage
     func listMeetingTodos(meetingId: String) async throws -> [TodoItem]
-    func getTodos(ids: [String]) async throws -> [TodoItem]
     func saveTodo(_ input: TodoInput) async throws
     func setTodoCompleted(id: String, completed: Bool) async throws
     func deleteTodo(id: String) async throws
@@ -133,18 +132,29 @@ public protocol BackendClient: AnyObject, Sendable {
     // MARK: Knowledge and memories
 
     /// `kind`: person, organization or project only; nil for all.
-    func findEntities(query: String, kind: String?, limit: Int) async throws -> [FoundEntity]
+    func findEntities(query: String, kind: String?, limit: Int) async throws -> [Entity]
     /// `findEntities`, each as its card.
     func listEntityCards(query: String, kind: String?, limit: Int) async throws -> [EntityCard]
     func getEntity(id: String) async throws -> EntityDetail?
     /// The known people `event` is with, and what is open between them and the user.
     func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief]
+    /// Who and what a meeting is linked to, the other names it heard, and the meetings that relate to it.
     func getMeetingRelations(meetingId: String) async throws -> MeetingRelations
     /// The Agenda's Overview: today and the week ahead.
     func getOverview() async throws -> Overview
-    /// Makes `other` the same entity as `keep`; it can't be undone.
+    /// The names meetings heard that are in no one's card, matching `query`.
+    func listHeardNames(query: String, limit: Int) async throws -> [HeardName]
+    /// Says who a name in one meeting is: `entity`, or a new card by that name when nil.
+    func linkName(meetingId: String, heard: EntityRef, entity: String?) async throws
+    /// Says the names a meeting links to `entity` are no one of the user's there.
+    func unlinkEntity(meetingId: String, entity: String) async throws
+    /// Links a meeting to a calendar event, whose guests are then its people; nil unlinks it.
+    func attachEvent(meetingId: String, event: CalendarEvent?) async throws
     /// Saves a card, or says who else goes by one of its names.
     func saveEntity(_ edit: EntityEdit) async throws -> SavedEntity
+    /// Takes an entity out of People with the memories about it; meetings keep its name.
+    func removeEntity(id: String) async throws
+    /// Makes `other` the same entity as `keep`; it can't be undone.
     func mergeEntities(keep: String, other: String) async throws
     /// The person the user said they are; nil until they say.
     func getSelf() async throws -> Entity?

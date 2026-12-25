@@ -11,8 +11,6 @@ public struct EntityCard: Sendable, Hashable, Identifiable {
     }
 
     public var entity: Entity
-    /// One of the main ones, as Rust decides it.
-    public var prominent: Bool
     /// The user said this is them.
     public var isSelf: Bool
     /// A person's, as their card has it.
@@ -28,11 +26,10 @@ public struct EntityCard: Sendable, Hashable, Identifiable {
     public var id: String { entity.id }
 
     public init(
-        entity: Entity, prominent: Bool, isSelf: Bool = false, role: String? = nil, organization: String? = nil,
+        entity: Entity, isSelf: Bool = false, role: String? = nil, organization: String? = nil,
         lastMeeting: MeetingRef? = nil, line: Line? = nil, openTodos: Int = 0, lateTodos: Int = 0
     ) {
         self.entity = entity
-        self.prominent = prominent
         self.isSelf = isSelf
         self.role = role
         self.organization = organization

@@ -53,8 +53,8 @@ public struct Proposal: Sendable, Hashable {
     public var aboutName: String?
     /// A memory's subject: its kind (`person`, `project`, …).
     public var aboutKind: String?
-    /// The card it changes (its name is `text`).
-    public var entity: EntityChange?
+    /// The changes to cards; one alone has its name as `text`.
+    public var entities: [EntityChange]
     /// The calendar event as it will be (its title is `text`).
     public var event: EventDraft?
     /// The settings it changes.
@@ -81,7 +81,7 @@ public struct Proposal: Sendable, Hashable {
         meetingTitle: String? = nil,
         aboutName: String? = nil,
         aboutKind: String? = nil,
-        entity: EntityChange? = nil,
+        entities: [EntityChange] = [],
         event: EventDraft? = nil,
         settings: [SettingChange] = [],
         skill: SkillText? = nil,
@@ -103,7 +103,7 @@ public struct Proposal: Sendable, Hashable {
         self.meetingTitle = meetingTitle
         self.aboutName = aboutName
         self.aboutKind = aboutKind
-        self.entity = entity
+        self.entities = entities
         self.event = event
         self.settings = settings
         self.skill = skill

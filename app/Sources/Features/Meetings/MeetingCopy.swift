@@ -161,6 +161,17 @@ enum MeetingCopy {
     static let liveStoppedMessage = String(
         localized: "Audio is still recording safely. The transcript is written when you stop.")
 
+    /// The calendar event it was.
+    static let linkEventEllipsis = String(localized: "Link Calendar Event…")
+    static let unlinkEvent = String(localized: "Unlink Calendar Event")
+    static func linkEventTitle(_ day: Date) -> String {
+        String(localized: "Link to an Event on \(CalendarCopy.day(day))")
+    }
+    static let linkEvent = String(localized: "Link")
+    static let searchEvents = String(localized: "Search Events")
+    static let noEvents = String(localized: "No events that day.")
+    static let loadingEvents = String(localized: "Loading events…")
+
     /// "Wed 9 Dec · 32 min".
     static func subtitle(_ detail: MeetingDetail) -> String {
         let day = CalendarCopy.day(detail.createdAt)

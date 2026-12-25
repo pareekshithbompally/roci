@@ -6,6 +6,8 @@ import UI
 /// A meeting's page (design-system §7): its banner and notices over the tab, all in the page column; its dock at the bottom.
 public struct MeetingView: View {
     @Bindable var model: MeetingViewModel
+    /// The calendar can be read, so a meeting can be linked to an event.
+    private let canLinkEvent: Bool
     private let openSettings: (SettingsPane) -> Void
     private let onRename: (SessionItem) -> Void
     private let onDelete: (SessionItem) -> Void
@@ -13,14 +15,16 @@ public struct MeetingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The text the save panel is writing, while it is open.
     @State private var exporting: TextFile?
+    @State private var isLinkingEvent = false
 
     /// `onRename` and `onDelete` are the shell's (they ask first); `onAsk` starts the meeting's chat as Ask opens.
     public init(
-        model: MeetingViewModel, openSettings: @escaping (SettingsPane) -> Void,
+        model: MeetingViewModel, canLinkEvent: Bool, openSettings: @escaping (SettingsPane) -> Void,
         onRename: @escaping (SessionItem) -> Void, onDelete: @escaping (SessionItem) -> Void,
         onAsk: @escaping () -> Void
     ) {
         self.model = model
+        self.canLinkEvent = canLinkEvent
         self.openSettings = openSettings
         self.onRename = onRename
         self.onDelete = onDelete
@@ -47,6 +51,14 @@ public struct MeetingView: View {
             .sheet(item: Bindable(model).correcting) { correcting in
                 CorrectNameSheet(
                     model: correcting, onCancel: { model.correcting = nil }, onCorrected: finishCorrecting)
+            }
+            .sheet(isPresented: $isLinkingEvent) {
+                if let day = model.detail?.createdAt {
+                    EventPicker(day: day, client: model.client) { event in
+                        isLinkingEvent = false
+                        if let event { Task { await model.attach(event) } }
+                    }
+                }
             }
             .measuresWidthClass()
             .fileExporter(
@@ -106,12 +118,13 @@ public struct MeetingView: View {
         return SurfaceAction(
             Action.more.rawValue, title: MeetingCopy.more, systemImage: "ellipsis",
             kind: .menu([
-                SurfaceSection(items: [
-                    SurfaceAction(Action.rename.rawValue, title: SharedCopy.renameEllipsis),
-                    SurfaceAction(
-                        Action.correctName.rawValue, title: MeetingCopy.correctNameEllipsis,
-                        isEnabled: model.detail?.isTextSettled == true),
-                ]),
+                SurfaceSection(
+                    items: [
+                        SurfaceAction(Action.rename.rawValue, title: SharedCopy.renameEllipsis),
+                        SurfaceAction(
+                            Action.correctName.rawValue, title: MeetingCopy.correctNameEllipsis,
+                            isEnabled: model.detail?.isTextSettled == true),
+                    ] + (canLinkEvent ? [calendarEvent] : [])),
                 SurfaceSection(items: [
                     SurfaceAction(
                         Action.redo.rawValue, title: MeetingCopy.redoEllipsis, isEnabled: model.canRedo),
@@ -135,10 +148,18 @@ public struct MeetingView: View {
             ]))
     }
 
+    /// Links it to its calendar event, or lets that go.
+    private var calendarEvent: SurfaceAction {
+        model.detail?.calendarEventId == nil
+            ? SurfaceAction(
+                Action.linkEvent.rawValue, title: MeetingCopy.linkEventEllipsis, isEnabled: model.detail != nil)
+            : SurfaceAction(Action.unlinkEvent.rawValue, title: MeetingCopy.unlinkEvent)
+    }
+
     /// The page's actions, by their ids in the surface.
     private enum Action: String {
         case more, rename, correctName, redo, restore, findNext, findPrevious, copySummary, copyTranscript, export,
-            showRecording
+            showRecording, linkEvent, unlinkEvent
         case delete, newTodo
     }
 
@@ -170,6 +191,8 @@ public struct MeetingView: View {
         switch action {
         case .rename: if let detail = model.detail { onRename(.meeting(detail.row)) }
         case .correctName: model.openCorrectName()
+        case .linkEvent: isLinkingEvent = true
+        case .unlinkEvent: Task { await model.attach(nil) }
         case .redo: Task { await model.openRedo() }
         case .restore: Task { await model.restoreVersion() }
         case .findNext: model.stepMatch()
@@ -322,7 +345,7 @@ public struct MeetingView: View {
                 TodoList(model: model.todos)
             }
             .modifier(TodoKeys(model: model.todos))
-        case .related: RelatedTab(relations: model.relations, failure: model.relationsFailure)
+        case .related: RelatedTab(model: model)
         }
     }
 
@@ -436,7 +459,8 @@ public struct MeetingView: View {
 #Preview("Meeting", traits: .fixedLayout(width: Layout.previewWindowWidth, height: Layout.previewPaneHeight)) {
     Page(title: "Weekly standup") {
         MeetingView(
-            model: MeetingViewModel(client: MockClient.demo(), id: "meeting-standup"), openSettings: { _ in },
+            model: MeetingViewModel(client: MockClient.demo(), id: "meeting-standup"), canLinkEvent: true,
+            openSettings: { _ in },
             onRename: { _ in }, onDelete: { _ in }, onAsk: {})
     }
 }

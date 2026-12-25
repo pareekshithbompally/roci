@@ -12,7 +12,7 @@ public final class EntityViewModel {
     /// Nil: the user's own, whoever that is.
     public let id: String?
     private let client: any BackendClient
-    /// Nil until it is read, or once nothing mentions it any more.
+    /// Nil until it is read, or once it is out of People.
     public private(set) var detail: EntityDetail?
     /// The user said this is them.
     public private(set) var isSelf = false
@@ -75,6 +75,13 @@ public final class EntityViewModel {
     public func combine(_ other: Entity) async {
         guard let kept = currentId else { return }
         await attempt { try await self.client.mergeEntities(keep: kept, other: other.id) }
+    }
+
+    /// Takes it out of People, with the memories about it; whether it went.
+    func remove() async -> Bool {
+        guard let entity = currentId else { return false }
+        await attempt { try await self.client.removeEntity(id: entity) }
+        return failure == nil
     }
 
     private func attempt(_ work: () async throws -> Void) async {

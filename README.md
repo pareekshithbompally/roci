@@ -30,9 +30,11 @@
   a small calculator, a timeline. Ask for changes, or edit it yourself. Each one is kept in the Gallery.
 - **Dictation.** Speak, and Roci types in any app.
 - **Agenda.** See what needs you today: late to-dos, your next meeting and who is in it, and what others owe you.
-  Its tabs hold your to-dos, your calendar, and the people and projects your meetings are about. Fill in
-  your own card once, and Roci knows which to-dos are yours. Everyone has a card you can edit, and chat can suggest a
-  change for you to approve.
+  Its tabs hold your to-dos, your calendar, and the people and projects you work with. Fill in
+  your own card once, and Roci knows which to-dos are yours.
+- **People.** People holds who you work with. Guests from your calendar are added for you. A name Roci only heard
+  stays with its meeting, until you add it or link it to someone. Or ask chat to look through the names, and tick the
+  changes you want.
 - **Routines.** Roci can do a job by itself: plan your morning, brief you before a meeting, follow up after one, or
   review your week. Ask chat to make one, or set it up yourself. You choose what each one may use, and it asks before it
   changes anything. Routines run while Roci is open and your Mac is awake.

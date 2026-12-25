@@ -14,6 +14,8 @@ public struct MockState: Sendable {
     public var memoryEntities: [MemoryEntity] = []
     public var knowledgeGraph = KnowledgeGraph(nodes: [], edges: [])
     public var entities: [String: EntityDetail] = [:]
+    /// The names meetings heard that are in no one's card.
+    public var heardNames: [HeardName] = []
     /// The entity the user said they are.
     public var selfId: String?
     /// Who the user is asked whether they are.
