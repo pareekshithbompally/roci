@@ -75,6 +75,7 @@ impl From<ChatInput> for roci_api::ChatInput {
             reasoning_effort: input.reasoning_effort.into(),
             model_file: input.model_file,
             attachments: input.attachments.into_iter().map(Into::into).collect(),
+            voice: None,
         }
     }
 }

@@ -8,8 +8,8 @@ use tokio::runtime::Handle;
 use crate::error::ApiError;
 use crate::platform::{
     AppleOnDeviceModel, AppleOnDeviceModelAdapter, AppleSpeech, AppleSpeechAdapter, CalendarSource,
-    CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, NotesStore, NotesStoreAdapter, Notifier,
-    NotifierAdapter,
+    CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, DuplexAudio, DuplexAudioAdapter, NotesStore,
+    NotesStoreAdapter, Notifier, NotifierAdapter,
 };
 use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;
@@ -54,10 +54,12 @@ pub struct Backend {
 impl Backend {
     /// Opens the database and starts everything that runs in the background.
     #[uniffi::constructor]
+    #[allow(clippy::too_many_arguments)]
     pub async fn start(
         config: BackendConfig,
         apple_on_device: Option<Arc<dyn AppleOnDeviceModel>>,
         apple_speech: Option<Arc<dyn AppleSpeech>>,
+        duplex_audio: Option<Arc<dyn DuplexAudio>>,
         document_reader: Option<Arc<dyn DocumentReader>>,
         calendar: Option<Arc<dyn CalendarSource>>,
         notes: Option<Arc<dyn NotesStore>>,
@@ -80,6 +82,7 @@ impl Backend {
             hex_data_dir: PathBuf::from(config.hex_data_dir),
             apple_on_device: apple_on_device.map(|model| Arc::new(AppleOnDeviceModelAdapter(model)) as _),
             apple_speech: apple_speech.map(|speech| Arc::new(AppleSpeechAdapter(speech)) as _),
+            duplex_audio: duplex_audio.map(|audio| Arc::new(DuplexAudioAdapter(audio)) as _),
             document_reader: document_reader.map(|reader| Arc::new(DocumentReaderAdapter(reader)) as _),
             calendar: calendar.map(|calendar| Arc::new(CalendarSourceAdapter(calendar)) as _),
             notes: notes.map(|notes| Arc::new(NotesStoreAdapter(notes)) as _),
@@ -1475,6 +1478,13 @@ impl Backend {
     /// The app came forward: reminders macOS refused go out if it allows them now, and Hex catches up when due.
     pub async fn note_app_active(&self) -> Result<(), ApiError> {
         Ok(self.inner.note_app_active().await?)
+    }
+
+    // ── Voice conversations ──
+
+    /// Opens a voice conversation: it listens at once, and answers once its models are loaded.
+    pub async fn start_conversation(&self, input: ConversationInput) -> Result<ConversationStart, ApiError> {
+        Ok(self.inner.start_conversation(input.into()).await?.into())
     }
 
     // ── Transcription ──

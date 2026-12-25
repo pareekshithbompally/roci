@@ -149,6 +149,7 @@ mod tests {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
             is_run: false,
+            is_spoken: false,
             result_of: None,
             tools: &all,
             modalities: &ChatModalities {
@@ -165,6 +166,7 @@ mod tests {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
             is_run: false,
+            is_spoken: false,
             result_of: None,
             tools: &NO_TOOLS,
             modalities: &ChatModalities {
@@ -192,6 +194,7 @@ mod tests {
             app_name: &read_display_name(),
             ending: ChatEnding::default(),
             is_run: false,
+            is_spoken: false,
             result_of: None,
             tools: &web,
             modalities: &ChatModalities {
@@ -214,6 +217,7 @@ mod tests {
                 app_name: "App",
                 ending: ChatEnding::default(),
                 is_run,
+                is_spoken: false,
                 result_of: None,
                 tools: &NO_TOOLS,
                 modalities: &ChatModalities {

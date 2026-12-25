@@ -34,6 +34,8 @@ pub struct ChatMessageView {
     pub role: String,
     /// What a routine's run was told, not something the user wrote.
     pub is_run_task: bool,
+    /// The voice conversation it was said in; none for one typed or read.
+    pub voice: Option<String>,
     /// The words to copy, save or search: without thinking, tool calls or links to passages.
     pub text: String,
     pub parts: Vec<MessagePart>,
@@ -545,6 +547,7 @@ pub fn read_message(id: &str, role: &str, created_at: i64, parts: &[Value], meta
         id: id.to_string(),
         role: role.to_string(),
         is_run_task: metadata.get(RUN_TASK_KEY).and_then(Value::as_bool).unwrap_or(false),
+        voice: text_of("voice"),
         text: strip_passage_links(&words(&shown)),
         provider: text_of("provider"),
         model: text_of("model"),

@@ -1,8 +1,12 @@
-//! A spoken conversation's rules: what state it is in, and what each message does to it. No sound, models or clocks.
+//! A spoken conversation's rules: what state it is in and what each message does to it, as a plain function; and what it holds.
 
 use std::time::Duration;
 
 use serde::Serialize;
+
+use crate::Result;
+use crate::models::reservation::{Reservation, reserve_models};
+use crate::recording::{MicHold, MicHolder, shared_mic};
 
 /// Quiet that ends a turn whose words read as a finished sentence, and one whose words don't.
 const FINISHED_QUIET: Duration = Duration::from_millis(600);
@@ -19,6 +23,20 @@ const LISTENING_SOUNDS: &[&str] = &[
     "ah", "aha", "got", "it", "hm", "hmm", "mhm", "mm", "hmmm", "mmhmm", "oh", "ok", "okay", "right", "sure", "uh",
     "huh", "uhhuh", "yeah", "yep", "yes",
 ];
+
+/// What a conversation holds while it is open: the microphone, and this Mac's models.
+pub struct ConversationHold {
+    _mic: MicHold,
+    _models: Reservation,
+}
+
+/// Takes the microphone and the models for a conversation; refused while anything has either.
+pub fn hold_for_conversation() -> Result<ConversationHold> {
+    Ok(ConversationHold {
+        _mic: shared_mic().claim(MicHolder::Conversation)?,
+        _models: reserve_models()?,
+    })
+}
 
 /// What the app shows a conversation doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -133,6 +151,8 @@ pub struct Conversation {
     /// Sound alone may pause Roci: the first reply has played long enough for its echo to be removed.
     is_settled: bool,
     has_spoken: bool,
+    /// The user is speaking now.
+    is_talking: bool,
     /// Roci's last words were a question, so "okay" is an answer.
     asked: bool,
     /// Deadlines started so far: each kind's newest id.
@@ -149,6 +169,7 @@ impl Default for Conversation {
             is_checking: false,
             is_settled: false,
             has_spoken: false,
+            is_talking: false,
             asked: false,
             deadlines: [0; 4],
         }
@@ -180,7 +201,7 @@ impl Conversation {
             return Vec::new();
         }
         match message {
-            Message::Ready if self.phase == Phase::Starting => self.listen(),
+            Message::Ready if self.phase == Phase::Starting => self.get_ready(),
             Message::Ready => Vec::new(),
             Message::SpeechStarted => self.start_stretch(),
             Message::WordsHeard(words) => self.take_words(words),
@@ -208,17 +229,28 @@ impl Conversation {
         }
     }
 
-    /// The floor is the user's; a question already answered is forgotten, one still being said goes on.
-    fn listen(&mut self) -> Vec<Action> {
-        if self.phase != Phase::Starting {
-            self.question.clear();
+    /// Listening for real; what was said while the models loaded is a turn like any other.
+    fn get_ready(&mut self) -> Vec<Action> {
+        self.phase = Phase::Listening;
+        if self.is_talking {
+            return Vec::new();
         }
+        self.wait_for_turn_end(Duration::ZERO)
+    }
+
+    /// The floor is the user's again.
+    fn listen(&mut self) -> Vec<Action> {
+        self.question.clear();
         self.phase = Phase::Listening;
         self.is_checking = false;
+        if self.is_talking {
+            return Vec::new();
+        }
         vec![self.start_deadline(Deadline::Idle, IDLE)]
     }
 
     fn start_stretch(&mut self) -> Vec<Action> {
+        self.is_talking = true;
         self.cancel_deadline(Deadline::TurnEnd);
         self.cancel_deadline(Deadline::FalseAlarm);
         self.cancel_deadline(Deadline::Idle);
@@ -273,25 +305,30 @@ impl Conversation {
     }
 
     fn end_stretch(&mut self, words: String, quiet: Duration) -> Vec<Action> {
+        self.is_talking = false;
         let mut actions = self.take_words(words);
         match self.phase {
-            Phase::Listening if self.words().is_empty() => {
-                actions.push(self.start_deadline(Deadline::Idle, IDLE));
-            }
-            Phase::Listening => {
-                let needed = if reads_finished(&self.words()) {
-                    FINISHED_QUIET
-                } else {
-                    UNFINISHED_QUIET
-                };
-                actions.push(self.start_deadline(Deadline::TurnEnd, needed.saturating_sub(quiet)));
-            }
+            Phase::Listening => actions.extend(self.wait_for_turn_end(quiet)),
             _ if self.is_checking => {
                 actions.push(self.start_deadline(Deadline::FalseAlarm, FALSE_ALARM));
             }
             _ => {}
         }
         actions
+    }
+
+    /// After `quiet`, how much longer the user's turn waits for more; with nothing said, how long the conversation does.
+    fn wait_for_turn_end(&mut self, quiet: Duration) -> Vec<Action> {
+        let words = self.words();
+        if words.is_empty() {
+            return vec![self.start_deadline(Deadline::Idle, IDLE)];
+        }
+        let needed = if reads_finished(&words) {
+            FINISHED_QUIET
+        } else {
+            UNFINISHED_QUIET
+        };
+        vec![self.start_deadline(Deadline::TurnEnd, needed.saturating_sub(quiet))]
     }
 
     fn ask(&mut self) -> Vec<Action> {
@@ -514,6 +551,16 @@ mod tests {
         assert_eq!(conversation.state(), ConversationState::Listening);
         let sent = pass(&mut conversation, &more, Deadline::TurnEnd);
         assert!(matches!(&sent[..], [Action::Ask { question, .. }] if question == "What moved? And who asked for it?"));
+    }
+
+    // T6: words said while the models load are shown and never answered.
+    #[test]
+    fn what_was_said_while_loading_is_asked_once_ready() {
+        let mut conversation = Conversation::default();
+        assert!(say(&mut conversation, "What moved?").is_empty());
+        let ready = conversation.hear(Message::Ready);
+        let sent = pass(&mut conversation, &ready, Deadline::TurnEnd);
+        assert!(matches!(&sent[..], [Action::Ask { question, .. }] if question == "What moved?"));
     }
 
     // T5: a voice in the room answers an approval card.

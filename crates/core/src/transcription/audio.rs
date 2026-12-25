@@ -124,7 +124,7 @@ impl StreamResampler {
 }
 
 /// Whole-clip resampling.
-pub(crate) fn resample(samples: &[f32], from: u32, to: u32) -> Result<Vec<f32>> {
+pub fn resample(samples: &[f32], from: u32, to: u32) -> Result<Vec<f32>> {
     if from == to || samples.is_empty() {
         return Ok(samples.to_vec());
     }

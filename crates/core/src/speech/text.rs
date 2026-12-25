@@ -134,16 +134,31 @@ fn cut_at_spaces(sentence: &str, max: usize) -> Vec<String> {
     parts
 }
 
+/// Where the first finished sentence ends: a mark followed by a space, but not a list's "1. ".
+pub(super) fn find_sentence_end(text: &str) -> Option<usize> {
+    text.char_indices().find_map(|(at, mark)| {
+        let after = at + mark.len_utf8();
+        let ends = match mark {
+            '.' | '!' | '?' => text[after..].starts_with(' ') && !is_list_number(&text[..at]),
+            '。' | '！' | '？' | '।' => true,
+            _ => false,
+        };
+        ends.then_some(after)
+    })
+}
+
+fn is_list_number(before: &str) -> bool {
+    let before = before.trim_start();
+    !before.is_empty() && before.chars().all(|c| c.is_ascii_digit())
+}
+
 fn split_sentences(text: &str) -> impl Iterator<Item = &str> {
     let mut rest = text;
     std::iter::from_fn(move || {
         if rest.is_empty() {
             return None;
         }
-        let end = rest
-            .char_indices()
-            .find(|&(i, c)| matches!(c, '.' | '!' | '?') && rest[i + 1..].starts_with(' '))
-            .map_or(rest.len(), |(i, _)| i + 1);
+        let end = find_sentence_end(rest).unwrap_or(rest.len());
         let sentence = rest[..end].trim();
         rest = rest[end..].trim_start();
         Some(sentence)

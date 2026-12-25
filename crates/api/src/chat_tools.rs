@@ -180,6 +180,8 @@ pub(crate) struct ToolPick<'a> {
     pub(crate) granted: Option<&'a ToolGrants>,
     /// The tools and apps the question names: it gets these too.
     pub(crate) named: &'a [Reference],
+    /// The reply is heard: it gets none that make something to look at or play.
+    pub(crate) is_spoken: bool,
 }
 
 /// A reply's tools: the Tools menu's and those its question names, or for a routine's run the tools it was granted.
@@ -188,6 +190,12 @@ pub(crate) fn choose_tools(settings: &SettingValues, pick: ToolPick) -> ToolChoi
         let mut choices = read_tool_choices(settings);
         for tool in pick.named.iter().filter(|named| named.kind == ReferenceKind::Tool) {
             choices.turn_on(&tool.id);
+        }
+        if pick.is_spoken {
+            choices.image = false;
+            choices.audio = false;
+            choices.views = false;
+            choices.artifacts = false;
         }
         return choices;
     };

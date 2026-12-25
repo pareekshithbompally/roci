@@ -12,9 +12,10 @@ use std::sync::Arc;
 pub use backend::{Backend, BackendConfig};
 pub use error::{ApiError, AppleModelError, AppleSpeechError, PlatformError};
 pub use platform::{
-    AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, CalendarSource, DocumentReader, Notifier,
+    AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, AudioListener, CalendarSource, DocumentReader,
+    DuplexAudio, Notifier,
 };
-pub use streams::{ChatStream, DictationLevelsStream, EventStream};
+pub use streams::{ChatStream, ConversationStream, DictationLevelsStream, EventStream};
 pub use types::*;
 
 uniffi::setup_scaffolding!("backend");

@@ -61,6 +61,8 @@ pub struct ChatMessageView {
     pub role: String,
     /// What a routine's run was asked, not words of the user's.
     pub is_run_task: bool,
+    /// The voice conversation it was said in; none for one typed or read.
+    pub voice: Option<String>,
     /// The words, without thinking or tool calls.
     pub text: String,
     pub parts: Vec<MessagePart>,
@@ -161,6 +163,7 @@ impl From<roci_api::ChatMessageView> for ChatMessageView {
             id: message.id,
             role: message.role,
             is_run_task: message.is_run_task,
+            voice: message.voice,
             text: message.text,
             parts: convert_all(message.parts),
             provider: message.provider,

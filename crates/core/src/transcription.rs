@@ -3,12 +3,13 @@
 pub mod adapters;
 pub mod apple;
 pub mod audio;
-mod bands;
+pub mod bands;
 pub(crate) mod capture;
 pub mod catalog;
 mod cloud_live;
 pub mod dictation_session;
 pub mod dictations;
+pub mod ears;
 pub mod echo;
 pub(crate) mod engine;
 pub mod format;

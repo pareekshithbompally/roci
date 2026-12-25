@@ -3,7 +3,7 @@
 use roci_core::transcription::pipeline::CancelToken;
 use tokio::sync::{Mutex, watch};
 
-use crate::types::{ApiEvent, ChatEvent, DictationLevels};
+use crate::types::{ApiEvent, ChatEvent, ConversationEvent, DictationLevels};
 
 /// A reply being streamed. `cancel` stops it, keeping what it wrote so far.
 #[derive(uniffi::Object)]
@@ -52,6 +52,58 @@ impl ChatStream {
     /// Stops the reply; what it wrote so far is saved, and its last events (ending with `Stopped`) still arrive.
     pub fn cancel(&self) {
         self.cancel.cancel();
+    }
+}
+
+/// An open voice conversation. Letting go of it ends it.
+#[derive(uniffi::Object)]
+pub struct ConversationStream {
+    id: String,
+    control: roci_api::ConversationControl,
+    levels: std::sync::Arc<DictationLevelsStream>,
+    stream: Mutex<roci_api::ConversationStream>,
+}
+
+impl ConversationStream {
+    pub(crate) fn new(stream: roci_api::ConversationStream) -> Self {
+        Self {
+            id: stream.id(),
+            control: stream.get_control(),
+            levels: std::sync::Arc::new(DictationLevelsStream::new(stream.subscribe_levels())),
+            stream: Mutex::new(stream),
+        }
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl ConversationStream {
+    /// What its messages are marked with in the chat.
+    pub fn id(&self) -> String {
+        self.id.clone()
+    }
+
+    /// The next event; nil after `Ended`.
+    pub async fn next(&self) -> Option<ConversationEvent> {
+        self.stream.lock().await.next_event().await.map(Into::into)
+    }
+
+    /// How loud whoever is speaking is, newest only.
+    pub fn levels(&self) -> std::sync::Arc<DictationLevelsStream> {
+        self.levels.clone()
+    }
+
+    /// Ends the user's turn now.
+    pub fn send_now(&self) {
+        self.control.send_now();
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        self.control.set_muted(muted);
+    }
+
+    /// Ends it; what was heard is saved, then `Ended` arrives.
+    pub fn end(&self) {
+        self.control.end();
     }
 }
 

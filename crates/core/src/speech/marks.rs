@@ -52,7 +52,7 @@ impl SpokenChunk {
     }
 
     /// How long it plays, in milliseconds.
-    pub(super) fn duration_ms(&self) -> u64 {
+    pub fn duration_ms(&self) -> u64 {
         if self.rate == 0 {
             return 0;
         }

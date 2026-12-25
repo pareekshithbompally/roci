@@ -1,8 +1,10 @@
 //! Read aloud: markdown as sentence chunks spoken by system voices, a voice model or a cloud model, one reply at a time.
 
+pub mod duplex;
 pub mod marks;
 mod measure;
 mod playback;
+pub mod sentences;
 #[cfg(target_os = "macos")]
 mod system;
 pub mod text;
@@ -17,7 +19,6 @@ use serde::Serialize;
 
 use crate::events::{Event, Events};
 use crate::models::catalog::{Kind, LocalModel};
-use crate::models::registry::keys::ModelRef;
 use crate::models::reservation::check_unreserved;
 use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
 use crate::transcription::audio::{encode_wav_at, resample};
@@ -299,7 +300,7 @@ impl Speech {
     ) -> Result<(Vec<String>, Synthesize)> {
         let engine = VoiceEngine::find(engine)?;
         let times_its_words = matches!(engine, VoiceEngine::System);
-        let synthesize = self.build_synthesizer(runtime.clone(), engine, voice)?;
+        let synthesize = self.build_synthesizer(runtime.clone(), engine, voice);
         let synthesize = match timer.filter(|_| !times_its_words) {
             Some(timer) => with_word_times(synthesize, timer, runtime),
             None => synthesize,
@@ -307,65 +308,54 @@ impl Speech {
         Ok((text::split_into_sentences(speakable), synthesize))
     }
 
-    /// The engine as a maker of each chunk's sound and marks in `voice`.
+    /// The engine as a maker of each chunk's sound and marks in `voice`. Runs on a blocking thread (`runtime` runs it).
     fn build_synthesizer(
         &self,
         runtime: tokio::runtime::Handle,
         engine: VoiceEngine,
         voice: Option<String>,
-    ) -> Result<Synthesize> {
-        Ok(match engine {
-            VoiceEngine::System => Box::new(move |chunk: &str| render_system_chunk(chunk, voice.as_deref())),
-            VoiceEngine::Local(model) => Box::new(self.build_model_voice(runtime, model, voice)?),
-            VoiceEngine::Cloud(model) => Box::new(self.build_cloud_voice(runtime, model, voice)?),
-        })
+    ) -> Synthesize {
+        let this = self.clone();
+        Box::new(move |chunk: &str| runtime.block_on(this.speak_in(&engine, chunk, voice.as_deref())))
     }
 
-    /// A cloud model's chunks, each one request through `CloudVoice`. Runs on a blocking thread (`runtime` runs it).
-    fn build_cloud_voice(
-        &self,
-        runtime: tokio::runtime::Handle,
-        model: ModelRef,
-        voice: Option<String>,
-    ) -> Result<impl FnMut(&str) -> Result<SpokenChunk> + use<>> {
-        let cloud = self
-            .inner
-            .cloud
-            .clone()
-            .ok_or_else(|| Error::Unavailable(NO_CLOUD_VOICES.into()))?;
-        Ok(move |chunk: &str| {
-            let (samples, rate) = samples_of(&runtime.block_on(cloud.speak(&model, chunk, voice.as_deref()))?)?;
-            Ok(SpokenChunk::sentence(chunk, samples, rate))
-        })
+    /// One sentence in a conversation's voice, as sound; dropping the future stops the work, the model's too.
+    pub async fn speak_sentence(&self, engine: &str, text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
+        self.speak_in(&VoiceEngine::find(engine)?, text, voice).await
     }
 
-    /// A downloaded voice model's chunks: llama-server's speech endpoint, or llama.cpp in-process.
-    fn build_model_voice(
-        &self,
-        runtime: tokio::runtime::Handle,
-        model: &'static LocalModel,
-        voice: Option<String>,
-    ) -> Result<impl FnMut(&str) -> Result<SpokenChunk> + use<>> {
-        let paths = Arc::clone(&self.inner.paths);
-        let main = storage::get_installed_path(&paths, model, model.main_file())?;
-        let in_process = match &self.inner.runner {
-            VoiceRunner::Server => None,
-            VoiceRunner::InProcess(local) => {
-                let projector = model
-                    .projector_file()
-                    .ok_or_else(|| Error::NotFound(format!("the model {} has no audio projector", model.id)))?;
-                let projector = storage::get_installed_path(&paths, model, projector)?;
-                Some((local.clone(), projector))
+    /// `text` spoken by `engine` in `voice`: every way Roci speaks comes through here.
+    async fn speak_in(&self, engine: &VoiceEngine, text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
+        let wav = match engine {
+            VoiceEngine::System => {
+                let (text, voice) = (text.to_string(), voice.map(str::to_string));
+                return tokio::task::spawn_blocking(move || render_system_chunk(&text, voice.as_deref())).await?;
+            }
+            VoiceEngine::Local(model) => self.speak_on_model(model, text, voice).await?,
+            VoiceEngine::Cloud(model) => {
+                let cloud = self.inner.cloud.as_ref();
+                let cloud = cloud.ok_or_else(|| Error::Unavailable(NO_CLOUD_VOICES.into()))?;
+                cloud.speak(model, text, voice).await?
             }
         };
-        Ok(move |chunk: &str| {
-            let wav = match &in_process {
-                None => runtime.block_on(llama_server::speak_on_server(&paths, model.id, chunk, voice.as_deref()))?,
-                Some((local, projector)) => local.speak_text(model.id, &main, projector, chunk, voice.as_deref())?,
-            };
-            let (samples, rate) = samples_of(&wav)?;
-            Ok(SpokenChunk::sentence(chunk, samples, rate))
-        })
+        let (samples, rate) = samples_of(&wav)?;
+        Ok(SpokenChunk::sentence(text, samples, rate))
+    }
+
+    /// A downloaded voice model's WAV: llama-server's speech endpoint, or llama.cpp in-process.
+    async fn speak_on_model(&self, model: &'static LocalModel, text: &str, voice: Option<&str>) -> Result<Vec<u8>> {
+        let paths = &self.inner.paths;
+        let main = storage::get_installed_path(paths, model, model.main_file())?;
+        let VoiceRunner::InProcess(local) = &self.inner.runner else {
+            return llama_server::speak_on_server(paths, model.id, text, voice).await;
+        };
+        let projector = model
+            .projector_file()
+            .ok_or_else(|| Error::NotFound(format!("the model {} has no audio projector", model.id)))?;
+        let projector = storage::get_installed_path(paths, model, projector)?;
+        let (local, text, voice) = (local.clone(), text.to_string(), voice.map(str::to_string));
+        tokio::task::spawn_blocking(move || local.speak_text(model.id, &main, &projector, &text, voice.as_deref()))
+            .await?
     }
 }
 

@@ -1,11 +1,13 @@
 //! Speech detection (Silero VAD, bundled): only speech reaches a transcription model, which would invent text for silence.
 
 use std::path::Path;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::Serialize;
 use transcribe_cpp::{Backend, Model, ModelOptions, VadOptions, VadSession};
 
+use super::audio::SAMPLE_RATE;
 use super::engine::{init_logging, to_engine_error};
 use crate::Result;
 
@@ -49,18 +51,85 @@ impl SpeechDetector {
     }
 }
 
+/// Quiet this long ends a stretch of speech while someone is being listened to: its words are finished meanwhile.
+const STRETCH_QUIET: Duration = Duration::from_millis(300);
+/// Once speech is under way, a frame is quiet only below this: a word's soft end doesn't end it.
+const QUIET_BELOW: f32 = 0.25;
+
+/// What the newest audio changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SpeechChange {
+    Started,
+    /// It has been quiet for `quiet`.
+    Ended {
+        quiet: Duration,
+    },
+}
+
+/// Finds speech in audio as it comes, for one listener.
+pub(crate) struct SpeechWatch {
+    session: VadSession,
+    /// Samples in one of the model's frames.
+    frame: u32,
+    is_speech: bool,
+    /// Frames in a row that say the opposite of `is_speech`.
+    against: u32,
+}
+
+impl SpeechWatch {
+    pub(crate) fn open(path: &Path) -> Result<Self> {
+        let model = load_detector_model(path)?;
+        let facts = model.vad_info().map_err(to_engine_error)?;
+        let session = model.vad_session().map_err(to_engine_error)?;
+        Ok(Self {
+            session,
+            frame: facts.frame_samples.unsigned_abs(),
+            is_speech: false,
+            against: 0,
+        })
+    }
+
+    /// Takes 16 kHz mono `pcm`; at most one change is told for it.
+    pub(crate) fn hear(&mut self, pcm: &[f32]) -> Result<Option<SpeechChange>> {
+        let heard = self.session.stream_feed(pcm).map_err(to_engine_error)?;
+        Ok(heard.probs.into_iter().filter_map(|speech| self.weigh(speech)).last())
+    }
+
+    fn weigh(&mut self, speech: f32) -> Option<SpeechChange> {
+        let disagrees = if self.is_speech {
+            speech < QUIET_BELOW
+        } else {
+            f64::from(speech) >= THRESHOLD
+        };
+        self.against = if disagrees { self.against + 1 } else { 0 };
+        let lasted = Duration::from_secs_f64(f64::from(self.against * self.frame) / f64::from(SAMPLE_RATE));
+        if self.is_speech && lasted >= STRETCH_QUIET {
+            (self.is_speech, self.against) = (false, 0);
+            return Some(SpeechChange::Ended { quiet: lasted });
+        }
+        if !self.is_speech && lasted >= Duration::from_millis(MIN_SPEECH_MS.unsigned_abs().into()) {
+            (self.is_speech, self.against) = (true, 0);
+            return Some(SpeechChange::Started);
+        }
+        None
+    }
+}
+
 /// The CPU loads it in milliseconds and gives the reference results; a first Metal start can take seconds.
 fn load_detector(path: &Path) -> Result<VadSession> {
+    load_detector_model(path)?.vad_session().map_err(to_engine_error)
+}
+
+fn load_detector_model(path: &Path) -> Result<Model> {
     init_logging();
-    let model = Model::load_with(
+    Model::load_with(
         path,
         &ModelOptions {
             backend: Backend::Cpu,
             ..ModelOptions::default()
         },
     )
-    .map_err(to_engine_error)?;
-    model.vad_session().map_err(to_engine_error)
+    .map_err(to_engine_error)
 }
 
 fn detect_speech(session: &mut VadSession, pcm: &[f32]) -> Result<Vec<SpeechSpan>> {

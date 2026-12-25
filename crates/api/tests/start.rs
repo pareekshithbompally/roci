@@ -31,6 +31,7 @@ async fn starts_on_an_empty_folder_and_reports_the_apple_features_absent() {
         hex_data_dir: dir.path().join("hex"),
         apple_on_device: None,
         apple_speech: None,
+        duplex_audio: None,
         document_reader: None,
         calendar: None,
         notes: None,

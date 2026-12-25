@@ -112,6 +112,27 @@ pub struct ChatInput {
     /// Files sent with the question: documents kept in Knowledge, images the chat's own.
     #[serde(default)]
     pub attachments: Vec<ChatAttachment>,
+    /// A turn of a voice conversation: its reply is written to be heard.
+    #[serde(skip)]
+    pub voice: Option<SpokenTurn>,
+}
+
+/// What a question asked aloud says about itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpokenTurn {
+    pub conversation_id: String,
+    /// It goes on from the chat's last question, not heard answered yet, and takes its place.
+    pub goes_on: bool,
+}
+
+/// The message metadata naming the voice conversation it was said in.
+const VOICE_KEY: &str = "voice";
+
+impl ChatInput {
+    /// The voice conversation it is a turn of.
+    fn name_conversation(&self) -> Option<String> {
+        self.voice.as_ref().map(|turn| turn.conversation_id.clone())
+    }
 }
 
 /// A file sent with a question.
@@ -266,6 +287,30 @@ impl Message {
         }
     }
 
+    /// Its words, said again: everything else it carries stays.
+    fn set_text(&mut self, text: &str) {
+        self.parts.retain(|part| part["type"] != "text");
+        self.parts.push(json!({ "type": "text", "text": text }));
+    }
+
+    /// Cuts its words to the first `heard` characters, as they were written.
+    fn keep_heard(&mut self, heard: usize) {
+        let mut left = heard;
+        self.parts.retain_mut(|part| {
+            let Some(text) = part["text"].as_str().filter(|_| part["type"] == "text") else {
+                return true;
+            };
+            let kept: String = text.chars().take(left).collect();
+            left = left.saturating_sub(text.chars().count());
+            let is_kept = !kept.trim().is_empty();
+            part["text"] = json!(kept.trim_end());
+            is_kept
+        });
+        if !self.parts.iter().any(|part| part["type"] == "text") {
+            self.parts.push(json!({ "type": "text", "text": STOPPED_REPLY }));
+        }
+    }
+
     /// Its words, as search and the list of chats keep them.
     fn read_text(&self) -> String {
         strip_passage_links(&read_message_text(&self.to_model_message()))
@@ -370,6 +415,8 @@ struct PromptModel {
     takes_tools: bool,
     web_search: bool,
     ending: ChatEnding,
+    /// The reply is heard, not read.
+    is_spoken: bool,
 }
 
 impl Backend {
@@ -401,6 +448,7 @@ impl Backend {
                 ToolPick {
                     granted: run.map(|run| &run.tools),
                     named,
+                    is_spoken: model.is_spoken,
                 },
                 sender,
             )
@@ -418,6 +466,7 @@ impl Backend {
             app_name: &self.inner.app_name,
             ending: model.ending,
             is_run: run.is_some(),
+            is_spoken: model.is_spoken,
             result_of,
         });
         Ok(ReplyPrompt {
@@ -446,6 +495,7 @@ impl Backend {
                 takes_tools: profile.tools,
                 web_search: read_tool_choices(&next.settings).web_search && get_web_search_tools(resolved).is_some(),
                 ending: read_chat_ending(&next.settings, &resolved.provider),
+                is_spoken: false,
             },
             None => PromptModel {
                 modalities: ChatModalities {
@@ -455,6 +505,7 @@ impl Backend {
                 takes_tools: true,
                 web_search: false,
                 ending: read_chat_ending(&next.settings, ""),
+                is_spoken: false,
             },
         };
         // Nothing runs here, so nothing reads the tools' approvals.
@@ -583,6 +634,8 @@ struct PostedQuestion {
     question_id: String,
     reply_id: String,
     run: Option<RunReply>,
+    /// The voice conversation it was asked in.
+    voice: Option<String>,
 }
 
 /// A reply under way, or just ended.
@@ -610,6 +663,7 @@ struct Reply {
     /// The chat starts with this question: the reply names it.
     is_new: bool,
     run: Option<RunReply>,
+    voice: Option<String>,
     sender: mpsc::Sender<ChatEvent>,
     cancel: CancelToken,
 }
@@ -617,7 +671,10 @@ struct Reply {
 impl Backend {
     /// Sends a question and streams its reply.
     pub async fn stream_chat(&self, input: ChatInput) -> ApiResult<ChatStream> {
-        let question = self.post_question(&input, None).await?;
+        let question = match (&input.voice, &input.session_id) {
+            (Some(turn), Some(chat)) if turn.goes_on => self.repost_question(chat.clone(), &input).await?,
+            _ => self.post_question(&input, None).await?,
+        };
         let chosen = self
             .choose_chat_model(&input, &question.chat, &question.settings, &question.providers, None)
             .await;
@@ -627,7 +684,7 @@ impl Backend {
     /// Carries out a routine's run: a new chat asks `input`; a run tried again answers the question its chat has.
     pub(crate) async fn stream_run(&self, input: ChatInput, run: RunReply) -> ApiResult<ChatStream> {
         let mut question = match input.session_id.clone() {
-            Some(chat) => self.repost_question(chat, input.reasoning_effort).await?,
+            Some(chat) => self.repost_question(chat, &ChatInput::default()).await?,
             None => self.post_question(&input, Some(&run)).await?,
         };
         question.chat.model = run.model.clone();
@@ -650,31 +707,22 @@ impl Backend {
 
     /// Answers the chat's last question again, in place: the reply after it (failed or stopped) goes, the question stays.
     pub async fn retry_reply(&self, session_id: String, reasoning_effort: ReasoningEffort) -> ApiResult<ChatStream> {
-        let question = self.repost_question(session_id, reasoning_effort).await?;
         let input = ChatInput {
             reasoning_effort,
             ..ChatInput::default()
         };
+        let question = self.repost_question(session_id, &input).await?;
         let chosen = self
             .choose_chat_model(&input, &question.chat, &question.settings, &question.providers, None)
             .await;
         self.start_reply(question, chosen).await
     }
 
-    /// The chat cut back to its last question, saved, for `retry_reply`.
-    async fn repost_question(
-        &self,
-        session_id: String,
-        reasoning_effort: ReasoningEffort,
-    ) -> ApiResult<PostedQuestion> {
+    /// The chat cut back to its last question, saved; the question reads `input`'s text, when it has any.
+    async fn repost_question(&self, session_id: String, input: &ChatInput) -> ApiResult<PostedQuestion> {
         let (settings, providers) = self.read_settings_and_providers().await?;
-        let input = ChatInput {
-            session_id: Some(session_id),
-            reasoning_effort,
-            ..ChatInput::default()
-        };
         let writing = self.inner.chat_writes.lock().await;
-        let mut chat = self.load_chat(&input, "").await?;
+        let mut chat = self.load_saved_chat(session_id).await?;
         let Some(asked) = chat.messages.iter().rposition(|message| message.role == "user") else {
             return Err(ApiError::new(
                 "invalid_input",
@@ -682,6 +730,14 @@ impl Backend {
             ));
         };
         chat.messages.truncate(asked + 1);
+        let text = input.text.trim();
+        let is_new = asked == 0 && !text.is_empty();
+        if is_new {
+            chat.title = make_draft_title(text);
+        }
+        if !text.is_empty() {
+            chat.messages[asked].set_text(text);
+        }
         let question_id = chat.messages[asked].id.clone();
         sessions::save_chat(self.store(), chat.to_input()).await?;
         drop(writing);
@@ -689,10 +745,11 @@ impl Backend {
             chat,
             settings,
             providers,
-            is_new: false,
+            is_new,
             question_id,
             reply_id: roci_core::now_ms().to_string(),
             run: None,
+            voice: input.name_conversation(),
         })
     }
 
@@ -740,6 +797,9 @@ impl Backend {
             },
             created_at: now,
         };
+        if let Some(conversation) = input.name_conversation() {
+            question.metadata[VOICE_KEY] = json!(conversation);
+        }
         question.parts.extend(self.save_attachments(&attachments).await?);
         let own_meeting = chat.meeting_id.clone().map(MeetingId);
         let context = self
@@ -764,6 +824,7 @@ impl Backend {
             question_id,
             reply_id: (now + 1).to_string(),
             run: None,
+            voice: input.name_conversation(),
         })
     }
 
@@ -776,6 +837,7 @@ impl Backend {
             question_id,
             reply_id,
             run,
+            voice,
             ..
         } = posted;
         let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
@@ -812,66 +874,16 @@ impl Backend {
             }
         };
 
-        let model = PromptModel {
-            modalities: ChatModalities {
-                input: chosen.input.clone(),
-                output: chosen.output.clone(),
-            },
-            takes_tools: chosen.takes_tools,
-            web_search: chosen.web_search,
-            ending: read_chat_ending(&settings, &chosen.provider),
-        };
-        let ending = model.ending;
-        let result_of = match run {
-            Some(_) => None,
-            None => self.find_result_routine(&chat.id).await?,
-        };
-        let ReplyPrompt {
-            system_prompt,
-            tools,
-            mcp_settings,
-        } = self
-            .build_reply_prompt(
-                &settings,
-                model,
-                run.as_ref(),
-                result_of.as_deref(),
-                &chat.list_named_tools(),
-                sender.clone(),
-            )
+        let request = self
+            .build_reply_request(&chat, &settings, &chosen, run.as_ref(), voice.is_some(), sender.clone())
             .await?;
-        let parts = Arc::new(Mutex::new(PartsBuilder::new(&tools)));
-        let approval: Arc<dyn Approval> = Arc::new(ReplyApproval::new(self.inner.declined_memories.clone()));
-        let context = ToolContext {
-            approval,
-            session_id: Some(SessionId(chat.id.clone())),
-            context_tokens: chosen.context_tokens,
-        };
-        let mut messages: Vec<ChatMessage> = chat.messages.iter().map(Message::to_model_message).collect();
-        // Not asked for, earlier replies' follow-ups would still ask the model for more.
-        if !ending.suggestions {
-            for metadata in messages.iter_mut().filter_map(|m| m.metadata.as_object_mut()) {
-                metadata.remove("suggestions");
-            }
-        }
-        let mut request = ChatRequest::new(chosen.model.model.clone(), system_prompt, messages, context);
-        request.tools = tools;
-        request.max_tool_calls = run
-            .as_ref()
-            .map_or_else(|| mcp_settings.max_tool_calls(), |run| run.max_tool_calls);
-        request.context_tokens = chosen.context_tokens;
-        request.input = chosen.input.clone();
-        request.files = HistoryFiles {
-            app_data: self.store().paths().app_data.clone(),
-            indexer: Some(self.inner.indexer.clone()),
-        };
-        request.settings = chosen.model.settings.clone();
-
+        let parts = Arc::new(Mutex::new(PartsBuilder::new(&request.tools)));
         let run_chat = run.as_ref().map(|_| chat.id.clone());
         let reply = Reply {
             backend: self.clone(),
             is_new,
             run,
+            voice,
             chat,
             parts: parts.clone(),
             request,
@@ -895,6 +907,114 @@ impl Backend {
         });
         drop(replies);
         Ok(stream)
+    }
+
+    /// What the reply's model is sent: its prompt, its tools, and the chat so far.
+    async fn build_reply_request(
+        &self,
+        chat: &Chat,
+        settings: &SettingValues,
+        chosen: &ChatModel,
+        run: Option<&RunReply>,
+        is_spoken: bool,
+        sender: mpsc::Sender<ChatEvent>,
+    ) -> ApiResult<ChatRequest> {
+        let mut ending = read_chat_ending(settings, &chosen.provider);
+        ending.suggestions &= !is_spoken;
+        let model = PromptModel {
+            modalities: ChatModalities {
+                input: chosen.input.clone(),
+                output: chosen.output.clone(),
+            },
+            takes_tools: chosen.takes_tools,
+            web_search: chosen.web_search,
+            ending,
+            is_spoken,
+        };
+        let result_of = match run {
+            Some(_) => None,
+            None => self.find_result_routine(&chat.id).await?,
+        };
+        let ReplyPrompt {
+            system_prompt,
+            tools,
+            mcp_settings,
+        } = self
+            .build_reply_prompt(
+                settings,
+                model,
+                run,
+                result_of.as_deref(),
+                &chat.list_named_tools(),
+                sender,
+            )
+            .await?;
+        let approval: Arc<dyn Approval> = Arc::new(ReplyApproval::new(self.inner.declined_memories.clone()));
+        let context = ToolContext {
+            approval,
+            session_id: Some(SessionId(chat.id.clone())),
+            context_tokens: chosen.context_tokens,
+        };
+        let mut messages: Vec<ChatMessage> = chat.messages.iter().map(Message::to_model_message).collect();
+        // Not asked for, earlier replies' follow-ups would still ask the model for more.
+        if !ending.suggestions {
+            for metadata in messages.iter_mut().filter_map(|m| m.metadata.as_object_mut()) {
+                metadata.remove("suggestions");
+            }
+        }
+        let mut request = ChatRequest::new(chosen.model.model.clone(), system_prompt, messages, context);
+        request.tools = tools;
+        request.max_tool_calls = run.map_or_else(|| mcp_settings.max_tool_calls(), |run| run.max_tool_calls);
+        request.context_tokens = chosen.context_tokens;
+        request.input = chosen.input.clone();
+        request.files = HistoryFiles {
+            app_data: self.store().paths().app_data.clone(),
+            indexer: Some(self.inner.indexer.clone()),
+        };
+        request.settings = chosen.model.settings.clone();
+        Ok(request)
+    }
+
+    /// Has a chat model on this Mac read a spoken turn's prompt before the first question, so that one starts at once.
+    pub(crate) async fn read_prompt_ahead(&self, input: ChatInput) -> ApiResult<()> {
+        let (settings, providers) = self.read_settings_and_providers().await?;
+        let mut chat = self.load_chat(&input, "").await?;
+        let chosen = self
+            .choose_chat_model(&input, &chat, &settings, &providers, None)
+            .await?;
+        if get_provider_type(&chosen.provider) != ProviderType::OnDevice {
+            return Ok(());
+        }
+        chat.messages.push(Message {
+            id: String::new(),
+            role: "user".into(),
+            parts: vec![json!({ "type": "text", "text": "Hello" })],
+            metadata: json!({}),
+            created_at: roci_core::now_ms(),
+        });
+        // Its answer is never read, and its tools never run: it stops at its first word.
+        let (unread, _) = mpsc::channel(1);
+        let request = self
+            .build_reply_request(&chat, &settings, &chosen, None, true, unread)
+            .await?;
+        let mut events = stream_chat(request);
+        while let Some(event) = events.next().await {
+            if !matches!(event, AgentEvent::Working) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Cuts reply `reply_id`, saved, to the `heard` characters its listener heard: the model never thinks more was said.
+    pub(crate) async fn cut_reply(&self, session_id: &str, reply_id: &str, heard: usize) -> ApiResult<()> {
+        let _writing = self.inner.chat_writes.lock().await;
+        let mut chat = self.load_saved_chat(session_id.to_owned()).await?;
+        if let Some(reply) = chat.messages.iter_mut().find(|message| message.id == reply_id) {
+            reply.keep_heard(heard);
+            sessions::save_chat(self.store(), chat.to_input()).await?;
+        }
+        Ok(())
     }
 
     /// The chat the question goes into: the saved one, or a new one named after the question.
@@ -1037,7 +1157,11 @@ impl Backend {
         providers: &[roci_core::models::registry::ModelProvider],
         granted: Option<&ToolGrants>,
     ) -> ApiResult<ChatModel> {
-        let effort = input.reasoning_effort;
+        // A spoken reply is waited for in silence: it starts without thinking first.
+        let effort = match input.voice {
+            Some(_) => ReasoningEffort::None,
+            None => input.reasoning_effort,
+        };
         if let Some(path) = &input.model_file {
             let path = PathBuf::from(path);
             let model_id = path.file_stem().map_or_else(
@@ -1078,7 +1202,11 @@ impl Backend {
         };
         let catalog = self.inner.models_dev.get_catalog();
         let named = chat.list_named_tools();
-        let pick = ToolPick { granted, named: &named };
+        let pick = ToolPick {
+            granted,
+            named: &named,
+            is_spoken: input.voice.is_some(),
+        };
         let web_tools = if choose_tools(settings, pick).web_search {
             get_web_search_tools(&resolved)
         } else {
@@ -1458,12 +1586,16 @@ async fn run_reply(reply: Reply) {
         reply_id,
         is_new,
         run,
+        voice,
         sender,
         cancel,
     } = reply;
     let created_at = roci_core::now_ms();
     let mut events = stream_chat(request);
     let mut metadata = json!({ "createdAt": created_at, "provider": provider, "model": model_id });
+    if let Some(conversation) = &voice {
+        metadata[VOICE_KEY] = json!(conversation);
+    }
     let mut wait = ReplyWait::start(&load, &backend.inner.events);
     // What the reply's finished model calls used; None until one has.
     let mut used = None;
@@ -1654,6 +1786,11 @@ async fn run_reply(reply: Reply) {
     }
     if let Some(title) = title.filter(|_| is_new) {
         name_chat(&store, &chat.id, &chat.title, title).await;
+    }
+    // Heard as it was written: nothing to tell.
+    if voice.is_some() {
+        let _ = sender.send(ChatEvent::Finished { message }).await;
+        return;
     }
     backend.inner.notifications.post_notice(&crate::notices::make_notice(
         roci_core::settings::notification_prefs::NotificationKind::ChatReplies,
@@ -2116,6 +2253,7 @@ mod tests {
         let pick = ToolPick {
             granted: None,
             named: &named,
+            is_spoken: false,
         };
         assert!(choose_tools(&settings, pick).web_search);
         assert!(!choose_tools(&settings, ToolPick::default()).web_search);

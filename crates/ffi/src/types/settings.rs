@@ -808,6 +808,8 @@ pub struct Capabilities {
     pub apple_on_device_model: bool,
     /// Apple speech (SpeechAnalyzer) for transcription.
     pub apple_speech: bool,
+    /// Voice conversations: sound both ways, with Roci taken out of the microphone.
+    pub voice_conversation: bool,
     /// PDFs are read for search.
     pub document_reader: bool,
     /// Calendar events.
@@ -831,6 +833,7 @@ impl From<roci_api::Capabilities> for Capabilities {
         Self {
             apple_on_device_model: capabilities.apple_on_device_model,
             apple_speech: capabilities.apple_speech,
+            voice_conversation: capabilities.voice_conversation,
             document_reader: capabilities.document_reader,
             calendar: capabilities.calendar,
             notifications: capabilities.notifications,

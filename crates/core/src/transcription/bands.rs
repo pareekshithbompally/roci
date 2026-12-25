@@ -11,14 +11,14 @@ use super::audio::SAMPLE_RATE;
 /// The voice bands, Hz: the voice's body, its vowels, and its consonants (the old app's ribbons).
 const BAND_EDGES: [(f32, f32); 3] = [(80.0, 350.0), (350.0, 2200.0), (2200.0, 7500.0)];
 /// The most recent samples one reading looks at: the old analyser's `fftSize`.
-pub(crate) const WINDOW_SAMPLES: usize = 2048;
+pub const WINDOW_SAMPLES: usize = 2048;
 /// What silence reads (the log of nothing): the old app's own minimum, not a noise floor.
-pub(crate) const SILENCE_DB: f32 = -120.0;
+pub const SILENCE_DB: f32 = -120.0;
 /// The Blackman window's terms (Web Audio's, alpha 0.16).
 const BLACKMAN: [f32; 3] = [0.42, 0.5, 0.08];
 
 /// The meter, built once per dictation: its FFT plan, window and buffers, so a reading allocates nothing.
-pub(crate) struct BandMeter {
+pub struct BandMeter {
     fft: Arc<dyn RealToComplex<f32>>,
     window: Vec<f32>,
     input: Vec<f32>,
@@ -28,8 +28,14 @@ pub(crate) struct BandMeter {
     bins: [RangeInclusive<usize>; 3],
 }
 
+impl Default for BandMeter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BandMeter {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(WINDOW_SAMPLES);
         let window = (0..WINDOW_SAMPLES)
             .map(|n| {
@@ -53,7 +59,7 @@ impl BandMeter {
     }
 
     /// Each band's loudness in the newest `WINDOW_SAMPLES` of `samples`, in dB on the old analyser's scale.
-    pub(crate) fn measure_bands(&mut self, samples: &[f32]) -> [f32; 3] {
+    pub fn measure_bands(&mut self, samples: &[f32]) -> [f32; 3] {
         let newest = &samples[samples.len().saturating_sub(WINDOW_SAMPLES)..];
         let silent = WINDOW_SAMPLES - newest.len();
         self.input[..silent].fill(0.0);

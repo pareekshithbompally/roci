@@ -141,6 +141,7 @@ fn build_config(data: Option<PathBuf>) -> Result<BackendConfig, ApiError> {
         hex_data_dir: support,
         apple_on_device: None,
         apple_speech: None,
+        duplex_audio: None,
         document_reader: None,
         calendar: None,
         notes: None,
@@ -191,6 +192,7 @@ async fn run_chat(
             reasoning_effort: Default::default(),
             model_file: model_file.map(|p| p.display().to_string()),
             attachments: Vec::new(),
+            voice: None,
         })
         .await?;
     let mut out = std::io::stdout();

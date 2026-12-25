@@ -88,7 +88,7 @@ impl Backend {
     }
 
     /// The chosen speech model, and Personalization for the languages and script; `SetupRequired` when none is chosen or its engine is off.
-    async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, Personalization)> {
+    pub(crate) async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, Personalization)> {
         let settings = self.store().read_blocking(read_setting_values).await?;
         let selection = require_speech_selection(&settings)?;
         Ok((selection, read_personalization(&settings)))
@@ -128,9 +128,7 @@ impl Backend {
 
     /// The running dictation's band levels from now on, newest only.
     pub fn subscribe_dictation_levels(&self) -> DictationLevelsStream {
-        DictationLevelsStream {
-            receiver: self.inner.dictation.subscribe_dictation_levels(),
-        }
+        DictationLevelsStream::new(self.inner.dictation.subscribe_dictation_levels())
     }
 
     /// A dictation made outside the app couldn't be pasted where it was spoken: says so, and where its words are kept.
@@ -227,6 +225,10 @@ pub struct DictationLevelsStream {
 }
 
 impl DictationLevelsStream {
+    pub(crate) fn new(receiver: watch::Receiver<Option<DictationLevels>>) -> Self {
+        Self { receiver }
+    }
+
     /// The next reading newer than the last one read; None once the backend is gone.
     pub async fn next_levels(&mut self) -> Option<DictationLevels> {
         loop {

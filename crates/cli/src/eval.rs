@@ -319,6 +319,7 @@ async fn ask_turn(backend: &Backend, session: Option<String>, turn: &Turn) -> Re
             reasoning_effort: Default::default(),
             model_file: None,
             attachments: Vec::new(),
+            voice: None,
         })
         .await?;
     let session = stream.session_id();

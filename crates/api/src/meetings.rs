@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use futures::FutureExt;
 use futures::future::BoxFuture;
 use roci_ai::Result as AiResult;
 use roci_ai::prompts::personalization::PromptPersonalization;
@@ -370,25 +371,25 @@ impl Backend {
         cancel: &CancelToken,
     ) -> ApiResult<StepOutcome> {
         if first == Step::Summarize {
-            return run_outside_conversations(cancel, async |stop| {
-                self.run_summarize_step(id, choices, true, stop).await
+            return run_outside_conversations(cancel, |stop| {
+                async move { self.run_summarize_step(id, choices, true, &stop).await }.boxed()
             })
             .await;
         }
-        let transcribed = run_outside_conversations(cancel, async |stop| {
-            self.run_transcribe_step(id, from, choices, stop).await
+        let transcribed = run_outside_conversations(cancel, |stop| {
+            async move { self.run_transcribe_step(id, from, choices, &stop).await }.boxed()
         })
         .await?;
         if transcribed != StepOutcome::Done {
             return Ok(transcribed);
         }
         // The model chosen was the first step's.
-        let choices = RunChoices {
+        let choices = &RunChoices {
             model: None,
             ..choices.clone()
         };
-        run_outside_conversations(cancel, async |stop| {
-            self.run_summarize_step(id, &choices, false, stop).await
+        run_outside_conversations(cancel, |stop| {
+            async move { self.run_summarize_step(id, choices, false, &stop).await }.boxed()
         })
         .await
     }
@@ -556,9 +557,9 @@ impl Backend {
 }
 
 /// Runs a pipeline step while no voice conversation holds the models: one that starts stops it, and it runs again after.
-async fn run_outside_conversations(
+async fn run_outside_conversations<'a>(
     cancel: &CancelToken,
-    step: impl AsyncFn(&CancelToken) -> ApiResult<StepOutcome>,
+    step: impl Fn(CancelToken) -> BoxFuture<'a, ApiResult<StepOutcome>>,
 ) -> ApiResult<StepOutcome> {
     loop {
         tokio::select! {
@@ -566,8 +567,7 @@ async fn run_outside_conversations(
             () = cancel.cancelled() => return Ok(StepOutcome::Cancelled),
         }
         let stop = CancelToken::new();
-        let running = step(&stop);
-        tokio::pin!(running);
+        let mut running = step(stop.clone());
         let ran = tokio::select! {
             ran = &mut running => return ran,
             () = cancel.cancelled() => {

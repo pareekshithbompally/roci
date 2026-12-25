@@ -10,6 +10,7 @@ pub mod chat_parts;
 mod chat_tools;
 mod chat_usage;
 mod chat_wait;
+mod conversation;
 mod engine;
 mod error;
 pub mod events;
@@ -68,6 +69,7 @@ use roci_core::secrets::Secrets;
 use roci_core::settings::notification_prefs::NotificationKind;
 use roci_core::settings::personalization::read_personalization;
 use roci_core::settings::{SettingKey, read_settings};
+use roci_core::speech::duplex::DuplexAudio;
 use roci_core::speech::{Speech, VoiceRunner};
 use roci_core::store::Store;
 use roci_core::transcription::adapters::SpeechEngines;
@@ -87,6 +89,9 @@ pub use chat_attachments::{AttachItem, AttachOptions, AttachmentKind};
 pub use chat_parts::{ChatMessagePage, ChatMessageView, ChatThread, MessagePart, ToolCallPart, ToolOutput, ToolState};
 pub use chat_tools::{BuiltInTool, ChatToolsMenu, McpServerTools, McpToolSwitch};
 pub use chat_usage::{ChatUsage, ContextLevel};
+pub use conversation::{
+    ConversationControl, ConversationEvent, ConversationInput, ConversationStart, ConversationStream,
+};
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, EventStream};
 pub use hex::HexSyncState;
@@ -135,6 +140,7 @@ pub mod types {
     pub use roci_core::activity::{
         ActivityAction, ActivityItem, ActivityKind, ActivityStage, ActivityStatus, ActivitySummary, ActivityView, Count,
     };
+    pub use roci_core::conversation::ConversationState;
     pub use roci_core::events::Event;
     pub use roci_core::integrations::calendar::RecordAction;
     pub use roci_core::library::assets::NewAsset;
@@ -169,6 +175,8 @@ pub struct BackendConfig {
     pub hex_data_dir: PathBuf,
     pub apple_on_device: Option<Arc<dyn AppleOnDeviceModel>>,
     pub apple_speech: Option<Arc<dyn AppleSpeech>>,
+    /// Sound both ways at once; None: no voice conversations.
+    pub duplex_audio: Option<Arc<dyn DuplexAudio>>,
     pub document_reader: Option<Arc<dyn DocumentReader>>,
     pub calendar: Option<Arc<dyn CalendarSource>>,
     pub notes: Option<Arc<dyn NotesStore>>,
@@ -189,6 +197,8 @@ pub struct Capabilities {
     pub apple_on_device_model: bool,
     /// Apple speech (SpeechAnalyzer) for transcription.
     pub apple_speech: bool,
+    /// Voice conversations: sound both ways, with Roci taken out of the microphone.
+    pub voice_conversation: bool,
     /// PDFs are read for search.
     pub document_reader: bool,
     /// Calendar events (reminders, call detection's calendar match).
@@ -230,6 +240,8 @@ pub(crate) struct Inner {
     pub(crate) notifications: Arc<Notifications>,
     pub(crate) apple_on_device: Option<Arc<dyn AppleOnDeviceModel>>,
     pub(crate) apple_speech: Option<Arc<dyn AppleSpeech>>,
+    pub(crate) duplex_audio: Option<Arc<dyn DuplexAudio>>,
+    pub(crate) conversation: conversation::OpenConversation,
     pub(crate) document_reader: bool,
     pub(crate) calendar: Option<Arc<dyn CalendarSource>>,
     /// Apple Notes, while the app can use it.
@@ -279,6 +291,7 @@ impl Backend {
             hex_data_dir,
             apple_on_device,
             apple_speech,
+            duplex_audio,
             document_reader,
             calendar,
             notes,
@@ -409,6 +422,8 @@ impl Backend {
                 notifications,
                 apple_on_device,
                 apple_speech,
+                duplex_audio,
+                conversation: conversation::OpenConversation::default(),
                 document_reader: document_reader.is_some(),
                 calendar,
                 notes,
@@ -451,6 +466,7 @@ impl Backend {
         if let Some(id) = self.inner.dictation.get_current_dictation_id() {
             self.inner.dictation.cancel_dictation(&id);
         }
+        self.inner.conversation.close().await;
         for (_, cancel) in self.inner.running.lock().drain() {
             cancel.cancel();
         }
@@ -501,6 +517,7 @@ impl Backend {
         Capabilities {
             apple_on_device_model: inner.apple_on_device.is_some(),
             apple_speech: inner.apple_speech.is_some(),
+            voice_conversation: inner.duplex_audio.is_some(),
             document_reader: inner.document_reader,
             calendar: inner.calendar.is_some(),
             notifications: inner.notifier,
@@ -680,6 +697,7 @@ pub(crate) mod testing {
             hex_data_dir: dir.join("hex"),
             apple_on_device: None,
             apple_speech: None,
+            duplex_audio: None,
             document_reader: None,
             calendar: None,
             notes: None,
