@@ -22,6 +22,14 @@
                         glyph: .connection(isConnected: isConnected))
                 }
                 Section {
+                    NavigationLink(value: PhoneViewModel.Screen.dictationSettings) {
+                        GlyphRow(
+                            PhoneSpeechCopy.title,
+                            detail: model.speech.isSetUp ? PhoneSpeechCopy.ready : PhoneSpeechCopy.finishSetup,
+                            glyph: .symbol(SessionSymbol.dictation))
+                    }
+                }
+                Section {
                     ForEach(ConnectionRoute.allCases, id: \.self) { route in
                         GlyphRow(route.title, detail: route.detail, glyph: route.glyph) { standing(of: route) }
                     }

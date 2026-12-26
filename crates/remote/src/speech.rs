@@ -64,13 +64,20 @@ pub struct DeviceSpeechModel {
     /// Dictations are written by it.
     pub is_chosen: bool,
     /// The languages it knows, those the user speaks marked.
-    pub languages: Vec<SpokenLanguage>,
+    pub languages: Vec<DeviceLanguage>,
     /// It must be told which languages are spoken.
     pub needs_languages: bool,
 }
 
+impl DeviceSpeechModel {
+    /// Chosen, and here or on its way.
+    fn is_in_use(&self) -> bool {
+        self.is_chosen && self.state != SpeechModelState::Missing
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct SpokenLanguage {
+pub struct DeviceLanguage {
     pub code: String,
     pub is_spoken: bool,
 }
@@ -145,7 +152,7 @@ impl DeviceSpeech {
             languages: model
                 .languages
                 .iter()
-                .map(|code| SpokenLanguage {
+                .map(|code| DeviceLanguage {
                     code: (*code).into(),
                     is_spoken: is_spoken(code),
                 })
@@ -264,6 +271,10 @@ impl DeviceSpeech {
     /// Starts or continues a download; `ModelDownloadProgressed` and `ModelDownloadFinished` follow it.
     pub async fn start_model_download(&self, id: String) -> Result<(), ApiError> {
         let id = check_offered(id)?;
+        // The first model asked for is the one dictations use; so is a new one once the chosen one was deleted.
+        if !self.list_models().await?.iter().any(DeviceSpeechModel::is_in_use) {
+            self.choose_model(id.0.clone()).await?;
+        }
         self.models.start_model_download(&id).map_err(convert_core_error)
     }
 

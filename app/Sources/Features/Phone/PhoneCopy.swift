@@ -13,7 +13,9 @@
         static let noChats = String(localized: "Start one here, or on your Mac.")
         static let unpair = String(localized: "Unpair This iPhone")
         static let unpairNote = String(
-            localized: "Unpairing erases the chats and dictations saved here. Nothing on your Mac changes.")
+            localized:
+                "Unpairing erases what was saved here from your Mac. Nothing on your Mac changes, and dictations it hasn’t got yet stay."
+        )
         static let deleteMessage = String(localized: "It’s deleted on your Mac too. This can’t be undone.")
 
         /// A page only the Mac has.

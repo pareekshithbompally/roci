@@ -17,8 +17,11 @@ final class PhoneSession {
     private(set) var state = State.starting
     private(set) var isPairing = false
     private(set) var failure: String?
-    let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
-    private let scheme = Bundle.main.object(forInfoDictionaryKey: "AppURLScheme") as? String ?? ""
+    let appName = Bundle.main.string("CFBundleDisplayName")
+    private let scheme = Bundle.main.string("AppURLScheme")
+    /// Dictating on this iPhone, paired or not.
+    let speech: PhoneSpeechViewModel
+    private let opening: Task<DevicePhoneSpeech, any Error>?
     private let store = PairingStore()
     private let network = NetworkChanges()
     private var client: RemoteClient?
@@ -31,10 +34,38 @@ final class PhoneSession {
     /// What shows while the Mac can't be reached.
     private static let saved = URL.applicationSupportDirectory.appending(path: "saved", directoryHint: .isDirectory)
 
+    /// This iPhone's speech models, and its dictations until the Mac has them.
+    private static let speechFolder = URL.applicationSupportDirectory.appending(
+        path: "speech", directoryHint: .isDirectory)
+
+    init() {
+        let system = SpeechSystem(keyboard: Bundle.main.string("KeyboardIdentifier"))
+        let link = KeyboardLink(group: Bundle.main.string("AppGroup"))
+        if Self.isSample {
+            opening = nil
+            speech = PhoneSpeechViewModel(system: system, link: nil) { MockPhoneSpeech() }
+        } else {
+            let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL
+            let opening = Task { try await DevicePhoneSpeech.open(folder: Self.speechFolder, resources: resources) }
+            self.opening = opening
+            speech = PhoneSpeechViewModel(system: system, link: link) { try await opening.value }
+        }
+        speech.onRunInBackground = { [weak self] in self?.client?.rest() }
+        Task { [speech] in await speech.follow() }
+    }
+
+    private static var isSample: Bool {
+        #if DEBUG
+            return ProcessInfo.processInfo.arguments.contains("--mock")
+        #else
+            return false
+        #endif
+    }
+
     func start() async {
         guard case .starting = state else { return }
         #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--mock") { return openSample() }
+            if Self.isSample { return openSample() }
         #endif
         network.onChange { [weak self] in self?.use($0) }
         do {
@@ -43,6 +74,21 @@ final class PhoneSession {
         } catch {
             show(error)
         }
+    }
+
+    /// A link opened Roci: its keyboard's, or a Mac's pairing code.
+    func open(_ link: URL) async {
+        if await speech.open(link) { return }
+        await pair(link: link.absoluteString)
+    }
+
+    func returnToFront() {
+        speech.returnToFront()
+        wake()
+    }
+
+    func leaveFront() {
+        Task { await speech.leaveFront() }
     }
 
     /// Pairs with the Mac whose code was scanned or opened.
@@ -121,12 +167,13 @@ final class PhoneSession {
 
     private func connect(_ pairing: PairingStore.Pairing) async throws {
         let client = try await RemoteClient.connect(
-            to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files, saved: Self.saved)
+            to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files, saved: Self.saved,
+            speech: try? await opening?.value)
         self.client = client
         self.pairing = pairing
         followConnection(of: client)
         let phone = PhoneViewModel(
-            client: client, computer: pairing.computer, appName: appName,
+            client: client, computer: pairing.computer, appName: appName, speech: speech,
             connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
             unpair: { [weak self] in Task { await self?.unpair() } })
         phone.follow(access)
@@ -144,7 +191,7 @@ final class PhoneSession {
             let computer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
             state = .paired(
                 PhoneViewModel(
-                    client: MockClient.demo(), computer: computer, appName: appName,
+                    client: MockClient.demo(), computer: computer, appName: appName, speech: speech,
                     connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {}, unpair: {}))
         }
     #endif

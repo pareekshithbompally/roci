@@ -12,6 +12,7 @@
             case chat(id: String)
             case dictations
             case settings
+            case dictationSettings
             case artifact(path: String)
         }
 
@@ -32,6 +33,7 @@
         /// The steps that make the Mac work away from home.
         var showsAwaySetup = false
         let dictations: DictationsViewModel
+        let speech: PhoneSpeechViewModel
         let artifact: ArtifactViewModel
 
         private let client: any BackendClient
@@ -46,13 +48,14 @@
         private static let openedLimit = 5
 
         public init(
-            client: any BackendClient, computer: PairedComputer, appName: String,
+            client: any BackendClient, computer: PairedComputer, appName: String, speech: PhoneSpeechViewModel,
             connectionStates: @escaping () -> AsyncStream<ConnectionState>, reconnect: @escaping () -> Void,
             unpair: @escaping () -> Void
         ) {
             self.client = client
             self.computer = computer
             self.appName = appName
+            self.speech = speech
             self.connectionStates = connectionStates
             self.reconnect = reconnect
             self.unpair = unpair

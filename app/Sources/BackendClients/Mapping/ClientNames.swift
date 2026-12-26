@@ -311,3 +311,7 @@ public typealias VoiceSource = Client.VoiceSource
 public typealias WaitingOn = Client.WaitingOn
 public typealias WebSource = Client.WebSource
 public typealias WordTimings = Client.WordTimings
+
+#if os(iOS)
+    public typealias MicMinutes = Client.MicMinutes
+#endif

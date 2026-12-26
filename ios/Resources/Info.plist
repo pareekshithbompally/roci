@@ -20,6 +20,10 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>AppURLScheme</key>
     <string>$(URL_SCHEME)</string>
+    <key>AppGroup</key>
+    <string>$(APP_GROUP)</string>
+    <key>KeyboardIdentifier</key>
+    <string>$(KEYBOARD_ID)</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -39,6 +43,14 @@
     <string>$(DISPLAY_NAME) uses the camera to scan the pairing code on your Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>$(DISPLAY_NAME) connects to your Mac over your own network.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>$(DISPLAY_NAME) uses the microphone to turn what you say into text on this iPhone.</string>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+    </array>
     <key>UILaunchScreen</key>
     <dict/>
     <key>UISupportedInterfaceOrientations</key>

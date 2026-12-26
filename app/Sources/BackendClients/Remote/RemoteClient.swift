@@ -14,14 +14,15 @@
             self.files = files
         }
 
-        /// Starts connecting, and stays connected while the client is held. `saved`: the folder of what shows without it.
+        /// Starts connecting, and stays connected while the client is held. `saved`: the folder of what shows without it;
+        /// `speech`: this device's own, whose dictations go to the computer.
         @concurrent public static func connect(
-            to computer: PairedComputer, deviceKey: Data, files: URL, saved: URL
+            to computer: PairedComputer, deviceKey: Data, files: URL, saved: URL, speech: DevicePhoneSpeech?
         ) async throws -> RemoteClient {
-            try makeSavedFolder(saved)
+            try saved.makePrivateFolder()
             let config = RemoteConfig(
                 deviceKey: deviceKey, computerKey: computer.key, addresses: computer.addresses,
-                savedFolder: saved.path(percentEncoded: false))
+                savedFolder: saved.path(percentEncoded: false), speech: speech?.device)
             return RemoteClient(
                 remote: try await ClientError.mapping { try await Remote.connect(config: config) }, files: files)
         }
@@ -31,22 +32,14 @@
             try await ClientError.mapping { ComputerReach(try await remote.refreshReach()) }
         }
 
-        /// Out of backups, and locked by iOS until the first unlock after a restart; its files take that from it.
-        private static func makeSavedFolder(_ folder: URL) throws {
-            try FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: true,
-                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-            var folder = folder
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try folder.setResourceValues(values)
-        }
-
         /// Removes what was saved, for a computer this device leaves.
         @concurrent public func eraseSaved() async { await remote.eraseSaved() }
 
         /// The app came back or the network changed: check the connection now.
         public func wake() { remote.wake() }
+
+        /// The app stays running in the background, for the microphone: no connection is held until `wake`.
+        public func rest() { remote.rest() }
 
         /// How the connection stands: now, then each change.
         public func connectionStates() -> AsyncStream<ConnectionState> {

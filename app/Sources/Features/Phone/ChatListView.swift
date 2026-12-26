@@ -7,18 +7,33 @@
     struct ChatListView: View {
         @Bindable var model: PhoneViewModel
         @State private var newTitle = ""
+        @State private var showsActivity = false
 
         var body: some View {
             Page(title: PhoneCopy.chats) { list }
                 .connectionNotice(model)
                 .toolbar {
+                    if let mark = model.speech.activityMark {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button {
+                                showsActivity = true
+                            } label: {
+                                mark
+                            }
+                            .accessibilityLabel(PhoneSpeechCopy.activity)
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(PhoneCopy.settings, systemImage: "gearshape") { model.path.append(.settings) }
                     }
+                    ToolbarItem(placement: .bottomBar) { DictateButton(model: model.speech) }
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
                         Button(SharedCopy.newChat, systemImage: "square.and.pencil", action: model.startChat)
                     }
+                }
+                .bottomSheet(PhoneSpeechCopy.activity, isPresented: $showsActivity) {
+                    PhoneSpeechActivityView(model: model.speech)
                 }
                 .deleteConfirmation(
                     $model.deleting, title: { String(localized: "Delete “\($0.title)”?") },

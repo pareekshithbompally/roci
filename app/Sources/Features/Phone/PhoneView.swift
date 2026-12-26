@@ -35,8 +35,10 @@
                 case .newChat, .chat:
                     chatPage(model.chat(for: screen))
                 case .dictations:
-                    PhoneDictationsView(model: model.dictations, canChange: model.canChange).connectionNotice(model)
+                    PhoneDictationsView(model: model.dictations, speech: model.speech, canChange: model.canChange)
+                        .connectionNotice(model)
                 case .settings: PhoneAppSettingsView(model: model)
+                case .dictationSettings: PhoneSpeechSettingsView(model: model.speech, appName: model.appName)
                 case .artifact(let path): PhoneArtifactPage(model: model, path: path)
                 }
             }

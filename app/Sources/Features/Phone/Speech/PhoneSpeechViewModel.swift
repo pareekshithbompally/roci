@@ -1,0 +1,454 @@
+#if os(iOS)
+    import Client
+    import Foundation
+    import Observation
+    import UI
+
+    /// Dictating on the iPhone, one at a time: from Roci, its keyboard or iOS's own buttons, with or without the Mac.
+    @Observable @MainActor
+    public final class PhoneSpeechViewModel {
+        /// Who asked for a dictation, so where its words go.
+        public enum Origin: Sendable, Hashable {
+            /// Roci's own mic: its words stay on screen to copy.
+            case app
+            /// The keyboard: its words go to `job`, one press of its key.
+            case keyboard(job: String)
+            /// The Action Button, Control Center, Siri or Shortcuts: its words are copied and handed back.
+            case system
+        }
+
+        /// The dictation on screen, from the press to the end of its words.
+        struct Take: Identifiable {
+            let id = UUID()
+            let origin: Origin
+            var dictation: String?
+            var phase = VoicePill.Phase.starting
+            var since = Date.now
+            var committed = ""
+            var tentative = ""
+            /// All of its words, once they are in.
+            var text: String?
+            var failure: String?
+            /// Done was pressed before the dictation had its id.
+            var endsAtOnce = false
+
+            var isRunning: Bool { phase == .starting || phase == .recording || phase == .transcribing }
+        }
+
+        private(set) var take: Take?
+        /// Each voice band's newest loudness, for the line to read as it draws: never observed.
+        @ObservationIgnored let levels = HorizonLevels()
+        private(set) var models: [PhoneSpeechModel] = []
+        /// How far each download is; nil until its size is known.
+        private(set) var downloads: [String: Double?] = [:]
+        private(set) var waiting: [Dictation] = []
+        private(set) var micMinutes: MicMinutes?
+        /// When the microphone kept open for the keyboard closes; nil while it is closed.
+        private(set) var micEndsAt: Date?
+        private(set) var microphone = PhonePermission.notAsked
+        private(set) var isKeyboardAdded = false
+        private(set) var hasFullAccess = false
+        var showsSetup = false
+        /// What went wrong outside a dictation.
+        var failure: String?
+
+        /// The app will go on running off the screen, for the microphone.
+        public var onRunInBackground: () -> Void = {}
+
+        private let opening: Task<any PhoneSpeech, any Error>
+        let system: any PhoneSpeechSystem
+        let link: KeyboardLink?
+        private var speech: (any PhoneSpeech)?
+        /// Its events from the moment it opened, so none of a dictation started at once is missed.
+        private var events: AsyncStream<AppEvent>?
+        /// What the keyboard was told last.
+        private var keyboardStatus = KeyboardLink.Status()
+        /// Shortcuts waiting for the words.
+        private var asking: [CheckedContinuation<String, Never>] = []
+        /// Downloads iOS may have cut off while Roci was off the screen: each is taken up again once.
+        private var cutOff: Set<String> = []
+
+        /// `open`: this device's speech, which may take a moment; `link`: the keyboard's, nil where there is none.
+        public init(
+            system: any PhoneSpeechSystem, link: KeyboardLink?,
+            open: @escaping @Sendable () async throws -> any PhoneSpeech
+        ) {
+            self.system = system
+            self.link = link
+            opening = Task { try await open() }
+        }
+
+        // MARK: Following
+
+        /// Follows this device's speech and the keyboard, for as long as the app runs.
+        public func follow() async {
+            refreshSetup()
+            system.show(nil)
+            tellKeyboard()
+            guard let speech = await getSpeech(), let events else { return }
+            await reload()
+            micMinutes = try? await speech.getMicMinutes()
+            await withDiscardingTaskGroup { group in
+                group.addTask { for await event in events { await self.apply(event) } }
+                group.addTask { for await end in speech.micSessionEnds() { await self.applyMicEnd(end) } }
+                group.addTask { await self.followRequests() }
+                group.addTask { await self.followFullAccess() }
+            }
+        }
+
+        private func followRequests() async {
+            guard let link else { return }
+            for await _ in link.requests() { if let request = link.takeRequest() { await answer(request) } }
+        }
+
+        private func followFullAccess() async {
+            guard let link else { return }
+            for await _ in link.fullAccessChanges() { refreshSetup() }
+        }
+
+        /// The voice's levels, while the line that draws them shows.
+        func followLevels() async {
+            guard let speech = await getSpeech() else { return }
+            for await frame in speech.dictationLevels() where frame.id == take?.dictation {
+                levels.bands = [frame.low, frame.middle, frame.high]
+            }
+        }
+
+        /// This device's speech, open; opened by iOS off the screen, it starts off the GPU.
+        private func getSpeech() async -> (any PhoneSpeech)? {
+            if let speech { return speech }
+            do {
+                let opened = try await opening.value
+                if speech == nil {
+                    (speech, events) = (opened, opened.events())
+                    if !system.isInFront {
+                        await opened.leaveFront()
+                        if system.isInFront { opened.returnToFront() }
+                    }
+                }
+            } catch {
+                failure = Self.describe(error)
+            }
+            return speech
+        }
+
+        private func reload() async {
+            guard let speech else { return }
+            do {
+                models = try await speech.listModels()
+                waiting = try await speech.listWaitingDictations()
+            } catch {
+                failure = Self.describe(error)
+            }
+        }
+
+        private func apply(_ event: AppEvent) async {
+            switch event {
+            case .dictationStateChanged(let id, let state, let changedAt): enter(state, id: id, at: changedAt)
+            case .dictationTextChanged(let id, let committed, let tentative):
+                change(id) { ($0.committed, $0.tentative) = (committed, tentative) }
+            case .dictationEnded(let id, let ending, let failure, let text):
+                if take?.dictation == id { settle(ending, failure: failure, text: text) }
+            case .modelDownloadProgressed(let id, let done, let total):
+                downloads[id] = .some(total > 0 ? Double(done) / Double(total) : nil)
+            case .modelDownloadFinished(let id, let error, let cancelled):
+                await finishDownload(id, error: cancelled ? nil : error)
+            case .dictationSaved, .dictationDeleted: await reload()
+            case .lagged: await catchUp()
+            default: break
+            }
+        }
+
+        /// The event stream fell behind: what runs now is asked for.
+        private func catchUp() async {
+            await reload()
+            guard let running = take?.dictation else { return }
+            if let now = speech?.getDictationState(), now.id == running {
+                enter(now.state, id: now.id, at: now.changedAt)
+            } else if take?.isRunning == true {
+                settle(.failed, failure: nil, text: "")
+            }
+        }
+
+        // MARK: Dictating
+
+        public func start(_ origin: Origin) async {
+            guard take?.isRunning != true else { return }
+            let mine = Take(origin: origin)
+            take = mine
+            levels.bands = []
+            keyboardStatus.job = nil
+            link?.dropWords()
+            system.beginWork()
+            if !system.isInFront { onRunInBackground() }
+            announce()
+            guard await allowMicrophone(), let speech = await getSpeech() else {
+                return refuse(mine, Self.noMicrophone)
+            }
+            do {
+                if case .keyboard = origin { try await speech.startMicSession() }
+                guard case .started(let id) = try await speech.startDictation() else {
+                    return refuse(mine, Self.noMicrophone)
+                }
+                // Cancelled meanwhile, or another began.
+                guard take?.id == mine.id else { return speech.cancelDictation(id: id) }
+                take?.dictation = id
+                if take?.endsAtOnce == true { speech.stopDictation(id: id) }
+            } catch {
+                refuse(mine, Self.describe(error))
+            }
+        }
+
+        /// Done: the words are finished, then go where the dictation came from.
+        func finish() {
+            guard take?.isRunning == true else { return }
+            if let id = take?.dictation { speech?.stopDictation(id: id) } else { take?.endsAtOnce = true }
+        }
+
+        func cancel() {
+            guard let take, take.isRunning else { return }
+            if let id = take.dictation { speech?.cancelDictation(id: id) }
+            settle(.cancelled, failure: nil, text: "")
+        }
+
+        /// The dictation's sheet was closed.
+        func close() {
+            cancel()
+            take = nil
+        }
+
+        /// iOS's own buttons: starts a dictation, or ends the one running and returns its words.
+        public func toggle() async -> String {
+            guard take?.isRunning == true else {
+                await start(.system)
+                return ""
+            }
+            return await withCheckedContinuation { words in
+                asking.append(words)
+                finish()
+            }
+        }
+
+        /// The keyboard opened Roci with a link: its job starts here, and the user goes back to it.
+        public func open(_ link: URL) async -> Bool {
+            guard let job = KeyboardLink.readJob(from: link) else { return false }
+            await answer(.init(.start, job: job))
+            return true
+        }
+
+        private func answer(_ request: KeyboardLink.Request) async {
+            let origin = Origin.keyboard(job: request.job)
+            switch request.act {
+            // One press can come twice: as a request, then as the link.
+            case .start: if keyboardStatus.job != request.job { await start(origin) }
+            case .finish: if take?.origin == origin { finish() }
+            case .cancel: if take?.origin == origin { cancel() }
+            }
+            // An answer even when nothing changed: the keyboard is waiting for one.
+            tellKeyboard()
+        }
+
+        private func allowMicrophone() async -> Bool {
+            if system.microphone == .notAsked, system.isInFront { _ = await system.askForMicrophone() }
+            refreshSetup()
+            return microphone == .allowed
+        }
+
+        private func change(_ id: String, _ edit: (inout Take) -> Void) {
+            guard var now = take, now.dictation == id else { return }
+            edit(&now)
+            take = now
+        }
+
+        private func enter(_ state: DictationState, id: String, at: Date) {
+            // Its first events may come before `startDictation` has answered.
+            if take?.isRunning == true, take?.dictation == nil, state == .starting { take?.dictation = id }
+            change(id) {
+                switch state {
+                case .starting: $0.phase = .starting
+                case .recording: ($0.phase, $0.since) = (.recording, at)
+                case .transcribing: $0.phase = .transcribing
+                }
+            }
+            announce()
+        }
+
+        /// A dictation that couldn't start.
+        private func refuse(_ refused: Take, _ reason: String) {
+            guard take?.id == refused.id else { return }
+            settle(.failed, failure: nil, text: "", reason: reason)
+        }
+
+        private func settle(_ ending: DictationEnding, failure: DictationFailure?, text: String, reason: String? = nil)
+        {
+            guard let ended = take, ended.isRunning else { return }
+            switch ending {
+            case .box, .send:
+                take?.phase = .done
+                take?.text = text
+                deliver(text, to: ended.origin)
+            case .empty: take?.phase = .empty
+            case .failed:
+                take?.phase = .failed
+                take?.failure = reason ?? VoiceCopy.failed(failure)
+            case .cancelled: take?.phase = .done
+            }
+            announce()
+            for words in asking { words.resume(returning: take?.text ?? "") }
+            asking = []
+            system.endWork()
+            // Only Roci's own words, and what went wrong in front of the user, stay on screen.
+            let staysOpen = ending != .cancelled && (ended.origin == .app || ending == .failed && system.isInFront)
+            if !staysOpen { take = nil }
+            // Nothing to hear with yet: setup says what is missing.
+            if ending == .failed, chosenModel == nil, system.isInFront { (take, showsSetup) = (nil, true) }
+        }
+
+        private func deliver(_ text: String, to origin: Origin) {
+            switch origin {
+            case .app: break
+            case .keyboard(let job): link?.leaveWords(text, job: job)
+            case .system: system.copy(text)
+            }
+        }
+
+        // MARK: What others are told
+
+        /// Tells the keyboard, the Lock Screen and the Dynamic Island how things stand.
+        private func announce() {
+            if let take, case .keyboard(let job) = take.origin {
+                keyboardStatus.job = job
+                keyboardStatus.stage = take.stage
+                keyboardStatus.since = take.since
+            }
+            tellKeyboard()
+            system.show(activity)
+        }
+
+        private func tellKeyboard() {
+            keyboardStatus.micOpenUntil = micEndsAt
+            link?.publish(keyboardStatus)
+        }
+
+        private var activity: PhoneSpeechActivity? {
+            if let take, take.isRunning {
+                return .init(stage: take.phase == .transcribing ? .transcribing : .listening, at: take.since)
+            }
+            return micEndsAt.map { .init(stage: .micOpen, at: $0) }
+        }
+
+        // MARK: The microphone kept open
+
+        private func applyMicEnd(_ end: Date?) {
+            guard end != micEndsAt else { return }
+            micEndsAt = end
+            announce()
+        }
+
+        public func closeMicrophone() {
+            speech?.endMicSession()
+        }
+
+        func setMicMinutes(_ minutes: Int) async {
+            await run { try await $0.setMicMinutes(minutes) }
+            micMinutes = try? await speech?.getMicMinutes()
+        }
+
+        // MARK: Models
+
+        var chosenModel: PhoneSpeechModel? { models.first { $0.isChosen && $0.state == .ready } }
+
+        func choose(_ model: PhoneSpeechModel) async { await run { try await $0.chooseModel(id: model.id) } }
+
+        func setSpoken(_ language: PhoneSpeechModel.Language, _ isSpoken: Bool) async {
+            await run { try await $0.setLanguageSpoken(code: language.code, isSpoken: isSpoken) }
+        }
+
+        func download(_ id: String) async {
+            downloads[id] = .some(nil)
+            await run { try await $0.startModelDownload(id: id) }
+            if !models.contains(where: { $0.id == id && $0.state == .downloading }) { downloads[id] = nil }
+        }
+
+        func cancelDownload(_ id: String) async {
+            cutOff.remove(id)
+            await run { try $0.cancelModelDownload(id: id) }
+        }
+
+        func delete(_ model: PhoneSpeechModel) async { await run { try await $0.deleteModel(id: model.id) } }
+
+        private func finishDownload(_ id: String, error: String?) async {
+            downloads[id] = nil
+            if let error {
+                if cutOff.remove(id) != nil, system.isInFront { return await download(id) }
+                failure = error
+            }
+            await reload()
+        }
+
+        // MARK: Waiting for the Mac
+
+        func deleteWaiting(_ dictation: Dictation) async {
+            await run { try await $0.deleteWaitingDictation(id: dictation.id) }
+        }
+
+        /// Does `work`, says what went wrong, and reads how things stand after it.
+        private func run(_ work: (any PhoneSpeech) async throws -> Void) async {
+            guard let speech = await getSpeech() else { return }
+            do { try await work(speech) } catch { failure = Self.describe(error) }
+            await reload()
+        }
+
+        // MARK: Setup
+
+        var isSetUp: Bool { chosenModel != nil && microphone == .allowed && isKeyboardAdded && hasFullAccess }
+
+        func askForMicrophone() async {
+            _ = await system.askForMicrophone()
+            refreshSetup()
+        }
+
+        private func refreshSetup() {
+            microphone = system.microphone
+            isKeyboardAdded = system.isKeyboardAdded
+            hasFullAccess = link?.hasFullAccess ?? false
+        }
+
+        // MARK: The app's place
+
+        public func leaveFront() async {
+            cutOff = Set(downloads.keys)
+            if take?.isRunning == true || micEndsAt != nil { onRunInBackground() }
+            guard let speech else { return }
+            system.beginWork()
+            await speech.leaveFront()
+            system.endWork()
+            // Back before that was done.
+            if system.isInFront { speech.returnToFront() }
+        }
+
+        public func returnToFront() {
+            speech?.returnToFront()
+            refreshSetup()
+        }
+
+        private static let noMicrophone = String(localized: "Allow the microphone in Settings to dictate.")
+        private static func describe(_ error: any Error) -> String {
+            (error as? ClientError)?.text ?? error.localizedDescription
+        }
+    }
+
+    extension PhoneSpeechViewModel.Take {
+        /// How the keyboard is told of it.
+        fileprivate var stage: KeyboardLink.Status.Stage {
+            switch phase {
+            case .starting: .starting
+            case .recording: .recording
+            case .transcribing: .transcribing
+            case .done: .done
+            case .empty: .empty
+            case .failed: .failed
+            }
+        }
+    }
+#endif
