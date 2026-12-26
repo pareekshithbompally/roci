@@ -253,8 +253,8 @@ pub(crate) struct Inner {
     pub(crate) call_detection: bool,
     /// The step each meeting is running now, to cancel it.
     pub(crate) running: Mutex<HashMap<String, CancelToken>>,
-    /// Each server's last probe (Settings › Providers), shown again by a listing that doesn't probe.
-    pub(crate) last_probe: Mutex<HashMap<String, roci_ai::providers::openai_compatible::LocalServer>>,
+    /// The servers the last scan of this device found (Settings › Providers).
+    pub(crate) found_servers: Mutex<Vec<roci_ai::providers::openai_compatible::LocalServer>>,
     /// Chat replies still running (a reply's title and follow-ups run after it finishes), to stop at shutdown.
     pub(crate) replies: Mutex<Vec<chat::RunningReply>>,
     /// Held from reading a chat's saved messages to saving them changed, so no change is lost to another.
@@ -434,7 +434,7 @@ impl Backend {
                 call_detection,
                 running: Mutex::default(),
                 replies: Mutex::default(),
-                last_probe: Mutex::default(),
+                found_servers: Mutex::default(),
                 chat_writes: tokio::sync::Mutex::default(),
                 declined_memories: Arc::default(),
                 pasted_keys: proposals::PastedKeys::default(),

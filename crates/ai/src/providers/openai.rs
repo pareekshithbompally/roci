@@ -23,10 +23,25 @@ use super::speaker::{Speaker, make_voices};
 use super::transcriber::{PART_FILE_NAME, Transcriber, make_upload, send_upload};
 use crate::Result;
 
-/// The voices OpenAI's speech models take, its default first.
-const VOICES: &[&str] = &[
-    "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
+/// OpenAI's voices, its default first: it has no list to ask for, so `scripts/check-voices.py` checks these.
+const VOICES: &[(&str, &str)] = &[
+    ("alloy", "Alloy"),
+    ("ash", "Ash"),
+    ("ballad", "Ballad"),
+    ("cedar", "Cedar"),
+    ("coral", "Coral"),
+    ("echo", "Echo"),
+    ("fable", "Fable"),
+    ("marin", "Marin"),
+    ("nova", "Nova"),
+    ("onyx", "Onyx"),
+    ("sage", "Sage"),
+    ("shimmer", "Shimmer"),
+    ("verse", "Verse"),
 ];
+/// How its first speech models' ids begin, and the voices made after them, which they don't speak in.
+const FIRST_MODELS: &str = "tts-1";
+const LATER_VOICES: &[&str] = &["ballad", "verse", "marin", "cedar"];
 
 /// The key and address for OpenAI's API: chat connects it through `http()`, media through Rig's own client.
 pub(crate) fn config(resolved: &ResolvedModel, base_url: Option<&str>) -> OpenAIConfig {
@@ -76,7 +91,11 @@ pub(crate) struct Speech;
 
 impl Speaker for Speech {
     fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
-        make_voices(VOICES.iter().map(|voice| (*voice, *voice)))
+        make_voices(VOICES, None)
+    }
+
+    fn takes_voice(&self, model_id: &str, voice: &VoiceOption) -> bool {
+        !model_id.starts_with(FIRST_MODELS) || !LATER_VOICES.contains(&voice.id.as_str())
     }
 }
 
@@ -149,6 +168,7 @@ fn make_hints(languages: Vec<String>, terms: Vec<String>) -> Map<String, Value> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::providers::speaker::list_model_voices;
     use crate::providers::test_server::{Reply, serve};
     use roci_core::models::registry::{ModelProvider, SavedModel};
 
@@ -161,6 +181,16 @@ mod tests {
             model: SavedModel::new("gpt-image-1"),
             provider_config: ModelProvider::default(),
         }
+    }
+
+    // T1: OpenAI's first speech models are offered voices they refuse.
+    #[test]
+    fn its_first_speech_models_leave_out_the_later_voices() {
+        let count = |model: &str| list_model_voices(&Speech, model, Vec::new()).len();
+        assert_eq!(
+            (count("gpt-4o-mini-tts"), count("tts-1"), count("tts-1-hd")),
+            (13, 9, 9)
+        );
     }
 
     #[tokio::test]

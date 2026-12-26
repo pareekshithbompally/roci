@@ -18,7 +18,7 @@ use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_
 use roci_core::settings::patch::Patch;
 use roci_core::settings::personalization::read_personalization;
 use roci_core::settings::{SettingKey, read_settings, update_settings};
-use roci_core::speech::{self, Backup, ReadingVoice, VoiceOption, WAV_MEDIA_TYPE, WordTimer, measure_wav_seconds};
+use roci_core::speech::{self, Backup, ReadingVoice, VoiceList, WAV_MEDIA_TYPE, WordTimer, measure_wav_seconds};
 use roci_core::transcription::catalog::read_speech_selection;
 use roci_core::transcription::language::choose_on_device_language;
 use serde::Serialize;
@@ -74,25 +74,6 @@ impl From<ModelStatus> for LocalModelInfo {
             vision: model.vision,
             quant: model.quant.map(str::to_string),
             drafts: model.drafts,
-        }
-    }
-}
-
-/// A voice an engine speaks in (`core::speech::VoiceOption`, with owned text).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct VoiceInfo {
-    pub id: String,
-    pub name: String,
-    pub detail: Option<String>,
-}
-
-impl From<VoiceOption> for VoiceInfo {
-    fn from(voice: VoiceOption) -> Self {
-        Self {
-            id: voice.id,
-            name: voice.name,
-            detail: voice.detail.map(str::to_string),
         }
     }
 }
@@ -187,24 +168,30 @@ impl Backend {
 // ── Read aloud ──
 
 impl Backend {
-    /// The voices `engine` speaks in, its default first.
-    pub fn list_voices(&self, engine: String) -> ApiResult<Vec<VoiceInfo>> {
-        Ok(self
-            .inner
-            .speech
-            .list_voices(&engine)?
-            .into_iter()
-            .map(VoiceInfo::from)
-            .collect())
+    /// The voices `engine` speaks in, as known now, with the chosen one accounted for. Nothing is fetched.
+    pub async fn list_voices(&self, engine: ReadAloudEngine) -> ApiResult<VoiceList> {
+        let mut list = self.inner.speech.list_voices(engine.as_stored()).await?;
+        let saved = self.read_read_aloud().await?;
+        if saved.engine == engine {
+            list.mark_chosen(saved.voice.as_deref());
+        }
+        Ok(list)
+    }
+
+    /// Asks the company behind `engine` for its voices when the kept list is over a day old; a failure leaves that list.
+    pub async fn refresh_voices(&self, engine: ReadAloudEngine) -> ApiResult<()> {
+        Ok(self.inner.speech.refresh_voices(engine.as_stored()).await?)
     }
 
     /// Speaks a reply in the Read Aloud engine and voice; its speech events carry `request_id`.
     pub async fn speak_reply(&self, request_id: u64, text: String) -> ApiResult<()> {
+        let stop = self.inner.speech.begin_reply();
         let (ReadAloud { engine, voice, .. }, timer) = self.read_speaking().await?;
         Ok(self
             .inner
             .speech
             .speak_reply(
+                stop,
                 request_id,
                 &text,
                 ReadingVoice::new(engine.as_stored(), voice, Backup::WhenDown),
@@ -215,6 +202,7 @@ impl Backend {
 
     /// Plays the sample sentence in `engine` and `voice`; returns once it has been spoken or stopped.
     pub async fn speak_sample(&self, engine: ReadAloudEngine, voice: Option<String>) -> ApiResult<()> {
+        let stop = self.inner.speech.begin_reply();
         let text = format!(
             "Hi! This is how your replies will sound when {} reads them aloud.",
             self.inner.app_name
@@ -225,14 +213,18 @@ impl Backend {
         Ok(self
             .inner
             .speech
-            .speak_reply(SAMPLE_REQUEST_ID, &text, voice, timer)
+            .speak_reply(stop, SAMPLE_REQUEST_ID, &text, voice, timer)
             .await?)
     }
 
     /// Text spoken in the read-aloud engine and voice, without playing it, with its marks and the voice's name.
     pub(crate) async fn render_read_aloud(&self, text: &str) -> ApiResult<RenderedSpeech> {
         let (ReadAloud { engine, voice, .. }, timer) = self.read_speaking().await?;
-        let named = self.inner.speech.describe_voice(engine.as_stored(), voice.as_deref());
+        let named = self
+            .inner
+            .speech
+            .describe_voice(engine.as_stored(), voice.as_deref())
+            .await;
         let file = self
             .inner
             .speech

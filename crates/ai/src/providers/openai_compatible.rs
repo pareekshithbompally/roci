@@ -7,19 +7,20 @@ use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::wire::{Auth, Dialect, LLAMACPP, OPENROUTER, Quirks};
 use roci_core::models::registry::report::{ListedModel, ModelReport, is_empty_report, merge_reports, to_modalities};
 use roci_core::models::registry::sources::{
-    LOCAL_PROVIDER_PREFIX, LOCAL_SERVERS, LocalServerEntry, ResolvedModel, find_server_app, get_server_host,
-    is_local_provider, is_loopback, read_provider_credentials,
+    LOCAL_PROVIDER_PREFIX, LOCAL_SERVERS, LocalServerEntry, ResolvedModel, find_local_server, find_server_app,
+    get_server_host, is_local_provider, is_loopback, read_provider_credentials,
 };
 use roci_core::models::registry::spine::Modality;
 use roci_core::models::registry::{ModelProvider, SavedModel};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
     CallSettings, ListConnection, ListStyle, ModelOptions, OPENAI_MODELS_PATH, ProviderModel, answers, as_array,
-    get_json, llama_server, root_of, trimmed,
+    find_list_style, get_json,
+    listing::{forget_server, make_list_connection},
+    llama_server, root_of, trimmed,
 };
-use crate::Result;
+use crate::{Error, Result};
 
 /// The chat wire every OpenAI-compatible server takes.
 const OPENAI_COMPATIBLE: Dialect = {
@@ -88,8 +89,8 @@ const LOCAL_PROBE_TIMEOUT: Duration = Duration::from_millis(600);
 /// A server on another computer (Tailscale, the network) gets this long: a first https connection there takes seconds.
 const REMOTE_PROBE_TIMEOUT: Duration = Duration::from_millis(10_000);
 
-/// The server app a list format proves, so an added server starts named (the user can change it).
-pub fn get_server_app_for_style(style: ListStyle) -> Option<&'static str> {
+/// The server app a list format proves.
+fn get_server_app_for_style(style: ListStyle) -> Option<&'static str> {
     match style {
         ListStyle::Ollama => Some("ollama"),
         ListStyle::Lmstudio => Some("lmstudio"),
@@ -229,6 +230,7 @@ pub async fn list_ollama_models(connection: &ListConnection) -> Result<Vec<Liste
 pub(crate) async fn recognises_ollama(connection: &ListConnection) -> bool {
     answers(
         &format!("{}{OLLAMA_VERSION_PATH}", root_of(&connection.base_url)),
+        "version",
         connection,
     )
     .await
@@ -283,6 +285,7 @@ pub async fn list_lm_studio_models(connection: &ListConnection) -> Result<Vec<Li
 pub(crate) async fn recognises_lm_studio(connection: &ListConnection) -> bool {
     answers(
         &format!("{}{LM_STUDIO_MODELS_PATH}", root_of(&connection.base_url)),
+        "data",
         connection,
     )
     .await
@@ -290,30 +293,12 @@ pub(crate) async fn recognises_lm_studio(connection: &ListConnection) -> bool {
 
 // ── Servers the user runs (localServers.ts) ─────────────────────
 
-/// A server found at an address, and what it lists.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// A server that answers at an address, and what it lists.
+#[derive(Debug, Clone, PartialEq)]
 pub struct LocalServer {
     pub id: String,
     pub base_url: String,
-    pub running: bool,
     pub models: Vec<ListedModel>,
-}
-
-/// One row of the Local list: a detected server, a saved provider, or both.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct LocalRow {
-    #[serde(flatten)]
-    pub server: LocalServer,
-    pub saved: Option<ModelProvider>,
-}
-
-struct ProbeTarget {
-    id: String,
-    base_url: String,
-    /// Known engine whose fingerprint must confirm the id; None for saved/custom targets.
-    entry: Option<&'static LocalServerEntry>,
 }
 
 /// `local:<host>:<port>` for a server that isn't one of the known engines.
@@ -326,94 +311,90 @@ fn get_origin(base_url: &str) -> String {
     Url::parse(base_url).map_or_else(|_| base_url.to_string(), |url| url.origin().ascii_serialization())
 }
 
-/// The models a server at `base_url` lists in its own format, or None when nothing answers there.
-pub async fn list_server_models(id: &str, base_url: &str) -> Option<Vec<ListedModel>> {
-    let connection = ListConnection {
-        base_url: base_url.to_string(),
-        timeout: Some(probe_timeout(base_url)),
-        ..ListConnection::default()
-    };
-    // Refused, timed out or not a model server: nothing to list. Expected, not an error.
-    super::list_models(id, &connection).await.ok()
-}
-
-/// True when the engine's own endpoint answers, so the shared port really is this engine.
-async fn matches_fingerprint(entry: &LocalServerEntry, base_url: &str) -> bool {
-    let Some(fingerprint) = entry.fingerprint else {
-        return true;
-    };
-    let connection = ListConnection {
-        base_url: base_url.to_string(),
-        timeout: Some(probe_timeout(base_url)),
-        ..ListConnection::default()
-    };
-    answers(&format!("{}{fingerprint}", get_origin(base_url)), &connection).await
-}
-
-async fn probe_target(target: ProbeTarget) -> LocalServer {
-    let Some(models) = list_server_models(&target.id, &target.base_url).await else {
-        return LocalServer {
-            id: target.id,
-            base_url: target.base_url,
-            running: false,
-            models: Vec::new(),
-        };
-    };
-    let confirmed = match target.entry {
-        None => true,
-        Some(entry) => matches_fingerprint(entry, &target.base_url).await,
-    };
-    let id = if confirmed {
-        target.id
-    } else {
-        make_custom_server_id(&target.base_url).unwrap_or(target.id)
-    };
-    LocalServer {
-        id,
-        base_url: target.base_url,
-        running: true,
-        models,
-    }
-}
-
-/// Saved servers are probed at their own URL.
-fn list_probe_targets(saved: &[ModelProvider], scan_this_device: bool) -> Vec<ProbeTarget> {
-    // Only servers are probed: a cloud provider is never scanned.
-    let mut targets: Vec<ProbeTarget> = saved
+/// The known app scanned for on the port `base_url` names, when that is on this device.
+fn find_entry_at(base_url: &str) -> Option<&'static LocalServerEntry> {
+    let url = Url::parse(base_url).ok()?;
+    let here = url.host_str().is_some_and(is_loopback);
+    LOCAL_SERVERS
         .iter()
-        .filter(|p| is_local_provider(&p.provider))
-        .map(|p| ProbeTarget {
-            id: p.provider.clone(),
-            base_url: read_provider_credentials(p).1,
-            entry: None,
-        })
-        .collect();
-    if !scan_this_device {
-        return targets;
-    }
-    let saved_origins: Vec<String> = targets.iter().map(|t| get_origin(&t.base_url)).collect();
-    let known = LOCAL_SERVERS
-        .iter()
-        .filter(|entry| {
-            !saved.iter().any(|p| p.provider == entry.id) && !saved_origins.contains(&get_origin(&entry.base_url()))
-        })
-        .map(|entry| ProbeTarget {
-            id: entry.id.to_string(),
-            base_url: entry.base_url(),
-            entry: Some(entry),
-        });
-    targets.extend(known);
-    targets
+        .find(|entry| here && url.port_or_known_default() == Some(entry.port))
 }
 
-/// Probes every saved server and, on a device that runs servers itself, every known port, in parallel.
-pub async fn detect_local_servers(saved: &[ModelProvider], scan_this_device: bool) -> Vec<LocalServer> {
-    futures::future::join_all(
-        list_probe_targets(saved, scan_this_device)
-            .into_iter()
-            .map(probe_target),
+/// True when the app's own endpoint answers, so the server really is this app.
+async fn matches_fingerprint((path, field): (&str, &str), connection: &ListConnection) -> bool {
+    answers(
+        &format!("{}{path}", get_origin(&connection.base_url)),
+        field,
+        connection,
     )
     .await
+}
+
+/// The server at `base_url`, named the same whether it was scanned for or typed; an error when none answers.
+pub async fn find_server_at(base_url: &str) -> Result<LocalServer> {
+    forget_server(base_url);
+    let connection = ListConnection {
+        base_url: base_url.to_string(),
+        timeout: Some(probe_timeout(base_url)),
+        ..ListConnection::default()
+    };
+    let custom = make_custom_server_id(base_url).unwrap_or_else(|| LOCAL_PROVIDER_PREFIX.into());
+    let entry = find_entry_at(base_url);
+    let listed = super::list_models(entry.map_or(&custom, |entry| entry.id), &connection).await;
+    let models = match listed {
+        // It wants a key: a server all the same.
+        Err(Error::Refused { status: 401 | 403, .. }) => Vec::new(),
+        listed => listed?,
+    };
+    let is_entry = match entry.map(|entry| entry.fingerprint) {
+        None => false,
+        Some(None) => true,
+        Some(Some(fingerprint)) => matches_fingerprint(fingerprint, &connection).await,
+    };
+    Ok(LocalServer {
+        id: entry.filter(|_| is_entry).map_or(custom, |entry| entry.id.to_string()),
+        base_url: base_url.to_string(),
+        models,
+    })
+}
+
+/// The known apps' servers answering on this device beside the `saved` ones, in the apps' own order.
+pub async fn scan_this_device(saved: &[ModelProvider]) -> Vec<LocalServer> {
+    let taken: Vec<String> = saved
+        .iter()
+        .filter(|provider| is_local_provider(&provider.provider))
+        .map(|provider| get_origin(&read_provider_credentials(provider).1))
+        .collect();
+    let addresses = LOCAL_SERVERS
+        .iter()
+        .map(LocalServerEntry::base_url)
+        .filter(|base_url| !taken.contains(&get_origin(base_url)));
+    let found = addresses.map(|base_url| async move { find_server_at(&base_url).await.ok() });
+    // An unknown app that lists no models may be no model server at all.
+    let is_server = |server: &LocalServer| !server.models.is_empty() || find_local_server(&server.id).is_some();
+    let found = futures::future::join_all(found).await.into_iter().flatten();
+    found
+        .filter(|server| is_server(server) && !saved.iter().any(|provider| provider.provider == server.id))
+        .collect()
+}
+
+/// The app a saved server proves to be: by an endpoint only that app serves, else by its list's format.
+pub async fn detect_server_app(provider: &ModelProvider) -> Option<&'static str> {
+    let connection = make_list_connection(provider).ok()?;
+    let proofs = LOCAL_SERVERS.iter().map(|entry| {
+        let connection = &connection;
+        async move {
+            let fingerprint = entry.fingerprint?;
+            matches_fingerprint(fingerprint, connection)
+                .await
+                .then_some(entry.server_app)
+        }
+    });
+    let proven = futures::future::join_all(proofs).await.into_iter().flatten().next();
+    match proven {
+        Some(app) => Some(app),
+        None => get_server_app_for_style(find_list_style(&provider.provider, &connection).await),
+    }
 }
 
 fn make_local_provider_settings(base_url: &str) -> Vec<Value> {
@@ -440,8 +421,8 @@ fn make_local_provider_settings(base_url: &str) -> Vec<Value> {
     ]
 }
 
-/// The provider saved when the user switches a detected server on, named as `server_app` when its format proved one.
-pub fn make_local_provider(server: &LocalServer, server_app: Option<&str>) -> ModelProvider {
+/// The provider saved when the user adds a server or switches a found one on.
+pub fn make_local_provider(server: &LocalServer) -> ModelProvider {
     ModelProvider {
         provider: server.id.clone(),
         active: true,
@@ -449,7 +430,7 @@ pub fn make_local_provider(server: &LocalServer, server_app: Option<&str>) -> Mo
         base_url: Some(server.base_url.clone()),
         settings: make_local_provider_settings(&server.base_url),
         models: sync_models(&[], &server.models),
-        server_app: server_app.map(str::to_string),
+        server_app: None,
     }
 }
 
@@ -478,26 +459,11 @@ pub fn sync_models(existing: &[SavedModel], listed: &[ListedModel]) -> Vec<Saved
         .collect()
 }
 
-/// Detected servers merged with saved local providers. Not-running servers show only when saved.
-pub fn list_local_rows(servers: Vec<LocalServer>, providers: &[ModelProvider]) -> Vec<LocalRow> {
-    servers
-        .into_iter()
-        .map(|server| LocalRow {
-            saved: providers
-                .iter()
-                .find(|p| is_local_provider(&p.provider) && p.provider == server.id)
-                .cloned(),
-            server,
-        })
-        .filter(|row| row.server.running || row.saved.is_some())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::providers::test_server::{Reply, serve, serve_paths};
-    use crate::providers::{ReasoningEffort, find_list_style};
+    use crate::providers::{ReasoningEffort, fetch_provider_models};
     use rig_core::completion::CompletionRequest;
 
     #[test]
@@ -646,26 +612,46 @@ mod tests {
         assert_eq!(synced[1].reported, None);
     }
 
+    // T1: a server that needs its key is "not running", as the key wasn't sent; or its app is guessed from its address.
+    #[tokio::test]
+    async fn a_saved_server_is_asked_with_its_key_and_names_its_app() {
+        let server = serve_paths(vec![
+            ("/v1/models", Reply::json(200, json!({ "data": [{ "id": "m" }] }))),
+            ("/version", Reply::json(200, json!({ "version": "0.9" }))),
+        ])
+        .await;
+        let found = find_server_at(&server.base_url()).await.unwrap();
+        assert!(found.id.starts_with("local:127.0.0.1:"), "{}", found.id);
+        let mut saved = make_local_provider(&found);
+        saved.settings.clear();
+        saved.api_key = Some("secret".into());
+        let asked_before = server.requests().len();
+        assert_eq!(fetch_provider_models(&saved).await.unwrap()[0].id, "m");
+        assert_eq!(detect_server_app(&saved).await, Some("vllm"));
+        for request in server.requests().iter().skip(asked_before) {
+            assert_eq!(
+                request.header("authorization"),
+                Some("Bearer secret"),
+                "{}",
+                request.path()
+            );
+        }
+    }
+
+    // T1: another computer's server on a known app's port is taken for the one on this device.
     #[test]
-    fn rows_show_running_servers_and_saved_ones() {
-        let server = |id: &str, running: bool| LocalServer {
-            id: id.into(),
-            base_url: "http://127.0.0.1:1/v1".into(),
-            running,
-            models: Vec::new(),
-        };
-        let saved = make_local_provider(&server("local:jan", false), Some("jan"));
-        let rows = list_local_rows(
-            vec![
-                server("local:ollama", true),
-                server("local:vllm", false),
-                server("local:jan", false),
-            ],
-            &[saved],
-        );
-        let ids: Vec<&str> = rows.iter().map(|r| r.server.id.as_str()).collect();
-        assert_eq!(ids, vec!["local:ollama", "local:jan"]);
-        assert!(rows[1].saved.is_some());
+    fn a_known_app_is_looked_for_on_this_device_only() {
+        let find = |url: &str| find_entry_at(url).map(|entry| entry.server_app);
+        assert_eq!(find("http://[::1]:11434/v1"), Some("ollama"));
+        assert_eq!(find("http://mac.ts.net:11434/v1"), None);
+    }
+
+    // T1: a server started with a key can't be added, as it refuses the first question.
+    #[tokio::test]
+    async fn a_server_that_wants_a_key_is_still_found() {
+        let server = serve(vec![Reply::json(401, json!({}))]).await;
+        assert_eq!(find_server_at(&server.base_url()).await.unwrap().models, []);
+        assert!(find_server_at("http://127.0.0.1:1/v1").await.is_err());
     }
 
     #[tokio::test]

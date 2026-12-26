@@ -20,8 +20,12 @@ pub trait CloudVoice: Send + Sync {
         text: &'a str,
         voice: Option<&'a str>,
     ) -> BoxFuture<'a, Result<Vec<u8>>>;
-    /// The voices `model` speaks in, its default first.
-    fn list_voices(&self, model: &ModelRef) -> Vec<VoiceOption>;
+    /// The voices `model` speaks in, its default first: Roci's own list, or those in `fetched`, its company's.
+    fn list_voices(&self, model: &ModelRef, fetched: Vec<VoiceOption>) -> Vec<VoiceOption>;
+    /// Whether `provider` can be asked for its voices.
+    fn has_voice_list(&self, provider: &str) -> bool;
+    /// Every voice `provider` lists for the user's key.
+    fn fetch_voices<'a>(&'a self, provider: &'a str) -> BoxFuture<'a, Result<Vec<VoiceOption>>>;
 }
 
 /// The engine behind a saved Read Aloud id.
@@ -144,7 +148,9 @@ impl ReadingVoice {
 
     /// The voice failed with `error`: whether a system voice steps in, which it then does to the end.
     pub(super) fn change(&self, error: &Error) -> bool {
-        let steps_in = self.backup.covers(error) && !self.is_system();
+        // The system's default is what steps in, so nothing stands behind it.
+        let is_backup = self.is_system() && (self.voice.is_none() || self.has_changed());
+        let steps_in = self.backup.covers(error) && !is_backup;
         if steps_in {
             self.has_changed.store(true, Ordering::Release);
         }
@@ -179,6 +185,10 @@ mod tests {
         );
         assert!(chosen(Backup::Always).change(&wrong_key));
         assert!(!chosen(Backup::Never).change(&silent));
+        let of_system = |voice: Option<&str>| ReadingVoice::new(SYSTEM_VOICES, voice.map(Into::into), Backup::Always);
+        let deleted = Error::NotFound("the voice".into());
+        assert!(of_system(Some("samantha")).change(&deleted), "a conversation goes on");
+        assert!(!of_system(None).change(&deleted));
     }
 
     // A slow voice that works is cut off, or a dead one is waited on as long as a file.

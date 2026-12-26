@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use roci_core::models::registry::ModelProvider;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::{
-    REMOTE_OLLAMA_PROVIDER, find_local_server, is_local_provider, needs_api_key, read_provider_credentials,
+    REMOTE_OLLAMA_PROVIDER, is_local_provider, needs_api_key, read_provider_credentials,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,25 +31,20 @@ pub enum ListStyle {
     Xai,
 }
 
-/// Providers whose list isn't OpenAI-style; any other provider, and any server not recognised, lists OpenAI-style.
+/// Providers whose list isn't OpenAI-style; any other lists OpenAI-style, and a server's format is asked of it.
 fn find_named_style(provider: &str) -> Option<ListStyle> {
     match provider {
-        "gemini" => return Some(ListStyle::Gemini),
-        "deepgram" => return Some(ListStyle::Deepgram),
-        "assemblyai" => return Some(ListStyle::AssemblyAi),
-        "elevenlabs" => return Some(ListStyle::ElevenLabs),
-        "xai" => return Some(ListStyle::Xai),
-        REMOTE_OLLAMA_PROVIDER => return Some(ListStyle::Ollama),
-        _ => {}
-    }
-    match find_local_server(provider)?.server_app {
-        "ollama" => Some(ListStyle::Ollama),
-        "lmstudio" => Some(ListStyle::Lmstudio),
+        "gemini" => Some(ListStyle::Gemini),
+        "deepgram" => Some(ListStyle::Deepgram),
+        "assemblyai" => Some(ListStyle::AssemblyAi),
+        "elevenlabs" => Some(ListStyle::ElevenLabs),
+        "xai" => Some(ListStyle::Xai),
+        REMOTE_OLLAMA_PROVIDER => Some(ListStyle::Ollama),
         _ => None,
     }
 }
 
-/// Formats a server the app doesn't know by name is checked for (all at once; the first here that answers wins).
+/// Formats a server is checked for (all at once; the first here that answers wins).
 const DETECTABLE: [ListStyle; 3] = [ListStyle::Ollama, ListStyle::Lmstudio, ListStyle::LlamaServer];
 
 /// Paths from the server root, or (OpenAI-style, Gemini) from the API base URL.
@@ -110,9 +105,11 @@ pub(crate) async fn get_json(url: &str, connection: &ListConnection) -> Result<V
     response.json().await.map_err(|e| Error::InvalidOutput(e.to_string()))
 }
 
-/// True when the server answers the path at all (a format's own endpoint); a refusal or no answer is false.
-pub(crate) async fn answers(url: &str, connection: &ListConnection) -> bool {
-    get_json(url, connection).await.is_ok()
+/// True when the server answers the path with `field`: LM Studio answers 200 to a path it doesn't know.
+pub(crate) async fn answers(url: &str, field: &str, connection: &ListConnection) -> bool {
+    get_json(url, connection)
+        .await
+        .is_ok_and(|answer| answer.get(field).is_some_and(|value| !value.is_null()))
 }
 
 /// The server root: the API base URL without its `/v1`.
@@ -152,13 +149,19 @@ async fn recognises(style: ListStyle, connection: &ListConnection) -> bool {
     match style {
         ListStyle::Ollama => openai_compatible::recognises_ollama(connection).await,
         ListStyle::Lmstudio => openai_compatible::recognises_lm_studio(connection).await,
-        ListStyle::LlamaServer => llama_server::is_llama_server(&connection.base_url).await,
+        ListStyle::LlamaServer => llama_server::is_llama_server(connection).await,
         _ => false,
     }
 }
 
-/// Formats detected per server address, so each unknown server is checked once while the app runs.
+/// Formats detected per server address, kept until the server is next checked.
 static DETECTED: LazyLock<Mutex<HashMap<String, ListStyle>>> = LazyLock::new(Mutex::default);
+
+/// Drops what the server at `base_url` was taken for: another app may answer there now.
+pub(crate) fn forget_server(base_url: &str) {
+    DETECTED.lock().remove(base_url);
+    llama_server::forget_server(base_url);
+}
 
 /// The first detectable format the server answers to, else OpenAI-style.
 async fn detect_style(connection: &ListConnection) -> ListStyle {
@@ -184,8 +187,8 @@ pub async fn find_list_style(provider: &str, connection: &ListConnection) -> Lis
     }
 }
 
-/// A local server the app doesn't know by name: its OpenAI-style list must answer first.
-async fn list_unnamed_server(connection: &ListConnection) -> Result<Vec<ListedModel>> {
+/// A local server's models: its OpenAI-style list must answer first.
+async fn list_server(connection: &ListConnection) -> Result<Vec<ListedModel>> {
     let known = DETECTED.lock().get(&connection.base_url).copied();
     let Some(known) = known else {
         let openai_list = openai_compatible::list_models(connection).await?;
@@ -211,14 +214,14 @@ pub async fn list_models(provider: &str, connection: &ListConnection) -> Result<
         return list_in_style(named, connection).await;
     }
     if is_local_provider(provider) {
-        list_unnamed_server(connection).await
+        list_server(connection).await
     } else {
         openai_compatible::list_models(connection).await
     }
 }
 
-/// A saved provider's models from its list (Test, Add): its key in both Authorization and x-api-key for compatibility.
-pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<ListedModel>> {
+/// How a saved provider is asked: its key in both Authorization and x-api-key for compatibility, a server within its time.
+pub(crate) fn make_list_connection(provider: &ModelProvider) -> Result<ListConnection> {
     let id = provider.provider.as_str();
     let (api_key, base_url) = read_provider_credentials(provider);
     let needs_key = needs_api_key(id);
@@ -238,14 +241,23 @@ pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<Liste
         headers.push(("Authorization".to_string(), format!("Bearer {api_key}")));
         headers.push(("x-api-key".to_string(), api_key.clone()));
     }
-    let connection = ListConnection {
+    Ok(ListConnection {
+        timeout: is_local_provider(id).then(|| openai_compatible::probe_timeout(&base_url)),
         base_url,
         api_key: (!api_key.is_empty()).then_some(api_key),
         headers,
-        timeout: None,
-    };
+    })
+}
+
+/// A saved provider's models from its list: a test, a scan of the servers and Add Model all ask here.
+pub async fn fetch_provider_models(provider: &ModelProvider) -> Result<Vec<ListedModel>> {
+    let id = provider.provider.as_str();
+    let connection = make_list_connection(provider)?;
+    if is_local_provider(id) {
+        forget_server(&connection.base_url);
+    }
     list_models(id, &connection)
         .await
         .map_err(|error| error.for_provider(id))
-        .inspect_err(|error| tracing::error!("fetching models failed for {id}: {error}"))
+        .inspect_err(|error| tracing::warn!("fetching models failed for {id}: {error}"))
 }

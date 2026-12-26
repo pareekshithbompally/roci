@@ -1030,20 +1030,14 @@ impl Backend {
 
     // ── Speech ──
 
-    /// The voices `engine` speaks in, its default first.
-    pub fn list_voices(&self, engine: ReadAloudEngine) -> Result<Vec<VoiceInfo>, ApiError> {
-        let _runtime = self.runtime.enter();
-        let engine: roci_core::settings::default_models::ReadAloudEngine = engine.into();
-        Ok(self
-            .inner
-            .list_voices(engine.as_stored().to_string())?
-            .into_iter()
-            .map(|voice| VoiceInfo {
-                id: voice.id,
-                name: voice.name,
-                detail: voice.detail,
-            })
-            .collect())
+    /// The voices `engine` speaks in, as known now. Nothing is fetched.
+    pub async fn list_voices(&self, engine: ReadAloudEngine) -> Result<VoiceList, ApiError> {
+        Ok(self.inner.list_voices(engine.into()).await?.into())
+    }
+
+    /// Asks the company behind `engine` for its voices when the kept list is over a day old; a failure leaves that list.
+    pub async fn refresh_voices(&self, engine: ReadAloudEngine) -> Result<(), ApiError> {
+        Ok(self.inner.refresh_voices(engine.into()).await?)
     }
 
     /// Speaks a reply in the Read Aloud engine and voice; its chunk, mark and finish events carry `request_id`.
@@ -1092,9 +1086,9 @@ impl Backend {
         Ok(convert_all(self.inner.list_provider_models(provider).await?))
     }
 
-    /// Saves a server by its address; `require_answer` asks it for its models first.
-    pub async fn add_local_server(&self, address: String, require_answer: bool) -> Result<AddServerOutcome, ApiError> {
-        Ok(self.inner.add_local_server(address, require_answer).await?.into())
+    /// Adds the server answering at an address, switched on.
+    pub async fn add_local_server(&self, address: String) -> Result<AddServerOutcome, ApiError> {
+        Ok(self.inner.add_local_server(address).await?.into())
     }
 
     /// Settings › Providers › On this device › Memory.

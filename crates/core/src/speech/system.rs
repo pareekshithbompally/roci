@@ -27,7 +27,7 @@ pub(super) fn list_system_voices(language: &str) -> Vec<VoiceOption> {
     let system = VoiceOption {
         id: SYSTEM_VOICE.to_string(),
         name: "System voice".to_string(),
-        detail: None,
+        ..VoiceOption::default()
     };
     std::iter::once(system).chain(list_installed_voices(language)).collect()
 }
@@ -43,7 +43,9 @@ fn list_installed_voices(language: &str) -> Vec<VoiceOption> {
             let option = VoiceOption {
                 id: unsafe { v.identifier() }.to_string(),
                 name: unsafe { v.name() }.to_string(),
-                detail: to_quality_label(quality),
+                detail: to_quality_label(quality).map(str::to_string),
+                languages: vec![unsafe { v.language() }.to_string()],
+                ..VoiceOption::default()
             };
             (quality.0, option)
         })
@@ -133,11 +135,15 @@ fn read_words(markers: &NSArray<AVSpeechSynthesisMarker>) -> Rendered {
     Rendered::Words(words)
 }
 
+/// The macOS voice `id`; an error once it was removed, as another voice isn't what was asked for.
+fn find_voice(id: &str) -> Result<Retained<AVSpeechSynthesisVoice>> {
+    unsafe { AVSpeechSynthesisVoice::voiceWithIdentifier(&NSString::from_str(id)) }
+        .ok_or_else(|| Error::NotFound("Your voice is no longer on this Mac. Choose another in Settings".into()))
+}
+
 /// One chunk rendered in `voice` with Apple's word marks, unplayed, given up once `limit` passes; call off the main thread (buffers come there).
 pub(super) fn render_system_chunk(text: &str, voice: Option<&str>, limit: Duration) -> Result<SpokenChunk> {
-    let voice = voice
-        .filter(|id| *id != SYSTEM_VOICE)
-        .and_then(|id| unsafe { AVSpeechSynthesisVoice::voiceWithIdentifier(&NSString::from_str(id)) });
+    let voice = voice.filter(|id| *id != SYSTEM_VOICE).map(find_voice).transpose()?;
     let synthesizer = unsafe { AVSpeechSynthesizer::new() };
     let (sender, inbox) = mpsc::channel();
     let marked = sender.clone();

@@ -4,7 +4,6 @@ use crate::models::registry::sources::{LOCAL_OLLAMA_PROVIDER, REMOTE_OLLAMA_PROV
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use parking_lot::RwLock;
 use serde_json::{Map, Value, json};
@@ -13,16 +12,13 @@ use super::pricing::{CatalogCost, ModelPrice, read_catalog_price};
 use super::registry::report::{ModelReport, to_modalities};
 use super::registry::spine::strip_cloud_suffix;
 use crate::events::{Event, Events};
-use crate::{Paths, Result, now_ms};
+use crate::fetched::{FETCH_TIMEOUT, Fetched, FetchedFile};
+use crate::{Paths, Result};
 
 const API_URL: &str = "https://models.dev/api.json";
 
 /// The catalog file under the app's data folder (the old app's name, so its saved catalog is read).
 const CATALOG_FILE: &str = "models-dev.json";
-/// Older than this, the app fetches a fresh one in the background and keeps using the one it has.
-const REFRESH_AFTER_MS: i64 = 24 * 60 * 60 * 1000;
-/// The longest a fetch may take: a first reply waits for it, then runs on the seed.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// models.dev's section for each of the app's providers (the rest go by their own id).
 const PROVIDER_NAME_MAP: &[(&str, &str)] = &[
@@ -341,7 +337,7 @@ pub struct ModelsDev {
 }
 
 struct Inner {
-    path: PathBuf,
+    file: FetchedFile,
     url: String,
     client: reqwest::Client,
     events: Events,
@@ -353,7 +349,7 @@ struct Inner {
 impl std::fmt::Debug for ModelsDev {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ModelsDev")
-            .field("path", &self.inner.path)
+            .field("file", &self.inner.file)
             .finish_non_exhaustive()
     }
 }
@@ -367,7 +363,7 @@ impl ModelsDev {
     fn with_source(path: PathBuf, url: String, events: Events) -> Self {
         Self {
             inner: Arc::new(Inner {
-                path,
+                file: FetchedFile::new(path),
                 url,
                 client: reqwest::Client::new(),
                 events,
@@ -399,12 +395,12 @@ impl ModelsDev {
                 return false;
             }
         };
-        let saved = json!({ "fetchedAt": now_ms(), "data": Value::Object(data.clone()) });
-        if let Some(catalog) = Catalog::from_json(Value::Object(data)) {
-            *self.inner.catalog.write() = catalog;
-        }
-        if let Err(error) = self.write_saved(&saved).await {
+        let data = Value::Object(data);
+        if let Err(error) = self.inner.file.write(&data).await {
             tracing::warn!("catalog not saved to disk: {error}");
+        }
+        if let Some(catalog) = Catalog::from_json(data) {
+            *self.inner.catalog.write() = catalog;
         }
         tracing::info!("fetched the models.dev catalog");
         true
@@ -429,37 +425,6 @@ impl ModelsDev {
         Ok(read_catalog(value))
     }
 
-    /// The catalog on disk with when it was fetched, or None when there is none or it can't be read.
-    async fn read_saved(&self) -> Option<(i64, Catalog)> {
-        let text = match tokio::fs::read_to_string(&self.inner.path).await {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-            Err(error) => {
-                tracing::warn!("saved catalog unreadable, fetching again: {error}");
-                return None;
-            }
-        };
-        let mut saved: Value = match serde_json::from_str(&text) {
-            Ok(saved) => saved,
-            Err(error) => {
-                tracing::warn!("saved catalog unreadable, fetching again: {error}");
-                return None;
-            }
-        };
-        let fetched_at = saved["fetchedAt"].as_f64()? as i64;
-        let catalog = Catalog::from_json(saved["data"].take())?;
-        Some((fetched_at, catalog))
-    }
-
-    /// Writes to a temporary name, then renames over the old file, so a half-written catalog is never read.
-    async fn write_saved(&self, saved: &Value) -> Result<()> {
-        let path = &self.inner.path;
-        let temporary = PathBuf::from(format!("{}.tmp", path.display()));
-        tokio::fs::write(&temporary, serde_json::to_vec(saved)?).await?;
-        tokio::fs::rename(&temporary, path).await?;
-        Ok(())
-    }
-
     /// Loads the saved catalog once; an old one is used while a fresh one loads behind it.
     pub async fn ensure_loaded(&self) {
         if self.is_loaded() {
@@ -473,12 +438,14 @@ impl ModelsDev {
     }
 
     async fn load_catalog(&self) {
-        let Some((fetched_at, catalog)) = self.read_saved().await else {
+        let kept = self.inner.file.read().await;
+        let is_old = kept.as_ref().is_some_and(Fetched::is_old);
+        let Some(catalog) = kept.and_then(|kept| Catalog::from_json(kept.data)) else {
             self.fetch_catalog().await;
             return;
         };
         *self.inner.catalog.write() = catalog;
-        if now_ms() - fetched_at < REFRESH_AFTER_MS {
+        if !is_old {
             return;
         }
         let models_dev = self.clone();
@@ -493,6 +460,7 @@ impl ModelsDev {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::now_ms;
     use parking_lot::Mutex;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;

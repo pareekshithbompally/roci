@@ -9,6 +9,16 @@ and install 2.0.2 from its DMG once.
 
 ## Cut a release
 
+Before it, compare Roci's OpenAI voices with OpenAI's published ones:
+
+```bash
+curl -sf https://raw.githubusercontent.com/openai/openai-openapi/master/openapi.yaml | scripts/check-voices.py
+```
+
+Groq publishes no list
+to read, so look at its page (console.groq.com/docs/text-to-speech/orpheus) and compare it with
+`crates/ai/src/providers/groq.rs`.
+
 1. The version is `Cargo.toml` `[workspace.package] version`, the only place it is written. Each number runs
    to 10, then the one before it goes up and it starts again at 0: 2.2.9, 2.2.10, 2.3.0; 2.10.10, 3.0.0.
 2. Commit it, then tag that commit with `v` + the version and push the tag:

@@ -31,6 +31,50 @@ import Testing
         #expect(client.state.calls.filter { $0 == "updateProviders" }.count == 2)
     }
 
+    // T1: looking at a server that was only found adds it, or its switch does nothing.
+    @Test func aFoundServerIsAddedByItsSwitch() async throws {
+        let client = MockClient.demo()
+        let model = ProvidersViewModel(client: client)
+        await model.load()
+        let found = try #require(model.settings.servers.first { !$0.saved })
+        #expect(!client.state.calls.contains("addLocalServer"))
+        await model.setEnabled(true, for: found.provider)
+        #expect(model.row(found.provider)?.saved == true && model.row(found.provider)?.active == true)
+    }
+
+    // T1: a test shows the old result before the new one, or one that ends stops another's Checking….
+    @Test func aTestIsShownUntilItsOwnResultIsRead() async throws {
+        let client = MockClient.demo()
+        let model = ProvidersViewModel(client: client)
+        await model.load()
+        client.update {
+            $0.delays = ["testProvider": .milliseconds(20), "listProviderSettings": .milliseconds(20)]
+            $0.connectionChecks["mistral"] = ConnectionCheck(ok: true, at: Date(), models: 3)
+        }
+        let quick = Task { await model.test("mistral") }
+        while !client.state.calls.contains("testProvider") { await Task.yield() }
+        client.update { $0.delays["testProvider"] = .seconds(60) }
+        let slow = Task { await model.test("openai") }
+        while model.testing.contains("mistral") { await Task.yield() }
+        #expect(model.row("mistral")?.check?.models == 3)
+        #expect(model.testing == ["openai"])
+        slow.cancel()
+        await quick.value
+        await slow.value
+        #expect(model.testing.isEmpty)
+    }
+
+    // T1: a provider without a key is asked all the same, and the page says it no longer exists.
+    @Test func aProviderWithoutItsKeyIsNotAsked() async {
+        let client = MockClient.demo()
+        let model = ProvidersViewModel(client: client)
+        await model.load()
+        await model.test("groq")
+        #expect(model.saving.failure != nil)
+        await model.loadOffered("groq")
+        #expect(model.offeredFailure != nil && !client.state.calls.contains("testProvider"))
+    }
+
     // T3: Settings opens in the main window and leaves when another place is opened.
     @Test func settingsOpenInTheWindowAndLeave() {
         let model = ShellViewModel(client: MockClient(), appName: "App")

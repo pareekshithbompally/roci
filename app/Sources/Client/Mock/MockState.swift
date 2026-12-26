@@ -73,6 +73,12 @@ public struct MockState: Sendable {
     public var menuBar = MenuBarModel()
     public var modelChoices: [ModelJob: ModelChoices] = [:]
     public var speechModels: [SpeechModelOption] = []
+    /// How long a method takes to answer (a slow company, a page still loading), for the ones that wait.
+    public var delays: [String: Duration] = [:]
+    /// How long each `speakSample` takes, in turn; then none at all.
+    public var sampleLengths: [Duration] = []
+    /// Each engine's voices as known.
+    public var voices: [ReadAloudEngine: VoiceList] = [:]
     /// The redos asked for, and how the next one ends.
     public var redone: [(step: MeetingStep, names: [String], choices: RunChoices)] = []
     public var redoOutcome = StepOutcome.done

@@ -4,15 +4,17 @@ import SwiftUI
 public struct SettingsAction: View {
     private let title: String
     private let busyTitle: String?
+    private let glyph: Glyph?
     private let role: ButtonRole?
     private let isBusy: Bool
     private let action: () -> Void
 
     public init(
-        _ title: String, role: ButtonRole? = nil, isBusy: Bool = false, busyTitle: String? = nil,
+        _ title: String, glyph: Glyph? = nil, role: ButtonRole? = nil, isBusy: Bool = false, busyTitle: String? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
+        self.glyph = glyph
         self.busyTitle = busyTitle
         self.role = role
         self.isBusy = isBusy
@@ -21,7 +23,8 @@ public struct SettingsAction: View {
 
     public var body: some View {
         Button(role: role, action: action) {
-            HStack {
+            HStack(spacing: Spacing.snug) {
+                glyph?.view(style: .tile, tint: Palette.accent)
                 Text(isBusy ? busyTitle ?? title : title)
                     .font(Typography.body)
                     .foregroundStyle(role == .destructive ? Palette.failure : Palette.accent)
@@ -40,6 +43,7 @@ public struct SettingsAction: View {
 #Preview("Settings actions") {
     SettingsSection {
         SettingsAction("Add Server") {}
+        SettingsAction("Add API Key", glyph: .logo("groq")) {}
         SettingsAction("Rebuild All", isBusy: true, busyTitle: "Rebuilding…") {}
         SettingsAction("Delete All Memories…", role: .destructive) {}
     }

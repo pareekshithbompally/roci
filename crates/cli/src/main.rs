@@ -302,7 +302,7 @@ struct EvalRun {
 
 /// Adds the server at `address` as the app's Add Server and Test Connection do.
 async fn choose_server_model(backend: &Backend, address: &str, model_id: &str) -> Result<String, ApiError> {
-    let provider = match backend.add_local_server(address.to_string(), true).await? {
+    let provider = match backend.add_local_server(address.to_string()).await? {
         AddServerOutcome::Saved { provider } => provider,
         AddServerOutcome::NoAnswer { base_url } => {
             return Err(ApiError::new(

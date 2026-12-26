@@ -12,7 +12,7 @@ use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use super::speaker::{Speaker, make_voices};
 use super::transcriber::Transcriber;
 
-/// The voices of its English Orpheus, and of its Arabic one: id, then name.
+/// Its English Orpheus's voices, then its Arabic one's: Groq has no list to ask for, so docs/release.md checks these.
 const ENGLISH_VOICES: &[(&str, &str)] = &[
     ("autumn", "Autumn"),
     ("diana", "Diana"),
@@ -47,12 +47,11 @@ pub(crate) struct Speech;
 
 impl Speaker for Speech {
     fn list_voices(&self, model_id: &str) -> Vec<VoiceOption> {
-        let voices = if model_id.contains("arabic") {
-            ARABIC_VOICES
+        if model_id.contains("arabic") {
+            make_voices(ARABIC_VOICES, Some("ar"))
         } else {
-            ENGLISH_VOICES
-        };
-        make_voices(voices.iter().copied())
+            make_voices(ENGLISH_VOICES, Some("en"))
+        }
     }
 
     fn max_characters(&self) -> Option<usize> {

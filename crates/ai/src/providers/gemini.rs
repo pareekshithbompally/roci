@@ -9,14 +9,14 @@ use rig_core::audio_generation::{AudioGenerationRequest, AudioGenerationRequestB
 use rig_core::completion::{CompletionRequest, Message, ProviderOptions};
 use rig_core::driver::Model;
 use rig_core::message::{Audio, AudioMediaType, DocumentSourceKind, UserContent};
-use rig_core::providers::gemini::GeminiConfig;
 use rig_core::providers::gemini::completion::GenerateContent;
 use rig_core::providers::gemini::extension::GeminiOptions;
+use rig_core::providers::gemini::{GeminiConfig, PROVIDER_NAME};
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::{ListedModel, ModelReport};
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
-use roci_core::speech::VoiceOption;
+use roci_core::speech::{VoiceOption, VoiceOrigin};
 use roci_core::transcription::adapters::{CloudProfile, PartRequest, SessionRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use roci_core::transcription::language::find_language_hint;
@@ -27,11 +27,13 @@ use super::audio::to_audio_error;
 use super::live::LiveSetup;
 use super::speaker::{Speaker, make_voices};
 use super::transcriber::Transcriber;
+use super::voice_list::{VoiceListWire, VoicePage, read_text, read_voices};
 use super::{ImageAspectRatio, ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
-/// The voices Gemini's speech models take, its default first.
-const VOICES: &[&str] = &["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"];
+/// The voice Gemini's own examples speak in: the rest come from its own list.
+const DEFAULT_VOICE: &[(&str, &str)] = &[("Kore", "Kore")];
+const VOICES_PATH: &str = "v1beta/voices";
 
 /// Gemini's list returns 50 per page unless asked; this asks for its maximum, so the whole list arrives at once.
 const PAGE_SIZE: u32 = 1000;
@@ -217,13 +219,42 @@ pub(crate) struct Speech;
 
 impl Speaker for Speech {
     fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
-        make_voices(VOICES.iter().map(|voice| (*voice, *voice)))
+        make_voices(DEFAULT_VOICE, None)
+    }
+
+    /// Its library of hundreds, after the user's own; 1,000 is the most a page may hold.
+    fn make_voice_lists(&self, api_key: &str) -> Vec<VoiceListWire> {
+        vec![VoiceListWire {
+            provider: PROVIDER_NAME,
+            url: format!("{}/{VOICES_PATH}", trimmed(&GeminiConfig::new(api_key).base_url)),
+            auth: ("x-goog-api-key", api_key.into()),
+            query: "page_size=1000",
+            cursor: "page_token",
+            read_page: |reply| {
+                Some(VoicePage {
+                    voices: read_voices(reply, "voices", read_voice)?,
+                    next: read_text(&reply["next_page_token"]),
+                })
+            },
+        }]
     }
 
     /// Gemini always answers WAV, and takes no field for it.
     fn make_speech_request(&self, text: &str, voice: &str) -> AudioGenerationRequest {
         AudioGenerationRequestBuilder::new(text, voice).build()
     }
+}
+
+fn read_voice(voice: &Value) -> Option<VoiceOption> {
+    let id = read_text(&voice["id"])?;
+    let is_own = voice["type"].as_str().is_some_and(|kind| kind != "prebuilt");
+    Some(VoiceOption {
+        name: read_text(&voice["display_name"]).unwrap_or_else(|| id.clone()),
+        id,
+        languages: read_text(&voice["language_code"]).into_iter().collect(),
+        origin: if is_own { VoiceOrigin::Own } else { VoiceOrigin::Listed },
+        ..VoiceOption::default()
+    })
 }
 
 /// On the Interactions API: the one that takes terms and languages as fields.
@@ -426,5 +457,26 @@ mod tests {
         assert!(sent.get("generation_config").is_none());
         let asked = sent["input"][0]["content"][1]["text"].as_str().unwrap();
         assert!(asked.contains("Do not translate") && asked.ends_with(": Roci"));
+    }
+
+    // T1: only a list's first page is read, or a voice the user made looks like one of Google's.
+    #[tokio::test]
+    async fn its_voices_are_read_page_after_page() {
+        let first = json!({
+            "voices": [{ "id": "voice_1", "type": "replicated", "display_name": "Mine", "language_code": "en-GB" }],
+            "next_page_token": "a b",
+        });
+        let last = json!({ "voices": [{ "id": "Puck", "type": "prebuilt" }] });
+        let server = serve(vec![Reply::json(200, first), Reply::json(200, last)]).await;
+        let mut wire = Speech.make_voice_lists("k").remove(0);
+        assert_eq!(wire.url, "https://generativelanguage.googleapis.com/v1beta/voices");
+        wire.url = format!("{}/v1beta/voices", server.root());
+        let voices = wire.fetch().await.unwrap();
+        let shown: Vec<_> = voices.iter().map(|v| (v.name.as_str(), v.origin)).collect();
+        assert_eq!(shown, [("Mine", VoiceOrigin::Own), ("Puck", VoiceOrigin::Listed)]);
+        let sent = server.requests();
+        assert_eq!(sent[0].path(), "/v1beta/voices?page_size=1000");
+        assert_eq!(sent[1].path(), "/v1beta/voices?page_size=1000&page_token=a+b");
+        assert_eq!(sent[0].header("x-goog-api-key"), Some("k"));
     }
 }

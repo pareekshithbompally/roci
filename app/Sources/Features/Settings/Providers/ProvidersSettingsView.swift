@@ -8,7 +8,7 @@
         @Bindable var model: ProvidersViewModel
         let onDevice: OnDeviceViewModel
         let header: PaneHeader
-        /// Opens a page on the pane's navigation stack (a server just added or saved).
+        /// Opens a page on the pane's navigation stack (a server just added).
         let open: (ProvidersViewModel.Route) -> Void
         @State private var addingServer = false
 
@@ -37,27 +37,14 @@
                 LoadingGate(isLoading: !model.scanned) { show in
                     SettingsSection(String(localized: "OpenAI-Compatible"), footer: serversFooter) {
                         if show == .placeholder { SettingsPlaceholderRows(count: 1) }
-                        ForEach(show == .content ? model.settings.servers : []) { server in
-                            Button {
-                                Task { if let id = await model.save(server: server) { onOpen(.provider(id)) } }
-                            } label: {
-                                SettingsRow(
-                                    server.title, detail: server.serverApp == nil ? nil : server.host,
-                                    glyph: .provider(logo: server.logo)
-                                ) {
-                                    StatusBadge(ProviderWords.status(server), tone: ProviderWords.tone(server))
-                                    Chevron()
-                                }
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        ForEach(show == .content ? model.settings.servers : []) { row($0) }
                         SettingsAction(String(localized: "Add Server")) { addingServer = true }
                         SettingsAction(
                             String(localized: "Rescan"), isBusy: model.rescanning || !model.scanned,
                             busyTitle: String(localized: "Rescanning…")
                         ) { Task { await model.rescan() } }
                     }
+                    .motion(value: model.settings.servers.map(\.id))
                 }
             }
             .navigationDestination(for: ProvidersViewModel.Route.self) { route in
@@ -74,13 +61,11 @@
             .sheet(isPresented: $addingServer) {
                 AddServerSheet(model: model) { id in
                     addingServer = false
-                    if let id { onOpen(.provider(id)) }
+                    if let id { open(.provider(id)) }
                 }
             }
             .task { await model.load() }
         }
-
-        private func onOpen(_ route: ProvidersViewModel.Route) { open(route) }
 
         private var serversFooter: String {
             model.scanned && model.settings.servers.isEmpty
@@ -92,20 +77,12 @@
 
         private func row(_ provider: ProviderSetting) -> some View {
             SettingsLink(
-                provider.title, glyph: .provider(logo: provider.logo),
+                provider.title, detail: provider.serverApp == nil ? nil : provider.host,
+                glyph: .provider(logo: provider.logo),
                 value: ProvidersViewModel.Route.provider(provider.provider)
             ) {
                 StatusBadge(ProviderWords.status(provider), tone: ProviderWords.tone(provider))
             }
-        }
-    }
-
-    /// The chevron a row that opens a page ends with (as `SettingsLink` draws it).
-    struct Chevron: View {
-        var body: some View {
-            Image(systemName: "chevron.right")
-                .font(.system(size: IconSize.xSmall))
-                .foregroundStyle(Palette.tertiaryText)
         }
     }
 #endif

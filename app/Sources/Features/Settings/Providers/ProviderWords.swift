@@ -6,47 +6,56 @@ import UI
 enum ProviderWords {
     static func status(_ provider: ProviderSetting) -> String {
         switch provider.status {
+        case .notSetUp: String(localized: "Not set up")
         case .off: String(localized: "Off")
         case .needsKey: String(localized: "Needs key")
         case .needsBaseUrl: String(localized: "Needs address")
         case .cantConnect: String(localized: "Can’t connect")
         case .on: String(localized: "On")
-        case .notRunning: String(localized: "Not running")
-        case .models(let count): count == 1 ? String(localized: "1 model") : String(localized: "\(count) models")
-        case .unchecked: String(localized: "Checking…")
         }
     }
 
-    /// Off and unsaved rows grey; ready ones green.
+    /// Ready ones green; ones not in use grey.
     static func tone(_ provider: ProviderSetting) -> StatusBadge.Tone {
         switch provider.status {
         case .on: .success
-        case .models: provider.saved && provider.active ? .success : .neutral
-        case .notRunning: provider.saved && provider.active ? .warning : .neutral
         case .needsKey, .needsBaseUrl: .warning
         case .cantConnect: .failure
-        case .off, .unchecked: .neutral
+        case .notSetUp, .off: .neutral
         }
+    }
+
+    /// It has the key and address it needs, so it can be asked.
+    static func isReady(_ provider: ProviderSetting) -> Bool {
+        ![.notSetUp, .needsKey, .needsBaseUrl].contains(provider.status)
+    }
+
+    /// What a provider that isn't ready is missing.
+    static func missing(_ provider: ProviderSetting) -> String {
+        provider.status == .needsBaseUrl
+            ? String(localized: "Add the address of \(provider.title) first.")
+            : String(localized: "Add your API key for \(provider.title) first.")
     }
 
     /// The Status row's badge for a testable provider.
     static func check(_ provider: ProviderSetting, testing: Bool) -> (String, StatusBadge.Tone) {
         if testing { return (String(localized: "Checking…"), .active) }
-        if provider.status == .needsKey || provider.status == .needsBaseUrl {
-            return (String(localized: "Not set up"), .neutral)
-        }
+        guard isReady(provider) else { return (status(provider), tone(provider)) }
         guard let check = provider.check else { return (String(localized: "Not tested"), .neutral) }
         let when = check.at.formatted(.relative(presentation: .named))
         if check.ok {
-            let models = check.models ?? 0
-            return (String(localized: "Connected · \(models) models · tested \(when)"), .success)
+            let count = check.models ?? 0
+            let models = count == 1 ? String(localized: "1 model") : String(localized: "\(count) models")
+            return (String(localized: "Connected · \(models) · tested \(when)"), .success)
         }
         return (String(localized: "Failed · tested \(when)"), .failure)
     }
 
-    /// Why the last Test failed, as a sentence.
-    static func failure(_ failure: ConnectionFailure, title: String) -> String {
-        switch failure {
+    /// Why the last Test failed, as a sentence; nil when it didn't.
+    static func failure(_ provider: ProviderSetting) -> String? {
+        let title = provider.title
+        return switch provider.check?.failure {
+        case nil: nil
         case .unauthorized: String(localized: "Authentication failed: API key is required or invalid for \(title)")
         case .forbidden: String(localized: "Access forbidden: Check your API key permissions for \(title)")
         case .notFound: String(localized: "Models endpoint not found for \(title). Check the base URL configuration.")
@@ -58,25 +67,33 @@ enum ProviderWords {
         }
     }
 
-    /// The Connection section's footer: the key's help, then the failure or what to do next.
-    static func connectionFooter(_ provider: ProviderSetting) -> String {
-        var lines: [String] = []
-        if let keys = provider.keysUrl {
-            lines.append(
-                String(
-                    localized:
-                        "The \(provider.title) API uses API keys for authentication. Visit your [API Keys](\(keys.absoluteString)) page to retrieve the API key you’ll use in your requests."
-                ))
+    /// The Connection section's footer: where its key comes from, then what to do next.
+    static func connectionHelp(_ provider: ProviderSetting) -> String {
+        [keyHelp(provider), nextStep(provider)].compactMap(\.self).joined(separator: " ")
+    }
+
+    private static func keyHelp(_ provider: ProviderSetting) -> String? {
+        if provider.kind == .server {
+            return String(
+                localized:
+                    "A server needs a key only if it was started with one. The base URL is its OpenAI-compatible address."
+            )
         }
-        if let failure = provider.check?.failure {
-            lines.append(Self.failure(failure, title: provider.title))
-        } else if provider.status == .needsBaseUrl {
-            lines.append(String(localized: "Add the base URL and API key, then Test."))
-        } else if provider.status == .needsKey {
-            lines.append(String(localized: "Add your API key, then Test."))
-        } else if provider.testable {
-            lines.append(String(localized: "Checks your key by listing \(provider.title)’s models."))
+        return provider.keysUrl.map { keys in
+            String(
+                localized:
+                    "The \(provider.title) API uses API keys for authentication. Visit your [API Keys](\(keys.absoluteString)) page to retrieve the API key you’ll use in your requests."
+            )
         }
-        return lines.joined(separator: " ")
+    }
+
+    private static func nextStep(_ provider: ProviderSetting) -> String? {
+        guard provider.kind != .server else { return nil }
+        return switch provider.status {
+        case .needsBaseUrl: String(localized: "Add the base URL and API key, then Test.")
+        case .notSetUp, .needsKey: String(localized: "Add your API key, then Test.")
+        case .off, .cantConnect, .on:
+            provider.testable ? String(localized: "Checks your key by listing \(provider.title)’s models.") : nil
+        }
     }
 }

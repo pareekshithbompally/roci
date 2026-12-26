@@ -38,6 +38,12 @@ public final class MockClient: BackendClient {
         if let failure { throw failure }
     }
 
+    /// Waits as long as `delays` says this method takes.
+    private func wait(_ name: String = #function) async {
+        let method = String(name.prefix { $0 != "(" })
+        if let delay = store.withLock({ $0.delays[method] }) { try? await Task.sleep(for: delay) }
+    }
+
     private func log(_ name: String = #function) {
         let method = String(name.prefix { $0 != "(" })
         store.withLock { $0.calls.append(method) }
@@ -1599,9 +1605,16 @@ public final class MockClient: BackendClient {
         return []
     }
 
-    public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] {
+    public func listVoices(engine: ReadAloudEngine) async throws -> VoiceList {
         try enter()
-        return [Voice(id: "default", name: "Default")]
+        await wait()
+        return store.withLock {
+            $0.voices[engine] ?? VoiceList(voices: [Voice(id: "default", name: "Default")], source: .device)
+        }
+    }
+
+    public func refreshVoices(engine: ReadAloudEngine) async throws {
+        try enter()
     }
 
     public func speakReply(requestId: UInt64, text: String) async throws {
@@ -1611,7 +1624,11 @@ public final class MockClient: BackendClient {
         send(.speechFinished(requestId: requestId))
     }
 
-    public func speakSample(engine: ReadAloudEngine, voice: String?) async throws { try enter() }
+    public func speakSample(engine: ReadAloudEngine, voice: String?) async throws {
+        try enter()
+        let length = store.withLock { $0.sampleLengths.isEmpty ? .zero : $0.sampleLengths.removeFirst() }
+        try? await Task.sleep(for: length)
+    }
 
     public func saveSpeech(text: String) async throws -> String {
         try enter()
@@ -1628,6 +1645,7 @@ public final class MockClient: BackendClient {
 
     public func listProviderSettings(scan: ProviderScan) async throws -> ProviderSettings {
         try enter()
+        await wait()
         return store.withLock { $0.providerSettings }
     }
 
@@ -1660,6 +1678,7 @@ public final class MockClient: BackendClient {
 
     public func testProvider(_ provider: String) async throws -> ConnectionCheck {
         try enter()
+        await wait()
         return store.withLock { state in
             let check =
                 state.connectionChecks[provider]
@@ -1682,10 +1701,18 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.providerModels[provider] ?? [] }
     }
 
-    public func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome {
+    public func addLocalServer(address: String) async throws -> AddServerOutcome {
         try enter()
         return store.withLock { state in
             if let outcome = state.addServerOutcome { return outcome }
+            if let found = state.providerSettings.servers.first(where: { $0.baseUrl == address }) {
+                state.editProvider(found.provider) { row in
+                    row.saved = true
+                    row.active = true
+                    row.status = .on
+                }
+                return .saved(provider: found.provider)
+            }
             let id = "local:\(address)"
             if !state.providerSettings.servers.contains(where: { $0.provider == id }) {
                 state.providerSettings.servers.append(
@@ -2016,12 +2043,10 @@ public final class MockClient: BackendClient {
             case .setImageModel(let model):
                 state.defaultModels.image = model
                 return .imageModel
-            case .setReadAloudEngine(let engine):
+            case .setReadAloud(let engine, let voice):
                 state.defaultModels.readAloud.engine = engine
-                return .readAloudEngine
-            case .setReadAloudVoice(let voice):
                 state.defaultModels.readAloud.voice = voice
-                return .readAloudVoice
+                return .readAloudEngine
             case .setReadAloudWordTimings(let on):
                 state.defaultModels.readAloud.wordTimings.on = on
                 return .readAloudWordTimings

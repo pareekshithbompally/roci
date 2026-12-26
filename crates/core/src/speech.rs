@@ -8,6 +8,7 @@ pub mod sentences;
 #[cfg(target_os = "macos")]
 mod system;
 pub mod text;
+mod voice_list;
 pub mod voice_model;
 mod voices;
 
@@ -16,11 +17,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::events::{Event, Events};
-use crate::models::catalog::{Kind, LocalModel};
+use crate::models::catalog::{self, Kind, LocalModel};
+use crate::models::registry::keys::ModelRef;
 use crate::models::reservation::check_unreserved;
 use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
 use crate::transcription::audio::{encode_wav_at, resample};
@@ -29,6 +30,8 @@ use crate::{Error, Paths, Result};
 pub use marks::{SpeechMark, SpokenChunk};
 pub use measure::WordTimer;
 use playback::Progress;
+use voice_list::KeptVoices;
+pub use voice_list::{VoiceList, VoiceOption, VoiceOrigin, VoiceSource};
 pub use voice_model::samples_of;
 pub use voices::{Backup, CloudVoice, ReadingVoice};
 use voices::{SpokenFor, VoiceEngine, find_time_limit};
@@ -46,16 +49,6 @@ type Synthesize = Box<dyn FnMut(&str) -> Result<SpokenChunk>>;
 pub struct SpeechFile {
     pub wav: Vec<u8>,
     pub marks: Vec<SpeechMark>,
-}
-
-/// A voice an engine can speak in: `id` is passed back to speak with it.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct VoiceOption {
-    pub id: String,
-    pub name: String,
-    /// A quality note (Premium, Enhanced) where the system reports one.
-    pub detail: Option<&'static str>,
 }
 
 /// Where downloaded voice models run: the bundled llama-server's speech endpoint, or llama.cpp in-process.
@@ -150,6 +143,7 @@ struct Inner {
     events: Events,
     runner: VoiceRunner,
     cloud: Option<Arc<dyn CloudVoice>>,
+    kept_voices: KeptVoices,
     /// The reply speaking now.
     current: Mutex<Option<Arc<Halt>>>,
 }
@@ -168,13 +162,14 @@ impl Speech {
                 events,
                 runner,
                 cloud,
+                kept_voices: KeptVoices::default(),
                 current: Mutex::new(None),
             }),
         }
     }
 
-    /// Stops whatever is speaking and returns the new reply's halt.
-    fn begin_reply(&self) -> Arc<Halt> {
+    /// Stops whatever is speaking and returns the new reply's halt: taken before any waiting, so no stop is missed.
+    pub fn begin_reply(&self) -> Arc<Halt> {
         let halt = Arc::new(Halt::default());
         if let Some(previous) = self.inner.current.lock().replace(Arc::clone(&halt)) {
             previous.stop();
@@ -195,9 +190,10 @@ impl Speech {
         self.stop_speech();
     }
 
-    /// Speaks a reply in `voice` (`timer` times words a voice doesn't), sending its chunk, mark and finish events.
+    /// Speaks a reply in `voice` until `stop` (`timer` times words a voice doesn't), sending its chunk, mark and finish events.
     pub async fn speak_reply(
         &self,
+        stop: Arc<Halt>,
         request_id: u64,
         text: &str,
         voice: ReadingVoice,
@@ -208,7 +204,6 @@ impl Speech {
             return Ok(());
         }
         check_unreserved()?;
-        let stop = self.begin_reply();
         let events = self.inner.events.clone();
         let report = move |progress: Progress| events.send_event(make_progress_event(request_id, progress));
         let this = self.clone();
@@ -268,44 +263,94 @@ impl Speech {
         file
     }
 
-    /// The voices `engine` speaks in, its default first (a model's are listed before it's downloaded).
-    pub fn list_voices(&self, engine: &str) -> Result<Vec<VoiceOption>> {
-        self.list_engine_voices(&VoiceEngine::find(engine)?)
+    /// The voices `engine` speaks in, as known now (a model's are listed before it's downloaded). Nothing is fetched.
+    pub async fn list_voices(&self, engine: &str) -> Result<VoiceList> {
+        self.list_engine_voices(&VoiceEngine::find(engine)?).await
+    }
+
+    /// Asks the company behind `engine` for its voices when the kept list is over a day old; a failure leaves that list.
+    pub async fn refresh_voices(&self, engine: &str) -> Result<()> {
+        match VoiceEngine::find(engine)? {
+            VoiceEngine::Cloud(model) => self.fetch_voices(&model.provider).await,
+            VoiceEngine::System | VoiceEngine::Local(_) => Ok(()),
+        }
+    }
+
+    /// Asks `provider` for its voices whatever the kept list's age: its key changed, and with it the user's own voices.
+    pub async fn refetch_voices(&self, provider: &str) -> Result<()> {
+        self.inner.kept_voices.mark_stale(&self.inner.paths, provider).await?;
+        self.fetch_voices(provider).await
+    }
+
+    async fn fetch_voices(&self, provider: &str) -> Result<()> {
+        let Inner {
+            cloud,
+            kept_voices,
+            paths,
+            ..
+        } = &*self.inner;
+        match cloud.as_deref().filter(|cloud| cloud.has_voice_list(provider)) {
+            Some(cloud) => kept_voices.refresh(paths, cloud, provider).await,
+            None => Ok(()),
+        }
     }
 
     /// The voice `engine` speaks in, as a person names it ("Soprano 1.1 · Lily", a macOS voice); None when unknown.
-    pub fn describe_voice(&self, engine: &str, voice: Option<&str>) -> Option<String> {
+    pub async fn describe_voice(&self, engine: &str, voice: Option<&str>) -> Option<String> {
         let engine = VoiceEngine::find(engine).ok()?;
-        let voices = self.list_engine_voices(&engine).ok().unwrap_or_default();
-        let spoken = voice
-            .and_then(|id| voices.iter().find(|v| v.id == id))
-            .or_else(|| voices.first())
-            .map(|v| v.name.clone());
+        let list = self.list_engine_voices(&engine).await.ok()?;
+        // One that isn't listed goes by its id: another voice's name would be wrong.
+        let spoken = voice.map(str::to_owned).or(list.default).map(|id| {
+            let listed = list.voices.iter().chain(&list.dropped).find(|voice| voice.id == id);
+            listed.map_or(id, |voice| voice.name.clone())
+        });
         match engine.model_name() {
             None => spoken,
             Some(model) => Some(spoken.map_or_else(|| model.to_string(), |name| format!("{model} · {name}"))),
         }
     }
 
-    fn list_engine_voices(&self, engine: &VoiceEngine) -> Result<Vec<VoiceOption>> {
+    async fn list_engine_voices(&self, engine: &VoiceEngine) -> Result<VoiceList> {
         Ok(match engine {
-            VoiceEngine::System => list_system_voices(LANGUAGE)?,
-            VoiceEngine::Local(model) => model
-                .voices
-                .iter()
-                .map(|v| VoiceOption {
-                    id: v.id.to_string(),
-                    name: v.name.to_string(),
-                    detail: None,
-                })
-                .collect(),
-            VoiceEngine::Cloud(model) => self
-                .inner
-                .cloud
-                .as_ref()
-                .map(|cloud| cloud.list_voices(model))
-                .unwrap_or_default(),
+            VoiceEngine::System => {
+                let voices = tokio::task::spawn_blocking(|| list_system_voices(LANGUAGE)).await??;
+                VoiceList::new(voices, VoiceSource::Device)
+            }
+            VoiceEngine::Local(model) => {
+                let make_voice = |voice: &catalog::Voice| VoiceOption {
+                    id: voice.id.to_string(),
+                    name: voice.name.to_string(),
+                    ..VoiceOption::default()
+                };
+                VoiceList::new(model.voices.iter().map(make_voice).collect(), VoiceSource::Device)
+            }
+            VoiceEngine::Cloud(model) => self.list_cloud_voices(model).await,
         })
+    }
+
+    async fn list_cloud_voices(&self, model: &ModelRef) -> VoiceList {
+        let Some(cloud) = &self.inner.cloud else {
+            return VoiceList::new(Vec::new(), VoiceSource::BuiltIn);
+        };
+        if !cloud.has_voice_list(&model.provider) {
+            return VoiceList::new(cloud.list_voices(model, Vec::new()), VoiceSource::BuiltIn);
+        }
+        let kept = self.inner.kept_voices.read(&self.inner.paths, &model.provider).await;
+        let own = VoiceList::new(
+            cloud.list_voices(model, Vec::new()),
+            VoiceSource::Company { fetched_at: None },
+        );
+        match kept {
+            Some(kept) => VoiceList {
+                voices: cloud.list_voices(model, kept.offered.voices),
+                dropped: kept.offered.dropped,
+                source: VoiceSource::Company {
+                    fetched_at: Some(kept.fetched_at),
+                },
+                ..own
+            },
+            None => own,
+        }
     }
 
     /// The in-process engine keeps its voice loaded until it idles from now.
@@ -525,15 +570,16 @@ mod tests {
         );
     }
 
-    /// A cloud voice whose key is refused, or, without one, that takes the request and never answers.
-    struct BrokenVoice {
+    /// A cloud voice whose key is refused, or, without one, that takes the request and never answers; it lists `voices`.
+    struct StubVoice {
         refusal: Option<&'static str>,
+        voices: Mutex<Vec<&'static str>>,
     }
 
-    impl CloudVoice for BrokenVoice {
+    impl CloudVoice for StubVoice {
         fn speak<'a>(
             &'a self,
-            _model: &'a crate::models::registry::keys::ModelRef,
+            _model: &'a ModelRef,
             _text: &'a str,
             _voice: Option<&'a str>,
         ) -> futures::future::BoxFuture<'a, Result<Vec<u8>>> {
@@ -543,22 +589,127 @@ mod tests {
             }
         }
 
-        fn list_voices(&self, _model: &crate::models::registry::keys::ModelRef) -> Vec<VoiceOption> {
-            Vec::new()
+        fn list_voices(&self, _model: &ModelRef, fetched: Vec<VoiceOption>) -> Vec<VoiceOption> {
+            fetched
+        }
+
+        fn has_voice_list(&self, provider: &str) -> bool {
+            provider == "xai"
+        }
+
+        fn fetch_voices<'a>(&'a self, _provider: &'a str) -> futures::future::BoxFuture<'a, Result<Vec<VoiceOption>>> {
+            let make_voice = |id: &&str| VoiceOption {
+                id: (*id).into(),
+                name: id.to_uppercase(),
+                ..VoiceOption::default()
+            };
+            let voices = self.voices.lock().iter().map(make_voice).collect();
+            Box::pin(async move { Ok(voices) })
         }
     }
 
-    fn speech_with(refusal: Option<&'static str>) -> Speech {
+    fn speech_in(app_data: &std::path::Path, voice: Arc<StubVoice>) -> Speech {
         let paths = Arc::new(Paths {
-            app_data: "/nowhere".into(),
+            app_data: app_data.into(),
             database: "/nowhere/db".into(),
             resources: "/nowhere/resources".into(),
             logs: "/nowhere/logs".into(),
             downloads: "/nowhere/downloads".into(),
             llama_server: None,
         });
-        let voice = Arc::new(BrokenVoice { refusal });
         Speech::new(paths, Events::new(), VoiceRunner::Server, Some(voice))
+    }
+
+    fn speech_with(refusal: Option<&'static str>) -> Speech {
+        let voices = Mutex::default();
+        speech_in("/nowhere".as_ref(), Arc::new(StubVoice { refusal, voices }))
+    }
+
+    // T1: a list that failed to load empties the kept one, or a chosen voice that is gone is quietly dropped or swapped.
+    #[tokio::test]
+    async fn a_companys_voices_are_kept_until_it_lists_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let voice = Arc::new(StubVoice {
+            refusal: None,
+            voices: Mutex::new(vec!["eve", "leo"]),
+        });
+        let speech = speech_in(folder.path(), Arc::clone(&voice));
+        let list = async || {
+            let mut list = speech.list_voices("xai::tts-1").await.unwrap();
+            list.mark_chosen(Some("leo"));
+            let ids: Vec<String> = list.voices.into_iter().map(|voice| voice.id).collect();
+            (ids, list.gone, list.source)
+        };
+        let unasked = VoiceSource::Company { fetched_at: None };
+        assert_eq!(
+            list().await,
+            (vec![], None, unasked),
+            "not asked yet, so nothing is gone"
+        );
+        speech.refresh_voices("xai::tts-1").await.unwrap();
+        let kept = list().await;
+        assert_eq!((kept.0.len(), &kept.1), (2, &None));
+
+        *voice.voices.lock() = vec!["eve"];
+        speech.refresh_voices("xai::tts-1").await.unwrap();
+        assert_eq!(list().await, kept, "it isn't a day old");
+
+        *voice.voices.lock() = vec![];
+        assert!(speech.refetch_voices("xai").await.is_err());
+        assert_eq!(list().await, kept, "with its date");
+
+        *voice.voices.lock() = vec!["eve"];
+        speech.refresh_voices("xai::tts-1").await.unwrap();
+        let (ids, gone, _) = list().await;
+        assert_eq!(
+            (ids, gone.map(|voice| voice.name)),
+            (vec!["eve".to_string()], Some("LEO".to_string())),
+            "the new key's list is still asked for"
+        );
+        let named = async |voice| speech.describe_voice("xai::tts-1", Some(voice)).await.unwrap();
+        assert!(named("leo").await.ends_with("LEO"), "by its name while it was offered");
+        assert!(named("kim").await.ends_with("kim"), "not another voice's name");
+    }
+
+    // T1: a list a day old, or one that can't be read, is never asked for again.
+    #[tokio::test]
+    async fn an_old_or_unreadable_list_is_asked_for_again() {
+        for kept in [
+            serde_json::json!({ "fetchedAt": 0, "data": [] }),
+            serde_json::json!({ "fetchedAt": crate::now_ms(), "data": "not a list" }),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            std::fs::create_dir(folder.path().join("cache")).unwrap();
+            std::fs::write(folder.path().join("cache/voices-xai.json"), kept.to_string()).unwrap();
+            let voices = Mutex::new(vec!["eve"]);
+            let speech = speech_in(folder.path(), Arc::new(StubVoice { refusal: None, voices }));
+            speech.refresh_voices("xai::tts-1").await.unwrap();
+            assert_eq!(
+                speech.list_voices("xai::tts-1").await.unwrap().voices.len(),
+                1,
+                "{kept}"
+            );
+        }
+    }
+
+    // T1: a stop pressed just after Play is lost, and the voice speaks on.
+    #[tokio::test]
+    async fn a_stop_before_the_words_are_ready_still_stops() {
+        let speech = speech_with(None);
+        let stop = speech.begin_reply();
+        speech.stop_speech();
+        let voice = ReadingVoice::new("openai::tts-2", None, Backup::Never);
+        let read = speech.speak_reply(stop, 1, "Hello there, all.", voice, None);
+        let ended = tokio::time::timeout(Duration::from_secs(5), read).await;
+        assert!(matches!(ended, Ok(Ok(()))), "{ended:?}");
+    }
+
+    // T1: a voice typed for a company without a list is called gone, so the user is told to choose another.
+    #[tokio::test]
+    async fn a_typed_voice_is_listed_as_typed() {
+        let mut list = speech_with(None).list_voices("openai::tts-2").await.unwrap();
+        list.mark_chosen(Some("nova-2"));
+        assert_eq!((list.voices[0].origin, list.gone), (VoiceOrigin::Typed, None));
     }
 
     // T1: a voice that never answers holds the conversation, or Read Aloud, for good.

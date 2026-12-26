@@ -8,7 +8,9 @@
         let model: ProvidersViewModel
         /// The saved server's id, or nil when cancelled.
         let done: (String?) -> Void
-        @State private var address = "http://localhost:"
+        /// How most servers' addresses begin.
+        static let addressStart = "http://localhost:"
+        @State private var address = Self.addressStart
         @State private var busy = false
         @State private var failure: String?
 
@@ -16,7 +18,7 @@
             FormSheet(
                 String(localized: "Add Server"), action: String(localized: "Add Server"),
                 busyAction: String(localized: "Connecting…"), isBusy: busy, canSubmit: !address.isEmpty,
-                isDirty: address != "http://localhost:", failure: failure, onCancel: { done(nil) }, onSubmit: submit
+                isDirty: address != Self.addressStart, failure: failure, onCancel: { done(nil) }, onSubmit: submit
             ) {
                 SettingsSection(
                     footer: String(

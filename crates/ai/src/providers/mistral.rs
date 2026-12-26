@@ -12,7 +12,7 @@ use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::wire::{Chat, MISTRAL};
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::sources::ResolvedModel;
-use roci_core::speech::VoiceOption;
+use roci_core::speech::{VoiceOption, VoiceOrigin};
 use roci_core::transcription::adapters::{CloudProfile, PartRequest, SessionRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use roci_core::transcription::types::TranscriptResult;
@@ -21,64 +21,17 @@ use serde_json::{Map, Value, json};
 use super::live::{LiveSetup, SESSION_LIMIT};
 use super::speaker::{Speaker, SpeechWire, make_voices};
 use super::transcriber::{TermLimit, Transcriber, UploadShape, UploadWire, fit_terms, make_heard, send_upload};
-use super::trimmed;
+use super::voice_list::{VoiceListWire, VoicePage, read_text, read_voices};
+use super::{as_array, trimmed};
 use crate::Result;
 
 const UPLOAD_PATH: &str = "v1/audio/transcriptions";
 const SPEECH_PATH: &str = "v1/audio/speech";
-/// The voices every Voxtral speaks in, its default first: id, then name.
-const VOICES: &[(&str, &str)] = &[
-    ("en_paul_neutral", "Paul, English (US)"),
-    ("gb_jane_neutral", "Jane, English (UK)"),
-    ("gb_oliver_neutral", "Oliver, English (UK)"),
-    ("fr_marie_neutral", "Marie (neutral), French"),
-];
-/// The ones that came with Voxtral 3.
-const VOXTRAL_3_VOICES: &[(&str, &str)] = &[
-    ("voice_478", "Sheila, English (US)"),
-    ("voice_447", "Margaret, English (US)"),
-    ("voice_485", "Rob, English (US)"),
-    ("voice_3150", "James, English (US)"),
-    ("voice_1787", "Mary, English (UK)"),
-    ("voice_1786", "Sky, English (UK)"),
-    ("voice_1788", "David, English (UK)"),
-    ("voice_590", "Harriet, English (UK)"),
-    ("voice_591", "Fred, English (UK)"),
-    ("voice_3149", "Hugo, English (UK)"),
-    ("voice_3147", "Howard, English (UK)"),
-    ("voice_592", "Marie, French"),
-    ("voice_3137", "Manon, French"),
-    ("voice_589", "Lea, French"),
-    ("voice_3141", "Camille, French"),
-    ("voice_3159", "Julien, French"),
-    ("voice_3161", "Baptiste, French"),
-    ("voice_483", "Elena, Spanish"),
-    ("voice_481", "Heidi, German"),
-    ("voice_3158", "Jonas, German"),
-    ("voice_482", "Lorenzo, Italian"),
-    ("voice_480", "Gabriela, Portuguese"),
-    ("voice_479", "Maryam, Arabic"),
-    ("voice_3143", "Jordi, Catalan"),
-    ("voice_3139", "Ananya, Hindi"),
-    ("voice_3153", "Himanshu, Hindi"),
-    ("voice_3146", "Olivia, Hungarian"),
-    ("voice_3133", "Haruto, Japanese"),
-    ("voice_3136", "Sung, Korean"),
-    ("voice_3135", "Jin, Korean"),
-    ("voice_3145", "Lotte, Dutch"),
-    ("voice_3160", "Willem, Dutch"),
-    ("voice_3157", "Wouter, Flemish"),
-    ("voice_3134", "Lars, Norwegian"),
-    ("voice_3154", "Leon, Polish"),
-    ("voice_3155", "Irina, Romanian"),
-    ("voice_3132", "Tatiana, Russian"),
-    ("voice_3156", "Dmitri, Russian"),
-    ("voice_3138", "Oran, Turkish"),
-    ("voice_3140", "Taras, Ukrainian"),
-    ("voice_3144", "Huong, Vietnamese"),
-    ("voice_3142", "Mei, Chinese"),
-    ("voice_3162", "Ka-Yan, Cantonese"),
-];
+/// A voice every Voxtral speaks in, Roci's default: the rest come from Mistral's own list.
+const DEFAULT_VOICE: &[(&str, &str)] = &[("en_paul_neutral", "Paul")];
+const VOICES_PATH: &str = "v2/audio/voices";
+/// How the slugs of the voices that came with Voxtral 3 begin; the models before it don't speak in them.
+const VOXTRAL_3_VOICE: &str = "voice_";
 /// The model that hears recorded audio for a realtime one, which takes no upload.
 const RECORDED_MODEL: &str = "voxtral-mini-transcribe-3-1";
 /// Mistral sets no count: terms share the model's 65,536 tokens with the audio, over half of it a 50-minute session's. The numbers are Roci's own.
@@ -146,15 +99,50 @@ fn make_hints(languages: Vec<String>, terms: Vec<String>) -> Map<String, Value> 
 pub(crate) struct Speech;
 
 impl Speaker for Speech {
-    fn list_voices(&self, model_id: &str) -> Vec<VoiceOption> {
+    fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
+        make_voices(DEFAULT_VOICE, Some("en-US"))
+    }
+
+    fn make_voice_lists(&self, api_key: &str) -> Vec<VoiceListWire> {
+        vec![VoiceListWire {
+            provider: MISTRAL.name,
+            url: format!(
+                "{}/{VOICES_PATH}",
+                trimmed(&OpenAIConfig::with_key(&MISTRAL, api_key).base_url)
+            ),
+            auth: ("Authorization", format!("Bearer {api_key}").into()),
+            query: "page_size=50",
+            cursor: "page_token",
+            read_page: |reply| {
+                Some(VoicePage {
+                    voices: read_voices(reply, "data", read_voice)?,
+                    next: read_text(&reply["next_page_token"]),
+                })
+            },
+        }]
+    }
+
+    fn takes_voice(&self, model_id: &str, voice: &VoiceOption) -> bool {
         let is_third = model_id.contains("tts-3") || model_id.ends_with("latest");
-        let newer = if is_third { VOXTRAL_3_VOICES } else { &[] };
-        make_voices(VOICES.iter().chain(newer).copied())
+        is_third || !voice.id.starts_with(VOXTRAL_3_VOICE)
     }
 
     fn create_model(&self, resolved: &ResolvedModel) -> Result<DynModel<AudioGeneration>> {
         Ok(make_speech_wire(resolved, &config(resolved).base_url).connect())
     }
+}
+
+/// A voice goes by its slug, as Mistral's documents say; one the user made has none, and goes by its id.
+fn read_voice(voice: &Value) -> Option<VoiceOption> {
+    let id = read_text(&voice["slug"]).or_else(|| read_text(&voice["id"]))?;
+    let is_own = voice["type"].as_str() == Some("custom");
+    Some(VoiceOption {
+        name: read_text(&voice["name"]).unwrap_or_else(|| id.clone()),
+        id,
+        languages: as_array(voice.get("languages")).iter().filter_map(read_text).collect(),
+        origin: if is_own { VoiceOrigin::Own } else { VoiceOrigin::Listed },
+        ..VoiceOption::default()
+    })
 }
 
 /// Mistral's speech endpoint: it names the voice `voice_id`, and answers with the audio as base64 in JSON.
@@ -230,6 +218,7 @@ pub(super) fn make_upload_wire(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::providers::speaker::list_model_voices;
     use crate::providers::test_server::{Reply, serve};
     use roci_core::models::registry::{ModelProvider, SavedModel};
 
@@ -258,6 +247,28 @@ mod tests {
         let body = json!({ "model": "voxtral-mini-tts-3-1", "input": "Hello.", "voice_id": "en_paul_neutral",
                            "response_format": "wav" });
         assert_eq!(sent.json(), body);
+    }
+
+    // T1: a saved voice is called gone as Mistral lists it by another id, or an older model is offered a voice it refuses.
+    #[tokio::test]
+    async fn its_voices_go_by_their_slug_and_older_models_leave_out_the_new_ones() {
+        let listing = json!({ "data": [
+            { "id": "a3e8", "slug": "en_paul_neutral", "name": "Paul - Neutral", "type": "preset", "languages": ["en-US"] },
+            { "id": "b4f9", "slug": "voice_3139", "name": "Ananya", "type": "preset", "languages": ["hi"] },
+            { "id": "c5a0", "slug": null, "name": "Mine", "type": "custom", "languages": null },
+        ], "next_page_token": null });
+        let server = serve(vec![Reply::json(200, listing)]).await;
+        let mut wire = Speech.make_voice_lists("k").remove(0);
+        assert_eq!(wire.url, "https://api.mistral.ai/v2/audio/voices");
+        wire.url = format!("{}/v2/audio/voices", server.root());
+        let fetched = wire.fetch().await.unwrap();
+        assert_eq!(fetched[2].origin, VoiceOrigin::Own);
+        let ids = |model: &str| -> Vec<String> {
+            let voices = list_model_voices(&Speech, model, fetched.clone());
+            voices.into_iter().map(|voice| voice.id).collect()
+        };
+        assert_eq!(ids("voxtral-mini-tts-3-1"), ["en_paul_neutral", "voice_3139", "c5a0"]);
+        assert_eq!(ids("voxtral-mini-tts-2603"), ["en_paul_neutral", "c5a0"]);
     }
 
     // A language Mistral doesn't take, alone or in a list, makes it refuse the whole session.

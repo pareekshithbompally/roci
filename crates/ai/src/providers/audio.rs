@@ -3,9 +3,9 @@
 use futures::future::BoxFuture;
 use rig_core::error::ProviderError;
 use roci_core::models::ModelsDev;
-use roci_core::models::registry::credentials::resolve_media_model;
+use roci_core::models::registry::credentials::{check_credentials, resolve_media_model};
 use roci_core::models::registry::keys::ModelRef;
-use roci_core::models::registry::sources::ResolvedModel;
+use roci_core::models::registry::sources::{ResolvedModel, read_provider_credentials};
 use roci_core::models::usage::{UsageCall, log_usage};
 use roci_core::settings::default_models::ModelChoiceJob;
 use roci_core::speech::{CloudVoice, VoiceOption, join_wavs, measure_wav_seconds, text::cut_at_spaces};
@@ -14,8 +14,9 @@ use roci_core::transcription::adapters::{CloudProfile, CloudSession, CloudTransc
 use roci_core::transcription::types::TranscriptResult;
 
 use super::live::LiveSession;
-use super::speaker::get_speaker;
+use super::speaker::{get_speaker, list_model_voices};
 use super::transcriber::{get_speech_profile, get_transcriber};
+use super::voice_list::VoiceListWire;
 use super::{read_settings_and_providers, to_ai_error};
 use crate::{Error, Result};
 
@@ -36,14 +37,14 @@ impl CloudAudio {
         Ok(resolve_media_model(model, &providers, job)?)
     }
 
-    /// `text` in `voice` (None: the model's first listed voice, else the provider's default).
+    /// `text` in `voice` (None: the model's default, the first Roci lists).
     async fn speak_text(&self, model: &ModelRef, text: &str, voice: Option<&str>) -> Result<Vec<u8>> {
         let resolved = self.resolve(model, ModelChoiceJob::ReadAloud).await?;
+        let speaker = get_speaker(&model.provider);
         let voice = voice
             .map(str::to_owned)
-            .or_else(|| self.list_voices(model).into_iter().next().map(|v| v.id))
+            .or_else(|| speaker.list_voices(&model.model).into_iter().next().map(|v| v.id))
             .unwrap_or_default();
-        let speaker = get_speaker(&model.provider);
         let asked = speaker.create_model(&resolved)?;
         let mut wavs = Vec::new();
         let parts = speaker.max_characters().map(|most| cut_at_spaces(text, most));
@@ -54,6 +55,21 @@ impl CloudAudio {
         let wav = join_wavs(wavs)?;
         self.record_spoken(model, &wav).await;
         Ok(wav)
+    }
+
+    /// Every voice `provider` lists for the saved key.
+    async fn fetch_company_voices(&self, provider: &str) -> Result<Vec<VoiceOption>> {
+        let (_, providers) = read_settings_and_providers(&self.store).await?;
+        check_credentials(provider, &providers)?;
+        let saved = providers
+            .iter()
+            .find(|saved| saved.active && saved.provider == provider);
+        let api_key = saved
+            .map(|saved| read_provider_credentials(saved).0)
+            .unwrap_or_default();
+        let lists = get_speaker(provider).make_voice_lists(&api_key);
+        let voices = futures::future::try_join_all(lists.into_iter().map(VoiceListWire::fetch)).await?;
+        Ok(voices.concat())
     }
 
     async fn transcribe_part(&self, model: &ModelRef, part: PartRequest) -> Result<TranscriptResult> {
@@ -93,8 +109,17 @@ impl CloudVoice for CloudAudio {
         Box::pin(async move { self.speak_text(model, text, voice).await.map_err(Into::into) })
     }
 
-    fn list_voices(&self, model: &ModelRef) -> Vec<VoiceOption> {
-        get_speaker(&model.provider).list_voices(&model.model)
+    fn list_voices(&self, model: &ModelRef, fetched: Vec<VoiceOption>) -> Vec<VoiceOption> {
+        list_model_voices(get_speaker(&model.provider), &model.model, fetched)
+    }
+
+    fn has_voice_list(&self, provider: &str) -> bool {
+        // Making the request sends nothing: whether there is one is all that is asked.
+        !get_speaker(provider).make_voice_lists("").is_empty()
+    }
+
+    fn fetch_voices<'a>(&'a self, provider: &'a str) -> BoxFuture<'a, roci_core::Result<Vec<VoiceOption>>> {
+        Box::pin(async move { self.fetch_company_voices(provider).await.map_err(Into::into) })
     }
 }
 

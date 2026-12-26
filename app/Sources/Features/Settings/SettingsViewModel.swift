@@ -35,6 +35,7 @@ public final class SettingsViewModel {
     public let general: GeneralSettingsViewModel
     public let providers: ProvidersViewModel
     public let defaultModels: DefaultModelsViewModel
+    public let voices: VoicesViewModel
     public let notifications: NotificationsSettingsViewModel
     public let onDevice: OnDeviceViewModel
     public let storage: StorageViewModel
@@ -55,6 +56,7 @@ public final class SettingsViewModel {
         general = GeneralSettingsViewModel(client: client, system: system)
         providers = ProvidersViewModel(client: client)
         defaultModels = DefaultModelsViewModel(client: client, system: system)
+        voices = VoicesViewModel(client: client)
         notifications = NotificationsSettingsViewModel(client: client, system: system)
         onDevice = OnDeviceViewModel(client: client, system: system)
         storage = StorageViewModel(client: client, system: system)
@@ -63,6 +65,12 @@ public final class SettingsViewModel {
         integrations = IntegrationsViewModel(client: client, system: system)
         analytics = AnalyticsViewModel(client: client)
         phone = PhoneSettingsViewModel(client: client)
+    }
+
+    /// Opens a provider's page in Providers.
+    func openProvider(_ provider: String) {
+        pane = .providers
+        path.append(ProvidersViewModel.Route.provider(provider))
     }
 
     /// Loads every pane at once when Settings first opens, so switching panes finds their data there.

@@ -317,10 +317,13 @@ public protocol BackendClient: AnyObject, Sendable {
     func listModelPrices() async throws -> [PriceRow]
     /// Why a price's fields can't be saved, checked as they are typed; nil when they can (all empty clears the price).
     func checkModelPrice(inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?) -> PriceProblem?
-    func listVoices(engine: ReadAloudEngine) async throws -> [Voice]
+    /// The voices `engine` speaks in, as known now. Nothing is fetched.
+    func listVoices(engine: ReadAloudEngine) async throws -> VoiceList
+    /// Asks the company behind `engine` for its voices when the kept list is over a day old; a failure leaves that list.
+    func refreshVoices(engine: ReadAloudEngine) async throws
     /// Speaks a reply with the read-aloud engine and voice the settings name.
     func speakReply(requestId: UInt64, text: String) async throws
-    /// Speaks a short sample with `engine` and `voice` (Default Models › Read Aloud › Play).
+    /// Speaks a short sample with `engine` and `voice` (Default Models › Voice).
     func speakSample(engine: ReadAloudEngine, voice: String?) async throws
     /// Save audio: a reply spoken in the read-aloud voice, kept in Gallery › Audio; returns its app path.
     func saveSpeech(text: String) async throws -> String
@@ -336,8 +339,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func testProvider(_ provider: String) async throws -> ConnectionCheck
     func deleteProvider(_ provider: String) async throws
     func listProviderModels(_ provider: String) async throws -> [ProviderModel]
-    /// Saves a server by its address; `requireAnswer` asks it for its models first.
-    func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome
+    /// Adds the server answering at an address, switched on.
+    func addLocalServer(address: String) async throws -> AddServerOutcome
     func listModelChoices(_ job: ModelJob) async throws -> ModelChoices
     func getEngineSettings() async throws -> EngineSettings
     func updateEngine(_ change: EngineChange) async throws

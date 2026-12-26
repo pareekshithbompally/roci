@@ -273,8 +273,8 @@ pub struct LocalServerEntry {
     pub id: &'static str,
     pub server_app: &'static str,
     pub port: u16,
-    /// GET path only this engine serves; None when the port alone identifies it, or its own list format proves it.
-    pub fingerprint: Option<&'static str>,
+    /// GET path only this engine serves, and a field its answer has; None: its list format proves it, or only its port.
+    pub fingerprint: Option<(&'static str, &'static str)>,
 }
 
 impl LocalServerEntry {
@@ -305,7 +305,7 @@ pub const LOCAL_SERVERS: &[LocalServerEntry] = &[
         id: "local:vllm",
         server_app: "vllm",
         port: 8000,
-        fingerprint: Some("/version"),
+        fingerprint: Some(("/version", "version")),
     },
     LocalServerEntry {
         id: "local:jan",
@@ -317,13 +317,13 @@ pub const LOCAL_SERVERS: &[LocalServerEntry] = &[
         id: "local:llamacpp",
         server_app: "llamacpp",
         port: 8080,
-        fingerprint: Some("/props"),
+        fingerprint: Some(("/props", "build_info")),
     },
     LocalServerEntry {
         id: "local:koboldcpp",
         server_app: "koboldcpp",
         port: 5001,
-        fingerprint: Some("/api/extra/version"),
+        fingerprint: Some(("/api/extra/version", "version")),
     },
 ];
 
@@ -332,17 +332,20 @@ pub fn find_local_server(provider: &str) -> Option<&'static LocalServerEntry> {
     LOCAL_SERVERS.iter().find(|entry| entry.id == provider)
 }
 
+/// The app saved for a server the user says is none of `SERVER_APPS`.
+pub const NO_SERVER_APP: &str = "";
+
 /// A server app by id.
 pub fn find_server_app_by_id(id: &str) -> Option<&'static ServerApp> {
     SERVER_APPS.iter().find(|app| app.id == id)
 }
 
-/// A local server's app: fixed for a known port's server, else the one the user named it as.
+/// A local server's app: the one it proved to be or the user named it as (`NO_SERVER_APP`: none), else its port's.
 pub fn find_server_app(provider: &str, server_app: Option<&str>) -> Option<&'static ServerApp> {
     if !is_local_provider(provider) {
         return None;
     }
-    find_server_app_by_id(find_local_server(provider).map(|s| s.server_app).or(server_app)?)
+    find_server_app_by_id(server_app.or_else(|| find_local_server(provider).map(|s| s.server_app))?)
 }
 
 // ── Server addresses ────────────────────────────────────────────
@@ -925,5 +928,12 @@ pub(crate) mod tests {
         assert!(find_server_app("local:mac.ts.net", Some("ollama")).is_some_and(|a| a.ignores_schema));
         assert!(find_server_app("local:lmstudio", None).is_some_and(|a| !a.ignores_schema));
         assert!(find_server_app("openrouter", Some("ollama")).is_none());
+        let on_ollamas_port = |app| find_server_app(LOCAL_OLLAMA_PROVIDER, app).map(|a| a.id);
+        assert_eq!(
+            on_ollamas_port(Some("lmstudio")),
+            Some("lmstudio"),
+            "another app took the port"
+        );
+        assert_eq!(on_ollamas_port(Some(NO_SERVER_APP)), None);
     }
 }

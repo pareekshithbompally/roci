@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use roci_ai::providers::apple_on_device::{AppleAvailability, read_status};
 use roci_ai::providers::fetch_provider_models;
-use roci_ai::providers::openai_compatible::detect_local_servers;
 use roci_core::integrations::calendar::CalendarEvent;
 use roci_core::integrations::hex::{self, HexStatus};
 use roci_core::integrations::notifications::{NotificationStatus, Response};
@@ -210,11 +209,12 @@ impl Backend {
             .filter(|p| p.active && is_local_provider(&p.provider) && is_default_set_server(p))
             .cloned()
             .collect();
-        let running: Vec<String> = detect_local_servers(&servers, false)
-            .await
-            .into_iter()
-            .filter(|server| server.running)
-            .map(|server| server.id)
+        let answers = futures::future::join_all(servers.iter().map(fetch_provider_models)).await;
+        let running: Vec<String> = servers
+            .iter()
+            .zip(answers)
+            .filter(|(_, answer)| answer.is_ok())
+            .map(|(server, _)| server.provider.clone())
             .collect();
         let make_row = |provider: &str, set: Option<OnDeviceSet>, saved: &[ListedModel], needs_key: bool| {
             let own = set.map(get_on_device_set);
@@ -359,7 +359,7 @@ impl Backend {
             let id = provider.clone();
             core_settings::edit_provider(self.store(), provider.clone(), move |row| {
                 row.active = true;
-                let models = add_default_models(&row.read_models(), &defaults, &id, &listed);
+                let models = add_default_models(&row.read_models()?, &defaults, &id, &listed);
                 row.set_models(&models)
             })
             .await?;
@@ -645,11 +645,10 @@ mod tests {
         );
         let soprano = ReadAloudEngine::Model { id: "soprano".into() };
         backend
-            .update_default_models(DefaultModelsChange::SetReadAloudEngine(soprano.clone()))
-            .await
-            .unwrap();
-        backend
-            .update_default_models(DefaultModelsChange::SetReadAloudVoice(Some("tara".into())))
+            .update_default_models(DefaultModelsChange::SetReadAloud {
+                engine: soprano.clone(),
+                voice: Some("tara".into()),
+            })
             .await
             .unwrap();
         let read = backend.read_read_aloud().await.unwrap();

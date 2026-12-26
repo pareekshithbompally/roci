@@ -45,6 +45,7 @@ server.
 - `scripts/check-bindings.sh` starts the backend through the Swift bindings and lists meetings: a quick check of the two together.
 - `scripts/audit-design.sh` checks the design rules: `lint`, `previews`, `a11y`, or all three.
 - `scripts/open-gallery.sh` opens every component preview.
+- `scripts/check-voices.py` compares the OpenAI voices in the app with those OpenAI publishes, before a release.
 - `scripts/write-notices.sh` writes `THIRD_PARTY_NOTICES.md` from the list About shows.
 - `scripts/security-scan.sh` runs gitleaks and Semgrep (`brew install gitleaks semgrep`). The pre-commit hook calls it; turn
   the hook on once with `git config core.hooksPath .githooks`.

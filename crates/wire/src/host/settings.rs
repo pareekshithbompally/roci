@@ -200,8 +200,10 @@ impl From<DefaultModelsChange> for default_models::DefaultModelsChange {
             DefaultModelsChange::SetAnalyzeModel { key } => Self::SetAnalyzeModel(key),
             DefaultModelsChange::SetTranscriptionModel { model } => Self::SetTranscriptionModel(model.map(Into::into)),
             DefaultModelsChange::SetImageModel { model } => Self::SetImageModel(model.map(Into::into)),
-            DefaultModelsChange::SetReadAloudEngine { engine } => Self::SetReadAloudEngine(engine.into()),
-            DefaultModelsChange::SetReadAloudVoice { voice } => Self::SetReadAloudVoice(voice),
+            DefaultModelsChange::SetReadAloud { engine, voice } => Self::SetReadAloud {
+                engine: engine.into(),
+                voice,
+            },
             DefaultModelsChange::SetReadAloudWordTimings { on } => Self::SetReadAloudWordTimings(on),
             DefaultModelsChange::SetChatTitles { on } => Self::SetChatTitles(on),
             DefaultModelsChange::SetFollowUps { on } => Self::SetFollowUps(on),

@@ -12,14 +12,12 @@ public final class DefaultModelsViewModel {
     public private(set) var imageChoices = ModelChoices(groups: [])
     public private(set) var speakChoices = ModelChoices(groups: [])
     public private(set) var speechChoices: [SpeechModelOption] = []
-    public private(set) var voices: [Voice] = []
     public private(set) var sets: [DefaultSetRow] = []
     /// The open set page's jobs, for the set with this id; nil while it loads.
     public private(set) var review: (set: String, jobs: [JobReview])?
     public private(set) var models = DefaultModels()
     /// The set being applied.
     public private(set) var applying: String?
-    public private(set) var playing = false
     /// The last failed load or save, shown under the pane's header.
     public let saving = SaveTracker()
 
@@ -44,12 +42,12 @@ public final class DefaultModelsViewModel {
     public var image: SpeechKey? { models.image }
     public var titles: Bool { models.chatTitles }
     public var followUps: Bool { models.followUps }
-    public var readAloudEngine: ReadAloudEngine { models.readAloud.engine }
+    public var readAloud: ReadAloud { models.readAloud }
+    /// Who there are voices from.
+    var voiceMakers: VoiceMakers { VoiceMakers(choices: speakChoices, sets: sets) }
     /// Highlight each word, shown off while it can't run (Rust says whether a model can do it).
     public var wordTimings: Bool { models.readAloud.wordTimings.on && wordTimingsAvailable }
     public var wordTimingsAvailable: Bool { models.readAloud.wordTimings.available }
-    /// The voice shown: the saved one, else the engine's first (its default).
-    public var voice: String? { models.readAloud.voice ?? voices.first?.id }
 
     public func load() async {
         follow()
@@ -67,7 +65,6 @@ public final class DefaultModelsViewModel {
             speakChoices = (try? await speak) ?? speakChoices
             speechChoices = (try? await speech) ?? speechChoices
             self.sets = (try? await sets) ?? []
-            voices = (try? await client.listVoices(engine: models.readAloud.engine)) ?? []
         }
     }
 
@@ -88,7 +85,9 @@ public final class DefaultModelsViewModel {
                 switch event {
                 case .settingChanged(.transcriptionModel), .settingChanged(.transcriptionProvider):
                     if let saved = try? await client.getDefaultModels() { models.transcription = saved.transcription }
-                case .modelDownloadFinished: await reloadSpeech()
+                case .modelDownloadFinished:
+                    await reloadSpeech()
+                    speakChoices = (try? await client.listModelChoices(.speak)) ?? speakChoices
                 default: break
                 }
             }
@@ -165,36 +164,16 @@ public final class DefaultModelsViewModel {
         await save(.setFollowUps(on))
     }
 
-    /// A new engine speaks in its own default voice.
-    public func setReadAloudEngine(_ engine: ReadAloudEngine) async {
+    /// The voice that reads aloud, with the engine it belongs to.
+    public func setReadAloud(_ engine: ReadAloudEngine, voice: String) async {
         models.readAloud.engine = engine
-        models.readAloud.voice = nil
-        await save(.setReadAloudEngine(engine))
-        voices = (try? await client.listVoices(engine: engine)) ?? []
-    }
-
-    /// The engine's first voice is its default: choosing it clears the saved one.
-    public func setVoice(_ id: String?) async {
-        let voice = id == voices.first?.id ? nil : id
         models.readAloud.voice = voice
-        await save(.setReadAloudVoice(voice))
+        await save(.setReadAloud(engine, voice: voice))
     }
 
     public func setWordTimings(_ on: Bool) async {
         models.readAloud.wordTimings.on = on
         await save(.setReadAloudWordTimings(on))
-    }
-
-    /// Plays the sample in the chosen engine and voice; pressing again stops it.
-    public func playSample() async {
-        if playing {
-            client.stopSpeech()
-            playing = false
-            return
-        }
-        playing = true
-        await saving.run { try await client.speakSample(engine: readAloudEngine, voice: models.readAloud.voice) }
-        playing = false
     }
 
     /// A set's page: its jobs, a cloud provider's from its live list (a set waiting on a key has none to show).

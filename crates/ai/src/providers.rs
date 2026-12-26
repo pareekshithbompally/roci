@@ -22,6 +22,7 @@ mod speaker;
 #[cfg(test)]
 pub(crate) mod test_server;
 pub mod transcriber;
+mod voice_list;
 pub mod xai;
 
 use std::collections::HashMap;

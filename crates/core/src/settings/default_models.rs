@@ -180,9 +180,11 @@ pub enum DefaultModelsChange {
     /// Through `make_speech_settings`: Apple Speech turns the Apple Intelligence integration on too.
     SetTranscriptionModel(Option<ModelRef>),
     SetImageModel(Option<ModelRef>),
-    /// A new engine starts on its default voice.
-    SetReadAloudEngine(ReadAloudEngine),
-    SetReadAloudVoice(Option<String>),
+    /// A voice is its engine's, so the two are saved together; no voice: the engine's default.
+    SetReadAloud {
+        engine: ReadAloudEngine,
+        voice: Option<String>,
+    },
     SetReadAloudWordTimings(bool),
     SetChatTitles(bool),
     SetFollowUps(bool),
@@ -208,11 +210,10 @@ impl DefaultModelsChange {
                 Patch::set(SettingKey::ImageProvider, model.as_ref().map(|m| &m.provider)),
                 Patch::set(SettingKey::ImageModel, model.as_ref().map(|m| &m.model)),
             ],
-            DefaultModelsChange::SetReadAloudEngine(engine) => vec![
+            DefaultModelsChange::SetReadAloud { engine, voice } => vec![
                 Patch::set(SettingKey::ReadAloudEngine, engine.as_stored()),
-                Patch::set(SettingKey::ReadAloudVoice, Value::Null),
+                Patch::set(SettingKey::ReadAloudVoice, voice),
             ],
-            DefaultModelsChange::SetReadAloudVoice(voice) => vec![Patch::set(SettingKey::ReadAloudVoice, voice)],
             DefaultModelsChange::SetReadAloudWordTimings(on) => vec![Patch::set(SettingKey::ReadAloudWordTimings, on)],
             DefaultModelsChange::SetChatTitles(on) => vec![Patch::set(SettingKey::ChatTitles, on)],
             DefaultModelsChange::SetFollowUps(on) => vec![Patch::set(SettingKey::FollowUps, on)],

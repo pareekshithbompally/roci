@@ -64,16 +64,21 @@ pub fn make_request_fields(effort: ReasoningEffort) -> Map<String, Value> {
     fields
 }
 
-/// Servers that answered as llama-server, by root: a yes is remembered, a no (or no answer) is asked again next time.
+/// Servers that answered as llama-server, by root: a yes is kept until the server is next checked, a no never is.
 static RECOGNISED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
-/// Whether `base_url` is served by llama-server.
-pub async fn is_llama_server(base_url: &str) -> bool {
-    let root = root_of(base_url).to_string();
+/// Asks the server at `base_url` again next time.
+pub(crate) fn forget_server(base_url: &str) {
+    RECOGNISED.lock().remove(root_of(base_url));
+}
+
+/// Whether the server at `connection` is llama-server.
+pub async fn is_llama_server(connection: &ListConnection) -> bool {
+    let root = root_of(&connection.base_url).to_string();
     if RECOGNISED.lock().contains(&root) {
         return true;
     }
-    let props = get_json(&format!("{root}/props"), &ListConnection::default()).await;
+    let props = get_json(&format!("{root}/props"), connection).await;
     let is_server = props.is_ok_and(|props| props["build_info"].is_string());
     if is_server {
         RECOGNISED.lock().insert(root);
@@ -474,9 +479,13 @@ mod tests {
             Reply::json(200, json!({ "build_info": "b1" })),
         ])
         .await;
-        assert!(!is_llama_server(&server.base_url()).await);
-        assert!(is_llama_server(&server.base_url()).await);
-        assert!(is_llama_server(&server.base_url()).await);
+        let connection = ListConnection {
+            base_url: server.base_url(),
+            ..ListConnection::default()
+        };
+        assert!(!is_llama_server(&connection).await);
+        assert!(is_llama_server(&connection).await);
+        assert!(is_llama_server(&connection).await);
         assert_eq!(server.requests().len(), 2);
     }
 

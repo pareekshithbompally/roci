@@ -5,14 +5,18 @@ public struct SettingsSection<Content: View>: View {
     private let title: String?
     private let footer: String?
     private let failure: String?
+    private let isLong: Bool
     private let content: Content
 
+    /// `isLong`: hundreds of rows, each drawn only as it scrolls into view.
     public init(
-        _ title: String? = nil, footer: String? = nil, failure: String? = nil, @ViewBuilder content: () -> Content
+        _ title: String? = nil, footer: String? = nil, failure: String? = nil, isLong: Bool = false,
+        @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.footer = footer
         self.failure = failure
+        self.isLong = isLong
         self.content = content()
     }
 
@@ -27,10 +31,11 @@ public struct SettingsSection<Content: View>: View {
             // No rows, no card: an empty outline reads as broken.
             Group(subviews: content) { rows in
                 if !rows.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            if index > 0 { Divider().overlay(Palette.hairline).padding(.leading, Spacing.medium) }
-                            row
+                    Group {
+                        if isLong {
+                            LazyVStack(spacing: 0) { lined(rows) }
+                        } else {
+                            VStack(spacing: 0) { lined(rows) }
                         }
                     }
                     .background(Palette.raised)
@@ -47,6 +52,16 @@ public struct SettingsSection<Content: View>: View {
                     .tint(Palette.accent)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xSmall)
+            }
+        }
+    }
+
+    /// The rows, a hairline between each two.
+    private func lined(_ rows: SubviewsCollection) -> some View {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            VStack(spacing: 0) {
+                if index > 0 { Divider().overlay(Palette.hairline).padding(.leading, Spacing.medium) }
+                row
             }
         }
     }

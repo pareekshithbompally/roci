@@ -6,8 +6,11 @@
     /// Settings › Default Models: Pick your own (each job's model), then the sets that set every job in one step.
     struct DefaultModelsSettingsView: View {
         @Bindable var model: DefaultModelsViewModel
+        let voices: VoicesViewModel
         let onDevice: OnDeviceViewModel
         let header: PaneHeader
+        /// Opens a company's page in Providers.
+        let openProvider: (_ provider: String) -> Void
 
         var body: some View {
             SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
@@ -29,6 +32,14 @@
                 setSection(.onDevice, String(localized: "On Device"))
             }
             .navigationDestination(for: PickYourOwnRoute.self) { _ in pickYourOwn }
+            .navigationDestination(for: VoiceRoute.self) { _ in
+                VoiceSettingsView(defaults: model, voices: voices, onDevice: onDevice, addKey: openProvider)
+            }
+            .navigationDestination(for: VoiceMakerRoute.self) { route in
+                if let maker = model.voiceMakers.all.first(where: { $0.id == route.id }) {
+                    VoiceMakerView(maker: maker, defaults: model, voices: voices)
+                }
+            }
             .navigationDestination(for: DefaultSetRoute.self) { route in
                 if let set = model.sets.first(where: { $0.id == route.id }) {
                     DefaultSetView(model: model, defaults: set)
@@ -39,7 +50,7 @@
         }
 
         /// Pick your own: each job's model on its own, beside the sets that set them all at once.
-        private var pickYourOwn: some View {
+        var pickYourOwn: some View {
             SettingsPage(String(localized: "Pick your own"), failure: model.saving.failure) {
                 SettingsSection(
                     String(localized: "Conversation"), footer: String(localized: "The model new chats start with.")
@@ -92,6 +103,7 @@
                 meetingsSection
                 searchSection
             }
+            .task(id: model.readAloud.engine) { await voices.load(model.readAloud.engine) }
         }
 
         /// The chat model's name, as Pick your own's row shows it.
@@ -105,49 +117,13 @@
                 String(localized: "Speech"),
                 footer: String(
                     localized:
-                        "Speech-to-text for transcripts, imports and dictation. Read aloud speaks replies; play a sample to hear a voice. Highlight each word times words for voices that don’t report them, by transcribing the spoken audio on this Mac."
+                        "Transcription is for transcripts, imports and dictation. Voice speaks replies you read aloud and voice conversations. Highlight each word times words for voices that don’t report them, by transcribing the spoken audio on this Mac."
                 )
             ) {
                 SettingsRow(String(localized: "Transcription")) {
                     SpeechModelMenu(String(localized: "Transcription"), model: model, onDevice: onDevice)
                 }
-                SettingsRow(String(localized: "Speech")) {
-                    let engine: (ModelChoice) -> ReadAloudEngine = { .model(id: $0.value) }
-                    let name: String =
-                        if case .model(let id) = model.readAloudEngine {
-                            model.speakChoices.choice(id)?.label ?? id
-                        } else {
-                            String(localized: "macOS voices")
-                        }
-                    ModelMenu(title: String(localized: "Speech"), value: name) {
-                        ModelMenuItems(
-                            selection: model.readAloudEngine,
-                            leading: [(.systemVoices, String(localized: "macOS voices"))],
-                            groups: model.speakChoices.menuGroups(engine), choose: model.setReadAloudEngine)
-                    } label: {
-                        Text(name)
-                    }
-                    .settingsMenu()
-                }
-                SettingsRow(String(localized: "Voice")) {
-                    IconButton(
-                        model.playing ? "stop.fill" : "play.fill",
-                        help: model.playing ? String(localized: "Stop the sample") : String(localized: "Play a sample"),
-                        tone: .accent
-                    ) { Task { await model.playSample() } }
-                    let voice = model.voices.first { $0.id == model.voice }?.name ?? String(localized: "Default")
-                    SelectionMenu(
-                        String(localized: "Voice"), value: voice, selection: .saving(model.voice, model.setVoice)
-                    ) { option in
-                        ForEach(model.voices) { voice in
-                            option(voice.id) { MenuOption(voice.name, detail: voice.detail) }
-                        }
-                    } label: {
-                        Text(voice)
-                    }
-                    .settingsMenu()
-                    .disabled(model.voices.isEmpty)
-                }
+                voiceLink
                 SettingsRow(
                     String(localized: "Highlight each word"),
                     detail: model.wordTimingsAvailable
@@ -159,6 +135,21 @@
                     .settingsSwitch()
                     .disabled(!model.wordTimingsAvailable)
                 }
+            }
+        }
+
+        /// The voice in use, and the way to the page that changes it.
+        private var voiceLink: some View {
+            let engine = model.readAloud.engine
+            let list = voices.lists[engine]
+            let id = voices.findChosen(model.readAloud, in: engine)
+            let name = ((list?.voices ?? []) + [list?.gone].compactMap(\.self)).first { $0.id == id }?.name
+            let maker = model.voiceMakers.find(engine)
+            return SettingsLink(
+                VoiceWords.title, failure: list?.gone.map { VoiceWords.gone($0, from: maker) },
+                value: VoiceRoute()
+            ) {
+                SettingsValue([name, maker?.title].compactMap(\.self).joined(separator: MenuOption.factSeparator))
             }
         }
 

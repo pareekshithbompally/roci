@@ -8,7 +8,7 @@ use rig_core::providers::xai::audio_generation::TTS_1;
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::ResolvedModel;
-use roci_core::speech::VoiceOption;
+use roci_core::speech::{VoiceOption, VoiceOrigin};
 use roci_core::transcription::TimedText;
 use roci_core::transcription::adapters::{CloudProfile, PartRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
@@ -18,41 +18,17 @@ use serde_json::{Value, json};
 
 use super::speaker::{Speaker, make_voices};
 use super::transcriber::{TermLimit, Transcriber, UploadShape, UploadWire, fit_terms, make_heard};
+use super::voice_list::{VoiceListWire, VoicePage, read_text, read_voices};
 use super::{ListConnection, as_array, openai_compatible, trimmed};
 use crate::Result;
 
 const UPLOAD_PATH: &str = "v1/stt";
 /// xAI's list has only its chat and image models. Hearing is its documented model; speaking has no model id there, so it goes by Rig's.
 const SPEECH_MODELS: &[&str] = &[TTS_1, "grok-voice-transcribe-2.0"];
-/// The built-in voices in xAI's documented voice list, its default first: id, then name.
-const VOICES: &[(&str, &str)] = &[
-    ("eve", "Eve"),
-    ("altair", "Altair"),
-    ("ara", "Ara"),
-    ("atlas", "Atlas"),
-    ("carina", "Carina"),
-    ("castor", "Castor"),
-    ("celeste", "Celeste"),
-    ("cosmo", "Cosmo"),
-    ("helios", "Helios"),
-    ("helix", "Helix"),
-    ("iris", "Iris"),
-    ("kepler", "Kepler"),
-    ("leo", "Leo"),
-    ("lumen", "Lumen"),
-    ("luna", "Luna"),
-    ("lux", "Lux"),
-    ("naksh", "Naksh"),
-    ("orion", "Orion"),
-    ("perseus", "Perseus"),
-    ("rex", "Rex"),
-    ("rigel", "Rigel"),
-    ("sal", "Sal"),
-    ("sirius", "Sirius"),
-    ("ursa", "Ursa"),
-    ("zagan", "Zagan"),
-    ("zenith", "Zenith"),
-];
+/// xAI's documented default voice: the rest come from its own list.
+const DEFAULT_VOICE: &[(&str, &str)] = &[("eve", "Eve")];
+const VOICES_PATH: &str = "v1/tts/voices";
+const OWN_VOICES_PATH: &str = "v1/custom-voices";
 /// xAI's documented limits: 100 terms of up to 50 characters, so 5,000 in all.
 const TERM_LIMIT: TermLimit = TermLimit {
     count: 100,
@@ -83,7 +59,27 @@ pub(crate) struct Speech;
 
 impl Speaker for Speech {
     fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
-        make_voices(VOICES.iter().copied())
+        make_voices(DEFAULT_VOICE, None)
+    }
+
+    /// The user's own voices are on a list of their own, before xAI's.
+    fn make_voice_lists(&self, api_key: &str) -> Vec<VoiceListWire> {
+        let config = OpenAIConfig::with_key(&DIALECT, api_key);
+        let library = VoiceListWire {
+            provider: DIALECT.name,
+            url: format!("{}/{VOICES_PATH}", trimmed(&config.base_url)),
+            auth: ("Authorization", format!("Bearer {api_key}").into()),
+            query: "",
+            cursor: "pagination_token",
+            read_page: |reply| read_page(reply, VoiceOrigin::Listed),
+        };
+        let own = VoiceListWire {
+            url: format!("{}/{OWN_VOICES_PATH}", trimmed(&config.base_url)),
+            query: "limit=1000",
+            read_page: |reply| read_page(reply, VoiceOrigin::Own),
+            ..library.clone()
+        };
+        vec![own, library]
     }
 
     /// xAI names the format in `output_format`; `auto`, as Rig says English unless told.
@@ -134,6 +130,26 @@ pub(super) fn make_upload_wire(resolved: &ResolvedModel, languages: &[String], t
     }
 }
 
+/// A page of voices that came to be as `origin` says.
+fn read_page(reply: &Value, origin: VoiceOrigin) -> Option<VoicePage> {
+    let mut voices = read_voices(reply, "voices", read_voice)?;
+    voices.iter_mut().for_each(|voice| voice.origin = origin);
+    Some(VoicePage {
+        voices,
+        next: read_text(&reply["pagination_token"]),
+    })
+}
+
+fn read_voice(voice: &Value) -> Option<VoiceOption> {
+    let id = read_text(&voice["voice_id"])?;
+    Some(VoiceOption {
+        name: read_text(&voice["name"]).unwrap_or_else(|| id.clone()),
+        id,
+        languages: read_text(&voice["language"]).into_iter().collect(),
+        ..VoiceOption::default()
+    })
+}
+
 fn read_word(word: &Value) -> Option<TimedText> {
     Some(TimedText {
         text: word["text"].as_str()?.to_owned(),
@@ -144,6 +160,7 @@ fn read_word(word: &Value) -> Option<TimedText> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::speaker::list_model_voices;
     use super::super::test_server::{Reply, serve};
     use super::*;
     use roci_core::models::registry::{ModelProvider, SavedModel};
@@ -172,6 +189,54 @@ mod tests {
         let listed = list_models(&connection).await.unwrap();
         let ids: Vec<&str> = listed.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(ids, ["grok-4", "tts-1", "grok-voice-transcribe-2.0"]);
+    }
+
+    // T1: a voice the user made at xAI never shows, or a default xAI dropped still does.
+    #[tokio::test]
+    async fn its_voices_come_from_its_own_lists_the_default_first() {
+        let listing = json!({ "voices": [
+            { "voice_id": "ara", "name": "Ara", "language": "en" },
+            { "voice_id": "eve", "name": "Eve", "language": "en" },
+        ] });
+        let own = json!({ "voices": [{ "voice_id": "k17hrosg", "name": "Mine" }], "pagination_token": "p2" });
+        let own_end = json!({ "voices": [], "pagination_token": null });
+        let server = serve(vec![
+            Reply::json(200, own),
+            Reply::json(200, own_end),
+            Reply::json(200, listing),
+        ])
+        .await;
+        let lists = Speech.make_voice_lists("k");
+        let addresses: Vec<&str> = lists.iter().map(|list| list.url.as_str()).collect();
+        assert_eq!(
+            addresses,
+            ["https://api.x.ai/v1/custom-voices", "https://api.x.ai/v1/tts/voices"]
+        );
+        let mut fetched = Vec::new();
+        for mut list in lists {
+            list.url = list.url.replace("https://api.x.ai", &server.root());
+            fetched.extend(list.fetch().await.unwrap());
+        }
+        let voices = list_model_voices(&Speech, TTS_1, fetched.clone());
+        let shown: Vec<_> = voices.iter().map(|v| (v.name.as_str(), v.origin)).collect();
+        assert_eq!(
+            shown,
+            [
+                ("Eve", VoiceOrigin::Listed),
+                ("Mine", VoiceOrigin::Own),
+                ("Ara", VoiceOrigin::Listed)
+            ]
+        );
+        let sent = server.requests();
+        assert_eq!(sent[1].path(), "/v1/custom-voices?limit=1000&pagination_token=p2");
+        assert_eq!(sent[2].header("authorization"), Some("Bearer k"));
+
+        fetched.retain(|voice| voice.id != "eve");
+        let left = list_model_voices(&Speech, TTS_1, fetched);
+        assert!(
+            left.iter().all(|voice| voice.id != "eve"),
+            "a default xAI dropped isn't listed"
+        );
     }
 
     // T1: a part goes to Rig's address for xAI, which doesn't exist, or its fields come after the audio and are ignored.

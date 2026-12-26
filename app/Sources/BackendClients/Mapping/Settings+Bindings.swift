@@ -157,8 +157,7 @@ extension DefaultModelsChange {
         case .setAnalyzeModel(let key): .setAnalyzeModel(key: key)
         case .setTranscriptionModel(let model): .setTranscriptionModel(model: model?.bindings)
         case .setImageModel(let model): .setImageModel(model: model?.bindings)
-        case .setReadAloudEngine(let engine): .setReadAloudEngine(engine: engine.bindings)
-        case .setReadAloudVoice(let voice): .setReadAloudVoice(voice: voice)
+        case .setReadAloud(let engine, let voice): .setReadAloud(engine: engine.bindings, voice: voice)
         case .setReadAloudWordTimings(let on): .setReadAloudWordTimings(on: on)
         case .setChatTitles(let on): .setChatTitles(on: on)
         case .setFollowUps(let on): .setFollowUps(on: on)
@@ -330,7 +329,7 @@ extension ProviderSetting {
             logo: value.logo,
             host: value.host,
             serverApp: value.serverApp,
-            knownServer: value.knownServer,
+            appIsProven: value.appIsProven,
             saved: value.saved,
             active: value.active,
             apiKey: value.apiKey,
@@ -360,14 +359,12 @@ extension ProviderKind {
 extension ProviderStatus {
     init(_ value: Bindings.ProviderStatus) {
         switch value {
+        case .notSetUp: self = .notSetUp
         case .off: self = .off
         case .needsKey: self = .needsKey
         case .needsBaseUrl: self = .needsBaseUrl
         case .cantConnect: self = .cantConnect
         case .on: self = .on
-        case .notRunning: self = .notRunning
-        case .models(let count): self = .models(count: Int(count))
-        case .unchecked: self = .unchecked
         }
     }
 }

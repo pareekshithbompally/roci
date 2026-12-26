@@ -161,6 +161,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ItemAction` | One of an item's actions, symbol and words: the same in its context menu, its ⋯ menu and its details popover. Every item action uses it |
 | `DatePickerButton` | A toolbar button (`calendar` symbol) that opens a month to pick a day from, Calendar.app's mini month, in a popover (approved 2026-12-10); picking a day closes it: the Calendar tab's Go to Date beside ‹ Today ›, whose Today stays in place, greyed while today shows |
 | `anchoredPopover`, `AnchoredPopover` | The one route to SwiftUI's popover, which every approved popover above takes (lint `design_native_menus` allows `.popover` only here). It keeps SwiftUI's popover type inside the kit: Xcode 27.2's SDK doesn't export it, so an optimised (Release) build that named it elsewhere fails to link (swiftlang/swift#92850) |
+| `SettingsChoiceRow` | A settings row pressed to choose it: a control before it that acts without choosing (play a voice), title, detail, and a copper check on the chosen one, its room always kept. Its `failure`, like a `SettingsRow`'s and a `SettingsLink`'s, is a red line in place of the detail. A `SettingsSection` of hundreds is `isLong`: rows are drawn as they scroll into view. |
 | `PaneHeader`, `SettingsPage`, `SettingsSection`, `SettingsRow` | A pane: header card (art 64, name, description), then sections of 44 rows; switches copper (`settingsSwitch`), menus neutral (`settingsMenu`). A page drilled into has its title in the toolbar beside Back. A drilled-into page with nothing to set passes `empty` (a `ListNote`), centred on the page. A row that opens a sheet ends in a button (**Edit…**, **View…**); a chevron means a page |
 | `SettingsTable`, `EditableList` | Every table in Settings, as System Settings draws one: its column headers, then only the rows it has (no stripes, no filler rows, nothing printed over them), scrolling past 10 on a page or 4 in a sheet. `EditableList` adds + and − under it; empty, it is the headers and + −, with an optional button at the end of that bar (Import…) and a right-click menu for its rows. − asks before it deletes a saved thing, and is off for a row that can't go. A list that can't be added to says why it is empty in a line under the headers. A page with one table doesn't repeat its title over it |
 | `SettingsTextRow`, `CommitField` | Words the user writes sit on the card itself, full width, growing as typed (`.plain`); keys and addresses keep a box (`.bordered`). Both save on Return, on leaving the field and on leaving the page |
@@ -231,7 +232,10 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 | Pane or screen switch | Sidebar, Back to App | The other screen, whole: one not read yet waits behind the screen before for `Motion.pageHold` (150 ms) at most (docs/UI.md §6) | None |
 
 - Data in two parts shows its first part at state 1, and keeps placeholders for the rest until it arrives (Providers: the
-  rows, then the servers after this device's scan).
+  rows, then the servers after this device's scan). A rescan keeps the rows; one found or lost fades (`Motion.standard`).
+- Every provider, cloud or server, says one of six states: Not set up, Off, Needs key, Needs address, Can't connect, On.
+  Its page says the same word until it can be asked, then how its last test went. `ProviderConnectionSection` is the
+  one place a key, an address and Test Connection are shown.
 - Settings stays loaded while the app runs and loads every pane when it first opens, so a pane is usually in state 2.
 - A saved chat starts in state 0 (never the landing page). The composer's glide plays only when a first message is
   sent. A chat is one view from its landing on: what it gains as it is saved (its id, its title, its ⋯ menu) is added to

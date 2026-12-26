@@ -137,11 +137,9 @@ extension MockClient {
         )
         state.integrations[.calendar] = IntegrationSetting(enabled: true)
         state.upcoming = demoWeek(now: now)
-        state.providerSettings.providers = [
-            ProviderSetting(provider: "openai", title: "OpenAI", saved: true, active: true, status: .on),
-            ProviderSetting(provider: "anthropic", title: "Anthropic", saved: true, active: true, status: .on),
-        ]
+        state.addDemoProviders(now: now)
         state.modelChoices[.chat] = demoChatChoices
+        state.addDemoVoices(now: now)
         state.defaultModels.chatModel = "openai:gpt-4.1-mini"
         state.attachOptions.takesImages = true
         state.chatTools.servers = [

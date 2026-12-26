@@ -192,7 +192,8 @@
         public func checkModelPrice(inputPer1m: Double?, outputPer1m: Double?, perMinute: Double?) -> PriceProblem? {
             nil
         }
-        public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] { throw .onlyOnComputer }
+        public func listVoices(engine: ReadAloudEngine) async throws -> VoiceList { throw .onlyOnComputer }
+        public func refreshVoices(engine: ReadAloudEngine) async throws { throw .onlyOnComputer }
         public func speakReply(requestId: UInt64, text: String) async throws { throw .onlyOnComputer }
         public func speakSample(engine: ReadAloudEngine, voice: String?) async throws { throw .onlyOnComputer }
         public func saveSpeech(text: String) async throws -> String { throw .onlyOnComputer }
@@ -202,9 +203,7 @@
         public func testProvider(_ provider: String) async throws -> ConnectionCheck { throw .onlyOnComputer }
         public func deleteProvider(_ provider: String) async throws { throw .onlyOnComputer }
         public func listProviderModels(_ provider: String) async throws -> [ProviderModel] { throw .onlyOnComputer }
-        public func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome {
-            throw .onlyOnComputer
-        }
+        public func addLocalServer(address: String) async throws -> AddServerOutcome { throw .onlyOnComputer }
         public func getEngineSettings() async throws -> EngineSettings { throw .onlyOnComputer }
         public func updateEngine(_ change: EngineChange) async throws { throw .onlyOnComputer }
         public func getAppleIntelligenceStatus() async -> OnDeviceAvailability { .unsupportedSystem }

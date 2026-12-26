@@ -15,8 +15,8 @@ public final class ProvidersViewModel {
     /// This device's known ports were scanned: the servers section is complete.
     public private(set) var scanned = false
     public private(set) var rescanning = false
-    /// The provider whose Test Connection is running.
-    public private(set) var testing: String?
+    /// The providers being tested: one that ends leaves the others' tests showing.
+    public private(set) var testing: Set<String> = []
     /// Models the open provider lists (Add Model); nil until asked.
     public private(set) var offered: [ProviderModel]?
     public private(set) var offeredFailure: String?
@@ -53,15 +53,20 @@ public final class ProvidersViewModel {
         scanned = true
     }
 
-    /// Re-reads the rows without probing; Rust shows each server's last probed status.
+    /// Re-reads the rows without asking anyone; each keeps its last check.
     private func refresh() async {
         await saving.run { settings = try await client.listProviderSettings(scan: .none) }
     }
 
     // MARK: Changes
 
+    /// Switching on a server that was only found adds it.
     public func setEnabled(_ on: Bool, for provider: String) async {
-        await change(.setActive(provider: provider, on: on))
+        if let row = row(provider), row.kind == .server, !row.saved, let address = row.baseUrl {
+            if case .failure(let failure) = await addServer(address) { saving.report(failure.sentence) }
+        } else {
+            await change(.setActive(provider: provider, on: on))
+        }
     }
 
     public func setKey(_ key: String, for provider: String) async {
@@ -98,36 +103,28 @@ public final class ProvidersViewModel {
         await self.change(change)
     }
 
-    /// Opens a detected server that isn't saved yet: saves it first, as the old app did.
-    public func save(server: ProviderSetting) async -> String? {
-        guard !server.saved, let address = server.baseUrl else { return server.provider }
-        var saved: String?
-        await saving.run {
-            if case .saved(let provider) = try await client.addLocalServer(address: address, requireAnswer: false) {
-                saved = provider
-            }
-        }
-        await refresh()
-        return saved
-    }
-
     // MARK: Test Connection, Add Model, Add Server
 
     /// Lists the provider's models: proves the key works and saves the outcome, which the Status row shows.
     public func test(_ provider: String) async {
-        testing = provider
+        guard testing.insert(provider).inserted else { return }
+        defer { testing.remove(provider) }
         // A key typed just before is saved first.
         await Task.yield()
         await chain?.value
-        await saving.run { _ = try await client.testProvider(provider) }
-        testing = nil
-        await refresh()
+        if let row = row(provider), !ProviderWords.isReady(row) { return saving.report(ProviderWords.missing(row)) }
+        if await saving.run({ _ = try await client.testProvider(provider) }) { await refresh() }
     }
 
     /// What Add Model offers: the provider's list, tested first when it never was or last failed.
     public func loadOffered(_ provider: String) async {
         offered = nil
         offeredFailure = nil
+        if let row = row(provider), !ProviderWords.isReady(row) {
+            offered = []
+            offeredFailure = ProviderWords.missing(row)
+            return
+        }
         if row(provider)?.check?.ok != true { await test(provider) }
         do {
             offered = try await client.listProviderModels(provider)
@@ -140,7 +137,7 @@ public final class ProvidersViewModel {
     /// Add Server: saves the server at `address` (it must answer); returns its provider id, or the sentence to show.
     public func addServer(_ address: String) async -> Result<String, AddServerFailure> {
         do {
-            switch try await client.addLocalServer(address: address, requireAnswer: true) {
+            switch try await client.addLocalServer(address: address) {
             case .saved(let provider):
                 await refresh()
                 return .success(provider)

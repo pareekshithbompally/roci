@@ -374,10 +374,12 @@ mod tests {
                 &["imageProvider", "imageModel"],
             ),
             (
-                DefaultModelsChange::SetReadAloudEngine(ReadAloudEngine::Model { id: "soprano".into() }),
+                DefaultModelsChange::SetReadAloud {
+                    engine: ReadAloudEngine::Model { id: "soprano".into() },
+                    voice: None,
+                },
                 &["readAloudEngine", "readAloudVoice"],
             ),
-            (DefaultModelsChange::SetReadAloudVoice(None), &["readAloudVoice"]),
             (DefaultModelsChange::SetChatTitles(false), &["chatTitles"]),
             (DefaultModelsChange::SetFollowUps(false), &["followUps"]),
             (

@@ -822,8 +822,12 @@
             try await ClientError.mapping { try await backend.listModelPrices().map(PriceRow.init) }
         }
 
-        @concurrent public func listVoices(engine: ReadAloudEngine) async throws -> [Voice] {
-            try ClientError.mapping { try backend.listVoices(engine: engine.bindings).map(Voice.init) }
+        @concurrent public func listVoices(engine: ReadAloudEngine) async throws -> VoiceList {
+            try await ClientError.mapping { try await VoiceList(backend.listVoices(engine: engine.bindings)) }
+        }
+
+        @concurrent public func refreshVoices(engine: ReadAloudEngine) async throws {
+            try await ClientError.mapping { try await backend.refreshVoices(engine: engine.bindings) }
         }
 
         @concurrent public func speakReply(requestId: UInt64, text: String) async throws {
@@ -866,9 +870,9 @@
             }
         }
 
-        @concurrent public func addLocalServer(address: String, requireAnswer: Bool) async throws -> AddServerOutcome {
+        @concurrent public func addLocalServer(address: String) async throws -> AddServerOutcome {
             try await ClientError.mapping {
-                AddServerOutcome(try await backend.addLocalServer(address: address, requireAnswer: requireAnswer))
+                AddServerOutcome(try await backend.addLocalServer(address: address))
             }
         }
 

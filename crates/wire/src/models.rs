@@ -33,7 +33,41 @@ pub struct LocalModelInfo {
 pub struct VoiceInfo {
     pub id: String,
     pub name: String,
+    /// A quality note (Premium, Enhanced) where the system reports one.
     pub detail: Option<String>,
+    /// The languages it is made for (`en-US`, `hi`); empty when its list doesn't say.
+    pub languages: Vec<String>,
+    pub origin: VoiceOrigin,
+}
+
+/// How a voice came to be listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum VoiceOrigin {
+    Listed,
+    /// The user made it at the company.
+    Own,
+    /// The user typed its id: it isn't in Roci's list.
+    Typed,
+}
+
+/// Who says which voices there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum VoiceSource {
+    /// This Mac: all there are.
+    Device,
+    /// Roci's own list, as the company has none to ask for: another id may work too.
+    BuiltIn,
+    /// The company, asked at `fetched_at` (Unix ms); none: not yet, so only its default is known.
+    Company { fetched_at: Option<i64> },
+}
+
+/// The voices an engine speaks in, its default first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct VoiceList {
+    pub voices: Vec<VoiceInfo>,
+    pub source: VoiceSource,
+    /// The chosen voice, when it is no longer offered: it is kept until the user picks another.
+    pub gone: Option<VoiceInfo>,
 }
 
 /// What a read-aloud mark covers.
@@ -149,10 +183,10 @@ pub struct ProviderSetting {
     pub logo: Option<String>,
     /// A server's `host:port`.
     pub host: Option<String>,
-    /// A server's app id, fixed for a known port's server.
+    /// A server's app id.
     pub server_app: Option<String>,
-    /// A known app's port: its app can't be changed.
-    pub known_server: bool,
+    /// Its port or its own answers prove its app: the user has nothing to choose.
+    pub app_is_proven: bool,
     /// It has a saved row.
     pub saved: bool,
     pub active: bool,
@@ -184,17 +218,14 @@ pub enum ProviderKind {
 /// A provider's state; the app words and colours it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 pub enum ProviderStatus {
+    /// Off, and without what it needs to be switched on.
+    NotSetUp,
+    /// Set up, and switched off.
     Off,
     NeedsKey,
     NeedsBaseUrl,
     CantConnect,
     On,
-    NotRunning,
-    Models {
-        count: u64,
-    },
-    /// Not probed this time: keep the last probe's status.
-    Unchecked,
 }
 
 /// The last Test Connection: when (Unix ms), and how many models it listed or why it failed.

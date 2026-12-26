@@ -1,5 +1,7 @@
 //! How each provider speaks: a `Speaker` per provider, and the Rig wire for a speech endpoint Rig has none for.
 
+use std::collections::HashSet;
+
 use rig_core::DynModel;
 use rig_core::audio_generation::{AudioGenerationRequest, AudioGenerationRequestBuilder, AudioGenerationResponse};
 use rig_core::driver::Model;
@@ -14,14 +16,25 @@ use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::speech::VoiceOption;
 use serde_json::{Value, json};
 
+use super::voice_list::VoiceListWire;
 use super::{MediaClient, ProviderType, gemini, get_provider_type, groq, mistral, openai, xai};
 use crate::Result;
 
 /// How one provider's voice models are used. Each provider's file says only where its own differ from this.
 pub(crate) trait Speaker: Sync {
-    /// The voices `model_id` speaks in, its default first; empty when the provider names none.
+    /// The voices Roci knows `model_id` speaks in, its default first: all of them where the company has no list to ask for.
     fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
         Vec::new()
+    }
+
+    /// The company's own lists of voices, asked for with `api_key`; empty where it has none.
+    fn make_voice_lists(&self, _api_key: &str) -> Vec<VoiceListWire> {
+        Vec::new()
+    }
+
+    /// Whether `model_id` speaks in a voice the company has.
+    fn takes_voice(&self, _model_id: &str, _voice: &VoiceOption) -> bool {
+        true
     }
 
     /// The most characters one request takes, when the provider has a limit: longer text goes in parts.
@@ -58,14 +71,26 @@ pub(crate) fn get_speaker(provider: &str) -> &'static dyn Speaker {
     }
 }
 
-/// Voices as the picker lists them, from each one's id and name.
-pub(crate) fn make_voices<'a>(voices: impl IntoIterator<Item = (&'a str, &'a str)>) -> Vec<VoiceOption> {
-    let make_voice = |(id, name): (&str, &str)| VoiceOption {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        detail: None,
+/// `voices`, each its id and name, as voices for `language` (None: the company doesn't say).
+pub(crate) fn make_voices(voices: &[(&str, &str)], language: Option<&str>) -> Vec<VoiceOption> {
+    let make_voice = |(id, name): &(&str, &str)| VoiceOption {
+        id: (*id).to_owned(),
+        name: (*name).to_owned(),
+        languages: language.into_iter().map(str::to_owned).collect(),
+        ..VoiceOption::default()
     };
-    voices.into_iter().map(make_voice).collect()
+    voices.iter().map(make_voice).collect()
+}
+
+/// The voices `model_id` speaks in: the company's once `fetched`, else those Roci knows; the default first.
+pub(crate) fn list_model_voices(speaker: &dyn Speaker, model_id: &str, fetched: Vec<VoiceOption>) -> Vec<VoiceOption> {
+    let known = speaker.list_voices(model_id);
+    let default = known.first().map(|voice| voice.id.clone());
+    let mut voices = if fetched.is_empty() { known } else { fetched };
+    let mut seen = HashSet::new();
+    voices.retain(|voice| speaker.takes_voice(model_id, voice) && seen.insert(voice.id.clone()));
+    voices.sort_by_key(|voice| Some(&voice.id) != default.as_ref());
+    voices
 }
 
 /// A speech endpoint that takes JSON, as a Rig wire: Rig sends it and reads its errors as it does for its own.

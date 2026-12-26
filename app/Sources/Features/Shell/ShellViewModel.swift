@@ -407,7 +407,7 @@
         }
 
         /// `destination` can show whole now: opened before, or nothing to read.
-        private func isReady(_ destination: Destination) -> Bool {
+        func isReady(_ destination: Destination) -> Bool {
             switch destination {
             case .chat, .result: !chatModel(for: destination).isLoading
             case .meeting(let id): !meetingModel(id: id).isOpening

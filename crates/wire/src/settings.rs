@@ -182,11 +182,9 @@ pub enum DefaultModelsChange {
     SetImageModel {
         model: Option<ModelRef>,
     },
-    /// A new engine starts on its default voice.
-    SetReadAloudEngine {
+    /// A voice is its engine's, so the two are saved together; no voice: the engine's default.
+    SetReadAloud {
         engine: ReadAloudEngine,
-    },
-    SetReadAloudVoice {
         voice: Option<String>,
     },
     SetReadAloudWordTimings {

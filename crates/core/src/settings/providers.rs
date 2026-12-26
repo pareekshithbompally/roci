@@ -7,7 +7,8 @@ use serde_json::{Map, Value, json};
 use crate::models::registry::capabilities::{Capability, find_override_key};
 use crate::models::registry::report::{ListedModel, ModelReport, merge_listed_reports};
 use crate::models::registry::sources::{
-    BASE_URL_SETTING, ProviderKind, check_server_address, find_server_app_by_id, get_provider_kind, is_local_provider,
+    BASE_URL_SETTING, NO_SERVER_APP, ProviderKind, check_server_address, find_server_app_by_id, get_provider_kind,
+    is_local_provider, needs_api_key, read_provider_credentials,
 };
 use crate::models::registry::{ModelProvider, SavedModel, SavedPrice};
 use crate::secrets::{KEY_SETTING, Secrets, read_key_in_settings, write_key_in_settings};
@@ -131,6 +132,9 @@ pub fn delete_provider(conn: &Connection, provider: &str) -> Result<()> {
 
 /// The `data` field Test Connection saves its outcome in.
 const CHECK_FIELD: &str = "connection_check";
+/// A server's app, and whether its own answers proved it (else the user named it).
+const SERVER_APP_FIELD: &str = "server_app";
+const APP_PROVEN_FIELD: &str = "server_app_proven";
 
 /// Why Test Connection failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +165,11 @@ pub struct ConnectionCheck {
     pub failure: Option<ConnectionFailure>,
 }
 
+/// Whether a server's own answers proved its app; one that isn't is the user's to name.
+pub fn is_server_app_proven(data: &Map<String, Value>) -> bool {
+    data.get(APP_PROVEN_FIELD).and_then(Value::as_bool) == Some(true)
+}
+
 /// The check as stored, the old app's (`{ok, at, models, message}`) too; None when there is none or it can't be read.
 pub fn read_connection_check(data: &Map<String, Value>) -> Option<ConnectionCheck> {
     let check = data.get(CHECK_FIELD)?.as_object()?;
@@ -187,53 +196,41 @@ pub fn read_connection_check(data: &Map<String, Value>) -> Option<ConnectionChec
 
 // ── Status ──────────────────────────────────────────────────────
 
-/// A provider's state as Settings › Providers shows it (the app words and colours it).
+/// A provider's state as Settings › Providers shows it, cloud or server (the app words and colours it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ProviderStatus {
-    /// Switched off (or not saved yet).
+    /// Off, and not usable if switched on: never saved, or without the key or address it needs.
+    NotSetUp,
+    /// Set up, and switched off.
     Off,
     /// On, but calls need a key it doesn't have.
     NeedsKey,
     /// On, but it has no address (remote Ollama).
     NeedsBaseUrl,
-    /// Its last Test Connection failed.
+    /// On, but its last check failed.
     CantConnect,
     /// Ready.
     On,
-    /// A server that didn't answer.
-    NotRunning,
-    /// A server that answered, listing `count` models.
-    Models { count: u64 },
-    /// A server not probed this time: its status is the last probe's.
-    Unchecked,
 }
 
-/// A cloud or remote provider's status, checked in the old app's order: off, no key, last check failed, else on.
+/// The one status rule: whether it is set up, then its switch, then its last check.
 pub fn read_provider_status(saved: Option<&ModelProvider>, check: Option<&ConnectionCheck>) -> ProviderStatus {
-    let Some(provider) = saved.filter(|p| p.active) else {
-        return ProviderStatus::Off;
+    let Some(provider) = saved else {
+        return ProviderStatus::NotSetUp;
     };
-    let entry = crate::models::registry::sources::find_provider_entry(&provider.provider);
-    let (key, base_url) = crate::models::registry::sources::read_provider_credentials(provider);
-    if entry.is_none_or(|e| e.needs_key) && key.is_empty() {
-        return ProviderStatus::NeedsKey;
-    }
-    if base_url.is_empty() {
-        return ProviderStatus::NeedsBaseUrl;
-    }
-    if check.is_some_and(|c| !c.ok) {
-        return ProviderStatus::CantConnect;
-    }
-    ProviderStatus::On
-}
-
-/// A server's status: how many models it lists, or not running.
-pub fn read_server_status(running: bool, models: usize) -> ProviderStatus {
-    if running {
-        ProviderStatus::Models { count: models as u64 }
+    let (key, base_url) = read_provider_credentials(provider);
+    let missing = if needs_api_key(&provider.provider) && key.is_empty() {
+        Some(ProviderStatus::NeedsKey)
     } else {
-        ProviderStatus::NotRunning
+        base_url.is_empty().then_some(ProviderStatus::NeedsBaseUrl)
+    };
+    match (provider.active, missing) {
+        (false, Some(_)) => ProviderStatus::NotSetUp,
+        (false, None) => ProviderStatus::Off,
+        (true, Some(missing)) => missing,
+        (true, None) if check.is_some_and(|check| !check.ok) => ProviderStatus::CantConnect,
+        (true, None) => ProviderStatus::On,
     }
 }
 
@@ -375,22 +372,24 @@ impl ProviderChange {
                     .map_err(Error::InvalidAddress)?;
                 row.set_settings_field(BASE_URL_SETTING, url.as_deref().unwrap_or_default());
                 row.base_url = url;
+                // What the server at the old address proved says nothing about this one.
+                row.record_server_app(None);
                 row.data.remove(CHECK_FIELD);
             }
             ProviderChange::SetServerApp { provider, app } => {
                 if !is_local_provider(provider) {
                     return Err(Error::InvalidInput(format!("{provider} isn't a server")));
                 }
-                match app {
+                let id = match app {
                     Some(app) => {
-                        let app = find_server_app_by_id(app)
-                            .ok_or_else(|| Error::InvalidInput(format!("no server app {app}")))?;
-                        row.data.insert("server_app".into(), json!(app.id));
+                        find_server_app_by_id(app)
+                            .ok_or_else(|| Error::InvalidInput(format!("no server app {app}")))?
+                            .id
                     }
-                    None => {
-                        row.data.remove("server_app");
-                    }
-                }
+                    None => NO_SERVER_APP,
+                };
+                row.data.insert(SERVER_APP_FIELD.into(), json!(id));
+                row.data.remove(APP_PROVEN_FIELD);
             }
             ProviderChange::AddModel { model, .. } => {
                 let model = model.trim();
@@ -512,12 +511,13 @@ impl ProviderRowEdit {
             .ok_or_else(|| Error::Conflict(format!("{provider}'s model {model} can't be read")))
     }
 
-    /// Its saved models, read.
-    pub fn read_models(&self) -> Vec<SavedModel> {
-        self.data
-            .get("models")
-            .and_then(|m| serde_json::from_value(m.clone()).ok())
-            .unwrap_or_default()
+    /// Its saved models, read; an error when any can't be, so none is written over.
+    pub fn read_models(&self) -> Result<Vec<SavedModel>> {
+        match self.data.get("models").filter(|models| !models.is_null()) {
+            None => Ok(Vec::new()),
+            Some(models) => serde_json::from_value(models.clone())
+                .map_err(|error| Error::Conflict(format!("{}'s models can't be read: {error}", self.provider))),
+        }
     }
 
     /// Sets the value of the settings field `key` (`settings[]`, as the old app saved it), when the row has one.
@@ -535,7 +535,7 @@ impl ProviderRowEdit {
     /// Saves a Test Connection's outcome, and what the list said about each saved model.
     pub fn record_check(&mut self, check: &ConnectionCheck, listed: &[ListedModel]) -> Result<()> {
         self.data.insert(CHECK_FIELD.into(), serde_json::to_value(check)?);
-        let saved = self.read_models();
+        let saved = self.read_models()?;
         let Some(merged) = merge_listed_reports(&saved, listed) else {
             return Ok(());
         };
@@ -550,6 +550,24 @@ impl ProviderRowEdit {
             }
         }
         Ok(())
+    }
+
+    /// Records the app a server's answers prove (None: none), unless the user named it.
+    pub fn record_server_app(&mut self, app: Option<&str>) {
+        let is_named = self.data.get(SERVER_APP_FIELD).is_some_and(Value::is_string);
+        if is_named && !is_server_app_proven(&self.data) {
+            return;
+        }
+        match app {
+            Some(app) => {
+                self.data.insert(SERVER_APP_FIELD.into(), json!(app));
+                self.data.insert(APP_PROVEN_FIELD.into(), json!(true));
+            }
+            None => {
+                self.data.remove(SERVER_APP_FIELD);
+                self.data.remove(APP_PROVEN_FIELD);
+            }
+        }
     }
 
     /// Replaces its saved models (a server's, synced to what it lists).
@@ -658,6 +676,46 @@ pub fn update_provider(conn: &mut Connection, secrets: &Secrets, change: &Provid
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // T1: a provider that was never set up looks switched off, or one that is off claims to work.
+    #[test]
+    fn a_status_says_whether_it_is_set_up_then_on_then_reached() {
+        let provider = |id: &str, active, key: &str, url: &str| ModelProvider {
+            provider: id.into(),
+            active,
+            api_key: Some(key.into()),
+            base_url: Some(url.into()),
+            ..ModelProvider::default()
+        };
+        let failed = ConnectionCheck {
+            ok: false,
+            at: 0,
+            models: None,
+            failure: None,
+        };
+        let server = "http://127.0.0.1:9/v1";
+        let cases = [
+            (None, None, ProviderStatus::NotSetUp),
+            (Some(provider("openai", false, "", "")), None, ProviderStatus::NotSetUp),
+            (Some(provider("openai", false, "k", "")), None, ProviderStatus::Off),
+            (Some(provider("openai", true, "", "")), None, ProviderStatus::NeedsKey),
+            (Some(provider("openai", true, "k", "")), None, ProviderStatus::On),
+            (
+                Some(provider("local:x", false, "", server)),
+                Some(&failed),
+                ProviderStatus::Off,
+            ),
+            (
+                Some(provider("local:x", true, "", server)),
+                Some(&failed),
+                ProviderStatus::CantConnect,
+            ),
+            (Some(provider("local:x", true, "", server)), None, ProviderStatus::On),
+        ];
+        for (saved, check, expected) in cases {
+            assert_eq!(read_provider_status(saved.as_ref(), check), expected, "{saved:?}");
+        }
+    }
 
     // T1: a price is all three fields empty, both token rates, or a per-minute rate alone.
     #[test]

@@ -73,7 +73,10 @@ import UI
             model.open(destination)
             #expect(model.destination == destination)
             #expect(model.page == .newChat)
-            for _ in 0..<200 where model.page != destination { try? await Task.sleep(for: .milliseconds(5)) }
+            // On a busy machine the page can turn while its first view is still being read.
+            for _ in 0..<200 where model.page != destination || !model.isReady(destination) {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
             #expect(model.page == destination)
             model.newChat()
             model.open(destination)

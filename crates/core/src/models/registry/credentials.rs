@@ -21,20 +21,26 @@ pub fn find_credentials_error(provider_id: &str, providers: &[ModelProvider]) ->
     None
 }
 
+/// `SetupRequired`, saying what to do, when a keyed provider can't run.
+pub fn check_credentials(provider: &str, providers: &[ModelProvider]) -> Result<()> {
+    match find_credentials_error(provider, providers) {
+        Some(error) => Err(Error::setup_required(
+            Recovery::AddApiKey {
+                provider: provider.to_owned(),
+            },
+            error,
+        )),
+        None => Ok(()),
+    }
+}
+
 /// A chosen media model with its key and base URL, or `SetupRequired` saying what to do.
 pub fn resolve_media_model(
     model: &ModelRef,
     providers: &[ModelProvider],
     job: ModelChoiceJob,
 ) -> Result<ResolvedModel> {
-    if let Some(error) = find_credentials_error(&model.provider, providers) {
-        return Err(Error::setup_required(
-            Recovery::AddApiKey {
-                provider: model.provider.clone(),
-            },
-            error,
-        ));
-    }
+    check_credentials(&model.provider, providers)?;
     resolve_provider_model(&model.provider, &model.model, providers)
         .ok_or_else(|| Error::setup_required(Recovery::ChooseModel { job }, job.choose_text()))
 }

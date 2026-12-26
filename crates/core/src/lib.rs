@@ -4,6 +4,7 @@ pub mod activity;
 pub mod conversation;
 pub mod error;
 pub mod events;
+mod fetched;
 pub mod integrations;
 pub mod knowledge;
 pub mod library;

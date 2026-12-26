@@ -39,10 +39,11 @@ public enum ProviderKind: Sendable, Hashable {
 
 /// A provider's state; the app words and colours it.
 public enum ProviderStatus: Sendable, Hashable {
-    case off, needsKey, needsBaseUrl, cantConnect, on, notRunning
-    case models(count: Int)
-    /// Not probed this time: the last probe's status stands.
-    case unchecked
+    /// Off, and without what it needs to be switched on.
+    case notSetUp
+    /// Set up, and switched off.
+    case off
+    case needsKey, needsBaseUrl, cantConnect, on
 }
 
 /// Why Test Connection failed.
@@ -102,10 +103,10 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
     public var logo: String?
     /// A server's `host:port`.
     public var host: String?
-    /// A server's app id, fixed for a known port's server.
+    /// A server's app id.
     public var serverApp: String?
-    /// A known app's port: its app can't be changed.
-    public var knownServer: Bool
+    /// Its port or its own answers prove its app: the user has nothing to choose.
+    public var appIsProven: Bool
     /// It has a saved row.
     public var saved: Bool
     public var active: Bool
@@ -125,10 +126,10 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
 
     public init(
         provider: String, kind: ProviderKind = .cloud, title: String, logo: String? = nil, host: String? = nil,
-        serverApp: String? = nil, knownServer: Bool = false, saved: Bool = false, active: Bool = false,
+        serverApp: String? = nil, appIsProven: Bool = false, saved: Bool = false, active: Bool = false,
         apiKey: String? = nil, baseUrl: String? = nil, defaultBaseUrl: String? = nil,
         needsKey: Bool = true, testable: Bool = true, browseUrl: URL? = nil, keysUrl: URL? = nil,
-        status: ProviderStatus = .off,
+        status: ProviderStatus = .notSetUp,
         check: ConnectionCheck? = nil, models: [ProviderModel] = []
     ) {
         self.provider = provider
@@ -137,7 +138,7 @@ public struct ProviderSetting: Sendable, Hashable, Identifiable {
         self.logo = logo ?? (kind == .server ? nil : provider)
         self.host = host
         self.serverApp = serverApp
-        self.knownServer = knownServer
+        self.appIsProven = appIsProven
         self.saved = saved
         self.active = active
         self.apiKey = apiKey

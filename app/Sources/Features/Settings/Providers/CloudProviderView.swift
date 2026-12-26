@@ -3,7 +3,7 @@
     import SwiftUI
     import UI
 
-    /// A cloud provider: its switch and key, the connection's status and test.
+    /// A cloud provider: its switch, its connection and the models added.
     struct CloudProviderView: View {
         @Bindable var model: ProvidersViewModel
         let provider: String
@@ -17,23 +17,7 @@
         private func content(_ row: ProviderSetting) -> some View {
             SettingsPage(row.title, failure: model.saving.failure) {
                 ProviderHeaderCard(model: model, row: row)
-                SettingsSection(String(localized: "Connection"), footer: ProviderWords.connectionFooter(row)) {
-                    SettingsRow(String(localized: "API Key")) {
-                        CommitField(String(localized: "Insert API Key"), text: row.apiKey ?? "", secure: true) { key in
-                            Task { await model.setKey(key, for: provider) }
-                        }
-                        .frame(width: Layout.settingsField)
-                        .accessibilityIdentifier("provider-key")
-                    }
-                    if row.testable {
-                        let (text, tone) = ProviderWords.check(row, testing: model.testing == provider)
-                        SettingsRow(String(localized: "Status")) { StatusBadge(text, tone: tone) }
-                        SettingsAction(
-                            String(localized: "Test Connection"), isBusy: model.testing == provider,
-                            busyTitle: String(localized: "Checking…")
-                        ) { Task { await model.test(provider) } }
-                    }
-                }
+                ProviderConnectionSection(model: model, row: row)
                 SettingsSection(
                     String(localized: "Models"),
                     footer: String(localized: "Models you add here appear in Roci’s model pickers.")
@@ -49,7 +33,6 @@
                 AddModelSheet(model: model, provider: provider) { addingModel = false }
             }
         }
-
     }
 
     /// A provider page's header card: its logo and name, `host:port` for a server, and its switch.

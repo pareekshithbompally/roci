@@ -25,7 +25,9 @@
                     model.path.append($0)
                 }
             case .defaultModels:
-                DefaultModelsSettingsView(model: model.defaultModels, onDevice: model.onDevice, header: header)
+                DefaultModelsSettingsView(
+                    model: model.defaultModels, voices: model.voices, onDevice: model.onDevice, header: header,
+                    openProvider: model.openProvider)
             case .storage: StorageSettingsView(model: model.storage, header: header)
             case .mcp: McpSettingsView(model: model.mcp, header: header)
             case .personalization:

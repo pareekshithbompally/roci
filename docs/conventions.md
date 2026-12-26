@@ -72,7 +72,7 @@ Client's platform protocols, which BackendClients adapts (ADR 0020).
 ## crates/core modules (these names only)
 store, search, knowledge, memories, sessions, meetings, recording,
 transcription, speech, models, library, skills, routines, secrets, settings, integrations,
-events, error
+events, fetched, error
 
 ## crates/ai modules
 providers (one file each: openai, anthropic, gemini, mistral, groq,

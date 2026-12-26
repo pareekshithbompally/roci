@@ -6,7 +6,7 @@ use roci_core::models::registry::sources;
 use roci_core::models::registry::spine;
 use roci_core::settings::engine as core_engine;
 use roci_core::settings::providers as core_providers;
-use roci_core::speech::marks;
+use roci_core::speech::{self, marks};
 
 use super::*;
 use crate::*;
@@ -32,6 +32,36 @@ impl From<roci_api::LocalModelInfo> for LocalModelInfo {
             vision: model.vision,
             quant: model.quant,
             drafts: model.drafts,
+        }
+    }
+}
+
+impl From<speech::VoiceList> for VoiceList {
+    fn from(list: speech::VoiceList) -> Self {
+        Self {
+            voices: convert_all(list.voices),
+            source: match list.source {
+                speech::VoiceSource::Device => VoiceSource::Device,
+                speech::VoiceSource::BuiltIn => VoiceSource::BuiltIn,
+                speech::VoiceSource::Company { fetched_at } => VoiceSource::Company { fetched_at },
+            },
+            gone: list.gone.map(Into::into),
+        }
+    }
+}
+
+impl From<speech::VoiceOption> for VoiceInfo {
+    fn from(voice: speech::VoiceOption) -> Self {
+        Self {
+            id: voice.id,
+            name: voice.name,
+            detail: voice.detail,
+            languages: voice.languages,
+            origin: match voice.origin {
+                speech::VoiceOrigin::Listed => VoiceOrigin::Listed,
+                speech::VoiceOrigin::Own => VoiceOrigin::Own,
+                speech::VoiceOrigin::Typed => VoiceOrigin::Typed,
+            },
         }
     }
 }
@@ -139,7 +169,7 @@ impl From<roci_api::ProviderSetting> for ProviderSetting {
             logo: setting.logo,
             host: setting.host,
             server_app: setting.server_app,
-            known_server: setting.known_server,
+            app_is_proven: setting.app_is_proven,
             saved: setting.saved,
             active: setting.active,
             api_key: setting.api_key,
@@ -170,14 +200,12 @@ impl From<core_providers::ProviderStatus> for ProviderStatus {
     fn from(status: core_providers::ProviderStatus) -> Self {
         use core_providers::ProviderStatus as S;
         match status {
+            S::NotSetUp => Self::NotSetUp,
             S::Off => Self::Off,
             S::NeedsKey => Self::NeedsKey,
             S::NeedsBaseUrl => Self::NeedsBaseUrl,
             S::CantConnect => Self::CantConnect,
             S::On => Self::On,
-            S::NotRunning => Self::NotRunning,
-            S::Models { count } => Self::Models { count },
-            S::Unchecked => Self::Unchecked,
         }
     }
 }

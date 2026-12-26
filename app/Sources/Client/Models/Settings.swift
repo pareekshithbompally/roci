@@ -153,8 +153,8 @@ public enum DefaultModelsChange: Sendable, Hashable {
     case setAnalyzeModel(String)
     case setTranscriptionModel(ModelRef?)
     case setImageModel(ModelRef?)
-    case setReadAloudEngine(ReadAloudEngine)
-    case setReadAloudVoice(String?)
+    /// A voice is its engine's, so the two are saved together; no voice: the engine's default.
+    case setReadAloud(ReadAloudEngine, voice: String?)
     case setReadAloudWordTimings(Bool)
     case setChatTitles(Bool)
     case setFollowUps(Bool)
