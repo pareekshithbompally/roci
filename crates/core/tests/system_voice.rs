@@ -4,7 +4,10 @@
 fn main() {
     std::thread::spawn(|| {
         let spoken = std::panic::catch_unwind(speak_two_sentences);
-        std::process::exit(i32::from(spoken.is_err()));
+        if let Ok(Err(error)) = &spoken {
+            eprintln!("the system voice didn't speak: {error}");
+        }
+        std::process::exit(i32::from(!matches!(spoken, Ok(Ok(())))));
     });
     objc2_foundation::NSRunLoop::mainRunLoop().run();
 }
@@ -14,7 +17,7 @@ fn main() {}
 
 // T1: the voice's end is never heard, so every sentence waits out its time and is only shown.
 #[cfg(target_os = "macos")]
-fn speak_two_sentences() {
+fn speak_two_sentences() -> roci_core::Result<()> {
     use roci_core::speech::{SYSTEM_VOICES, Speech, VoiceRunner, measure_wav_seconds};
     use std::sync::Arc;
 
@@ -32,13 +35,11 @@ fn speak_two_sentences() {
         VoiceRunner::Server,
         None,
     );
-    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let runtime = tokio::runtime::Runtime::new()?;
     let text = "The quarterly review is on Friday. Maya asked for one more day.";
-    let file = runtime
-        .block_on(speech.render_speech(text, SYSTEM_VOICES, None, None))
-        .unwrap();
+    let file = runtime.block_on(speech.render_speech(text, SYSTEM_VOICES, None, None))?;
     assert!(
-        measure_wav_seconds(&file.wav).unwrap() > 1.0,
+        measure_wav_seconds(&file.wav).is_some_and(|seconds| seconds > 1.0),
         "both sentences are heard"
     );
     let times: Vec<u64> = file.marks.iter().map(|mark| mark.at_ms).collect();
@@ -47,4 +48,5 @@ fn speak_two_sentences() {
         "its words are timed: {times:?}"
     );
     println!("the system voice spoke two sentences to their end");
+    Ok(())
 }
