@@ -16,6 +16,9 @@
 
         var body: some View {
             let makers = defaults.voiceMakers
+            let companies = makers.companies.filter { maker in
+                maker.pickEngine(inUse: defaults.readAloud.engine).map { !voices.hasNothing($0) } ?? false
+            }
             SettingsPage(VoiceWords.title, failure: defaults.saving.failure) {
                 goneNote(makers)
                 SettingsSection(
@@ -27,13 +30,15 @@
                     ForEach(makers.downloads, id: \.value) { download($0) }
                     ForEach(makers.onMac) { allVoices($0) }
                 }
-                ForEach(makers.companies) { company($0) }
+                ForEach(companies) { company($0) }
                 ForEach(makers.keyless) { keyless($0) }
-                SettingsSection(
-                    footer: String(
-                        localized:
-                            "Playing a cloud voice sends one short sentence to its company, paid with your key.")
-                ) {}
+                if !companies.isEmpty {
+                    SettingsSection(
+                        footer: String(
+                            localized:
+                                "Playing a cloud voice sends one short sentence to its company, paid with your key.")
+                    ) {}
+                }
             }
             .task(id: engines(makers)) { await loadAll(engines(makers)) }
             .onDisappear { voices.stop() }

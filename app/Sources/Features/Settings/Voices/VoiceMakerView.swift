@@ -19,14 +19,13 @@
         var body: some View {
             let engine = picked ?? maker.pickEngine(inUse: defaults.readAloud.engine)
             let note = VoiceListNote(engine: engine, voices: voices)
+            let list = engine.flatMap { voices.lists[$0] }
             SettingsPage(maker.title, failure: defaults.saving.failure) {
+                SearchField(prompt(list), text: $query)
+                languageMenu(list)
+            } content: {
                 if maker.models.count > 1 { modelSection(engine) }
                 if let engine {
-                    let list = voices.lists[engine]
-                    HStack(spacing: Spacing.small) {
-                        SearchField(prompt(list), text: $query)
-                        languageMenu(list)
-                    }
                     LoadingGate(isLoading: voices.isLoading(engine)) { show in
                         SettingsSection(footer: note.footer, failure: note.failure, isLong: true) {
                             if show == .placeholder {

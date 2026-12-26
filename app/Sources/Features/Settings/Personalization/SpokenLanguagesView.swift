@@ -10,21 +10,26 @@
 
         var body: some View {
             let languages = model.settings.languages
-            let spoken = languages.filter(\.spoken)
+            let spoken = languages.filter { $0.spoken && matches($0) }
             let others = languages.filter { !$0.spoken && matches($0) }
                 .sorted { PersonalizationWords.language($0.code) < PersonalizationWords.language($1.code) }
             SettingsPage(String(localized: "Languages You Speak"), failure: model.saving.failure) {
-                SettingsSection(
-                    String(localized: "You Speak"),
-                    footer: model.settings.speech.map { PersonalizationWords.languages($0.languages, languages) }
-                ) {
-                    if spoken.isEmpty { SettingsRow(String(localized: "None chosen")) }
-                    ForEach(spoken) { row($0) }
-                }
                 SearchField(String(localized: "Search Languages"), text: $query)
-                SettingsSection(String(localized: "Other languages")) {
-                    if others.isEmpty { SettingsRow(String(localized: "No languages found")) }
-                    ForEach(others) { row($0) }
+            } content: {
+                if !spoken.isEmpty || query.isEmpty {
+                    SettingsSection(
+                        String(localized: "You Speak"),
+                        footer: model.settings.speech.map { PersonalizationWords.languages($0.languages, languages) }
+                    ) {
+                        if spoken.isEmpty { SettingsRow(String(localized: "None chosen")) }
+                        ForEach(spoken) { row($0) }
+                    }
+                }
+                if !others.isEmpty {
+                    SettingsSection(String(localized: "Other languages")) { ForEach(others) { row($0) } }
+                }
+                if spoken.isEmpty && others.isEmpty {
+                    SettingsSection { SettingsRow(String(localized: "No languages found")) }
                 }
             }
         }

@@ -34,6 +34,11 @@ public final class VoicesViewModel {
         return list.source == .company(fetchedAt: nil) && asking.contains(engine)
     }
 
+    /// Its voices were read, and there are none to show nor a reason to tell.
+    func hasNothing(_ engine: ReadAloudEngine) -> Bool {
+        lists[engine]?.voices.isEmpty == true && failures[engine] == nil && !isLoading(engine)
+    }
+
     /// Shows an engine's voices as known, then asks its company for them (Rust: only when the list is a day old).
     func load(_ engine: ReadAloudEngine) async {
         guard asking.insert(engine).inserted else { return }
