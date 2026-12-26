@@ -112,6 +112,7 @@ final class PhoneSession {
 
     func unpair() async {
         store.remove()
+        failure = nil
         await leaveComputer()
         state = .unpaired
     }

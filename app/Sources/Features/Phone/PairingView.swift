@@ -82,6 +82,8 @@
                 .padding(Spacing.large)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // The Camera app may have read the code instead.
+            .onChange(of: isPairing) { if isPairing { isReading = false } }
         }
 
         @ViewBuilder private var window: some View {

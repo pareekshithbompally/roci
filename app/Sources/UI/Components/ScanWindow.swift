@@ -1,7 +1,7 @@
 #if os(iOS)
     import SwiftUI
 
-    /// The camera in a sheet: a rounded window, with corners where the code goes while it is `isReading`.
+    /// The camera in a sheet: a rounded window, felt as a code is read.
     public struct ScanWindow<Content: View>: View {
         private let isReading: Bool
         private let content: Content
@@ -16,19 +16,21 @@
             content
                 .frame(maxWidth: .infinity, minHeight: Layout.scanWindow)
                 .background(Palette.raised)
-                .overlay {
-                    if isReading {
-                        ViewfinderCorners()
-                            .stroke(
-                                Palette.onAccent, style: StrokeStyle(lineWidth: Layout.viewfinderLine, lineCap: .round)
-                            )
-                            .frame(width: Layout.qrCodeSide, height: Layout.qrCodeSide)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
                 .clipShape(.rect(cornerRadius: Radius.composer))
                 .haptic(Haptic.caught, trigger: isReading) { was, now in was && !now }
+        }
+    }
+
+    extension View {
+        /// Corners over a live camera, where the code goes.
+        public func viewfinder() -> some View {
+            overlay {
+                ViewfinderCorners()
+                    .stroke(Palette.onAccent, style: StrokeStyle(lineWidth: Layout.viewfinderLine, lineCap: .round))
+                    .frame(width: Layout.qrCodeSide, height: Layout.qrCodeSide)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -53,7 +55,7 @@
 
     #Preview("Scan window") {
         VStack(spacing: Spacing.large) {
-            ScanWindow(isReading: true) { Rectangle() }
+            ScanWindow(isReading: true) { Rectangle().viewfinder() }
             ScanWindow(isReading: false) { ProgressView("Pairing…") }
         }
         .padding(Spacing.large)

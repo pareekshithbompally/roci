@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UI
 import VisionKit
 
 /// The system's camera scanner, reading QR codes; it says so where the camera can't be used.
@@ -13,7 +14,7 @@ struct CodeScanner: View {
         Group {
             switch access {
             case .unknown: Color.clear
-            case .allowed: ScannerScreen(onFound: onFound)
+            case .allowed: ScannerScreen(onFound: onFound).viewfinder()
             case .denied:
                 ContentUnavailableView {
                     Label("Camera is off", systemImage: "camera")

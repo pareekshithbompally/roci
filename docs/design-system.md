@@ -48,7 +48,7 @@ place. Approved before any further UI is written.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
 - An iPhone row's icon is a white symbol on a coloured tile, and one thing has one colour everywhere (`TileGround`): dictation
   copper, the network blue, the microphone pink, the keyboard violet, what waits to be sent teal. The bars' buttons are the
-  text's own black or white. Copper is for the one main button (the mic, Dictate, Done,
+  text's own black or white; only the mark of what is under way has a colour. Copper is for the one main button (the mic, Dictate, Done,
   Send), what is running, a switch that is on, links and the mark.
 - Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
@@ -226,7 +226,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |
 | `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
 | `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
-| `ScanWindow` | The camera in a `BottomSheet`: a rounded window with corners where the code goes; pairing, or why it failed, then takes the camera's place in it |
+| `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |
 | `DictationKeyboard` | The iPhone's dictation keyboard: the app's key with a line under it, or the words so far over the `DictationBar`; then globe, space, delete and return as capsules |
