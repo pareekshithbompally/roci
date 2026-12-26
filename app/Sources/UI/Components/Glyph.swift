@@ -8,6 +8,8 @@ public enum Glyph {
     case art(Image)
     /// The app's mark (`AppMark`).
     case mark
+    /// The app's mark as the connection's sign (`ConnectionMark`), never under `IconSize.connection`.
+    case connection(isConnected: Bool)
     /// A person's initials (`NameBadge`), at a card's size.
     case person(String)
 
@@ -47,6 +49,8 @@ public enum Glyph {
             NameBadge(.person(name))
         case (.mark, _):
             AppMark(size: size)
+        case (.connection(let isConnected), _):
+            ConnectionMark(size: max(size, IconSize.connection), isConnected: isConnected)
         case (.art(let image), _):
             image.resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size, height: size)
         }

@@ -25,6 +25,7 @@ final class AppSession {
     private var calendarObservers: [any NSObjectProtocol] = []
     private(set) var integrations: Integrations?
     private var network: NetworkMonitor?
+    private var phoneWakeHold: PhoneWakeHold?
     /// The system's memory-pressure warnings, while the backend runs.
     private var memoryPressure: (any DispatchSourceMemoryPressure)?
     private var dictationPanel: DictationPanel?
@@ -173,6 +174,9 @@ final class AppSession {
             integrations.start()
             network = NetworkMonitor { Task { await client.noteNetworkRestored() } }
             self.integrations = integrations
+            let hold = PhoneWakeHold(client: client)
+            hold.start()
+            phoneWakeHold = hold
             let system = MacSystemServices(
                 dataFolder: URL(filePath: setup.appData, directoryHint: .isDirectory), identity: identity,
                 eventKit: eventKit, updates: updates, backend: client,
@@ -299,6 +303,7 @@ final class AppSession {
     func shutdown() async {
         memoryPressure?.cancel()
         memoryPressure = nil
+        phoneWakeHold?.stop()
         await shell?.finishWrites()
         await client?.shutdown()
     }

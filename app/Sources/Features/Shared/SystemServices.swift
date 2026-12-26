@@ -23,6 +23,8 @@ public protocol SystemServices: AnyObject {
     /// Opens another app by its bundle id; false when it isn't installed.
     @discardableResult func openApp(bundleId: String) -> Bool
     func isRunning(bundleId: String) -> Bool
+    /// Where a paired device can reach this computer: now, then as its networks change.
+    func reaches() -> AsyncStream<ComputerReach>
     /// The app's own icon, for an integration's row; nil when it isn't installed.
     func icon(bundleId: String) -> Image?
     /// macOS opens the app when the user logs in.

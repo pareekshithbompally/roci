@@ -25,8 +25,7 @@ place. Approved before any further UI is written.
   out of the other's build whole.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
 - The iPhone app (`Features/Phone`): Chats is home, an inset grouped `List` with Dictations on top and New Chat at the bottom
-  right; a chat, an artifact, Dictations and Settings push over it. A page only the Mac has says so. While the Mac can't be
-  reached, one quiet line stands under the title.
+  right; a chat, an artifact, Dictations and Settings push over it. A page only the Mac has says so.
 - An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
   composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending puts the keyboard down.
 - On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
@@ -35,6 +34,11 @@ place. Approved before any further UI is written.
   whole text opens in `BottomSheet` as `WholeText`, with Copy.
 - Behind an iPhone row are `SwipeButton`s: Delete red, the others teal.
 - Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
+- While the Mac can't be used, one `Notice` stands under the title (`connectionNotice`): the crossed mark, one line, one
+  button. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as the Mac comes
+  back its mark regains its copper before it leaves. Send, Rename and Delete wait; typing, reading and copying don't. A
+  chat or artifact that isn't here shows the large mark instead, never both.
+- Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
 - iPhone symbols and buttons are the text's own black or white. Copper is for Send, a switch that is on, links and the mark.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
   is pulled, and is thrown off the top, turning about its length, the moment the finger lets go. With Reduce Motion it fades.
@@ -200,6 +204,9 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SettingsPopover` | A settings row's value that opens a popover to edit it, for what would grow the sheet or the form: Redo's names, a group of tools in a routine's form (`ToolGrantGroup`) |
 | `FormSheet`, `FormSheetButton` | A sheet that adds or edits one thing. Bottom row: its other action at the start (Delete…, Duplicate, Reset to Default), Cancel and the submit at the end. A `SettingsAction` is a card's row, never loose in a sheet |
 | `QRCode` | A link as a QR code, 220 square, black on white in light and dark so any camera reads it (Settings › iPhone) |
+| `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: copper while connected; grey with a cross while not. 28 at least (`IconSize.connection`), 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
+| `NumberedSteps` | What to do in order, each step numbered, a quiet line under it where needed (pairing, away from home) |
+| `GlyphRow` | An iPhone settings row led by a tile or the mark: title, a line under it, its value or button at the end |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
 | `SourceEditor` | Source text to edit (JSON, a prompt, a page's HTML): monospaced on the system `TextEditor`, on the raised ground, coloured by its `language` with the code blocks' highlighter, with Copy on hover and an optional placeholder. The one monospaced editor: Settings' MCP JSON and prompt templates, and an artifact's Code tab |

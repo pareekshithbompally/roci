@@ -20,6 +20,39 @@ public struct AppMark: View {
     }
 }
 
+/// The mark as the connection's sign: copper while connected; grey with a cross while not, each turning into the other.
+struct ConnectionMark: View {
+    @ScaledSize private var size: CGFloat
+    private let isConnected: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(size: CGFloat, isConnected: Bool) {
+        _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
+        self.isConnected = isConnected
+    }
+
+    var body: some View {
+        ZStack {
+            Wing(spread: -1).fill(isConnected ? Palette.shipLight : Palette.secondaryText)
+            Wing(spread: 1).fill(isConnected ? Palette.shipShade : Palette.tertiaryText)
+            // The room round the cross, cut out of the ship.
+            part(CrossRoom()).blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .overlay { part(Cross()).foregroundStyle(Palette.primaryText) }
+        .frame(width: size, height: size)
+        .motion(Motion.standard, value: isConnected)
+        .accessibilityHidden(true)
+    }
+
+    /// A part of the cross: there only without a connection.
+    private func part(_ shape: some Shape) -> some View {
+        shape
+            .scaleEffect(isConnected && !reduceMotion ? Motion.crossScale : 1, anchor: IconSpace.crossAnchor)
+            .opacity(isConnected ? 0 : 1)
+    }
+}
+
 /// The mark as a solid ship, `turn`ed about its own length: four wings, so it is never thin; copper to `fill`, from the tail.
 struct RollingMark: View, Animatable {
     let size: CGFloat
@@ -55,7 +88,55 @@ struct RollingMark: View, Animatable {
     }
 }
 
-/// One wing, in the icon's coordinates (centred, about 370 wide by 450 high) scaled to the frame.
+/// The icon's drawing space (-190…190 by -300…170), and how it is laid in a frame.
+private enum IconSpace {
+    private static let width: CGFloat = 390
+    private static let height: CGFloat = 480
+    /// How far the space's centre sits below the frame's.
+    private static let centreDrop: CGFloat = 65
+    /// The cross: on the starboard wing's foot.
+    static let crossAcross: CGFloat = 130
+    static let crossDown: CGFloat = 100
+    /// Where that is in a square frame, which the space's height fills.
+    static let crossAnchor = UnitPoint(
+        x: UnitPoint.center.x + crossAcross / height, y: UnitPoint.center.y + (crossDown + centreDrop) / height)
+
+    static func lay(_ path: Path, in rect: CGRect) -> Path {
+        let scale = min(rect.width / width, rect.height / height)
+        let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY + centreDrop * scale)
+            .scaledBy(x: scale, y: scale)
+        return path.applying(transform)
+    }
+}
+
+/// The cross of a lost connection, in the icon's coordinates.
+private struct Cross: Shape {
+    private static let arm: CGFloat = 48
+    private static let thickness: CGFloat = 42
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for reach in [-Self.arm, Self.arm] {
+            path.move(to: CGPoint(x: IconSpace.crossAcross - reach, y: IconSpace.crossDown - Self.arm))
+            path.addLine(to: CGPoint(x: IconSpace.crossAcross + reach, y: IconSpace.crossDown + Self.arm))
+        }
+        let stroke = StrokeStyle(lineWidth: Self.thickness, lineCap: .round)
+        return IconSpace.lay(path.strokedPath(stroke), in: rect)
+    }
+}
+
+/// The disc cleared round the cross.
+private struct CrossRoom: Shape {
+    private static let radius: CGFloat = 98
+
+    func path(in rect: CGRect) -> Path {
+        let centre = CGRect(x: IconSpace.crossAcross, y: IconSpace.crossDown, width: .zero, height: .zero)
+        let disc = centre.insetBy(dx: -Self.radius, dy: -Self.radius)
+        return IconSpace.lay(Path(ellipseIn: disc), in: rect)
+    }
+}
+
+/// One wing, in the icon's coordinates.
 private struct Wing: Shape {
     /// How far it reaches to the side: 1 full to starboard, -1 to port, less as it turns away.
     let spread: CGFloat
@@ -69,20 +150,23 @@ private struct Wing: Shape {
         path.addLine(to: point(26.5, 84, spread))
         path.addQuadCurve(to: point(0, 40, spread), control: point(0, 70, spread))
         path.closeSubpath()
-        let scale = min(rect.width / Self.iconWidth, rect.height / Self.iconHeight)
-        let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY + Self.iconCentreDrop * scale)
-            .scaledBy(x: scale, y: scale)
-        return path.applying(transform)
+        return IconSpace.lay(path, in: rect)
     }
-
-    /// The icon's drawing space (-190…190 by -300…170) and how far its centre sits below the frame's.
-    private static let iconWidth: CGFloat = 390
-    private static let iconHeight: CGFloat = 480
-    private static let iconCentreDrop: CGFloat = 65
 
     private func point(_ x: CGFloat, _ y: CGFloat, _ spread: CGFloat) -> CGPoint {
         CGPoint(x: x * spread, y: y)
     }
+}
+
+#Preview("Connection mark") {
+    HStack(spacing: Spacing.large) {
+        ForEach([IconSize.connection, IconSize.banner], id: \.self) { size in
+            ConnectionMark(size: size, isConnected: false)
+            ConnectionMark(size: size, isConnected: true)
+        }
+    }
+    .padding(Spacing.large)
+    .background(Palette.page)
 }
 
 #Preview("Mark") {

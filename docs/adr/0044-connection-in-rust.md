@@ -33,6 +33,10 @@ that set: they are already plain records, one per thing the apps show. Nothing o
 
 - **Staying found (added 2026-12-26):** on every connection the device asks where the host can be reached now, and keeps
   the answer before the older addresses. An address the host gets after pairing, such as Tailscale's, needs no new pairing.
+- **Saved items (added 2026-12-26):** `remote::saved` keeps recent chats and dictations as text on the device, and
+  answers for the computer while it can't be reached or one side needs an update. It sits under the calls, so screens and a
+  later Android app need nothing of their own. Nothing is changed or queued without the computer. The app gives the
+  folder: out of backups, and locked until the first unlock after a restart. Unpairing, on either side, erases it.
 - **Heartbeat:** a ping every 15 s, and 45 s of silence ends the connection. No system event says the other end is gone.
 
 ## Consequences

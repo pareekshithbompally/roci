@@ -37,7 +37,7 @@ const TLS_NAME: &str = "host";
 pub enum LinkState {
     Connecting,
     Connected,
-    /// No address answers; it keeps trying.
+    /// No address answers; it keeps trying, and says `Connecting` again only when woken to.
     Unreachable,
     /// The host turned this device away; it waits to be woken.
     Refused(Refusal),
@@ -111,18 +111,29 @@ impl Shared {
         let mut delay = FIRST_RETRY;
         loop {
             let addresses = self.addresses.lock().clone();
-            match open_first(&self.tls, &addresses, &Head::Connect { protocol: PROTOCOL }).await {
+            let hello = Head::Connect { protocol: PROTOCOL };
+            let is_retrying = *self.state.borrow() == LinkState::Unreachable;
+            let opened = tokio::select! {
+                opened = open_first(&self.tls, &addresses, &hello) => opened,
+                () = self.wake.notified(), if is_retrying => {
+                    self.state.send_replace(LinkState::Connecting);
+                    continue;
+                }
+            };
+            match opened {
                 Ok(stream) => {
                     delay = FIRST_RETRY;
                     self.run_connection(stream).await;
                 }
-                Err(Error::Refused(refusal)) => {
+                Err(Error::Refused(refusal)) if refusal != Refusal::Failed => {
                     self.state.send_replace(LinkState::Refused(refusal));
                     self.wake.notified().await;
                 }
                 Err(_) => {
                     self.state.send_replace(LinkState::Unreachable);
-                    let _ = timeout(delay, self.wake.notified()).await;
+                    if timeout(delay, self.wake.notified()).await.is_ok() {
+                        self.state.send_replace(LinkState::Connecting);
+                    }
                     delay = (delay * 2).min(LAST_RETRY);
                 }
             }

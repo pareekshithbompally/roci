@@ -2137,6 +2137,17 @@ public final class MockClient: BackendClient {
 
     public func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting {
         try enter()
+    public func getKeepsAwake() async throws -> Bool {
+        try enter()
+        return store.withLock { $0.keepsAwake }
+    }
+
+    public func setKeepsAwake(_ on: Bool) async throws {
+        try enter()
+        store.withLock { $0.keepsAwake = on }
+        send(.settingChanged(.pairing))
+    }
+
         return store.withLock { $0.integrations[kind] ?? IntegrationSetting() }
     }
 

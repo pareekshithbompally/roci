@@ -23,16 +23,20 @@ final class PhoneSession {
     private let network = NetworkChanges()
     private var client: RemoteClient?
     private var pairing: PairingStore.Pairing?
+    private var access = NetworkAccess.local
 
     /// The computer's files, copied here to show them; the system may clear them.
     private static let files = URL.cachesDirectory.appending(path: "computer", directoryHint: .isDirectory)
+
+    /// What shows while the Mac can't be reached.
+    private static let saved = URL.applicationSupportDirectory.appending(path: "saved", directoryHint: .isDirectory)
 
     func start() async {
         guard case .starting = state else { return }
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--mock") { return openSample() }
         #endif
-        network.onChange { [weak self] in self?.wake() }
+        network.onChange { [weak self] in self?.use($0) }
         do {
             guard let pairing = try store.read() else { return state = .unpaired }
             try await connect(pairing)
@@ -52,6 +56,7 @@ final class PhoneSession {
             let computer = try await DevicePairing.pair(
                 link: link, scheme: scheme, deviceKey: key, deviceName: UIDevice.current.name)
             let pairing = PairingStore.Pairing(deviceKey: key, computer: computer)
+            await leaveComputer()
             try store.save(pairing)
             try await connect(pairing)
         } catch {
@@ -59,12 +64,30 @@ final class PhoneSession {
         }
     }
 
-    func unpair() {
+    func unpair() async {
         store.remove()
+        await leaveComputer()
+        state = .unpaired
+    }
+
+    /// Lets go of the Mac paired until now, and of everything kept from it.
+    private func leaveComputer() async {
+        let left = client
         client = nil
         pairing = nil
-        try? FileManager.default.removeItem(at: Self.files)
-        state = .unpaired
+        await left?.eraseSaved()
+        // Without a client too: a pairing that couldn't be read leaves its copies behind.
+        for folder in [Self.saved, Self.files] { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private var phone: PhoneViewModel? {
+        if case .paired(let phone) = state { phone } else { nil }
+    }
+
+    private func use(_ access: NetworkAccess) {
+        self.access = access
+        phone?.follow(access)
+        if access != .none { wake() }
     }
 
     /// The app came back or the network changed.
@@ -81,7 +104,8 @@ final class PhoneSession {
         guard client === self.client, var pairing else { return }
         pairing.computer.addresses = reach.addresses
         pairing.computer.worksAway = reach.worksAway
-        guard pairing.computer != self.pairing?.computer else { return }
+        pairing.computer.lastConnected = .now
+        phone?.follow(pairing.computer)
         // One that can't be saved is learned again on the next connection.
         guard (try? store.save(pairing)) != nil else { return }
         self.pairing = pairing
@@ -97,14 +121,16 @@ final class PhoneSession {
 
     private func connect(_ pairing: PairingStore.Pairing) async throws {
         let client = try await RemoteClient.connect(
-            to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files)
+            to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files, saved: Self.saved)
         self.client = client
         self.pairing = pairing
         followConnection(of: client)
-        state = .paired(
-            PhoneViewModel(
-                client: client, computer: pairing.computer, appName: appName,
-                connectionStates: { client.connectionStates() }, reconnect: { client.wake() }))
+        let phone = PhoneViewModel(
+            client: client, computer: pairing.computer, appName: appName,
+            connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
+            unpair: { [weak self] in Task { await self?.unpair() } })
+        phone.follow(access)
+        state = .paired(phone)
     }
 
     /// A pairing already in use stays: a code that failed changes nothing.
@@ -119,7 +145,7 @@ final class PhoneSession {
             state = .paired(
                 PhoneViewModel(
                     client: MockClient.demo(), computer: computer, appName: appName,
-                    connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {}))
+                    connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {}, unpair: {}))
         }
     #endif
 }

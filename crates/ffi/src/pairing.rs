@@ -8,8 +8,8 @@ use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt, stream};
 use roci_core::settings::pairing::{PairedDevice as SavedDevice, PairingChange};
 use roci_link::{
-    CODE_LIFE, DeviceKey, Devices, Failure, Host, HostConfig, PairedDevice as NewDevice, Payload, PublicKey, Reply,
-    ReplyStream, Request, Service,
+    CODE_LIFE, DeviceKey, Devices, Failure, Host, HostConfig, PairedDevice as NewDevice, Payload, PublicKey, Refusal,
+    Reply, ReplyStream, Request, Service,
 };
 use roci_wire::*;
 use serde::Serialize;
@@ -110,6 +110,15 @@ impl Backend {
             .collect())
     }
 
+    /// Whether this computer stays awake for its paired devices while plugged in.
+    pub async fn get_keep_awake(&self) -> Result<bool, ApiError> {
+        Ok(self.inner.get_pairing().await?.keep_awake)
+    }
+
+    pub async fn set_keep_awake(&self, on: bool) -> Result<(), ApiError> {
+        Ok(self.inner.update_pairing(PairingChange::SetKeepAwake { on }).await?)
+    }
+
     /// Listens for paired devices, which find this computer through `network`.
     pub async fn start_pairing_host(
         self: Arc<Self>,
@@ -198,21 +207,17 @@ fn read_reach(network: &dyn PairingNetwork, port: u16) -> ComputerReach {
 }
 
 impl Devices for Desk {
-    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, bool> {
+    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, Result<bool, Refusal>> {
         async {
-            let Some(backend) = self.backend.upgrade() else {
-                return false;
-            };
+            let backend = self.backend.upgrade().ok_or(Refusal::Failed)?;
             let id = key.write_text();
-            let Ok(pairing) = backend.inner.get_pairing().await else {
-                return false;
-            };
+            let pairing = backend.inner.get_pairing().await.map_err(|_| Refusal::Failed)?;
             let paired = pairing.devices.iter().any(|device| device.id == id);
             if paired {
                 let at = roci_core::now_ms();
                 let _ = backend.inner.update_pairing(PairingChange::NoteSeen { id, at }).await;
             }
-            paired
+            Ok(paired)
         }
         .boxed()
     }
@@ -503,6 +508,25 @@ mod tests {
             .unwrap()
     }
 
+    /// Where the phone app keeps what is saved, made as it makes it.
+    fn make_saved_folder(dir: &Path) -> String {
+        let folder = dir.join("saved");
+        std::fs::create_dir_all(&folder).unwrap();
+        folder.display().to_string()
+    }
+
+    fn make_chat() -> ChatsUpsertInput {
+        ChatsUpsertInput {
+            id: "c1".into(),
+            title: "First".into(),
+            meeting_id: None,
+            last_message_at: 1,
+            messages: Vec::new(),
+            created_at: Some(1),
+            asset_paths: Vec::new(),
+        }
+    }
+
     fn get_code(error: ApiError) -> String {
         let ApiError::Failed { code, .. } = error;
         code
@@ -532,16 +556,7 @@ mod tests {
     async fn a_paired_phone_works_through_the_backend() {
         let dir = tempfile::tempdir().unwrap();
         let backend = start_backend(dir.path()).await;
-        let chat = ChatsUpsertInput {
-            id: "c1".into(),
-            title: "First".into(),
-            meeting_id: None,
-            last_message_at: 1,
-            messages: Vec::new(),
-            created_at: Some(1),
-            asset_paths: Vec::new(),
-        };
-        backend.save_chat(chat).await.unwrap();
+        backend.save_chat(make_chat()).await.unwrap();
         std::fs::write(dir.path().join("app/assets/a.bin"), vec![9; FILE_PIECE * 2 + 5]).unwrap();
         std::fs::write(dir.path().join("private.txt"), "private").unwrap();
 
@@ -565,6 +580,7 @@ mod tests {
             computer_key: invite.computer_key,
             // As paired before the computer had its second address.
             addresses: invite.addresses[..1].to_vec(),
+            saved_folder: make_saved_folder(dir.path()),
         });
         let phone = phone.await.unwrap();
         let state = phone.subscribe_state();
@@ -620,6 +636,63 @@ mod tests {
         host.remove_device(paired[0].id.clone()).await.unwrap();
         while state.next().await != Some(RemoteState::Unpaired) {}
         assert_eq!(get_code(phone.get_chat("c1".into()).await.unwrap_err()), "unpaired");
+        backend.shutdown().await;
+    }
+
+    // P3: with the computer gone the phone still shows its chats; once it is unpaired nothing of them is left on it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn saved_chats_stand_in_until_the_phone_is_unpaired() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_backend(dir.path()).await;
+        backend.save_chat(make_chat()).await.unwrap();
+        let computer = DeviceKey::generate().unwrap();
+        let open_host = || {
+            let key = DeviceKey::read_bytes(computer.bytes()).unwrap();
+            backend.clone().open_host(key, Arc::new(TestNetwork))
+        };
+        let host = open_host().await.unwrap();
+        let link = host.make_invite("app".into()).unwrap().link;
+        let invite = read_invite(link, "app".into()).unwrap();
+        let key = make_device_key().unwrap();
+        pair_device(key.clone(), invite.clone(), "Phone".into()).await.unwrap();
+        let folder = make_saved_folder(dir.path());
+        let phone = Remote::connect(RemoteConfig {
+            device_key: key,
+            computer_key: invite.computer_key,
+            addresses: invite.addresses[..1].to_vec(),
+            saved_folder: folder.clone(),
+        });
+        let phone = phone.await.unwrap();
+        // The dictations are saved last.
+        while !Path::new(&folder).join("dictations.json").exists() {
+            tokio::task::yield_now().await;
+        }
+
+        drop(host);
+        let state = phone.subscribe_state();
+        while state.next().await != Some(RemoteState::Unreachable) {}
+        let chats = ItemFilter {
+            kind: Some(ItemKind::Chat),
+            ..ItemFilter::default()
+        };
+        let listed = phone.list_items(None, 60, chats).await.unwrap();
+        assert_eq!(listed[0].chat.as_ref().unwrap().id, "c1");
+        assert_eq!(phone.get_chat("c1".into()).await.unwrap().title, "First");
+        assert!(!phone.get_chat_messages("c1".into(), None, 30).await.unwrap().has_older);
+        assert!(phone.list_dictations(None, 60).await.unwrap().items.is_empty());
+        let unsaved = phone.get_chat("none".into()).await.unwrap_err();
+        assert_eq!(get_code(unsaved), "computer_unreachable");
+
+        let id = backend.list_paired_devices().await.unwrap().remove(0).id;
+        let removed = backend.inner.update_pairing(PairingChange::RemoveDevice { id }).await;
+        removed.unwrap();
+        let _host = open_host().await.unwrap();
+        phone.wake();
+        while state.next().await != Some(RemoteState::Unpaired) {}
+        assert_eq!(get_code(phone.get_chat("c1".into()).await.unwrap_err()), "unpaired");
+        while std::fs::read_dir(&folder).unwrap().next().is_some() {
+            tokio::task::yield_now().await;
+        }
         backend.shutdown().await;
     }
 }

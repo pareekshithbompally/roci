@@ -19,7 +19,7 @@ pub enum Refusal {
     DeviceOutdated,
     /// The host's app is older than the device's.
     HostOutdated,
-    /// The host couldn't save the pairing.
+    /// The host couldn't read or save its paired devices.
     Failed,
 }
 

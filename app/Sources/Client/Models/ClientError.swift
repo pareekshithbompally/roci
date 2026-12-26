@@ -133,6 +133,11 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         }
     }
 
+    /// The paired computer couldn't be asked, so nothing is known of what was asked for.
+    public var isOutOfReach: Bool {
+        [.computerUnreachable, .unpaired, .deviceOutdated, .computerOutdated].contains(code)
+    }
+
     /// The user stopped it: the UI shows nothing.
     public var isCancellation: Bool { code == .cancelled }
 

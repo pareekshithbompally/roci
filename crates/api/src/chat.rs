@@ -1092,9 +1092,13 @@ impl Backend {
             .await?;
         let mut message = Message::from_row(&row);
         let changed = change(&mut message.parts)?;
-        self.store()
+        let chat = self
+            .store()
             .write_blocking(move |conn| chats::update_message_data(conn, &message.id, &message.to_data()))
             .await?;
+        self.store()
+            .events()
+            .send_event(roci_core::events::Event::ChatSaved { session_id: chat.0 });
         Ok(changed)
     }
 

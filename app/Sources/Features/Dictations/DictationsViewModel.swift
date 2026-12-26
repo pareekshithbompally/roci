@@ -77,7 +77,7 @@ public final class DictationsViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .dictationSaved: await self?.reload()
+                case .dictationSaved, .lagged: await self?.reload()
                 case .dictationDeleted(let id): self?.drop(id)
                 default: break
                 }

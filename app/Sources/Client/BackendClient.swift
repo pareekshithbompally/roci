@@ -444,4 +444,7 @@ public protocol BackendClient: AnyObject, Sendable {
     func cancelPairingInvite() async
     /// Unpairs a device and ends its connection.
     func removePairedDevice(id: String) async throws
+    /// Whether this computer stays awake for its paired devices while plugged in.
+    func getKeepsAwake() async throws -> Bool
+    func setKeepsAwake(_ on: Bool) async throws
 }

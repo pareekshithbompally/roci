@@ -1,17 +1,26 @@
 //! `Remote`: the backend of the computer this device is paired with.
 
+use std::future::pending;
 use std::path::Path;
+use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 
-use roci_link::{Client, ClientConfig, DeviceKey, LinkState, Payload, PublicKey, Refusal, Subscription};
+use roci_link::{Client, ClientConfig, DeviceKey, Error, LinkState, Payload, PublicKey, Refusal, Subscription};
 use roci_wire::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::{Mutex, watch};
+use tokio::time::sleep;
 
+use crate::calls;
 use crate::error::{convert_error, make_error};
 use crate::files::{receive_file, send_file};
+use crate::saved::{Saved, follow_computer};
 use crate::streams::{RemoteChatStream, RemoteEventStream};
+
+/// How long the computer has to answer before a saved item does, while there is no connection.
+const SAVED_AFTER: Duration = Duration::from_secs(2);
 
 /// Who this device is and which computer it is paired with.
 #[derive(Clone, uniffi::Record)]
@@ -21,6 +30,8 @@ pub struct RemoteConfig {
     pub computer_key: String,
     /// Where the computer can be reached, the closest network first.
     pub addresses: Vec<String>,
+    /// The folder what is saved for while the computer can't be reached goes in, made and protected by the app.
+    pub saved_folder: String,
 }
 
 /// How this device stands with the computer.
@@ -72,12 +83,51 @@ impl RemoteStateStream {
 #[derive(uniffi::Object)]
 pub struct Remote {
     client: Client,
+    saved: Saved,
 }
 
 impl Remote {
+    /// The computer's answer; a saved one while the computer can't give it.
     async fn call<T: DeserializeOwned>(&self, method: &str, arguments: &impl Serialize) -> Result<T, ApiError> {
+        let arguments = write_value(arguments)?;
+        let asked = arguments.value.clone();
+        let mut answer = pin!(self.client.call(method, arguments));
+        let answered = tokio::select! {
+            answered = &mut answer => Some(answered),
+            () = self.wait_unconnected() => None,
+        };
+        if answered.as_ref().is_none_or(is_out_of_reach)
+            && let Some(saved) = self.saved.find_answer(method, &asked).await
+        {
+            return read_value(saved.into());
+        }
+        let answered = match answered {
+            Some(answered) => answered,
+            None => answer.await,
+        };
+        read_value(answered.map_err(convert_error)?)
+    }
+
+    /// The computer's answer alone.
+    pub(crate) async fn ask<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        arguments: &impl Serialize,
+    ) -> Result<T, ApiError> {
         let answer = self.client.call(method, write_value(arguments)?).await;
         read_value(answer.map_err(convert_error)?)
+    }
+
+    pub(crate) fn saved(&self) -> &Saved {
+        &self.saved
+    }
+
+    /// Ends when a call has waited long enough and there is still no connection.
+    async fn wait_unconnected(&self) {
+        sleep(SAVED_AFTER).await;
+        if *self.client.subscribe_state().borrow() == LinkState::Connected {
+            pending::<()>().await;
+        }
     }
 
     pub(crate) async fn send_piece(&self, piece: &FilePiece, bytes: Vec<u8>) -> Result<String, ApiError> {
@@ -92,6 +142,15 @@ impl Remote {
     async fn subscribe(&self, method: &str, arguments: &impl Serialize) -> Result<Subscription, ApiError> {
         let subscription = self.client.subscribe(method, write_value(arguments)?).await;
         subscription.map_err(convert_error)
+    }
+}
+
+/// The computer couldn't be asked. One that unpaired this device could: nothing saved is shown for it.
+fn is_out_of_reach(answer: &Result<Payload, Error>) -> bool {
+    match answer {
+        Err(Error::Unreachable | Error::Connection(_)) => true,
+        Err(Error::Refused(refusal)) => matches!(refusal, Refusal::DeviceOutdated | Refusal::HostOutdated),
+        _ => false,
     }
 }
 
@@ -110,18 +169,29 @@ impl Remote {
     /// Starts connecting, and stays connected while it is held.
     #[uniffi::constructor]
     pub async fn connect(config: RemoteConfig) -> Result<Arc<Self>, ApiError> {
-        let config = ClientConfig {
+        let link = ClientConfig {
             key: DeviceKey::read_bytes(&config.device_key).map_err(convert_error)?,
             host_key: PublicKey::read_text(&config.computer_key).map_err(convert_error)?,
             addresses: config.addresses,
         };
-        let client = Client::start(config).map_err(convert_error)?;
-        Ok(Arc::new(Self { client }))
+        let client = Client::start(link).map_err(convert_error)?;
+        let state = client.subscribe_state();
+        let remote = Arc::new(Self {
+            client,
+            saved: Saved::new(config.saved_folder.into()),
+        });
+        tokio::spawn(follow_computer(Arc::downgrade(&remote), state));
+        Ok(remote)
+    }
+
+    /// Removes what was saved, for a computer this device leaves.
+    pub async fn erase_saved(&self) {
+        self.saved.erase().await;
     }
 
     /// Asks the computer where it can be reached now; the next connection looks there first. Returns all to keep.
     pub async fn refresh_reach(&self) -> Result<ComputerReach, ApiError> {
-        let reach: ComputerReach = self.call(stream_calls::GET_REACH, &()).await?;
+        let reach: ComputerReach = self.ask(stream_calls::GET_REACH, &()).await?;
         Ok(ComputerReach {
             addresses: self.client.learn_addresses(reach.addresses),
             ..reach
@@ -184,11 +254,7 @@ macro_rules! make_calls {
             $(
                 $(#[$doc])*
                 pub async fn $name(&self, $($argument: $type),*) -> Result<$answer, ApiError> {
-                    #[derive(Serialize)]
-                    struct Arguments {
-                        $($argument: $type),*
-                    }
-                    self.call(stringify!($name), &Arguments { $($argument),* }).await
+                    self.call(calls::$name::NAME, &calls::$name::Arguments { $($argument),* }).await
                 }
             )*
         }

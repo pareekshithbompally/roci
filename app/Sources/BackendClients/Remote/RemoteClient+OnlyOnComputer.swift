@@ -280,6 +280,8 @@
         public func makePairingInvite() async throws -> PairingInvite { throw .onlyOnComputer }
         public func cancelPairingInvite() async {}
         public func removePairedDevice(id: String) async throws { throw .onlyOnComputer }
+        public func getKeepsAwake() async throws -> Bool { throw .onlyOnComputer }
+        public func setKeepsAwake(_ on: Bool) async throws { throw .onlyOnComputer }
     }
 
     extension Error where Self == ClientError {

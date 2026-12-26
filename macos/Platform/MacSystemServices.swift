@@ -100,6 +100,8 @@ final class MacSystemServices: SystemServices {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty
     }
 
+    func reaches() -> AsyncStream<ComputerReach> { ComputerNetwork().reaches() }
+
     func icon(bundleId: String) -> Image? {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else { return nil }
         return Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))

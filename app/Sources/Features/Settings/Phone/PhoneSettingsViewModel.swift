@@ -3,31 +3,42 @@ import Foundation
 import Observation
 import UI
 
-/// Settings › iPhone: the code that pairs one, and the ones paired.
+/// Settings › iPhone: the code that pairs one, the ones paired, and how they reach this Mac.
 @Observable @MainActor
 public final class PhoneSettingsViewModel {
     public let saving = SaveTracker()
     public private(set) var devices: [PairedDevice] = []
     /// The code on screen; nil until it is asked for.
     public private(set) var invite: PairingInvite?
+    /// An iPhone reaches this Mac from any network, not only its own; nil until read.
+    private(set) var worksAway: Bool?
+    private(set) var keepsAwake = false
     private var connected: Set<String> = []
 
     private let client: any BackendClient
+    private let system: any SystemServices
 
-    public init(client: any BackendClient) {
+    public init(client: any BackendClient, system: any SystemServices) {
         self.client = client
+        self.system = system
     }
 
     public func load() async {
-        await saving.load { devices = try await client.listPairedDevices() }
+        await saving.load {
+            devices = try await client.listPairedDevices()
+            keepsAwake = try await client.getKeepsAwake()
+        }
     }
 
     /// Keeps the list as it is while the pane shows.
     public func follow() async {
-        let client = client
+        let (client, reaches) = (client, system.reaches())
         await withDiscardingTaskGroup { group in
             group.addTask {
                 for await ids in client.connectedDevices() { await self.setConnected(ids) }
+            }
+            group.addTask {
+                for await reach in reaches { await self.setWorksAway(reach.worksAway) }
             }
             group.addTask {
                 for await _ in client.changes({ $0 == .settingChanged(.pairing) }) { await self.reload() }
@@ -36,6 +47,26 @@ public final class PhoneSettingsViewModel {
     }
 
     private func setConnected(_ ids: Set<String>) { connected = ids }
+    private func setWorksAway(_ works: Bool) { worksAway = works }
+
+    func setKeepsAwake(_ on: Bool) async {
+        keepsAwake = on
+        let isSaved = await saving.run { try await client.setKeepsAwake(on) }
+        if !isSaved { keepsAwake = !on }
+    }
+
+    private var tailscale: String? { TailscaleApp.macBundleIds.first { system.icon(bundleId: $0) != nil } }
+
+    /// What the button that makes this Mac work away says: open Tailscale, or get it first.
+    var tailscaleTitle: String { tailscale == nil ? TailscaleApp.getTitle : TailscaleApp.openTitle }
+
+    func openTailscale() {
+        if let tailscale {
+            system.openApp(bundleId: tailscale)
+        } else if let url = TailscaleApp.macDownload {
+            system.open(url)
+        }
+    }
 
     private func reload() async {
         let pairings = Set(devices.map(\.pairedAt))

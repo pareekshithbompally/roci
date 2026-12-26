@@ -7,6 +7,8 @@ import UI
 @Observable @MainActor
 public final class ChatViewModel {
     public let client: any BackendClient
+    /// Whether the backend can be reached; an iPhone's Mac may be away.
+    private let canAsk: @MainActor () -> Bool
     public private(set) var sessionId: String? {
         didSet { picker.chatId = sessionId }
     }
@@ -141,9 +143,11 @@ public final class ChatViewModel {
     }
 
     public init(
-        client: any BackendClient, sessionId: String? = nil, context: ChatContext? = nil, models: Models? = nil
+        client: any BackendClient, sessionId: String? = nil, context: ChatContext? = nil, models: Models? = nil,
+        canAsk: @escaping @MainActor () -> Bool = { true }
     ) {
         self.client = client
+        self.canAsk = canAsk
         composer = ComposerViewModel(client: client)
         picker = ReferencePickerViewModel(client: client)
         artifacts = ArtifactViewModel(client: client)
@@ -184,12 +188,18 @@ public final class ChatViewModel {
     }
 
     public var canSend: Bool {
-        !draft.trimmed.isEmpty && !isStreaming
+        !draft.trimmed.isEmpty && canAskNow
     }
 
-    /// The last reply's follow-up suggestions.
+    /// A question can go now: none is being answered, and the backend can be reached.
+    var canAskNow: Bool { !isStreaming && canAsk() }
+
+    /// The chat couldn't be read, as the computer it is on can't be reached.
+    var isOutOfReach: Bool { sessionId != nil && turns.isEmpty && failure?.code == .computerUnreachable }
+
+    /// The last reply's follow-up suggestions, while one can be asked.
     public var suggestions: [String] {
-        guard !isStreaming, let last = turns.last, !last.isUser else { return [] }
+        guard canAskNow, let last = turns.last, !last.isUser else { return [] }
         return last.suggestions
     }
 
@@ -297,7 +307,7 @@ public final class ChatViewModel {
 
     /// Answers `failed`'s question again (the reply, or the question if none was kept): the last saved one in place.
     public func retry(_ failed: ChatTurn) {
-        guard !isStreaming, let index = turns.firstIndex(where: { $0.id == failed.id }),
+        guard canAskNow, let index = turns.firstIndex(where: { $0.id == failed.id }),
             let asked = failed.isUser ? index : turns[..<index].lastIndex(where: \.isUser)
         else { return }
         let question = turns[asked]
@@ -341,7 +351,7 @@ public final class ChatViewModel {
 
     /// Sends a follow-up suggestion as the next message.
     public func send(suggestion: String) {
-        guard !isStreaming else { return }
+        guard canAskNow else { return }
         sendWithComposerContext(TokenText(suggestion))
     }
 
@@ -749,6 +759,7 @@ public final class ChatViewModel {
     func load(_ id: String) async {
         // The turns and the end of loading land in one update, so they fade in together.
         defer { isLoading = false }
+        let wasUnread = turns.isEmpty
         do {
             let chat = try await client.getChat(id: id)
             let shown = max(turns.count(where: { $0.messageId != nil }), Paging.chatPageSize)
@@ -769,6 +780,8 @@ public final class ChatViewModel {
             await follow(loaded.flatMap(\.files))
             if older.isEmpty { olderCursor = page.olderCursor }
             olderFailed = false
+            // Only the failure to read it is over: a question that didn't go keeps its own.
+            if wasUnread, failure?.isOutOfReach == true { failure = nil }
             await artifacts.open(chatId: id)
         } catch let error as ClientError {
             if turns.isEmpty { failure = error }
@@ -1062,7 +1075,7 @@ public final class ChatViewModel {
         case .sourceProgressed(ownerKind: "file", let id, let done, let total):
             if let path = followedFiles[id] { fileProgress.update(path, done: done, total: total) }
         case .lagged:
-            if let sessionId, !isStreaming { Task { await load(sessionId) } }
+            if !isStreaming { Task { await prepare() } }
         default:
             break
         }

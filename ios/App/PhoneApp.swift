@@ -19,7 +19,7 @@ struct PhoneApp: App {
     @ViewBuilder private var content: some View {
         switch session.state {
         case .starting: Color.clear
-        case .paired(let model): PhoneView(model: model) { session.unpair() }
+        case .paired(let model): PhoneView(model: model).id(ObjectIdentifier(model))
         case .unpaired:
             PairingView(
                 appName: session.appName, isPairing: session.isPairing, failure: session.failure,

@@ -88,7 +88,7 @@ struct TurnRow: View, Equatable {
             },
             onUndo: { callId in Task { await model.undo(callId, of: turn) } }, openSettings: openSettings,
             onReadAloud: { model.toggleReadAloud(turn) }, onSuggestion: model.send(suggestion:),
-            onContinue: isLast ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
+            onContinue: isLast && model.canAskNow ? { model.send(suggestion: ReplyWords.continueRequest) } : nil,
             recoveryAction: { model.recoveryAction($0, retrying: turn, openSettings: openSettings) }
         )
         .environment(\.toolsAwaitingApproval, turn.isStreaming ? model.toolsAwaitingApproval : [])

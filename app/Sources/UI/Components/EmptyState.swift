@@ -3,21 +3,29 @@ import SwiftUI
 /// The one empty state (docs/design-system.md §5): the system's `ContentUnavailableView` in the app's type, centred.
 public struct EmptyState: View {
     private let title: String
-    private let systemImage: String
+    private let glyph: Glyph
     private let message: String?
     private let action: PageAction?
     private let tint: Color
 
     /// `action`: the one way out it offers (Open Settings, Try Again); `tint`: the symbol's colour (recording's red).
     public init(
-        _ title: String, systemImage: String, message: String? = nil, action: PageAction? = nil,
+        _ title: String, glyph: Glyph, message: String? = nil, action: PageAction? = nil,
         tint: Color = Palette.secondaryText
     ) {
         self.title = title
-        self.systemImage = systemImage
+        self.glyph = glyph
         self.message = message
         self.action = action
         self.tint = tint
+    }
+
+    /// An empty state led by an SF Symbol.
+    public init(
+        _ title: String, systemImage: String, message: String? = nil, action: PageAction? = nil,
+        tint: Color = Palette.secondaryText
+    ) {
+        self.init(title, glyph: .symbol(systemImage), message: message, action: action, tint: tint)
     }
 
     public var body: some View {
@@ -25,7 +33,7 @@ public struct EmptyState: View {
             Label {
                 Text(title).font(Typography.title3)
             } icon: {
-                Image(systemName: systemImage).fontWeight(SymbolWeight.line).foregroundStyle(tint)
+                icon
             }
         } description: {
             if let message { Text(message).font(Typography.body) }
@@ -34,6 +42,15 @@ public struct EmptyState: View {
         }
         .foregroundStyle(Palette.secondaryText)
         .frame(maxWidth: .infinity)
+    }
+
+    /// A symbol at the size the system gives it here; any other glyph as large as a page's badge.
+    @ViewBuilder private var icon: some View {
+        if case .symbol(let name) = glyph {
+            Image(systemName: name).fontWeight(SymbolWeight.line).foregroundStyle(tint)
+        } else {
+            glyph.view(style: .line, tint: tint, size: IconSize.banner)
+        }
     }
 }
 

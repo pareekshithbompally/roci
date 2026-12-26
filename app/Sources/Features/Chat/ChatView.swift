@@ -423,7 +423,7 @@ extension ChatViewModel {
     func recoveryAction(
         _ recovery: Recovery, retrying reply: ChatTurn?, openSettings: @escaping (SettingsPane) -> Void
     ) -> (title: String, run: () -> Void)? {
-        guard let title = ReplyWords.recoveryTitle(recovery) else { return nil }
+        guard let title = ReplyWords.recoveryTitle(recovery), recovery != .retry || canAskNow else { return nil }
         return (
             title,
             {

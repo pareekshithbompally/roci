@@ -31,11 +31,7 @@
                         Text(appName).font(Typography.title1)
                         Text(PhoneCopy.tagline).foregroundStyle(Palette.secondaryText)
                     }
-                    VStack(alignment: .leading, spacing: Spacing.medium) {
-                        ForEach(Array(PhoneCopy.steps(appName: appName).enumerated()), id: \.offset) { index, step in
-                            Label(step, systemImage: "\(index + 1).circle.fill")
-                        }
-                    }
+                    NumberedSteps(PhoneCopy.steps(appName: appName))
                 }
                 .multilineTextAlignment(.center)
                 .padding(Spacing.large)

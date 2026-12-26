@@ -10,7 +10,7 @@
 
         var body: some View {
             Page(title: PhoneCopy.chats) { list }
-                .connectionNote(model.problem)
+                .connectionNotice(model)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(PhoneCopy.settings, systemImage: "gearshape") { model.path.append(.settings) }
@@ -69,10 +69,15 @@
                     DatedRow(item.title, when: SharedCopy.when(item.at))
                 }
                 .swipeActions {
-                    SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.deleting = item }
-                    SwipeButton(SharedCopy.renameEllipsis, systemImage: "pencil") { rename(item) }
+                    Group {
+                        SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.deleting = item }
+                        SwipeButton(SharedCopy.renameEllipsis, systemImage: "pencil") { rename(item) }
+                    }
+                    .disabled(!model.canChange)
                 }
-                .contextMenu { SessionActions(item: item, onRename: rename) { model.deleting = $0 } }
+                .contextMenu {
+                    SessionActions(item: item, onRename: rename) { model.deleting = $0 }.disabled(!model.canChange)
+                }
             }
         }
 

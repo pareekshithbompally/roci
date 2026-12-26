@@ -64,7 +64,7 @@ public final class SettingsViewModel {
         personalization = PersonalizationViewModel(client: client)
         integrations = IntegrationsViewModel(client: client, system: system)
         analytics = AnalyticsViewModel(client: client)
-        phone = PhoneSettingsViewModel(client: client)
+        phone = PhoneSettingsViewModel(client: client, system: system)
     }
 
     /// Opens a provider's page in Providers.
@@ -133,7 +133,7 @@ extension SettingsPane {
         case .notifications: String(localized: "Meeting reminders and alerts, and when \(appName) sends them.")
         case .integrations:
             String(localized: "Connect \(appName) to Calendar, Reminders, Notes, Spotlight and your coding agents.")
-        case .phone: String(localized: "Use your chats and dictations on your iPhone, through this Mac.")
+        case .phone: String(localized: "Use \(appName) on your iPhone, through this Mac.")
         case .shortcuts: String(localized: "The keys \(appName) answers to, in the app and anywhere on your Mac.")
         case .about: String(localized: "Private meeting notes and AI chat for Mac, iPhone and iPad.")
         }

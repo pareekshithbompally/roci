@@ -36,7 +36,8 @@ pub struct PairedDevice {
 
 /// Where the host's app keeps its paired devices.
 pub trait Devices: Send + Sync + 'static {
-    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, bool>;
+    /// `Refusal::Failed` when that can't be told, so a device is never taken for removed.
+    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, Result<bool, Refusal>>;
     /// Keeps a device that just paired; false when it couldn't be saved.
     fn add_device(&self, device: PairedDevice) -> BoxFuture<'_, bool>;
 }
@@ -191,7 +192,7 @@ async fn serve_connection(id: u64, tcp: TcpStream, tls: TlsAcceptor, shared: Arc
     let serving = tokio::spawn(answer_calls(stream, device.clone(), shared.service.clone()));
     let _listed = Listed::add(id, device.clone(), serving.abort_handle(), shared.clone());
     // Asked again once listed: a device removed during its greeting wasn't there to disconnect.
-    if shared.devices.is_paired(&device).await {
+    if shared.devices.is_paired(&device).await == Ok(true) {
         let _ = serving.await;
     }
 }
@@ -249,7 +250,7 @@ impl Shared {
     async fn admit(&self, device: &PublicKey, hello: Head) -> Result<(), Refusal> {
         match hello {
             Head::Connect { protocol } => {
-                let paired = self.devices.is_paired(device).await;
+                let paired = self.devices.is_paired(device).await?;
                 if !paired {
                     return Err(Refusal::Unpaired);
                 }

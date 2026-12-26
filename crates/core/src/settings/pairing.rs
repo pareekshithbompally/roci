@@ -1,4 +1,4 @@
-//! The devices paired with this computer, and what it shows them: its own key and the port it listens on.
+//! The devices paired with this computer, and what it keeps for them: its own key, the port it listens on, staying awake.
 
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,8 @@ pub struct Pairing {
     /// The port paired devices know; None until it first listened.
     pub port: Option<u16>,
     pub devices: Vec<PairedDevice>,
+    /// This computer doesn't sleep on its own while plugged in, so its devices can reach it.
+    pub keep_awake: bool,
 }
 
 /// One change to what pairing keeps.
@@ -45,6 +47,9 @@ pub enum PairingChange {
     RemoveDevice {
         id: String,
     },
+    SetKeepAwake {
+        on: bool,
+    },
     NoteSeen {
         id: String,
         at: i64,
@@ -58,6 +63,7 @@ impl PairingChange {
         match self {
             Self::SetKey { sealed } => return Ok(vec![Patch::set_at(key, &["sealedKey"], sealed)]),
             Self::SetPort { port } => return Ok(vec![Patch::set_at(key, &["port"], port)]),
+            Self::SetKeepAwake { on } => return Ok(vec![Patch::set_at(key, &["keepAwake"], on)]),
             Self::AddDevice { device } => {
                 devices.retain(|kept| kept.id != device.id);
                 devices.push(device);

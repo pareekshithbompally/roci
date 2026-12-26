@@ -17,13 +17,26 @@ use tokio::time::timeout;
 struct KeptDevices(Mutex<HashMap<PublicKey, String>>);
 
 impl Devices for KeptDevices {
-    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, bool> {
-        async { self.0.lock().contains_key(key) }.boxed()
+    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, Result<bool, Refusal>> {
+        async { Ok(self.0.lock().contains_key(key)) }.boxed()
     }
 
     fn add_device(&self, device: PairedDevice) -> BoxFuture<'_, bool> {
         self.0.lock().insert(device.key, device.name);
         async { true }.boxed()
+    }
+}
+
+/// Devices that can't be read just now.
+struct UnreadableDevices;
+
+impl Devices for UnreadableDevices {
+    fn is_paired<'a>(&'a self, _: &'a PublicKey) -> BoxFuture<'a, Result<bool, Refusal>> {
+        async { Err(Refusal::Failed) }.boxed()
+    }
+
+    fn add_device(&self, _: PairedDevice) -> BoxFuture<'_, bool> {
+        async { false }.boxed()
     }
 }
 
@@ -105,7 +118,7 @@ impl Pair {
     }
 }
 
-async fn start_host(key: &[u8], listen: &str, devices: &Arc<KeptDevices>) -> Host {
+async fn start_host(key: &[u8], listen: &str, devices: &Arc<impl Devices>) -> Host {
     Host::start(HostConfig {
         key: DeviceKey::read_bytes(key).unwrap(),
         name: "Computer".into(),
@@ -243,4 +256,17 @@ async fn a_moved_host_is_found_where_it_said() {
         connected.wait_for(|devices| !devices.is_empty()),
     );
     found.await.unwrap().unwrap();
+}
+
+// L7: a host that can't read its devices is tried again, never taken for one that removed this device.
+#[tokio::test]
+async fn a_host_that_cannot_read_its_devices_is_tried_again() {
+    let key = DeviceKey::generate().unwrap();
+    let host = start_host(key.bytes(), "127.0.0.1:0", &Arc::new(UnreadableDevices)).await;
+    let phone = Client::start(ClientConfig {
+        key: DeviceKey::generate().unwrap(),
+        host_key: key.public_key().clone(),
+        addresses: vec![host.address().to_string()],
+    });
+    wait_for(&phone.unwrap(), LinkState::Unreachable).await;
 }

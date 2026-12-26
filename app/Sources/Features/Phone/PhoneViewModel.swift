@@ -16,19 +16,29 @@
         }
 
         let appName: String
-        let computer: PairedComputer
+        public private(set) var computer: PairedComputer
         var path: [Screen] = []
         var deleting: SessionItem?
         var renaming: SessionItem?
         /// What went wrong, or where to go instead.
         var notice: String?
         private(set) var connection = ConnectionState.connecting
+        private var network = NetworkAccess.local
+        /// Why the Mac can't be used, once that has lasted a moment; nil while all is well.
+        private(set) var problem: ConnectionProblem?
+        /// The problem waiting out that moment.
+        private var settling: Task<Void, Never>?
+        private static let problemDelay = Duration.seconds(2)
+        /// The steps that make the Mac work away from home.
+        var showsAwaySetup = false
         let dictations: DictationsViewModel
         let artifact: ArtifactViewModel
 
         private let client: any BackendClient
         private let connectionStates: () -> AsyncStream<ConnectionState>
         private let reconnect: () -> Void
+        /// Leaves the Mac, back to pairing.
+        let unpair: () -> Void
         private let chats: PagedList<SessionItem, ItemCursor, Void>
         /// The chats opened, the last one first, so going back to one shows it at once.
         private var opened: [ChatViewModel] = []
@@ -37,13 +47,15 @@
 
         public init(
             client: any BackendClient, computer: PairedComputer, appName: String,
-            connectionStates: @escaping () -> AsyncStream<ConnectionState>, reconnect: @escaping () -> Void
+            connectionStates: @escaping () -> AsyncStream<ConnectionState>, reconnect: @escaping () -> Void,
+            unpair: @escaping () -> Void
         ) {
             self.client = client
             self.computer = computer
             self.appName = appName
             self.connectionStates = connectionStates
             self.reconnect = reconnect
+            self.unpair = unpair
             dictations = DictationsViewModel(client: client)
             artifact = ArtifactViewModel(client: client)
             chats = PagedList(failure: String(localized: "Chats couldn’t load")) { after, limit in
@@ -55,7 +67,10 @@
         var days: [DayGroup<SessionItem>] { DayGroup.group(chats.items, by: \.at) }
         var phase: ListPhase { chats.phase() }
         var paging: Paging { chats.paging() }
-        var problem: String? { PhoneCopy.problem(connection, computer: computer.name) }
+        /// What is on the Mac can be changed now: a question sent, a chat renamed, a row deleted.
+        var canChange: Bool { problem == nil }
+        /// A try at the Mac is under way while its notice shows.
+        var isTryingAgain: Bool { problem == .unreachable && connection == .connecting }
 
         /// Follows the connection and the computer's events while the app shows.
         func follow() async {
@@ -75,10 +90,67 @@
         }
 
         private func followConnection() async {
-            for await state in connectionStates() { connection = state }
+            for await state in connectionStates() {
+                connection = state
+                review()
+            }
         }
 
-        func refresh() async { await chats.refresh() }
+        /// The iPhone's network, now and as it changes.
+        public func follow(_ network: NetworkAccess) {
+            self.network = network
+            review()
+        }
+
+        /// What the Mac last said of itself.
+        public func follow(_ computer: PairedComputer) {
+            self.computer = computer
+            review()
+        }
+
+        /// Shows the problem once one has lasted a moment, then follows it; gone at once, but kept while another try
+        /// is under way.
+        private func review() {
+            guard problem == nil else {
+                if found == nil, isTryingAgain { return }
+                return problem = found
+            }
+            guard found != nil else {
+                settling?.cancel()
+                return settling = nil
+            }
+            guard settling == nil else { return }
+            settling = Task { [weak self] in
+                try? await Task.sleep(for: Self.problemDelay)
+                guard !Task.isCancelled, let self else { return }
+                (problem, settling) = (found, nil)
+            }
+        }
+
+        /// The problem as things stand now.
+        private var found: ConnectionProblem? {
+            ConnectionProblem(connection, network: network, worksAway: computer.worksAway)
+        }
+
+        /// Does what a problem's button says.
+        func apply(_ remedy: ConnectionProblem.Remedy) {
+            switch remedy {
+            case .tryAgain: checkConnection()
+            case .showAwaySetup: showsAwaySetup = true
+            case .pairAgain: unpair()
+            }
+        }
+
+        /// Reads `chat` once the Mac is back.
+        func reopen(_ chat: ChatViewModel) async {
+            guard connection == .connected, let id = chat.sessionId else { return }
+            await chat.load(id)
+        }
+
+        func refresh() async {
+            if problem != nil { checkConnection() }
+            await chats.refresh()
+        }
 
         /// Checks the connection now; its state follows through `connection`.
         func checkConnection() { reconnect() }
@@ -90,14 +162,18 @@
         func chat(for screen: Screen) -> ChatViewModel {
             if case .chat(let id) = screen {
                 if let model = opened.first(where: { $0.sessionId == id }) { return model }
-                let model = ChatViewModel(client: client, sessionId: id)
+                let model = makeChat(id)
                 keep(model)
                 return model
             }
             if let draft { return draft }
-            let model = ChatViewModel(client: client)
+            let model = makeChat(nil)
             draft = model
             return model
+        }
+
+        private func makeChat(_ id: String?) -> ChatViewModel {
+            ChatViewModel(client: client, sessionId: id) { [weak self] in self?.canChange == true }
         }
 
         /// Opens a page a chat links to; one this app doesn't have says where it is.

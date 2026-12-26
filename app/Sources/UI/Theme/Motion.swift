@@ -14,6 +14,8 @@ public enum Motion {
     public static let placeholderMinimum = Duration.milliseconds(400)
     /// How small a floating panel starts as it grows out of its button.
     public static let panelScale: CGFloat = 0.92
+    /// How small the lost connection's cross starts and ends.
+    static let crossScale: CGFloat = 0.6
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
     /// A sent message moving to the top of the conversation, the first one and every one after: a curve with an end.
     public static let messageSend = messageSend(share: 1)

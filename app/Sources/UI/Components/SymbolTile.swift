@@ -3,12 +3,12 @@ import SwiftUI
 /// An SF Symbol on a rounded tile in the panes' art style.
 public struct SymbolTile: View {
     private let name: String
-    private let size: CGFloat
+    @ScaledSize private var size: CGFloat
     private let tint: Color
 
     public init(_ name: String, size: CGFloat = IconSize.rowGlyph, tint: Color = Palette.accent) {
         self.name = name
-        self.size = size
+        _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
         self.tint = tint
     }
 

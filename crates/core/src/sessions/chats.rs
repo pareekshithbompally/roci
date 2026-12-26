@@ -187,10 +187,10 @@ pub fn get_chat_message(conn: &Connection, id: &str) -> Result<ChatMessageRow> {
     .map_err(|_| Error::NotFound("Chat message not found".into()))
 }
 
-/// Replaces a message's parts and metadata; its words and place stay.
-pub fn update_message_data(conn: &Connection, id: &str, data: &str) -> Result<()> {
-    conn.execute("UPDATE chat_messages SET data = ?2 WHERE id = ?1", [id, data])?;
-    Ok(())
+/// Replaces a message's parts and metadata; its words and place stay. Returns its chat.
+pub fn update_message_data(conn: &Connection, id: &str, data: &str) -> Result<SessionId> {
+    let sql = "UPDATE chat_messages SET data = ?2 WHERE id = ?1 RETURNING chat_id";
+    Ok(conn.query_row(sql, [id, data], |row| row.get(0))?)
 }
 
 /// The first of a chat's replies, in order, that `pick` takes something from; replies after it are not read.

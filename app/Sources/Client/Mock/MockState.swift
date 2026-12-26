@@ -32,6 +32,7 @@ public struct MockState: Sendable {
     public var artifactPages: [String: [Int: String]] = [:]
     public var general = GeneralSettings()
     public var defaultModels = DefaultModels()
+    public var keepsAwake = false
     public var pairedDevices = [
         PairedDevice(id: "phone-1", name: "iPhone", pairedAt: .now - 86_400 * 9, lastSeenAt: .now),
         PairedDevice(id: "phone-2", name: "Work iPhone", pairedAt: .now - 86_400 * 30, lastSeenAt: .now - 86_400),

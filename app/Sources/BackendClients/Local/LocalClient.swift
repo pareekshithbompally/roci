@@ -1289,6 +1289,14 @@
             try await ClientError.mapping { try await desk.remove(id: id) }
         }
 
+        @concurrent public func getKeepsAwake() async throws -> Bool {
+            try await ClientError.mapping { try await backend.getKeepAwake() }
+        }
+
+        @concurrent public func setKeepsAwake(_ on: Bool) async throws {
+            try await ClientError.mapping { try await backend.setKeepAwake(on: on) }
+        }
+
         private func pairingDesk() throws(ClientError) -> PairingDesk {
             guard let pairing else { throw ClientError(code: .unavailable, detail: "no network for pairing") }
             return pairing

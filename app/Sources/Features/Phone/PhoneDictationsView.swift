@@ -6,6 +6,8 @@
     /// Dictations on the iPhone: each one in two lines, a tap for all of its words, a swipe to copy or delete.
     struct PhoneDictationsView: View {
         @Bindable var model: DictationsViewModel
+        /// One can be deleted now.
+        let canChange: Bool
         /// The one shown whole.
         @State private var opened: DictationsViewModel.Entry?
 
@@ -57,11 +59,12 @@
             }
             .swipeActions {
                 SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.deleting = entry }
+                    .disabled(!canChange)
                 SwipeButton(DictationsCopy.copy, systemImage: CopyButton.symbol) { Clipboard.copy(words) }
             }
             .contextMenu {
                 CopyButton(words, title: DictationsCopy.copy)
-                DeleteAction { model.deleting = entry }
+                DeleteAction { model.deleting = entry }.disabled(!canChange)
             }
         }
     }
