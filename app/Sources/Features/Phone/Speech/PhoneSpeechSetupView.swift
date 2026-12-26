@@ -3,7 +3,7 @@
     import SwiftUI
     import UI
 
-    /// Everything dictating needs, as it stands now: a model, the microphone, the keyboard, then a place to try it.
+    /// Everything dictating needs: a model, the microphone, the keyboard, then a place to try it. Rows change, never move.
     struct PhoneSpeechSetupView: View {
         let model: PhoneSpeechViewModel
         let appName: String
@@ -11,23 +11,14 @@
 
         var body: some View {
             Form {
-                if let chosen = model.chosenModel {
-                    Section {
-                        SpeechModelRow(model: model, speech: chosen)
-                        microphone
-                        keyboard
-                    }
-                    SpeechLanguagesSection(model: model)
-                    Section(PhoneSpeechCopy.tryKeyboard) {
-                        TextField(PhoneSpeechCopy.tryIt(appName: appName), text: $tried, axis: .vertical)
-                    }
-                } else {
-                    Section(PhoneSpeechCopy.chooseModel) { SpeechModelRows(model: model) }
-                    SpeechLanguagesSection(model: model)
-                    Section(PhoneSpeechCopy.turnOn) {
-                        microphone
-                        keyboard
-                    }
+                Section(PhoneSpeechCopy.chooseModel) { SpeechModelRows(model: model) }
+                Section(PhoneSpeechCopy.turnOn) {
+                    microphone
+                    keyboard
+                }
+                Section(PhoneSpeechCopy.tryKeyboard) {
+                    TextField(PhoneSpeechCopy.tryIt(appName: appName), text: $tried, axis: .vertical)
+                        .disabled(model.chosenModel == nil || !model.isKeyboardAdded)
                 }
             }
             .groupedCards()

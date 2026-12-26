@@ -191,6 +191,17 @@ final class PhoneTests: XCTestCase {
         XCTAssert(app.staticTexts["Microphone"].waitForExistence(timeout: 5))
         sleep(1)
         picture("24-setup")
+        let microphone = app.staticTexts["Microphone"].frame
+        // The page under the sheet lists the models too.
+        let models = app.staticTexts.matching(identifier: "Indic Transcribe Flex")
+        models.element(boundBy: models.count - 1).tap()
+        XCTAssert(app.switches["Hindi"].waitForExistence(timeout: 5), "a model's languages are on its own page")
+        sleep(1)
+        picture("25-model-languages")
+        app.navigationBars["Indic Transcribe Flex"].buttons.firstMatch.tap()
+        XCTAssert(app.staticTexts["Microphone"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(app.staticTexts["Microphone"].frame, microphone, "setup moved")
     }
 
     /// U11: what waits for the Mac is one tap away, and the mic listens until it is told to stop.

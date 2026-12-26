@@ -15,7 +15,11 @@
         static let resume = String(localized: "Resume")
         static let chosen = String(localized: "Chosen")
         /// What a model knows, and its size until it is here: "English · 731 MB".
+        /// One that must be told its languages, once here: those told.
         static func facts(_ speech: PhoneSpeechModel) -> String {
+            if speech.state == .ready, speech.needsLanguages {
+                return VoiceWords.languages(speech.languages.filter(\.isSpoken).map(\.code)) ?? chooseLanguages
+            }
             let knows = knownLanguages(speech.languages.map(\.code))
             let size = speech.state == .ready ? nil : speech.bytes.formatted(.byteCount(style: .file))
             return [knows, size].compactMap(\.self).joined(separator: MenuOption.factSeparator)
@@ -42,6 +46,8 @@
         }
         static func cancelDownload(_ name: String) -> String { String(localized: "Cancel downloading \(name)") }
         static let languages = String(localized: "Languages You Speak")
+        static let chooseLanguages = String(localized: "Choose your languages")
+        static let useModel = String(localized: "Use This Model")
         static let keyboard = String(localized: "Keyboard")
         static let keepMicOn = String(localized: "Keep Microphone On")
         static func keepMicOnNote(appName: String) -> String {

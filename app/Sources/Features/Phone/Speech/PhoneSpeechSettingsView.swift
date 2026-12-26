@@ -23,7 +23,6 @@
                     Section { Button(PhoneSpeechCopy.setUp) { model.showsSetup = true } }
                 }
                 Section(PhoneSpeechCopy.model) { SpeechModelRows(model: model) { deleting = $0 } }
-                SpeechLanguagesSection(model: model)
                 if let minutes = model.micMinutes {
                     Section {
                         Picker(PhoneSpeechCopy.keepMicOn, selection: micMinutes(minutes)) {
@@ -44,19 +43,34 @@
         }
     }
 
-    /// The languages the chosen model must be told are spoken; nothing where it needs none.
-    struct SpeechLanguagesSection: View {
+    /// A model that must be told which languages are spoken: to use it, and its languages.
+    private struct SpeechModelPage: View {
         let model: PhoneSpeechViewModel
+        let id: String
 
         var body: some View {
-            if let chosen = model.models.first(where: \.isChosen), chosen.needsLanguages {
-                Section(PhoneSpeechCopy.languages) {
-                    ForEach(chosen.languages) { language in
-                        Toggle(PersonalizationWords.language(language.code), isOn: spoken(language))
-                            .tint(Palette.accent)
+            if let speech = model.models.first(where: { $0.id == id }) {
+                Page(title: speech.name) {
+                    Form {
+                        Section {
+                            Toggle(PhoneSpeechCopy.useModel, isOn: isChosen(speech)).disabled(speech.isChosen)
+                        }
+                        Section(PhoneSpeechCopy.languages) {
+                            ForEach(speech.languages) { language in
+                                Toggle(PersonalizationWords.language(language.code), isOn: spoken(language))
+                            }
+                        }
                     }
+                    .tint(Palette.accent)
+                    .groupedCards()
                 }
+                .navigationBarTitleDisplayMode(.inline)
             }
+        }
+
+        /// Another model takes its place; it is never just turned off.
+        private func isChosen(_ speech: PhoneSpeechModel) -> Binding<Bool> {
+            Binding(get: { speech.isChosen }, set: { on in if on { Task { await model.choose(speech) } } })
         }
 
         private func spoken(_ language: PhoneSpeechModel.Language) -> Binding<Bool> {
@@ -64,7 +78,7 @@
         }
     }
 
-    /// The speech models: Get one, tap one that is here to choose it, swipe to delete it.
+    /// The speech models: Get one, tap one that is here to choose it or tell it your languages, swipe to delete it.
     struct SpeechModelRows: View {
         let model: PhoneSpeechViewModel
         /// Asks before deleting; nil where a model can't be deleted.
@@ -83,12 +97,18 @@
     }
 
     /// A speech model: whose it is, what it knows, how big it is, and where it stands.
-    struct SpeechModelRow: View {
+    private struct SpeechModelRow: View {
         let model: PhoneSpeechViewModel
         let speech: PhoneSpeechModel
 
         var body: some View {
-            if speech.state == .ready, !speech.isChosen {
+            if speech.state == .ready, speech.needsLanguages {
+                NavigationLink {
+                    SpeechModelPage(model: model, id: speech.id)
+                } label: {
+                    row
+                }
+            } else if speech.state == .ready, !speech.isChosen {
                 Button {
                     Task { await model.choose(speech) }
                 } label: {
