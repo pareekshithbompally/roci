@@ -66,18 +66,11 @@
         @ViewBuilder private func row(_ item: SessionItem) -> some View {
             if case .chat(let chat) = item {
                 NavigationLink(value: PhoneViewModel.Screen.chat(id: chat.id)) {
-                    HStack(spacing: Spacing.small) {
-                        Text(item.title).lineLimit(2)
-                        Spacer(minLength: Spacing.small)
-                        Text(SharedCopy.when(item.at))
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
-                            .fixedSize()
-                    }
+                    DatedRow(item.title, when: SharedCopy.when(item.at))
                 }
                 .swipeActions {
-                    Button(SharedCopy.delete, systemImage: "trash", role: .destructive) { model.deleting = item }
-                    Button(SharedCopy.renameEllipsis, systemImage: "pencil") { rename(item) }
+                    SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.deleting = item }
+                    SwipeButton(SharedCopy.renameEllipsis, systemImage: "pencil") { rename(item) }
                 }
                 .contextMenu { SessionActions(item: item, onRename: rename) { model.deleting = $0 } }
             }

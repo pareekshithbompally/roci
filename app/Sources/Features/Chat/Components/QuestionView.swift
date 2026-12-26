@@ -37,7 +37,7 @@ struct QuestionView: View {
                 // Held, the bubble lifts out alone, with the system's own tap.
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: Radius.bubble))
                 .contextMenu { heldActions }
-                .bottomSheet(String(localized: "Select Text"), isPresented: $isSelecting) { wholeText }
+                .bottomSheet(String(localized: "Select Text"), isPresented: $isSelecting) { WholeText(turn.text) }
             #endif
         }
     }
@@ -48,16 +48,6 @@ struct QuestionView: View {
             Button(String(localized: "Copy"), systemImage: CopyButton.symbol) { Clipboard.copy(turn.text) }
             Button(String(localized: "Select Text"), systemImage: "selection.pin.in.out") { isSelecting = true }
             ShareLink(item: turn.text)
-        }
-
-        private var wholeText: some View {
-            ScrollView {
-                Text(turn.text)
-                    .font(Typography.prose)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Spacing.large)
-            }
         }
     #endif
 

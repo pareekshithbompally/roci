@@ -3,17 +3,19 @@
     import SwiftUI
     import UI
 
-    /// Dictations on the iPhone: each one's words, a tap for all of them, a swipe to copy or delete.
+    /// Dictations on the iPhone: each one in two lines, a tap for all of its words, a swipe to copy or delete.
     struct PhoneDictationsView: View {
         @Bindable var model: DictationsViewModel
-        /// The ones shown whole.
-        @State private var opened: Set<String> = []
-        private static let closedLines = 3
+        /// The one shown whole.
+        @State private var opened: DictationsViewModel.Entry?
 
         var body: some View {
             Page(title: DictationsCopy.title) { list }
                 .searchable(text: $model.query, prompt: DictationsCopy.search)
                 .task { await model.load() }
+                .sheet(item: $opened) { entry in
+                    BottomSheet(SharedCopy.when(entry.at)) { WholeText(words(of: entry)) }
+                }
                 .deleteConfirmation(
                     $model.deleting, title: { _ in DictationsCopy.deleteQuestion },
                     message: { _ in PhoneCopy.deleteMessage }
@@ -44,23 +46,18 @@
             }
         }
 
+        private func words(of entry: DictationsViewModel.Entry) -> String { entry.dictation?.text ?? entry.text }
+
         private func row(_ entry: DictationsViewModel.Entry) -> some View {
-            let words = entry.dictation?.text ?? entry.text
+            let words = words(of: entry)
             return Button {
-                opened.formSymmetricDifference([entry.id])
+                opened = entry
             } label: {
-                VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                    Text(words)
-                        .font(Typography.body).foregroundStyle(Palette.primaryText)
-                        .lineLimit(opened.contains(entry.id) ? nil : Self.closedLines)
-                    Text(SharedCopy.when(entry.at)).font(Typography.callout).foregroundStyle(Palette.secondaryText)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                DatedRow(words, when: SharedCopy.when(entry.at))
             }
             .swipeActions {
-                Button(SharedCopy.delete, systemImage: "trash", role: .destructive) { model.deleting = entry }
-                Button(DictationsCopy.copy, systemImage: "doc.on.doc") { Clipboard.copy(words) }
+                SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.deleting = entry }
+                SwipeButton(DictationsCopy.copy, systemImage: CopyButton.symbol) { Clipboard.copy(words) }
             }
             .contextMenu {
                 CopyButton(words, title: DictationsCopy.copy)

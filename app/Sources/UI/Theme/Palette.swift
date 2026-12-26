@@ -167,6 +167,9 @@ public enum Palette {
 
     /// Today's date and the current-time line, in the system's red as Calendar draws them.
     public static let today = Color(platform: .systemRed)
+    /// The buttons behind an iPhone list row (`SwipeButton`): Delete in the system's red, the rest in teal.
+    static let swipeDelete = Color(platform: .systemRed)
+    static let swipePlain = Color(platform: Teal.t600)
     /// An event's ground: its calendar's colour at this strength, stronger while its popover is open.
     public static let eventFill: Double = 0.18
     public static let eventFillSelected: Double = 0.34

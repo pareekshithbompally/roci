@@ -128,6 +128,29 @@ final class PhoneTests: XCTestCase {
         }
     }
 
+    /// U7: every question typed on the keyboard goes to the top, the first and each one after.
+    func testEveryTypedQuestionGoesToTheTop() {
+        openSavedChat()
+        for question in ["who", "docs", "beta"] {
+            app.textViews["chat.composer"].firstMatch.tap()
+            XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            // Pressed, not `typeText`: that puts the keyboard away by itself on iOS 27.
+            for letter in question {
+                let keys = app.keyboards.keys
+                let small = keys[String(letter)]
+                (small.exists ? small : keys[letter.uppercased()]).tap()
+            }
+            app.buttons["chat.send"].firstMatch.tap()
+            sleep(2)
+            let sent = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", question)).firstMatch
+            let bar = app.navigationBars.firstMatch.frame.maxY
+            XCTAssertLessThan(sent.frame.minY - bar, 80, "“\(question)” stayed down the page")
+            let stop = app.buttons["Stop"].firstMatch
+            if stop.exists { stop.tap() }
+            XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40))
+        }
+    }
+
     private func openSavedChat() {
         app.staticTexts["Launch checklist"].tap()
         XCTAssert(app.textViews.firstMatch.waitForExistence(timeout: 5))

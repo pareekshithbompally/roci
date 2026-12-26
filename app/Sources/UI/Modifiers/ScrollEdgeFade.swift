@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// On a scroll view: content fades under the top edge once scrolled, and above a page's dock where it has one.
+    /// On a scroll view: content fades under the top edge once scrolled (an iPhone's bar does that itself), and above a
+    /// page's dock where it has one.
     /// `under`: how far the content runs on below the scroll view, behind what stands there, fading out.
     public func scrollEdgeFade(under depth: CGFloat = .zero) -> some View {
         modifier(ScrollEdgeFade(depth: depth))
@@ -22,17 +23,19 @@ private struct ScrollEdgeFade: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollClipDisabled(depth > .zero)
-            .scrollEdgeEffectHidden(true, for: .vertical)
+            .scrollEdgeEffectHidden(true, for: Self.drawnEdges)
             .onScrollSettled { isScrolled = $0.contentOffset.y + $0.contentInsets.top > Self.tolerance }
             // Edge to edge, through the safe areas.
             .mask {
                 GeometryReader { proxy in
                     VStack(spacing: .zero) {
-                        Color.clear.frame(height: proxy.safeAreaInsets.top)
-                        LinearGradient(
-                            colors: [isScrolled ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
-                        )
-                        .frame(height: Layout.scrollFade)
+                        #if os(macOS)
+                            Color.clear.frame(height: proxy.safeAreaInsets.top)
+                            LinearGradient(
+                                colors: [isScrolled ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+                            )
+                            .frame(height: Layout.scrollFade)
+                        #endif
                         Rectangle()
                         if fadesUnderDock {
                             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
@@ -49,6 +52,12 @@ private struct ScrollEdgeFade: ViewModifier {
             }
     }
 
+    /// The edges this draws in place of the system's.
+    #if os(macOS)
+        private static let drawnEdges = Edge.Set.vertical
+    #else
+        private static let drawnEdges = Edge.Set.bottom
+    #endif
     /// Scrolled less than this counts as at the top.
     private static let tolerance: CGFloat = 1
 }

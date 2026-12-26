@@ -31,6 +31,9 @@ place. Approved before any further UI is written.
   composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending puts the keyboard down.
 - On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
   and usage. Each row that has more is a page inside the sheet; nothing unfolds in the conversation.
+- An iPhone list row is `DatedRow`: two lines at most, its time quiet at the end, the same height open or not. A dictation's
+  whole text opens in `BottomSheet` as `WholeText`, with Copy.
+- Behind an iPhone row are `SwipeButton`s: Delete red, the others teal.
 - Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
 - iPhone symbols and buttons are the text's own black or white. Copper is for Send, a switch that is on, links and the mark.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
@@ -270,7 +273,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer). A chat about something (Ask: `ChatContext`) has no landing: its composer
   starts at the bottom, where every chat goes next, with the page's item as its chip.
-- **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; an iPhone chat runs on behind its composer the same way (`scrollEdgeFade(under:)`); nothing at rest is faded. The system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14).
+- **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; an iPhone chat runs on behind its composer the same way (`scrollEdgeFade(under:)`); nothing at rest is faded. On the Mac the system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14). An iPhone's top edge is the system's own.
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom. The turns are a lazy
