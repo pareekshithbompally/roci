@@ -105,7 +105,7 @@ enum Horizon {
         /// A voice conversation is drawn this many times a second: it stays open for long.
         static let framesPerSecond = 30.0
         /// The full view's form, over the row's.
-        static let fullScale: CGFloat = 2.5
+        static let fullScale: CGFloat = 2
     }
 
     // MARK: Look
