@@ -228,12 +228,14 @@ final class PhoneTests: XCTestCase {
         app.terminate()
         app.launchArguments = []
         app.launch()
-        app.buttons["Scan Code"].firstMatch.tap()
-        let bar = app.navigationBars["Scan Code"]
+        XCTAssert(app.buttons["Get Started"].waitForExistence(timeout: 10))
+        picture("27-welcome")
+        app.buttons["Get Started"].tap()
+        let bar = app.navigationBars["Pair with QR Code"]
         XCTAssert(bar.waitForExistence(timeout: 5))
         sleep(1)
         XCTAssertGreaterThan(bar.frame.minY, app.frame.height / 5, "the page behind stays in sight")
-        picture("27-scan")
+        picture("28-scan")
     }
 
     /// Home's field opens a new chat; it is named after the app.

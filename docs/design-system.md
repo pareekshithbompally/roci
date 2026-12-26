@@ -27,6 +27,7 @@ place. Approved before any further UI is written.
 - The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings; at the bottom,
   `AskBar`: a field that opens a new chat, and the copper mic. Dictations stands over the chats. A chat, an artifact, Search,
   Dictations and Settings push over it. A page only the Mac has says so.
+- The welcome page is the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
 - Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
   button at a row's end is `.pill`; what is done or chosen is a green `DoneMark`, with no word beside it.
 - An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
@@ -223,7 +224,6 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
 | `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window with corners where the code goes; pairing, or why it failed, then takes the camera's place in it |
-| `NumberedSteps` | What to do in order, each step numbered, a quiet line under it where needed (pairing); in a list, `GlyphRow`s with `Glyph.number` |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |
 | `DictationKeyboard` | The iPhone's dictation keyboard: the app's key with a line under it, or the words so far over the `DictationBar`; then globe, space, delete and return as capsules |

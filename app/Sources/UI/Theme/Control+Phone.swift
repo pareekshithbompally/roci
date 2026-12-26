@@ -26,5 +26,7 @@
         /// A menu's logos: as in every list.
         public static let menu = large
         public static let xLarge: CGFloat = 44
+        /// The mark on the welcome page.
+        public static let hero: CGFloat = 120
     }
 #endif

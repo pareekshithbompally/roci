@@ -2,7 +2,7 @@
     import SwiftUI
     import UI
 
-    /// First open: how to pair, and the one thing to do.
+    /// First open: what the app is, and the one thing to do.
     public struct PairingView<Scanner: View>: View {
         private let appName: String
         private let isPairing: Bool
@@ -28,19 +28,20 @@
         public var body: some View {
             ScrollView {
                 VStack(spacing: Spacing.xLarge) {
-                    VStack(spacing: Spacing.small) {
-                        AppMark(size: IconSize.xLarge)
-                        Text(appName).font(Typography.title1)
-                        Text(PhoneCopy.tagline).foregroundStyle(Palette.secondaryText)
+                    AppMark(size: IconSize.hero)
+                    VStack(spacing: Spacing.medium) {
+                        Text(PhoneCopy.headline).font(Typography.title1).foregroundStyle(Palette.primaryText)
+                        Text(PhoneCopy.connect(appName: appName)).foregroundStyle(Palette.secondaryText)
                     }
-                    NumberedSteps(PhoneCopy.steps(appName: appName))
+                    start
+                    if let failure, !isScanning { FailureNote(failure) }
                 }
                 .multilineTextAlignment(.center)
-                .padding(Spacing.large)
+                .padding(Spacing.xLarge)
                 .frame(maxWidth: .infinity)
             }
             .defaultScrollAnchor(.center, for: .alignment)
-            .safeAreaInset(edge: .bottom) { actions }
+            .scrollBounceBehavior(.basedOnSize)
             .background(Palette.page)
             .tint(Palette.accent)
             .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) { scanning }
@@ -81,22 +82,18 @@
             }
         }
 
-        private var actions: some View {
-            VStack(spacing: Spacing.medium) {
-                if let failure, !isScanning { FailureNote(failure) }
-                Button {
-                    isReading = true
-                    isScanning = true
-                } label: {
-                    Label(isPairing ? PhoneCopy.pairing : PhoneCopy.scan, systemImage: "qrcode.viewfinder")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-                .controlSize(.extraLarge)
-                .disabled(isPairing)
-                Text(PhoneCopy.privacy).font(Typography.callout).foregroundStyle(Palette.secondaryText)
+        private var start: some View {
+            Button(isPairing ? PhoneCopy.pairing : PhoneCopy.getStarted) {
+                isReading = true
+                isScanning = true
             }
-            .padding(Spacing.large)
+            .buttonStyle(.glassProminent)
+            .controlSize(.extraLarge)
+            .disabled(isPairing)
         }
+    }
+
+    #Preview("Welcome") {
+        PairingView(appName: "App", isPairing: false, failure: nil, onLink: { _ in }, scanner: { _ in Rectangle() })
     }
 #endif

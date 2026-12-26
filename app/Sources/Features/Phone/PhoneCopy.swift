@@ -11,11 +11,11 @@
         static let searchChats = String(localized: "Search chats")
         static let noChatsMatch = String(localized: "No chats match")
         static let searchFailed = String(localized: "Search couldn’t run")
-        static let scan = String(localized: "Scan Code")
+        static let scan = String(localized: "Pair with QR Code")
         static let pairing = String(localized: "Pairing…")
         static let scanAgain = String(localized: "Scan Again")
-        static let privacy = String(localized: "The connection to your Mac is private and encrypted.")
-        static let tagline = String(localized: "Your meeting notes and chat, from your Mac.")
+        static let headline = String(localized: "Your chats and dictation, in your pocket.")
+        static let getStarted = String(localized: "Get Started")
         static let noChats = String(localized: "Start one here, or on your Mac.")
         static let unpair = String(localized: "Unpair This iPhone")
         static let unpairQuestion = String(localized: "Unpair this iPhone?")
@@ -31,16 +31,25 @@
             String(localized: "Open this in \(appName) on \(computer)")
         }
 
+        /// One thing to do, with a quiet line under it where it needs one.
+        struct Step {
+            let title: String
+            let detail: String?
+
+            init(_ title: String, detail: String? = nil) {
+                self.title = title
+                self.detail = detail
+            }
+        }
+
+        /// Under the headline: what it needs.
+        static func connect(appName: String) -> String {
+            String(localized: "Connect to \(appName) on your Mac to get started.")
+        }
+
         /// Where the code is, under the camera.
         static func whereTheCodeIs(appName: String) -> String {
             String(localized: "On your Mac, open \(appName) › Settings › iPhone")
-        }
-
-        static func steps(appName: String) -> [NumberedSteps.Step] {
-            [
-                .init(String(localized: "Open \(appName) on your Mac")),
-                .init(String(localized: "Go to Settings › iPhone")), .init(String(localized: "Scan the code it shows")),
-            ]
         }
 
         /// How the Mac stands, in Settings: as now, or when it last answered; nil until it has.
@@ -65,7 +74,7 @@
         static let awayMessage = String(localized: "Privately links your devices")
         static let then = String(localized: "Then")
 
-        static func awaySteps(appName: String) -> [NumberedSteps.Step] {
+        static func awaySteps(appName: String) -> [Step] {
             [
                 .init(String(localized: "Set it up on your Mac")),
                 .init(
