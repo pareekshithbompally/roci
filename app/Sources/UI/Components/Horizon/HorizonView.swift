@@ -120,7 +120,6 @@ struct HorizonPainter {
 
     func draw() {
         if field.roll.fold > Horizon.Paint.coreThreshold { return drawRolled() }
-        drawGlow(strength: 1)
         var blended = context
         blended.blendMode = look.blend
         if half > Horizon.Paint.minHalf {
@@ -136,13 +135,13 @@ struct HorizonPainter {
     }
 
     /// The point `u` (0–1) of the way along the line, pt from its centre.
-    private func x(_ u: Double) -> Double { -half + u * half * 2 }
+    func x(_ u: Double) -> Double { -half + u * half * 2 }
 
     /// The line's ends fade to nothing, so it has no hard tips.
     func edge(_ u: Double) -> Double { pow(max(sin(.pi * u), 0), Horizon.Paint.edgePower) }
 
     /// A left-to-right gradient across the line, its colour and alpha sampled along it.
-    private func along(_ color: (Double) -> Color.Resolved, alpha: (Double) -> Double) -> GraphicsContext.Shading {
+    func along(_ color: (Double) -> Color.Resolved, alpha: (Double) -> Double) -> GraphicsContext.Shading {
         let stops = (0...Horizon.Paint.gradientStops).map { k in
             let u = Double(k) / Double(Horizon.Paint.gradientStops)
             var resolved = color(u)
@@ -153,28 +152,7 @@ struct HorizonPainter {
             Gradient(stops: stops), startPoint: CGPoint(x: -half, y: .zero), endPoint: CGPoint(x: half, y: .zero))
     }
 
-    /// A soft dawn under the line that brightens with how much you've been speaking.
-    func drawGlow(strength share: Double) {
-        var glow = context
-        var color = tint(colors.low, colors.work, at: 0)
-        let strength =
-            share * look.glowStrength
-            * (Horizon.Paint.glowBase + Horizon.Paint.glowBreath * pose.breath + Horizon.Paint.glowVoice
-                * min(pose.glow, 1))
-        glow.scaleBy(x: max(half, 1) / Horizon.Paint.glowUnit, y: Horizon.Paint.glowFlatten)
-        let radius = Horizon.Paint.glowRadius
-        let drop = Horizon.Paint.glowDrop
-        color.opacity = Float(min(strength, 1))
-        var clear = color
-        clear.opacity = 0
-        glow.fill(
-            Path(CGRect(x: -radius, y: drop - radius, width: radius * 2, height: radius * 2)),
-            with: .radialGradient(
-                Gradient(colors: [Color(color), Color(clear)]), center: CGPoint(x: .zero, y: drop), startRadius: 0,
-                endRadius: radius))
-    }
-
-    /// One silk ribbon: a filled band with a bright thread along its centre.
+    /// One ribbon: a filled band with a bright thread along its centre.
     private func drawRibbon(_ i: Int, in context: GraphicsContext) {
         let samples = Horizon.Paint.samples
         var top = [CGPoint](), center = [CGPoint](), bottom = [CGPoint]()

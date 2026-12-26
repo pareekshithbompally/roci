@@ -71,18 +71,18 @@ extension View {
     }
 }
 
-/// A row's details for its ⓘ: whether they show, the ⓘ's toggle, and the popover's content.
+/// A row's details for its ⓘ: whether they show, the ⓘ's toggle, and the popover's content, built only once it opens.
 public struct RowDetails {
     let isPresented: Binding<Bool>
     let toggle: () -> Void
-    let content: AnyView
+    let content: () -> AnyView
 
     public init<Content: View>(
-        isPresented: Binding<Bool>, toggle: @escaping () -> Void, @ViewBuilder content: () -> Content
+        isPresented: Binding<Bool>, toggle: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content
     ) {
         self.isPresented = isPresented
         self.toggle = toggle
-        self.content = AnyView(content())
+        self.content = { AnyView(content()) }
     }
 
     /// Closed details with nothing in them, for previews.
@@ -103,7 +103,7 @@ public struct InfoButton: View {
         IconButton("info.circle", help: String(localized: "Show Details"), tone: .accent, action: details.toggle)
             .shownOnHover(isVisible)
             .motion(Motion.quick, value: isVisible)
-            .detailsPopover(isPresented: details.isPresented) { details.content }
+            .detailsPopover(isPresented: details.isPresented) { details.content() }
     }
 }
 

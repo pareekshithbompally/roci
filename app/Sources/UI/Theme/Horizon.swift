@@ -65,7 +65,7 @@ enum Horizon {
 
     // MARK: Fold (a voice conversation's thinking)
 
-    /// The line rolls over from the top until its ends meet at the bottom, then turns: a ring of silk in the same band.
+    /// The line rolls over from the top until its ends meet at the bottom, then turns: a plain ring in the same band.
     enum Fold {
         /// The ring's radius, a share of the free height.
         static let radius = 0.77
@@ -83,24 +83,11 @@ enum Horizon {
         static let voiceEase = 0.16
         /// Muted, the ribbons drift at this share of their speed.
         static let mutedDrift = 0.2
-        /// The threads: how many, and how far they wave and spread, shares of the free height.
-        static let threads = 18
-        static let wave = 0.105
-        static let spread = 0.048
-        /// The weave's pace, rad/s, and what the roll adds to it.
-        static let weave = 1.0
-        static let weaveFolded = 1.4
-        /// Points along a bent line, and along each thread.
-        static let bentSamples = 100
-        static let threadSamples = 72
-        static let threadWidth = 0.34
-        /// The soft light round each thread: its width in threads, and its strength in light and dark.
-        static let haloWidth = 6.0
-        static let haloAlpha = (light: 0.055, dark: 0.065)
-        static let threadAlpha = (light: 0.60, dark: 0.74)
-        /// The light hugging the ring: how far it reaches, in radii, and its strength in light and dark.
-        static let lightReach = 2.9
-        static let lightAlpha = (light: 1.0, dark: 1.25)
+        /// Points along the bent line and the ring.
+        static let samples = 100
+        /// The ring's line, pt, and how strong its quiet side is.
+        static let ringWidth = 1.4
+        static let ringRest = 0.35
         /// A voice conversation is drawn this many times a second: it stays open for long.
         static let framesPerSecond = 30.0
         /// The full view's form, over the row's.
@@ -115,11 +102,10 @@ enum Horizon {
         let ribbonFloor: Double
         let ribbonGain: Double
         let lineAlpha: Double
-        let glowStrength: Double
     }
 
-    static let dark = Look(blend: .plusLighter, ribbonFloor: 0.18, ribbonGain: 0.55, lineAlpha: 0.45, glowStrength: 0.6)
-    static let light = Look(blend: .multiply, ribbonFloor: 0.22, ribbonGain: 0.6, lineAlpha: 0.55, glowStrength: 0.35)
+    static let dark = Look(blend: .plusLighter, ribbonFloor: 0.18, ribbonGain: 0.55, lineAlpha: 0.45)
+    static let light = Look(blend: .multiply, ribbonFloor: 0.22, ribbonGain: 0.6, lineAlpha: 0.55)
 
     // MARK: Field (the old field.ts)
 
@@ -141,7 +127,7 @@ enum Horizon {
         static let amplitudeDamping = 0.52
         static let glowRise = 0.25
         static let glowFall = 1.2
-        /// How much of the dawn glow the calm transcribing waves keep lit.
+        /// How far the calm transcribing waves still the line's breath.
         static let workingGlow = 0.3
         /// Width over which teal blends into copper at its front, pt.
         static let coolFront = 24.0
@@ -198,15 +184,6 @@ enum Horizon {
         static let threadGather = 0.2
         /// The line brightens with the breath while there's no voice.
         static let lineBreath = 0.2
-        /// Dawn glow: a wide, low band under the line (its unit circle, stretched to the line and flattened), pt.
-        static let glowRadius = 46.0
-        static let glowUnit = 40.0
-        static let glowFlatten = 0.32
-        static let glowDrop = 8.0
-        /// Glow alpha: at rest, with the breath, with voice.
-        static let glowBase = 0.08
-        static let glowBreath = 0.05
-        static let glowVoice = 0.5
         /// The teal core the transcribing waves gather into: radius, stretch, swell per crest, alphas, mid stop.
         static let coreRadius = 8.0
         static let coreStretch = CGSize(width: 2.2, height: 1)

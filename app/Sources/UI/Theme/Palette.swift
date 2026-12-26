@@ -141,10 +141,6 @@ public enum Palette {
     public static let horizonSpeakMid = role(light: Copper.c400, dark: Sand.s100)
     public static let horizonSpeakHigh = role(light: Sand.s700, dark: Copper.c200)
     public static let horizonSpeakLine = role(light: Sand.s700, dark: Sand.s100)
-    /// The silk ring while Roci thinks: its two teals, and the light along its middle threads.
-    public static let horizonSilkDeep = role(light: Teal.silkInk, dark: Teal.silkDeep)
-    public static let horizonSilk = role(light: Teal.silkMid, dark: Teal.silkBright)
-    public static let horizonSilkSheen = role(light: Teal.silkSoft, dark: Teal.silkSheen)
     /// Red when transcription fails (danger solid).
     public static let horizonFail = Color(platform: Red.r600)
 
@@ -267,13 +263,6 @@ public enum Palette {
         static let t500 = hex(0x5CC2B4)
         static let t600 = hex(0x24796F)
         static let t800 = hex(0x1C5E57)
-        /// The ring's silk, light and dark.
-        static let silkInk = hex(0x107066)
-        static let silkMid = hex(0x28988A)
-        static let silkSoft = hex(0x60BEB0)
-        static let silkDeep = hex(0x2E9C90)
-        static let silkBright = hex(0x70D6C8)
-        static let silkSheen = hex(0xE0FFF8)
     }
 
     private enum Red {
