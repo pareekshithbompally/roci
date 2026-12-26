@@ -3,6 +3,8 @@
     import SwiftUI
 
     extension TokenDrawing {
+        static var symbolColumn: CGFloat { IconSize.small }
+
         /// Drawn each time it shows, so it follows light and dark.
         func makeImage() -> NSImage {
             let image = NSImage(size: size, flipped: false) { bounds in
@@ -17,7 +19,7 @@
         private func draw(in bounds: CGRect) {
             Palette.appKit(Palette.pressed).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: Radius.small, yRadius: Radius.small).fill()
-            drawSymbol(in: CGRect(x: Spacing.xSmall, y: .zero, width: IconSize.small, height: bounds.height))
+            drawSymbol(in: CGRect(x: Spacing.xSmall, y: .zero, width: Self.symbolColumn, height: bounds.height))
             let start = CGPoint(x: Self.titleStart, y: Self.descent)
             title.draw(with: CGRect(origin: start, size: CGSize(width: titleWidth, height: bounds.height)))
         }

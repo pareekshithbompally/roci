@@ -17,6 +17,10 @@
             public static let largeTitle: CGFloat = 26
         }
 
+        /// Prose for the system text view (Markdown pages): the same size.
+        public static var appKitProse: PlatformFont { .systemFont(ofSize: Size.prose) }
+        /// An inline formula's size: the prose's.
+        static var inlineMathSize: CGFloat { Size.prose }
         /// One prose line's own height, without the space under it.
         static let proseLineHeight: CGFloat = 17
 

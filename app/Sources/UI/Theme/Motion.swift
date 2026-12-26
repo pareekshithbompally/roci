@@ -54,13 +54,18 @@ public enum Motion {
         public static let fadeDuration: Double = 0.3
     }
 
-    /// Pull to refresh's mark: the least it holds, then its climb out of the screen and the rolls it makes on the way.
+    /// Pull to refresh's mark: how far it stretches with the pull, and its throw off the top.
     public enum Refresh {
-        public static let hold = Duration.milliseconds(500)
-        public static let climb = Animation.timingCurve(0.5, 0, 0.9, 0.6, duration: 0.75)
+        /// Its most added length, and how much of that its width gives up.
+        public static let stretch: CGFloat = 0.35
+        public static let narrowing: CGFloat = 0.4
+        /// The rolls about its own length on the way up.
         public static let roll = Angle.degrees(720)
-        /// The mark's own length, nose to tail.
-        public static let axis: (x: CGFloat, y: CGFloat, z: CGFloat) = (.zero, 1, .zero)
+        /// Quickest at the start, so it clears the list springing back under it. `force`: the pull it is thrown from, as a
+        /// share of the least that refreshes.
+        public static func climb(force: CGFloat) -> Animation {
+            .timingCurve(0.2, 0.35, 0.65, 0.9, duration: 0.7 / min(max(force, 1), 1.4))
+        }
     }
 
     /// A code block still growing is coloured again at most this often.

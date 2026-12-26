@@ -5,12 +5,17 @@ public struct ActivityLabel<Meta: View>: View {
     private let title: String
     private let glyph: Glyph?
     private let running: Bool
+    private let lines: Int
     private let meta: Meta
 
-    public init(_ title: String, glyph: Glyph?, running: Bool = false, @ViewBuilder meta: () -> Meta) {
+    /// `lines`: how many its title may take.
+    public init(
+        _ title: String, glyph: Glyph?, running: Bool = false, lines: Int = 1, @ViewBuilder meta: () -> Meta
+    ) {
         self.title = title
         self.glyph = glyph
         self.running = running
+        self.lines = lines
         self.meta = meta()
     }
 
@@ -25,7 +30,7 @@ public struct ActivityLabel<Meta: View>: View {
                     Text(title).foregroundStyle(Palette.secondaryText).transition(.opacity)
                 }
             }
-            .lineLimit(1)
+            .lineLimit(lines)
             .truncationMode(.tail)
             .layoutPriority(1)
             Spacer(minLength: 0)

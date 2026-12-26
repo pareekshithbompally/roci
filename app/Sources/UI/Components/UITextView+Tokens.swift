@@ -29,6 +29,8 @@
             }
             textStorage.setAttributedString(words)
             selectedRange = selected
+            typingAttributes = TokenWords.attributes
+            invalidateIntrinsicContentSize()
         }
 
         /// The character at `point`, and the rect it is drawn in; nil where there is none.

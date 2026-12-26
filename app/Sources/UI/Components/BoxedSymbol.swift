@@ -3,6 +3,8 @@ import SwiftUI
 /// An SF Symbol in the glyph box: at its own type size.
 public struct BoxedSymbol: View {
     private let systemImage: String
+    @ScaledSize(limit: Layout.controlGrowth) private var type = IconSize.glyphType
+    @ScaledSize(limit: Layout.controlGrowth) private var box = IconSize.glyphBox
 
     public init(_ systemImage: String) {
         self.systemImage = systemImage
@@ -11,13 +13,13 @@ public struct BoxedSymbol: View {
     public var body: some View {
         ViewThatFits {
             Image(systemName: systemImage)
-                .font(.system(size: IconSize.glyphType, weight: SymbolWeight.line))
+                .font(.system(size: type, weight: SymbolWeight.line))
             Image(systemName: systemImage)
                 .resizable()
                 .fontWeight(SymbolWeight.line)
                 .scaledToFit()
         }
-        .frame(width: IconSize.glyphBox, height: IconSize.glyphBox)
+        .frame(width: box, height: box)
     }
 }
 

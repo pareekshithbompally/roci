@@ -20,6 +20,8 @@ public struct RoundButton: View {
     private let help: String
     private let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @ScaledSize(limit: Layout.controlGrowth) private var side = Control.small
+    @ScaledSize(limit: Layout.controlGrowth) private var type = IconSize.xSmall
 
     public init(systemImage: String, role: Role, help: String, action: @escaping () -> Void) {
         self.systemImage = systemImage
@@ -32,10 +34,10 @@ public struct RoundButton: View {
         Button(action: action) {
             surface(
                 Image(systemName: systemImage)
-                    .font(.system(size: IconSize.xSmall, weight: SymbolWeight.control))
+                    .font(.system(size: type, weight: SymbolWeight.control))
                     .foregroundStyle(glyph)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: Control.small, height: Control.small)
+                    .frame(width: side, height: side)
             )
             .overlay {
                 if role == .secondary { Circle().strokeBorder(Palette.strongHairline) }

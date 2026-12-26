@@ -101,7 +101,7 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
 
     /// An inline formula as an image on the text's baseline; its LaTeX between `$` where it can't be drawn.
     @MainActor private static func formula(_ latex: String, dark: Bool) -> Text {
-        let size = Typography.proseSize
+        let size = Typography.inlineMathSize
         guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
             return Text(verbatim: "$\(latex)$")
         }

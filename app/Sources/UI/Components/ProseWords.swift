@@ -61,7 +61,7 @@
         private static func formula(
             _ latex: String, attributes: [NSAttributedString.Key: Any], dark: Bool
         ) -> NSAttributedString {
-            let size = Typography.proseSize
+            let size = Typography.inlineMathSize
             guard let image = MathRenderer.image(latex: latex, fontSize: size, inline: true, dark: dark) else {
                 return NSAttributedString(string: "$\(latex)$", attributes: attributes)
             }

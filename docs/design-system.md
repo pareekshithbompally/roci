@@ -31,10 +31,14 @@ place. Approved before any further UI is written.
   composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending puts the keyboard down.
 - On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
   and usage. Each row that has more is a page inside the sheet; nothing unfolds in the conversation.
-- Under an iPhone reply: Copy and ⋯, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
+- Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
 - iPhone symbols and buttons are the text's own black or white. Copper is for Send, a switch that is on, links and the mark.
-- Pull to refresh is `glyphRefresh`: the mark comes down with the list, holds, then climbs off turning about its length; with Reduce
-  Motion it fades. Taps are felt through `Haptic`.
+- Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
+  is pulled, and is thrown off the top, turning about its length, the moment the finger lets go. With Reduce Motion it fades.
+  Taps are felt through `Haptic`.
+- iPhone type is iOS's own text styles. What stands beside text grows with it: `@ScaledSize` for a control (to `controlGrowth`),
+  `glyphColumn` for a leading glyph. A name in a list takes two lines before it is cut.
+- An iPhone code block always has its bar, with Copy in it; a formula too wide to fit fades at the right while there is more.
 - iPhone parts are the system's: `Menu`, sheets where the Mac has popovers, and `UITextView` under the token field. Code
   is shown uncoloured there: the highlighter is Mac only.
 

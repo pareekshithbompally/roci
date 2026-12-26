@@ -46,8 +46,6 @@ public enum Typography {
     /// Strong text at the prose size: a table's header row, a reply's minor heading.
     public static let proseStrong = TextStyle(Size.prose, weight: strongWeight)
 
-    /// Prose for the system text view (Markdown pages): the same size.
-    public static var appKitProse: PlatformFont { PlatformFont.systemFont(ofSize: Size.prose) }
     /// Thinking and other asides: callout at about 1.45.
     public static let asideLineSpacing: CGFloat = 3
     /// A formula on its own line: Title 2's size.

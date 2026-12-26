@@ -55,7 +55,7 @@
 
         private func row(_ step: IndexedStep) -> some View {
             let line = line(step)
-            return ActivityLabel(line.title, glyph: line.glyph, running: line.running) {
+            return ActivityLabel(line.title, glyph: line.glyph, running: line.running, lines: 2) {
                 ActivityStepMeta(step: step.step, line: line)
             }
         }

@@ -18,6 +18,10 @@
             public static let largeTitle: CGFloat = 34
         }
 
+        /// Prose for the system text view (the composer, a sent message): iOS Body, at the reader's text size.
+        public static var appKitProse: PlatformFont { .preferredFont(forTextStyle: .body) }
+        /// An inline formula's size: the prose's.
+        static var inlineMathSize: CGFloat { appKitProse.pointSize }
         /// One prose line's own height, without the space under it.
         static let proseLineHeight: CGFloat = 20
         /// Letter spacing: iOS sets its own.

@@ -26,6 +26,16 @@ and install 2.0.2 from its DMG once.
    ```
 5. Open the DMG, drag the app to Applications.
 
+## The iPhone app, to TestFlight
+
+```sh
+APPLE_API_KEY=<key id> APPLE_API_ISSUER=<issuer id> scripts/release-ios.sh   # --no-upload stops at the .ipa
+```
+
+It archives the Release build, signs it with Xcode's own account and sends it to App Store Connect; the key's `.p8` is in
+`~/.appstoreconnect/private_keys`. The version is the Mac's; the build number is the time, so each upload is new. The app
+works only with a Mac app that has pairing: release or build that first, from the same commit.
+
 ## The website
 
 getroci.app lives in its own repo, `roci-site`, so the host's GitHub app has no access to this one. It asks GitHub for the

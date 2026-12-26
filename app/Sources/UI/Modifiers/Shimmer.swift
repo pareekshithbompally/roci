@@ -28,10 +28,13 @@ private struct Shimmer: ViewModifier {
                         ], startPoint: .leading, endPoint: .trailing
                     )
                     .frame(width: geometry.size.width * 2)
-                    .offset(x: swept ? geometry.size.width : -geometry.size.width)
+                    // The sweep's own offset alone: an endless animation of the update it starts in would take the page's moves.
+                    .animation(Motion.shimmerSweep) {
+                        $0.offset(x: swept ? geometry.size.width : -geometry.size.width)
+                    }
                 }
                 .mask(content)
-                .onAppear { withAnimation(Motion.shimmerSweep) { swept = true } }
+                .onAppear { swept = true }
                 .allowsHitTesting(false)
             }
         }

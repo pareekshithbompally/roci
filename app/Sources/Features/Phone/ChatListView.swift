@@ -49,7 +49,7 @@
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
-            .glyphRefresh { await model.refresh() }
+            .glyphRefresh(isUnderLargeTitle: true) { await model.refresh() }
             .overlay { note }
         }
 
@@ -67,9 +67,12 @@
             if case .chat(let chat) = item {
                 NavigationLink(value: PhoneViewModel.Screen.chat(id: chat.id)) {
                     HStack(spacing: Spacing.small) {
-                        Text(item.title).lineLimit(1)
+                        Text(item.title).lineLimit(2)
                         Spacer(minLength: Spacing.small)
-                        Text(SharedCopy.when(item.at)).font(Typography.callout).foregroundStyle(Palette.secondaryText)
+                        Text(SharedCopy.when(item.at))
+                            .font(Typography.callout)
+                            .foregroundStyle(Palette.secondaryText)
+                            .fixedSize()
                     }
                 }
                 .swipeActions {

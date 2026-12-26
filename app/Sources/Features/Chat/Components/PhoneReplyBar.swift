@@ -11,6 +11,7 @@
         let onSuggestion: (String) -> Void
         @State private var showsSources = false
         @State private var showsUsage = false
+        @ScaledSize(limit: Layout.controlGrowth) private var iconInset = Control.iconInset
 
         var body: some View {
             VStack(alignment: .leading, spacing: Spacing.small) {
@@ -18,8 +19,9 @@
                     CopyButton(turn.plainText, help: ReplyWords.copy)
                     more
                 }
-                // The symbols, not their clear edges, start on the text's line.
-                .padding(.leading, -Control.iconInset)
+                // The last symbol, not its clear edge, ends on the text's line.
+                .padding(.trailing, -iconInset)
+                .frame(maxWidth: .infinity, alignment: .trailing)
                 if !suggestions.isEmpty { suggestionList }
             }
             .bottomSheet(ReplyWords.sources(turn.sources.count), isPresented: $showsSources) {

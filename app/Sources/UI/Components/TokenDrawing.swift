@@ -26,5 +26,5 @@ struct TokenDrawing {
 
     /// Below the baseline, in whole points as the line has it, so the title sits on the line's own baseline.
     static var descent: CGFloat { -Typography.appKitProse.descender.rounded(.down) }
-    static let titleStart = Spacing.xSmall + IconSize.small + Spacing.hairline
+    static var titleStart: CGFloat { Spacing.xSmall + symbolColumn + Spacing.hairline }
 }

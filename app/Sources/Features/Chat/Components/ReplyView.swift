@@ -130,7 +130,7 @@ struct ReplyView: View {
     private var header: some View {
         HStack(spacing: Spacing.small) {
             LogoTile(model.logo, size: IconSize.small, working: turn.isStreaming)
-                .frame(width: IconSize.rowGlyph)
+                .glyphColumn()
             Text(model.title).lineLimit(1)
         }
         .font(Typography.callout)

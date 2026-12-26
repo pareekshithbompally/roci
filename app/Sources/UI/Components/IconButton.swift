@@ -47,6 +47,7 @@ private struct IconButtonFace<Label: View>: View {
     let label: Label
     let tone: IconButton.Tone
     @State private var isHovered = false
+    @ScaledSize(limit: Layout.controlGrowth) private var side = Control.small
 
     private var color: Color {
         switch tone {
@@ -59,7 +60,7 @@ private struct IconButtonFace<Label: View>: View {
     var body: some View {
         label
             .foregroundStyle(color)
-            .frame(width: Control.small, height: Control.small)
+            .frame(width: side, height: side)
             .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
             .touchTarget()
             .onHover { isHovered = $0 }

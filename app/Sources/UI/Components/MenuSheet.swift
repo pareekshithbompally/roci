@@ -96,7 +96,7 @@
         private func label(_ title: String, detail: String?, icon: MenuIcon?) -> some View {
             HStack(spacing: Spacing.medium) {
                 if let icon {
-                    icon.picture.foregroundStyle(Palette.primaryText).frame(width: IconSize.large)
+                    icon.picture.foregroundStyle(Palette.primaryText).glyphColumn(IconSize.large)
                 }
                 VStack(alignment: .leading, spacing: Spacing.hairline) {
                     Text(title).foregroundStyle(Palette.primaryText)

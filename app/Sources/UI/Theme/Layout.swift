@@ -152,11 +152,15 @@ public enum Layout {
     public static let sidebarMin: CGFloat = 220
     public static let sidebarIdeal: CGFloat = 260
     public static let sidebarMax: CGFloat = 360
-    /// Pull to refresh (`glyphRefresh`): how far to pull, the mark, the room it holds while it works, and its climb.
+    /// Pull to refresh (`glyphRefresh`): the pull that refreshes, the one that stretches the mark most, the mark, its climb.
     public static let refreshPull: CGFloat = 80
+    public static let refreshFullStretch: CGFloat = 160
     public static let refreshMark: CGFloat = 32
-    public static let refreshRoom: CGFloat = 56
-    public static let refreshClimb: CGFloat = 220
+    public static let refreshClimb: CGFloat = 260
+    /// The row iOS gives a page's large title, under its bar.
+    public static let largeTitle: CGFloat = 52
+    /// The most a button grows with the text size, as the system's bar buttons stop growing.
+    public static let controlGrowth: CGFloat = 1.5
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
     public static let composerMinText: CGFloat = 36
     public static let composerMaxLines = 10

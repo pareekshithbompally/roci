@@ -7,6 +7,7 @@ struct CodeBlockView: View {
     /// Still arriving: its newest characters fade in.
     var edge: MarkdownView.LiveEdge?
     @State private var isHovered = false
+    @ScaledSize(limit: Layout.controlGrowth) private var bar = Control.small
     /// The code as last coloured, and the colours.
     @State private var colored: (source: String, text: AttributedString)?
     /// When the colours were last made, and whether a colouring is under way.
@@ -22,14 +23,23 @@ struct CodeBlockView: View {
         _colored = State(initialValue: CodeHighlighter.cached(code, language: language).map { (code, $0) })
     }
 
+    /// A bar over the code names its language; the iPhone's always stands, as Copy has its place in it.
+    private var hasBar: Bool {
+        #if os(macOS)
+            language != nil
+        #else
+            true
+        #endif
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let language {
-                Text(language)
+            if hasBar {
+                Text(language ?? "")
                     .font(Typography.label)
                     .foregroundStyle(Palette.tertiaryText)
                     .padding(.horizontal, Spacing.medium)
-                    .frame(minHeight: Control.small)
+                    .frame(minHeight: bar)
                 Divider()
             }
             ScrollView(.horizontal) {

@@ -4,14 +4,15 @@ import SwiftUI
 struct MathBlockView: View {
     let latex: String
     @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .title2) private var fontSize = Typography.displayMathSize
 
     var body: some View {
         if let image = MathRenderer.image(
-            latex: latex, fontSize: Typography.displayMathSize, inline: false, dark: colorScheme == .dark)
+            latex: latex, fontSize: fontSize, inline: false, dark: colorScheme == .dark)
         {
             ViewThatFits(in: .horizontal) {
                 Image(platform: image).frame(maxWidth: .infinity)
-                ScrollView(.horizontal) { Image(platform: image) }
+                ScrollView(.horizontal) { Image(platform: image) }.sideScrollFade()
             }
             .accessibilityLabel(latex)
         } else {

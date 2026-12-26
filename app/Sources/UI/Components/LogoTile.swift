@@ -3,12 +3,12 @@ import SwiftUI
 /// A brand's logo tile, as the old app drew it: a rounded square with a faint edge, at the list-art size by default.
 public struct LogoTile: View {
     private let name: String
-    private let size: CGFloat
+    @ScaledSize private var size: CGFloat
     private let working: Bool
 
     public init(_ name: String, size: CGFloat = IconSize.medium, working: Bool = false) {
         self.name = name
-        self.size = size
+        _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
         self.working = working
     }
 
@@ -52,14 +52,15 @@ private struct WorkingRing: View {
     var body: some View {
         AngularGradient(gradient: Self.light, center: .center)
             .scaleEffect(Self.cover)
-            .rotationEffect(.degrees(turned ? Self.fullTurn : 0))
+            // The turn alone: an endless animation of the update it starts in would take the page's moves too.
+            .animation(Motion.workingRingTurn) { $0.rotationEffect(.degrees(turned ? Self.fullTurn : 0)) }
             .mask {
                 RoundedRectangle(cornerRadius: corner + Layout.workingRing, style: .continuous)
                     .strokeBorder(lineWidth: Layout.workingRing)
             }
             .onAppear {
                 guard !reduceMotionSetting, !motionHeld else { return }
-                withAnimation(Motion.workingRingTurn) { turned = true }
+                turned = true
             }
             .accessibilityHidden(true)
     }

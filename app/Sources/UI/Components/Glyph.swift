@@ -30,7 +30,8 @@ public enum Glyph {
                 .symbolRenderingMode(.monochrome)
                 .imageScale(.medium)
                 .foregroundStyle(tint)
-                .frame(width: size, height: size)
+                .frame(height: size)
+                .glyphColumn(size)
         case (.symbol(let name), .tile):
             SymbolTile(name, size: size, tint: tint)
         case (.symbol(let name), .solid):
