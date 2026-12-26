@@ -36,10 +36,11 @@
                 case .newChat, .chat:
                     chatPage(model.chat(for: screen))
                 case .search:
-                    ChatSearchView(model: model.search).connectionNotice(model)
+                    ChatSearchView(model: model.search, isAway: model.problem != nil).connectionNotice(model)
                 case .dictations:
                     PhoneDictationsView(
-                        model: model.dictations, speech: model.speech, changeOnComputer: model.changeOnComputer
+                        model: model.dictations, speech: model.speech, isAway: model.problem != nil,
+                        changeOnComputer: model.changeOnComputer
                     )
                     .connectionNotice(model)
                 case .settings: PhoneAppSettingsView(model: model)
@@ -55,7 +56,7 @@
         private func chatPage(_ chat: ChatViewModel) -> some View {
             Page(title: chat.title.isEmpty ? SharedCopy.newChat : chat.title) {
                 if chat.isOutOfReach {
-                    OpensLater(title: PhoneCopy.noChatHere)
+                    NeedsComputer(title: PhoneCopy.noChatHere)
                         .task(id: model.connection) { await model.reopen(chat) }
                 } else {
                     ChatView(
@@ -80,7 +81,7 @@
         var body: some View {
             Page(title: model.artifact.selected?.title ?? "") {
                 if opensLater {
-                    OpensLater(title: PhoneCopy.noArtifactHere)
+                    NeedsComputer(title: PhoneCopy.noArtifactHere)
                 } else {
                     ArtifactPane(model: model.artifact)
                 }
@@ -94,12 +95,4 @@
         }
     }
 
-    /// A page whose content is on the Mac alone, while the Mac is away.
-    private struct OpensLater: View {
-        let title: String
-
-        var body: some View {
-            EmptyState(title, glyph: .connection(isConnected: false), message: PhoneCopy.opensLater)
-        }
-    }
 #endif

@@ -7,6 +7,7 @@
     struct PhoneDictationsView: View {
         @Bindable var model: DictationsViewModel
         let speech: PhoneSpeechViewModel
+        let isAway: Bool
         /// Does what needs the Mac, or says why it can't be done now.
         let changeOnComputer: (() -> Void) -> Void
         @State private var opened: Whole?
@@ -58,12 +59,12 @@
                         }
                     }
                 }
-                ForEach(model.days) { day in
+                ForEach(lacksHits ? [] : model.days) { day in
                     Section(day.title) {
                         ForEach(day.items) { entry in row(entry) { changeOnComputer { model.deleting = entry } } }
                     }
                 }
-                if model.paging.hasMore {
+                if !lacksHits, model.paging.hasMore {
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
@@ -73,14 +74,23 @@
         }
 
         @ViewBuilder private var note: some View {
-            switch model.phase {
-            case .firstLoad: ProgressView()
-            case .empty where speech.waiting.isEmpty:
-                EmptyState(DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty)
-            case .noMatch: EmptyState(DictationsCopy.noMatch, systemImage: "magnifyingglass")
-            default: EmptyView()
+            if model.isSearching {
+                SearchNote(
+                    phase: model.phase, isAway: isAway, noMatch: DictationsCopy.noMatch, onTryAgain: model.reload)
+            } else {
+                switch model.phase {
+                case .firstLoad: ProgressView()
+                case .empty where speech.waiting.isEmpty:
+                    EmptyState(
+                        DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty)
+                case .failed(let message) where speech.waiting.isEmpty && model.entries.isEmpty:
+                    EmptyState(message, systemImage: "exclamationmark.triangle")
+                default: EmptyView()
+                }
             }
         }
+
+        private var lacksHits: Bool { model.isSearching && model.phase.lacksHits(isAway: isAway) }
 
         private func row(_ entry: DictationsViewModel.Entry, onDelete: @escaping () -> Void) -> some View {
             Button {

@@ -49,11 +49,11 @@ public final class DictationsViewModel {
             let page = try await client.listDictations(cursor: after, limit: limit)
             return .init(items: page.items.map(Entry.init(listed:)), next: page.next)
         }
-        found = Rows(failure: DictationsCopy.loadFailed)
+        found = Rows(failure: SharedCopy.searchFailed)
     }
 
     private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isSearching: Bool { !searched.isEmpty }
+    var isSearching: Bool { !searched.isEmpty }
     private var shown: Rows { isSearching ? found : listed }
 
     /// The rows shown: the shown query's hits, else the dictations.

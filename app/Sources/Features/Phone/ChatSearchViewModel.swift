@@ -11,7 +11,7 @@
             didSet { if query != oldValue { schedule() } }
         }
         private let client: any BackendClient
-        private let found = PagedList<TextHit, String, Void>(failure: PhoneCopy.searchFailed)
+        private let found = PagedList<TextHit, String, Void>(failure: SharedCopy.searchFailed)
         /// What the hits shown are for; empty before the first search.
         private var searched = ""
         private let typing = TypingPause()

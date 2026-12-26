@@ -195,9 +195,13 @@ final class PhoneSession {
         private func openSample() {
             let computer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
             let isAway = ProcessInfo.processInfo.arguments.contains("--mock-away")
+            let client = MockClient.demo()
+            if isAway {
+                client.update { $0.failures["search"] = ClientError(code: .computerUnreachable, detail: "sample") }
+            }
             state = .paired(
                 PhoneViewModel(
-                    client: MockClient.demo(), computer: computer, appName: appName, speech: speech,
+                    client: client, computer: computer, appName: appName, speech: speech,
                     connectionStates: { AsyncStream { $0.yield(isAway ? .unreachable : .connected) } }, reconnect: {}, unpair: {}))
         }
     #endif

@@ -6,6 +6,7 @@
     /// Search from Home: the chats whose title or words match, ready to type in.
     struct ChatSearchView: View {
         @Bindable var model: ChatSearchViewModel
+        let isAway: Bool
         /// The field has the keyboard, from the start.
         @State private var isTyping = true
 
@@ -16,29 +17,25 @@
 
         private var list: some View {
             List {
-                if case .failed(let message) = model.phase { FailureNote(message) }
-                ForEach(model.hits) { hit in
+                ForEach(lacksHits ? [] : model.hits) { hit in
                     NavigationLink(value: PhoneViewModel.Screen.chat(id: hit.id)) {
                         DatedRow(
                             hit.title, ranges: hit.titleRanges.map(\.bytes), excerpt: excerpt(hit),
                             when: SharedCopy.when(hit.at))
                     }
                 }
-                if model.phase != nil, model.paging.hasMore {
+                if model.phase != nil, !lacksHits, model.paging.hasMore {
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
             .groupedCards()
-            .overlay { note }
-        }
-
-        @ViewBuilder private var note: some View {
-            switch model.phase {
-            case .firstLoad: ProgressView()
-            case .noMatch: EmptyState(PhoneCopy.noChatsMatch, systemImage: "magnifyingglass")
-            default: EmptyView()
+            .overlay {
+                SearchNote(
+                    phase: model.phase, isAway: isAway, noMatch: PhoneCopy.noChatsMatch, onTryAgain: model.refresh)
             }
         }
+
+        private var lacksHits: Bool { model.phase?.lacksHits(isAway: isAway) == true }
 
         private func excerpt(_ hit: TextHit) -> DatedRow.Excerpt? {
             hit.excerpt.isEmpty ? nil : .init(hit.excerpt, ranges: hit.ranges.map(\.bytes))
@@ -46,6 +43,6 @@
     }
 
     #Preview("Chat search") {
-        NavigationStack { ChatSearchView(model: ChatSearchViewModel(client: MockClient())) }
+        NavigationStack { ChatSearchView(model: ChatSearchViewModel(client: MockClient()), isAway: false) }
     }
 #endif

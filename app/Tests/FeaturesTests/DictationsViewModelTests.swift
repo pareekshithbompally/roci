@@ -143,6 +143,6 @@ import UI
         #expect(model.phase == .noMatch)
         client.update { $0.failures["search"] = ClientError(code: .database, detail: "x") }
         await model.reload()
-        #expect(model.phase == .failed(DictationsCopy.loadFailed))
+        #expect(model.phase == .failed(SharedCopy.searchFailed))
     }
 }

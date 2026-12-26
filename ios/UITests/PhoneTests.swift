@@ -210,9 +210,7 @@ final class PhoneTests: XCTestCase {
 
     /// U12: with the Mac out of reach one line says so, and what needs the Mac says why it can't.
     func testTheMacIsOutOfReach() {
-        app.terminate()
-        app.launchArguments = ["--mock", "--mock-away"]
-        app.launch()
+        openAway()
         XCTAssert(app.buttons["Try Again"].waitForExistence(timeout: 10))
         sleep(1)
         picture("25-away-line")
@@ -237,6 +235,59 @@ final class PhoneTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Pairing…"].exists, "it reads a code before it pairs")
         XCTAssertGreaterThan(bar.frame.minY, app.frame.height / 5, "the page behind stays in sight")
         picture("28-scan")
+    }
+
+    /// U14: scrolled, a list runs on under the floating buttons at both edges (seen best at a large text size).
+    func testListsRunUnderTheirButtons() {
+        app.swipeUp(velocity: .slow)
+        picture("29-chats-scrolled")
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssert(app.staticTexts["Studio Mac"].waitForExistence(timeout: 5))
+        app.swipeUp(velocity: .slow)
+        picture("30-settings-scrolled")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.swipeDown()
+        app.staticTexts["Dictations"].firstMatch.tap()
+        XCTAssert(app.navigationBars["Dictations"].waitForExistence(timeout: 5))
+        app.swipeUp(velocity: .slow)
+        picture("31-dictations-scrolled")
+    }
+
+    /// U15: both searches find words, and both say the same while the Mac, which does the searching, is away.
+    func testSearchFindsOrSaysItNeedsTheMac() {
+        openDictations()
+        search("parcel")
+        XCTAssert(app.staticTexts["Pick up the parcel before six."].waitForExistence(timeout: 5))
+        picture("32-dictations-found")
+        let needsMac = app.staticTexts["Search needs your Mac"]
+        openAway()
+        openDictations()
+        search("parcel")
+        XCTAssert(needsMac.waitForExistence(timeout: 5))
+        picture("33-dictations-search-away")
+        openAway()
+        app.buttons["Search"].firstMatch.tap()
+        search("Launch")
+        XCTAssert(needsMac.waitForExistence(timeout: 5))
+        picture("34-chat-search-away")
+    }
+
+    private func openAway() {
+        app.terminate()
+        app.launchArguments = ["--mock", "--mock-away"]
+        app.launch()
+    }
+
+    private func openDictations() {
+        app.staticTexts["Dictations"].firstMatch.tap()
+        XCTAssert(app.navigationBars["Dictations"].waitForExistence(timeout: 5))
+    }
+
+    private func search(_ words: String) {
+        let field = app.searchFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(words)
     }
 
     /// Home's field opens a new chat; it is named after the app.

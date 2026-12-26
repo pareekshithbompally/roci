@@ -15,17 +15,18 @@ public struct Page<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.page)
             .navigationTitle(title)
-            .clearToolbar()
+            .runsUnderItsBars()
     }
 }
 
 extension View {
-    /// The page's own ground under the toolbar: asked for on the Mac, already so on the iPhone.
-    fileprivate func clearToolbar() -> some View {
+    /// Content runs on under the bars' floating buttons: the Mac's toolbar has no ground; an iPhone's edges fade softly,
+    /// where the system's own choice can be a strip that cuts the content off.
+    fileprivate func runsUnderItsBars() -> some View {
         #if os(macOS)
             toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #else
-            self
+            scrollEdgeEffectStyle(.soft, for: .all)
         #endif
     }
 }
