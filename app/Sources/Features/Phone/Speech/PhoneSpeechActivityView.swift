@@ -55,7 +55,7 @@
                 return .init(
                     "arrow.down", tint: Palette.accent, fraction: downloads.values.compactMap(\.self).min() ?? 0)
             }
-            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: TileGround.teal.color)
+            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: Palette.horizonWork)
         }
     }
 

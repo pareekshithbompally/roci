@@ -234,6 +234,7 @@ final class PhoneTests: XCTestCase {
         let bar = app.navigationBars["Pair with QR Code"]
         XCTAssert(bar.waitForExistence(timeout: 5))
         sleep(1)
+        XCTAssertFalse(app.staticTexts["Pairing…"].exists, "it reads a code before it pairs")
         XCTAssertGreaterThan(bar.frame.minY, app.frame.height / 5, "the page behind stays in sight")
         picture("28-scan")
     }

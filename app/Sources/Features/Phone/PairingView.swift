@@ -10,8 +10,6 @@
         private let scanner: (@escaping (String) -> Void) -> Scanner
         private let onLink: (String) -> Void
         @State private var isScanning = false
-        /// The camera is on: until it reads a code, and again when asked.
-        @State private var isReading = false
 
         /// `scanner`: the camera, which calls back with the link it read; `onLink` pairs with it.
         public init(
@@ -45,11 +43,34 @@
             .background(alignment: .top) { ColorSweep(height: Layout.welcomeSweep) }
             .background(Palette.page)
             .tint(Palette.accent)
-            .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) { scanning }
+            .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) {
+                PairingSheet(
+                    appName: appName, isPairing: isPairing, failure: failure, onLink: onLink, scanner: scanner)
+            }
         }
 
-        /// The camera, then how pairing goes, in one window; paired, the app itself takes this page's place.
-        private var scanning: some View {
+        private var start: some View {
+            Button(isPairing ? PhoneCopy.pairing : PhoneCopy.getStarted) {
+                isScanning = true
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.extraLarge)
+            .tint(TileGround.copper.color)
+            .disabled(isPairing)
+        }
+    }
+
+    /// The camera, then how pairing goes, in one window; paired, the app itself takes the page's place.
+    private struct PairingSheet<Scanner: View>: View {
+        let appName: String
+        let isPairing: Bool
+        let failure: String?
+        let onLink: (String) -> Void
+        let scanner: (@escaping (String) -> Void) -> Scanner
+        /// The camera is on: until it reads a code, and again when asked.
+        @State private var isReading = true
+
+        var body: some View {
             ScrollView {
                 VStack(spacing: Spacing.large) {
                     ScanWindow(isReading: isReading) { window }
@@ -81,16 +102,6 @@
                     ProgressView(PhoneCopy.pairing)
                 }
             }
-        }
-
-        private var start: some View {
-            Button(isPairing ? PhoneCopy.pairing : PhoneCopy.getStarted) {
-                isReading = true
-                isScanning = true
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.extraLarge)
-            .disabled(isPairing)
         }
     }
 
