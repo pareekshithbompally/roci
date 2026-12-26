@@ -213,6 +213,10 @@ public enum Layout {
     /// The iPhone's dictation keyboard over its row of keys: two lines of words, then the voice's line; and a key.
     static let dictationKeyboardMain: CGFloat = 114
     static let keyWidth: CGFloat = 60
+    /// The key that starts a dictation.
+    static let launchKey: CGFloat = 64
+    /// Its ship's way off the top of the keyboard.
+    static let launchClimb: CGFloat = 130
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// The latest turns whose code is coloured before a chat shows: about a screenful.

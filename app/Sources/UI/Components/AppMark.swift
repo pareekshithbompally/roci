@@ -58,6 +58,8 @@ struct RollingMark: View, Animatable {
     let size: CGFloat
     var turn: Angle
     var fill: CGFloat
+    /// What the copper hasn't reached.
+    var color = Palette.primaryText
 
     nonisolated var animatableData: Double {
         get { turn.radians }
@@ -69,7 +71,7 @@ struct RollingMark: View, Animatable {
 
     var body: some View {
         ZStack {
-            wings { _ in Palette.primaryText }
+            wings { _ in color }
             wings { Palette.shipLight.mix(with: Palette.shipShade, by: (1 + $0) / 2) }
                 .mask(alignment: .bottom) { Rectangle().frame(height: size * fill) }
         }

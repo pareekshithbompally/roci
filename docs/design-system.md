@@ -53,7 +53,8 @@ place. Approved before any further UI is written.
 - Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
   Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
-- The keyboard is one height whatever it shows: the copper key and until when the microphone is on; or the last two lines of
+- The keyboard is one height whatever it shows: the `LaunchKey` (the ship on slowly drifting copper, pink and violet; pressed, it
+  flies off the top and the key flattens into the voice's line; with Reduce Motion it fades) and until when the microphone is on; or the last two lines of
   what is heard (how long it has listened, for a model that can't write live) over `DictationBar`.
 - Setting up is one sheet: the models, then the microphone and the keyboard, each with its button until it is done. Once a
   model is here the others leave. Settings › Dictation has the same rows.
@@ -230,7 +231,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |
-| `DictationKeyboard` | The iPhone's dictation keyboard: the app's key with a line under it, or the words so far over the `DictationBar`; then globe, space, delete and return as capsules |
+| `DictationKeyboard` | The iPhone's dictation keyboard: the `LaunchKey` with a line under it, or the words so far over the `DictationBar`; then globe, space, delete and return as capsules |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
 | `SourceEditor` | Source text to edit (JSON, a prompt, a page's HTML): monospaced on the system `TextEditor`, on the raised ground, coloured by its `language` with the code blocks' highlighter, with Copy on hover and an optional placeholder. The one monospaced editor: Settings' MCP JSON and prompt templates, and an artifact's Code tab |
@@ -305,7 +306,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer). A chat about something (Ask: `ChatContext`) has no landing: its composer
   starts at the bottom, where every chat goes next, with the page's item as its chip.
-- **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; an iPhone chat runs on behind its composer the same way (`scrollEdgeFade(under:)`); nothing at rest is faded. On the Mac the system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14). An iPhone's top edge is the system's own.
+- **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; an iPhone chat runs on behind its composer the same way (`scrollEdgeFade(under:)`); nothing at rest is faded. On the Mac the system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14). On an iPhone every `Page` runs on under its bars' floating buttons, with the system's soft fade at both edges (`.soft`; its automatic choice is a hard strip).
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom. The turns are a lazy

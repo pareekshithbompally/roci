@@ -121,6 +121,8 @@ public enum Palette {
         bannerRole(light: 0xC3A6FF, dark: 0x6B3DF0),
         bannerRole(light: 0x9CC4FF, dark: 0x2472EA),
     ]
+    /// The dictation key's colours, left to right; white is on them.
+    static let launch: [Color] = [0xD9652B, 0xDB3F5C, 0xB32FAE, 0x6B3DF0, 0xB32FAE].map { Color(platform: hex($0)) }
     /// The line under a banner's title: the text, a touch back; secondary text is too faint on the colours.
     public static let bannerText = role(
         light: textColor(dark: false).withAlphaComponent(0.9), dark: textColor(dark: true).withAlphaComponent(0.9))

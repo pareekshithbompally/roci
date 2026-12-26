@@ -80,48 +80,45 @@
             .padding(.bottom, Spacing.small)
         }
 
-        @ViewBuilder private var main: some View {
-            switch stage {
-            case .ready:
-                VStack(spacing: Spacing.snug) {
-                    dictate
-                    if let note {
-                        Text(note)
-                            .font(Typography.callout)
-                            .foregroundStyle(Palette.secondaryText)
-                            .multilineTextAlignment(.center)
-                    }
-                }
-            case .dictating(let phase, let since):
-                VStack(spacing: Spacing.snug) {
-                    Group {
-                        if (heard.committed + heard.tentative).isEmpty { standing(phase, since: since) } else { live }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: twoLines)
-                    DictationBar(
-                        phase: phase, levels: levels, label: label, words: (words.cancel, words.done),
-                        onCancel: { onKey(.cancel) }, onDone: { onKey(.done) })
+        /// The key stays under the dictation it started, so its ship flies on as the key gives way.
+        private var main: some View {
+            ZStack {
+                start
+                if case .dictating(let phase, let since) = stage {
+                    dictation(phase, since: since).transition(.opacity)
                 }
             }
+            .motion(Motion.emphasized, value: isReady)
         }
 
-        private var dictate: some View {
-            Button {
-                onKey(.dictate)
-            } label: {
-                Label(words.dictate, systemImage: "mic")
-                    .font(Typography.section)
-                    .foregroundStyle(isEnabled ? Palette.onAccent : Palette.tertiaryText)
-                    .padding(.horizontal, Spacing.xxLarge)
-                    .frame(height: Control.large)
-                    .background {
-                        if isEnabled { Capsule().fill(Palette.copper) } else { Capsule().fill(Palette.fill) }
-                    }
-                    .contentShape(.capsule)
+        private var isReady: Bool { stage == .ready }
+
+        private var start: some View {
+            VStack(spacing: Spacing.snug) {
+                LaunchKey(title: words.dictate, isOpen: !isReady) { onKey(.dictate) }.disabled(!isEnabled)
+                if let note {
+                    Text(note)
+                        .font(Typography.callout)
+                        .foregroundStyle(Palette.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .opacity(isReady ? 1 : 0)
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(!isEnabled)
+            .allowsHitTesting(isReady)
+            .accessibilityHidden(!isReady)
+        }
+
+        private func dictation(_ phase: VoicePill.Phase, since: Date) -> some View {
+            VStack(spacing: Spacing.snug) {
+                Group {
+                    if (heard.committed + heard.tentative).isEmpty { standing(phase, since: since) } else { live }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: twoLines)
+                DictationBar(
+                    phase: phase, levels: levels, label: label, words: (words.cancel, words.done),
+                    onCancel: { onKey(.cancel) }, onDone: { onKey(.done) })
+            }
         }
 
         /// The last lines of what is heard, the newest at the end.
