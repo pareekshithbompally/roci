@@ -521,7 +521,16 @@ mod tests {
             title: "First".into(),
             meeting_id: None,
             last_message_at: 1,
-            messages: Vec::new(),
+            // Lists leave out a chat with no messages.
+            messages: vec![ChatMessageInput {
+                id: "q1".into(),
+                role: "user".into(),
+                text: "Hello".into(),
+                provider: None,
+                model: None,
+                data: None,
+                created_at: 1,
+            }],
             created_at: Some(1),
             asset_paths: Vec::new(),
         }
