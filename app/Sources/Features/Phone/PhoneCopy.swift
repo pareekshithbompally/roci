@@ -55,7 +55,7 @@
 
         /// How the Mac stands, in Settings: as now, or when it last answered; nil until it has.
         static func presence(isConnected: Bool, lastConnected: Date?) -> String? {
-            if isConnected { return String(localized: "Connected now") }
+            if isConnected { return SharedCopy.connected }
             return lastConnected.map { String(localized: "Last connected: \(SharedCopy.when($0))") }
         }
 

@@ -98,9 +98,11 @@ public final class PhoneSettingsViewModel {
         }
     }
 
+    func isConnected(_ device: PairedDevice) -> Bool { connected.contains(device.id) }
+
     public func presence(of device: PairedDevice) -> String {
-        connected.contains(device.id)
-            ? String(localized: "Connected now")
+        isConnected(device)
+            ? SharedCopy.connected
             : String(localized: "Last seen \(device.lastSeenAt.formatted(.relative(presentation: .named)))")
     }
 }

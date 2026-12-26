@@ -227,6 +227,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: the copper ship; a red cross on it without a connection. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |
 | `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
+| `StateDot` | How a thing stands, by colour alone: green for a connected device in Settings, red while a meeting records, grey while paused |
 | `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |

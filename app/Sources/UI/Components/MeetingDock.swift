@@ -120,12 +120,11 @@ public struct MeetingDock: View {
         .motion(Motion.standard, value: state.kind)
     }
 
-    /// A plain status dot, never a button: red while recording, grey while paused; the page's one red mark.
+    /// Red while recording, grey while paused; the page's one red mark.
     private func statusDot(isPaused: Bool) -> some View {
-        Image(systemName: "circle.fill")
-            .foregroundStyle(isPaused ? Palette.secondaryText : Palette.recording)
-            .font(Typography.caption)
-            .accessibilityLabel(isPaused ? String(localized: "Paused") : String(localized: "Recording"))
+        isPaused
+            ? StateDot(Palette.secondaryText, label: String(localized: "Paused"))
+            : StateDot(Palette.recording, label: String(localized: "Recording"))
     }
 
     private func clockText(_ clock: Clock) -> some View {

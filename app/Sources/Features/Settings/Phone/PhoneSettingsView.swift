@@ -70,6 +70,7 @@
             SettingsSection(String(localized: "Paired iPhones")) {
                 ForEach(model.devices) { device in
                     SettingsRow(device.name, detail: model.presence(of: device)) {
+                        if model.isConnected(device) { StateDot(Palette.success, label: SharedCopy.connected) }
                         Button(String(localized: "Remove…")) { removing = device }
                     }
                 }
