@@ -41,6 +41,8 @@ final class HorizonField {
 
     private var stage = HorizonView.Stage.recording
     private(set) var roll = HorizonRoll()
+    /// The closed ring's colours, kept while it turns.
+    var paints: HorizonSilk.Paints?
     private var folds = false
     private var elapsed = 0.0
     private var time = 0.0

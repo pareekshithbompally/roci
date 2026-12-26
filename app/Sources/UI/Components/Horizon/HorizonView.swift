@@ -135,13 +135,13 @@ struct HorizonPainter {
     }
 
     /// The point `u` (0–1) of the way along the line, pt from its centre.
-    func x(_ u: Double) -> Double { -half + u * half * 2 }
+    private func x(_ u: Double) -> Double { -half + u * half * 2 }
 
     /// The line's ends fade to nothing, so it has no hard tips.
     func edge(_ u: Double) -> Double { pow(max(sin(.pi * u), 0), Horizon.Paint.edgePower) }
 
     /// A left-to-right gradient across the line, its colour and alpha sampled along it.
-    func along(_ color: (Double) -> Color.Resolved, alpha: (Double) -> Double) -> GraphicsContext.Shading {
+    private func along(_ color: (Double) -> Color.Resolved, alpha: (Double) -> Double) -> GraphicsContext.Shading {
         let stops = (0...Horizon.Paint.gradientStops).map { k in
             let u = Double(k) / Double(Horizon.Paint.gradientStops)
             var resolved = color(u)
@@ -152,7 +152,7 @@ struct HorizonPainter {
             Gradient(stops: stops), startPoint: CGPoint(x: -half, y: .zero), endPoint: CGPoint(x: half, y: .zero))
     }
 
-    /// One ribbon: a filled band with a bright thread along its centre.
+    /// One silk ribbon: a filled band with a bright thread along its centre.
     private func drawRibbon(_ i: Int, in context: GraphicsContext) {
         let samples = Horizon.Paint.samples
         var top = [CGPoint](), center = [CGPoint](), bottom = [CGPoint]()

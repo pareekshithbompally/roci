@@ -22,6 +22,9 @@ use crate::{Error, Result};
 /// The first voice listed: the one set in Spoken Content (no voice passed to AVFAudio).
 const SYSTEM_VOICE: &str = "system";
 
+/// How long macOS may take to send a chunk's first sound; now and then it never does, and asking again is all there is.
+const START_WAIT: Duration = Duration::from_secs(5);
+
 /// The system voice, then installed voices for `language`, best quality first, novelty voices left out.
 pub(super) fn list_system_voices(language: &str) -> Vec<VoiceOption> {
     let system = VoiceOption {
@@ -141,8 +144,19 @@ fn find_voice(id: &str) -> Result<Retained<AVSpeechSynthesisVoice>> {
         .ok_or_else(|| Error::NotFound("Your voice is no longer on this Mac. Choose another in Settings".into()))
 }
 
-/// One chunk rendered in `voice` with Apple's word marks, unplayed, given up once `limit` passes; call off the main thread (buffers come there).
+/// One chunk rendered in `voice` with Apple's word marks, unplayed, asked for once more when macOS never starts; call off the main thread (buffers come there).
 pub(super) fn render_system_chunk(text: &str, voice: Option<&str>, limit: Duration) -> Result<SpokenChunk> {
+    match render_once(text, voice, limit) {
+        Err(Error::Unavailable(reason)) => {
+            tracing::warn!("{reason}; asking again");
+            render_once(text, voice, limit)
+        }
+        rendered => rendered,
+    }
+}
+
+/// One try at a chunk, given up once `limit` passes, or `START_WAIT` with no sound begun.
+fn render_once(text: &str, voice: Option<&str>, limit: Duration) -> Result<SpokenChunk> {
     let voice = voice.filter(|id| *id != SYSTEM_VOICE).map(find_voice).transpose()?;
     let synthesizer = unsafe { AVSpeechSynthesizer::new() };
     let (sender, inbox) = mpsc::channel();
@@ -174,9 +188,11 @@ fn collect_rendered(inbox: &mpsc::Receiver<Rendered>, limit: Duration) -> Result
         bytes_per_frame: 2,
     };
     let mut words = Vec::new();
-    let deadline = Instant::now() + limit;
+    let asked = Instant::now();
     loop {
-        match inbox.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        let has_begun = !audio.samples.is_empty();
+        let wait = if has_begun { limit } else { limit.min(START_WAIT) };
+        match inbox.recv_timeout(wait.saturating_sub(asked.elapsed())) {
             Ok(Rendered::Audio(more)) => {
                 audio.samples.extend(more.samples);
                 audio.rate = more.rate;
@@ -184,6 +200,7 @@ fn collect_rendered(inbox: &mpsc::Receiver<Rendered>, limit: Duration) -> Result
             }
             Ok(Rendered::Words(more)) => words.extend(more),
             Ok(Rendered::Done) => return Ok((audio, words)),
+            Err(_) if !has_begun => return Err(Error::Unavailable("The Mac's voice didn't start".into())),
             Err(_) => return Err(Error::Internal("The system voice didn't render this".into())),
         }
     }

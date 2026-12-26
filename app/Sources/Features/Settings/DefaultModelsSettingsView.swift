@@ -145,11 +145,13 @@
             let id = voices.findChosen(model.readAloud, in: engine)
             let name = ((list?.voices ?? []) + [list?.gone].compactMap(\.self)).first { $0.id == id }?.name
             let maker = model.voiceMakers.find(engine)
+            // A voice gone from the list may have no known name.
+            let facts = [name, maker?.title].compactMap(\.self).filter { !$0.isEmpty }
             return SettingsLink(
                 VoiceWords.title, failure: list?.gone.map { VoiceWords.gone($0, from: maker) },
                 value: VoiceRoute()
             ) {
-                SettingsValue([name, maker?.title].compactMap(\.self).joined(separator: MenuOption.factSeparator))
+                SettingsValue(facts.joined(separator: MenuOption.factSeparator))
             }
         }
 

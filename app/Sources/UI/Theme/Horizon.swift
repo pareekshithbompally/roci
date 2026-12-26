@@ -65,7 +65,7 @@ enum Horizon {
 
     // MARK: Fold (a voice conversation's thinking)
 
-    /// The line rolls over from the top until its ends meet at the bottom, then turns: a plain ring in the same band.
+    /// The line rolls over from the top until its ends meet at the bottom, then turns: a ring of silk in the same band.
     enum Fold {
         /// The ring's radius, a share of the free height.
         static let radius = 0.77
@@ -83,11 +83,25 @@ enum Horizon {
         static let voiceEase = 0.16
         /// Muted, the ribbons drift at this share of their speed.
         static let mutedDrift = 0.2
-        /// Points along the bent line and the ring.
-        static let samples = 100
-        /// The ring's line, pt, and how strong its quiet side is.
-        static let ringWidth = 1.4
-        static let ringRest = 0.35
+        /// The threads: how many, and how far they wave and spread, shares of the free height.
+        static let threads = 18
+        static let wave = 0.105
+        static let spread = 0.048
+        /// Closed this far, its colours are kept and only turn.
+        static let closed = 0.999
+        /// How fast the light runs round, over the weave's pace.
+        static let lightPace = 1.25
+        /// The weave's pace, rad/s, and what the roll adds to it.
+        static let weave = 1.0
+        static let weaveFolded = 1.4
+        /// Points along a bent line, and along each thread.
+        static let bentSamples = 100
+        static let threadSamples = 72
+        static let threadWidth = 0.34
+        /// The soft light round each thread: its width in threads, and its strength in light and dark.
+        static let haloWidth = 6.0
+        static let haloAlpha = (light: 0.055, dark: 0.065)
+        static let threadAlpha = (light: 0.60, dark: 0.74)
         /// A voice conversation is drawn this many times a second: it stays open for long.
         static let framesPerSecond = 30.0
         /// The full view's form, over the row's.

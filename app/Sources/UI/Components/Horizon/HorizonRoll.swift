@@ -15,6 +15,8 @@ struct HorizonRoll {
     private var spinSpeed = 0.0
     /// Where the ring comes to rest before it opens; nil while it thinks.
     private var landing: Double? = 0
+    /// The threads' weave.
+    private(set) var weave = 0.0
 
     /// 0 the line, 1 the closed ring.
     var fold: Double { clamp(rolled.value, 0, 1) }
@@ -32,6 +34,7 @@ struct HorizonRoll {
             (spin, spinSpeed, landing) = (0, 0, 0)
             return
         }
+        weave += h * (Horizon.Fold.weave + Horizon.Fold.weaveFolded * fold)
         if stage == .thinking { turn(h) } else { open(h) }
     }
 

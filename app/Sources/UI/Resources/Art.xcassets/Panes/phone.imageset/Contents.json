@@ -1,0 +1,22 @@
+{
+ "images": [
+  {
+   "filename": "phone-light.png",
+   "idiom": "universal"
+  },
+  {
+   "filename": "phone-dark.png",
+   "idiom": "universal",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

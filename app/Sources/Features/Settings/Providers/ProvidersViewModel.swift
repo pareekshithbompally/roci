@@ -109,17 +109,22 @@ public final class ProvidersViewModel {
     public func test(_ provider: String) async {
         guard testing.insert(provider).inserted else { return }
         defer { testing.remove(provider) }
-        // A key typed just before is saved first.
-        await Task.yield()
-        await chain?.value
+        await finishSaving()
         if let row = row(provider), !ProviderWords.isReady(row) { return saving.report(ProviderWords.missing(row)) }
         if await saving.run({ _ = try await client.testProvider(provider) }) { await refresh() }
+    }
+
+    /// A key typed just before is saved first.
+    private func finishSaving() async {
+        await Task.yield()
+        await chain?.value
     }
 
     /// What Add Model offers: the provider's list, tested first when it never was or last failed.
     public func loadOffered(_ provider: String) async {
         offered = nil
         offeredFailure = nil
+        await finishSaving()
         if let row = row(provider), !ProviderWords.isReady(row) {
             offered = []
             offeredFailure = ProviderWords.missing(row)

@@ -142,7 +142,7 @@ extension SettingsPane {
     /// The pane's art (sidebar, header), in the current appearance.
     @MainActor public var art: Image {
         switch self {
-        case .you, .phone: Image(systemName: systemImage)
+        case .you: Image(systemName: systemImage)
         case .about: Art.appIcon
         case .recording: Art.pane("welcome-talk")
         default: Art.pane(rawValue)
