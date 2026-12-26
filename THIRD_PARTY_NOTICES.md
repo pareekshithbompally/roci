@@ -199,6 +199,13 @@ Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 - Source: <https://github.com/handy-computer/transcribe.cpp>
 - Copyright (c) 2026 The transcribe.cpp authors
 
+### Wuffs
+
+- Licence: MIT
+- Source: <https://github.com/google/wuffs>
+- Copyright 2023 The Wuffs Authors
+- Part of llama.cpp.
+
 ### xxHash
 
 - Licence: BSD-2-Clause

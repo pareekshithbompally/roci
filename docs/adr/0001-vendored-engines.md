@@ -13,5 +13,7 @@ The old app builds three C/C++ code bases: llama.cpp (chat, embeddings, voices),
 - Silero VAD (`silero-vad-v6.2-F32.gguf`) moves to `crates/core/resources/`; the Mac app bundles it and passes its path in `Paths`.
 - `scripts/build-llama-server.sh` builds the `llama-server` binary from `crates/core/vendor/llama.cpp`.
 
+- llama.cpp and transcribe.cpp share one ggml, transcribe.cpp's, so they are updated together (2026-12-26). llama.cpp sets its version; each folder's `VENDOR.md` says what it holds.
+
 ## Consequences
 The top-level layout stays as the conventions list it. Core's build is heavier; the other crates build only what core exports.

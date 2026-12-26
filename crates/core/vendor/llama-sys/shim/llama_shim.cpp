@@ -133,6 +133,15 @@ static bool cap_thinking(common_params_sampling & sampling, const common_chat_se
     return true;
 }
 
+// Decodes `n` tokens after the ones the context holds; `is_pooled` asks for every token's output, else the last one's.
+static bool decode_tokens(llama_context * ctx, const llama_token * tokens, size_t n, bool is_pooled) {
+    common_batch batch = common_batch_get_one(ctx, tokens, (int32_t) n);
+    for (int32_t i = 0; is_pooled && i < batch.size(); ++i) {
+        batch.set_output(i, true);
+    }
+    return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0;
+}
+
 // Decodes `prompt` after the part of it the context already holds, in batches, with a checkpoint after each.
 static void decode_prompt(llama_shim_chat * chat, const std::vector<llama_token> & prompt) {
     size_t keep = 0;
@@ -144,8 +153,8 @@ static void decode_prompt(llama_shim_chat * chat, const std::vector<llama_token>
     chat->cached.assign(prompt.begin(), prompt.begin() + keep);
     const size_t batch = llama_n_batch(chat->ctx);
     for (size_t i = keep; i < prompt.size(); i += batch) {
-        const int n = (int) std::min(batch, prompt.size() - i);
-        if (llama_decode(chat->ctx, llama_batch_get_one(const_cast<llama_token *>(&prompt[i]), n)) != 0) {
+        const size_t n = std::min(batch, prompt.size() - i);
+        if (!decode_tokens(chat->ctx, &prompt[i], n, false)) {
             throw std::runtime_error("the model could not read the prompt");
         }
         chat->cached.insert(chat->cached.end(), prompt.begin() + i, prompt.begin() + i + n);
@@ -277,7 +286,7 @@ char * llama_shim_chat_reply(llama_shim_chat * chat, const char * request_json, 
             if (ends_with_stop(text, session.additional_stops())) {
                 break;
             }
-            if (llama_decode(chat->ctx, llama_batch_get_one(&token, 1)) != 0) {
+            if (!decode_tokens(chat->ctx, &token, 1, false)) {
                 throw std::runtime_error("the model stopped while answering");
             }
             chat->cached.push_back(token);
@@ -371,7 +380,7 @@ static std::vector<float> embed_one(llama_shim_embedder * embedder, const std::s
         tokens.resize(room);
     }
     llama_memory_clear(llama_get_memory(embedder->ctx), true);
-    if (tokens.empty() || llama_decode(embedder->ctx, llama_batch_get_one(tokens.data(), (int) tokens.size())) != 0) {
+    if (tokens.empty() || !decode_tokens(embedder->ctx, tokens.data(), tokens.size(), true)) {
         throw std::runtime_error("the embedding model could not read a text");
     }
     return read_pooled(embedder);
@@ -533,7 +542,7 @@ static float rerank_one(llama_shim_embedder * reranker, const std::string & quer
         tokens.resize(room);
     }
     llama_memory_clear(llama_get_memory(reranker->ctx), true);
-    if (tokens.empty() || llama_decode(reranker->ctx, llama_batch_get_one(tokens.data(), (int) tokens.size())) != 0) {
+    if (tokens.empty() || !decode_tokens(reranker->ctx, tokens.data(), tokens.size(), true)) {
         throw std::runtime_error("the reranking model could not read a passage");
     }
     const float * score = llama_get_embeddings_seq(reranker->ctx, 0);
