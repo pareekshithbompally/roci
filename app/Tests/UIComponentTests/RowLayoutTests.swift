@@ -26,4 +26,15 @@ import Testing
             }
         }
     }
+
+    // T1: a row without its context keeps its columns, so a list with and without one stays in line.
+    @Test func aMissingContextLeavesItsPlaceEmpty() {
+        let width = Layout.pageWideColumn
+        let full = RowShape(
+            width: width, share: Layout.rowTitleShare, needs: .init(context: 60, fact: 40, when: 90, details: 28))
+        let bare = RowShape(
+            width: width, share: Layout.rowTitleShare, needs: .init(context: nil, fact: 40, when: 90, details: 28))
+        #expect(bare.title == full.title)
+        #expect(bare.fact == full.fact)
+    }
 }

@@ -23,8 +23,8 @@ struct RowShape: Equatable {
     let fact: Slot
     let when: Slot
 
-    /// `share`: the title's part of the room it shares with its context. A part that is missing leaves its room to the
-    /// one before it; the others stay where every row has them.
+    /// `share`: the title's part of the room it shares with its context. On one line the title ends at its own column,
+    /// so a missing context leaves its place empty; a context reaches over a missing fact.
     init(width: CGFloat, share: CGFloat, needs: Needs) {
         let gap = Spacing.medium
         let start = IconSize.rowGlyph + gap
@@ -45,7 +45,7 @@ struct RowShape: Equatable {
             fact = Slot(start: when.start - gap - aside - Layout.rowFactWidth, end: factEnd)
             let shared = fact.start - gap - start
             context = Slot(start: start + shared * share + gap, end: needs.fact == nil ? factEnd : fact.start - gap)
-            title = Slot(start: start, end: needs.context == nil ? context.end : context.start - gap)
+            title = Slot(start: start, end: context.start - gap)
         }
     }
 }
