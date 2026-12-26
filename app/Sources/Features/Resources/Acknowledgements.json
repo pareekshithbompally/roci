@@ -539,6 +539,12 @@
           "notice": "Licensed by NVIDIA Corporation under the NVIDIA Open Model License."
         },
         {
+          "name": "Phonon",
+          "license": "Apache-2.0",
+          "url": "https://huggingface.co/gradium/phonon-31m-en",
+          "text": "Apache-2.0"
+        },
+        {
           "name": "Qwen3 Reranker 0.6B",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",

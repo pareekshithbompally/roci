@@ -482,6 +482,11 @@ Roci downloads these from Hugging Face only when you choose to use them.
 - Source: <https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/>
 - Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
 
+### Phonon
+
+- Licence: Apache-2.0
+- Source: <https://huggingface.co/gradium/phonon-31m-en>
+
 ### Qwen3 Reranker 0.6B
 
 - Licence: Apache-2.0

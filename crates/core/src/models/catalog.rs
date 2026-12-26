@@ -544,6 +544,36 @@ pub const MODELS: &[LocalModel] = &[
             },
         ],
     },
+    LocalModel {
+        id: "phonon-31m-en",
+        maker: "Gradium",
+        name: "Phonon",
+        kind: Kind::Voice,
+        streams: false,
+        voices: &[],
+        max_run_ms: None,
+        languages: &[],
+        detects_language: false,
+        speech: SpeechTraits::PLAIN,
+        source: Source {
+            repository: "gradium/phonon-31m-en-llamacpp",
+            revision: "c8c2481f5b9608509ac9bd7ac53ff471243a11e6",
+        },
+        files: &[
+            ModelFile {
+                name: "phonon-31m-en-Q8_0.gguf",
+                bytes: 22_376_288,
+                sha256: "a2953a66f02e13e25cb4430e7b146f62d429999c10b370977776be5b5512d928",
+                source: None,
+            },
+            ModelFile {
+                name: "mmproj-phonon-31m-en-F32.gguf",
+                bytes: 71_564_224,
+                sha256: "d36be92bad02d12f3e6c698642549a64ac2dfe717b47f05a7861ad55450ac803",
+                source: None,
+            },
+        ],
+    },
 ];
 
 /// A curated model by id.
