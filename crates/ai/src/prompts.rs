@@ -134,6 +134,7 @@ mod tests {
             audio: false,
             views: true,
             artifacts: false,
+            app_tools: false,
             apps: vec!["Linear".into(), "Exa".into()],
             people: true,
             memory: true,

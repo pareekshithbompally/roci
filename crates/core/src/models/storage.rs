@@ -121,10 +121,20 @@ pub fn is_started(paths: &Paths, model: &LocalModel) -> bool {
         .any(|f| has_file(paths, model, f) || get_part_path(paths, model, f).exists())
 }
 
+/// Why a model that isn't installed can't run yet.
+fn describe_missing_model(paths: &Paths, model: &LocalModel) -> String {
+    let state = if is_started(paths, model) {
+        "hasn't finished downloading"
+    } else {
+        "isn't downloaded"
+    };
+    format!("the model {} {state}", model.id)
+}
+
 /// The path of `file` once every file of `model` is in place; `NotFound` until then.
 pub fn get_installed_path(paths: &Paths, model: &LocalModel, file: &ModelFile) -> Result<PathBuf> {
     if !is_installed(paths, model) {
-        return Err(Error::NotFound(format!("the model {} isn't downloaded", model.id)));
+        return Err(Error::NotFound(describe_missing_model(paths, model)));
     }
     Ok(get_file_path(paths, model, file))
 }

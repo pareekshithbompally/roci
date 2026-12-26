@@ -33,7 +33,9 @@ pub struct ChatToolset {
     pub views: bool,
     /// roci_artifact: live pages beside the chat.
     pub artifacts: bool,
-    /// Connected apps (MCP servers) whose tools are sent, by name (loaded on demand).
+    /// Connected apps' (MCP servers') tools are sent whole.
+    pub app_tools: bool,
+    /// Connected apps whose tools load on demand, each with its tools' names.
     pub apps: Vec<String>,
     /// roci_people.
     pub people: bool,
@@ -58,6 +60,7 @@ pub const NO_TOOLS: ChatToolset = ChatToolset {
     audio: false,
     views: false,
     artifacts: false,
+    app_tools: false,
     apps: Vec::new(),
     people: false,
     memory: false,
@@ -160,6 +163,7 @@ fn has_tools(tools: &ChatToolset) -> bool {
         || tools.artifacts
         || tools.memory
         || tools.skills
+        || tools.app_tools
         || !list_deferred_tools(tools).is_empty()
 }
 

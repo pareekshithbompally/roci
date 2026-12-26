@@ -65,3 +65,11 @@ A model sees an MCP tool only after asking for it, as before. The narrowing inte
 ## Amendment, 2026-12-25: `roci_people` is loaded when needed
 
 - It changes a card of a person, organization or project, which few chats do. It follows the Meetings & Chats switch, and a routine's run never gets it.
+
+## Amendment, 2026-12-26: a few connected tools are sent whole
+
+- Seen in voice chats: small models said they can't search the web, with Exa connected. The prompt named only "Exa", and
+  its tools waited behind `tool_search`.
+- Fewer than ten connected tools in a reply are sent whole; from ten on, all of them wait. Anthropic's guide says the same:
+  plain tool calling fits fewer than 10 tools, tool search 10 or more.
+- When they wait, the prompt names each app with its tools' names, as Claude Code lists deferred tools by name.

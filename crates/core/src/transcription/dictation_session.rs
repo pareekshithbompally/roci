@@ -306,7 +306,7 @@ impl DictationSession {
         self.prepare_chosen_job(engines).await?.await?.warm_model().await
     }
 
-    /// The chosen speech model's job, to be readied when it is awaited; refused now when none is chosen.
+    /// The chosen speech model's job, to be readied when it is awaited; refused now when none is chosen or it isn't downloaded.
     async fn prepare_chosen_job(
         &self,
         engines: &SpeechEngines,

@@ -1,4 +1,4 @@
-//! Connected MCP servers' tools as the agent's deferred tools (docs/adr/0014), each call behind the approval gate.
+//! Connected MCP servers' tools as the agent's tools, each call behind the approval gate; many of them are deferred (docs/adr/0014).
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
@@ -17,6 +17,9 @@ use crate::providers::{NewMedia, save_image_media, save_media_asset};
 use crate::tools::held::HeldTool;
 use crate::tools::{AgentTool, MediaKind, ToolContext, ToolMedia, ToolRegistry, ToolResult, ToolResultMeta, fail, ok};
 use crate::{Error, Result};
+
+/// From this many connected tools on, they load through `tool_search`; fewer are sent whole, which models pick from best.
+const DEFER_FROM: usize = 10;
 
 /// What the model is told when the user said no.
 const DECLINED: &str = "The user declined to run this tool. Do not retry it; continue without it.";
@@ -104,6 +107,8 @@ struct McpAgentTool {
     info: McpToolInfo,
     client: McpClient,
     gate: CallGate,
+    /// It waits for `tool_search`: the reply has too many connected tools to send whole.
+    is_deferred: bool,
     /// Where an image it returns is saved, to be shown where it ran.
     store: Store,
 }
@@ -216,7 +221,7 @@ impl AgentTool for McpAgentTool {
     }
 
     fn deferred(&self) -> bool {
-        true
+        self.is_deferred
     }
 }
 
@@ -285,15 +290,17 @@ pub async fn load_mcp_tools(
         approver,
         client: client.clone(),
     });
-    list_offered_tools(client, reserved_names)
-        .await
+    let mut offered = list_offered_tools(client, reserved_names).await;
+    offered.retain(|tool| !disabled_keys.contains(&make_mcp_tool_key(&tool.server, &tool.name)));
+    let is_deferred = offered.len() >= DEFER_FROM;
+    offered
         .into_iter()
-        .filter(|tool| !disabled_keys.contains(&make_mcp_tool_key(&tool.server, &tool.name)))
         .map(|info| {
             Arc::new(McpAgentTool {
                 info,
                 client: client.clone(),
                 gate: CallGate::Ask(Arc::clone(&gate)),
+                is_deferred,
                 store: store.clone(),
             }) as Arc<dyn AgentTool>
         })
@@ -308,15 +315,21 @@ pub async fn register_granted_tools(
     store: &Store,
 ) -> Result<()> {
     let reserved: BTreeSet<String> = registry.list_tool_names().into_iter().collect();
-    for info in list_offered_tools(client, &reserved).await {
-        let Some(grant) = grants.get(&make_mcp_tool_key(&info.server, &info.name)) else {
-            continue;
-        };
+    let offered = list_offered_tools(client, &reserved).await.into_iter();
+    let granted: Vec<_> = offered
+        .filter_map(|info| {
+            let grant = grants.get(&make_mcp_tool_key(&info.server, &info.name))?;
+            Some((info, grant))
+        })
+        .collect();
+    let is_deferred = granted.len() >= DEFER_FROM;
+    for (info, grant) in granted {
         let (server, name) = (info.server.clone(), info.name.clone());
         let tool: Arc<dyn AgentTool> = Arc::new(McpAgentTool {
             info,
             client: client.clone(),
             gate: CallGate::Settled,
+            is_deferred,
             store: store.clone(),
         });
         registry.register_tool(match grant {
@@ -327,7 +340,7 @@ pub async fn register_granted_tools(
     Ok(())
 }
 
-/// Adds the connected MCP tools to a turn's `registry`, as deferred tools; the registry's own tools win any name clash.
+/// Adds the connected MCP tools to a turn's `registry`; the registry's own tools win any name clash.
 pub async fn register_mcp_tools(
     registry: &mut ToolRegistry,
     client: &McpClient,

@@ -1,4 +1,4 @@
-//! MCP: the client for the user's MCP servers, whose tools join the agent's registry as deferred tools.
+//! MCP: the client for the user's MCP servers, whose tools join the agent's registry.
 
 pub mod agents;
 pub mod client;

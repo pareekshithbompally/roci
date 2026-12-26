@@ -26,7 +26,7 @@ use crate::integrations::hex::transcribe_with_hex;
 use crate::models::catalog::{Kind, TermsUse, find_model, find_model_of_kind};
 use crate::models::registry::keys::ModelRef;
 use crate::models::usage::{UsageCall, log_usage};
-use crate::models::{LANGUAGE, ModelId, ModelsDev};
+use crate::models::{LANGUAGE, ModelId, ModelsDev, storage};
 use crate::settings::personalization::{Personalization, SpeechScript, read_personalization};
 use crate::settings::values::read_setting_values;
 use crate::store::Store;
@@ -157,11 +157,23 @@ pub struct SpeechJob {
     names: Vec<String>,
 }
 
-/// The chosen speech model, and Personalization for the languages and script; `SetupRequired` when none is chosen or its engine is off.
+/// The chosen speech model, and Personalization for the languages and script; refused when none is chosen, its engine is off or it isn't downloaded.
 pub async fn read_speech_choice(store: &Store) -> Result<(SpeechSelection, Personalization)> {
     let settings = store.read_blocking(read_setting_values).await?;
     let selection = require_speech_selection(&settings)?;
+    require_installed_model(store.paths(), &selection)?;
     Ok((selection, read_personalization(&settings)))
+}
+
+/// Refuses an on-device model whose files aren't all here; the other engines keep their own.
+fn require_installed_model(paths: &Paths, selection: &SpeechSelection) -> Result<()> {
+    if find_speech_adapter(selection) != Some(SpeechAdapter::OnDevice) {
+        return Ok(());
+    }
+    find_model_of_kind(&selection.model, Kind::Speech)
+        .and_then(|model| storage::get_installed_path(paths, model, model.main_file()))
+        .map_err(|error| describe_on_device_error(error, &selection.model))?;
+    Ok(())
 }
 
 /// The engine and model for `selection`, told the languages `spoken`: `SetupRequired` when no model is chosen, or it needs a language.
@@ -390,9 +402,13 @@ impl SpeechRunner for SpeechJob {
 
 /// An on-device failure as the user reads it, keeping its kind.
 pub(super) fn describe_on_device_error(error: Error, model: &str) -> Error {
+    let name = find_model(model).map_or(model, |known| known.name);
     match error {
         Error::NotFound(message) if message.ends_with("isn't downloaded") => Error::NotFound(format!(
-            "{model} isn't downloaded. Download it in Settings › Default Models."
+            "{name} isn't downloaded. Download it in Settings › Default Models."
+        )),
+        Error::NotFound(message) if message.ends_with("hasn't finished downloading") => Error::NotFound(format!(
+            "{name} hasn't finished downloading. See it in Settings › Default Models."
         )),
         Error::NotFound(message) if message.starts_with("unknown model") => Error::setup_required(
             CHOOSE_TRANSCRIPTION,
@@ -445,6 +461,32 @@ mod tests {
             describe_on_device_error(Error::Cancelled, "parakeet"),
             Error::Cancelled
         ));
+    }
+
+    // T3: a voice conversation opens on a model still downloading, then ends itself.
+    #[test]
+    fn a_model_not_all_here_is_refused_before_anything_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            app_data: dir.path().to_path_buf(),
+            ..test_paths()
+        };
+        let whisper = SpeechSelection::new("on-device", "whisper-small");
+        let refuse = || require_installed_model(&paths, &whisper).unwrap_err().to_string();
+        assert!(refuse().contains("Whisper Small isn't downloaded"), "{}", refuse());
+
+        let model = find_model("whisper-small").unwrap();
+        let part = storage::get_part_path(&paths, model, model.main_file());
+        std::fs::create_dir_all(part.parent().unwrap()).unwrap();
+        std::fs::write(&part, b"half").unwrap();
+        assert!(
+            refuse().contains("Whisper Small hasn't finished downloading"),
+            "{}",
+            refuse()
+        );
+
+        let cloud = SpeechSelection::new("mistral", "voxtral-mini-latest");
+        assert!(require_installed_model(&paths, &cloud).is_ok());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Chat: one reply streamed as `ChatEvent`s, run by ai's agent loop, and saved the way the old chat saved it.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -1405,12 +1405,12 @@ impl Backend {
         }
         if let Some(grants) = pick.granted {
             register_granted_tools(&mut tools, &self.inner.mcp.client, grants, self.store()).await?;
-            toolset.apps = list_tool_apps(&tools);
+            note_app_tools(&mut toolset, &tools);
             return Ok((tools, toolset, mcp_settings));
         }
         self.turn_on_named_apps(pick.named, &mut choices.disabled_mcp_tools)
             .await?;
-        // Connected MCP servers' tools join as deferred tools, each call asking the user first (docs/adr/0014).
+        // Connected MCP servers' tools join too, each call asking the user first.
         let approver = Arc::new(ReplyApprover {
             approvals: self.inner.mcp.approvals.clone(),
             sender,
@@ -1425,16 +1425,25 @@ impl Backend {
             self.store(),
         )
         .await;
-        // The apps the prompt names are those whose tools are sent, in name order.
-        toolset.apps = list_tool_apps(&tools);
+        note_app_tools(&mut toolset, &tools);
         Ok((tools, toolset, mcp_settings))
     }
 }
 
-/// The connected apps whose tools are in `tools`, in name order.
-fn list_tool_apps(tools: &ToolRegistry) -> Vec<String> {
-    let apps: BTreeSet<&str> = tools.list_tools().iter().filter_map(|tool| tool.source()).collect();
-    apps.into_iter().map(str::to_owned).collect()
+/// Tells the prompt which connected apps' tools the reply has: those that wait are named with their app, in name order.
+fn note_app_tools(toolset: &mut ChatToolset, tools: &ToolRegistry) {
+    let mut waiting: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for tool in tools.list_tools() {
+        match tool.source() {
+            Some(app) if tool.deferred() => waiting.entry(app).or_default().push(tool.name()),
+            Some(_) => toolset.app_tools = true,
+            None => {}
+        }
+    }
+    toolset.apps = waiting
+        .into_iter()
+        .map(|(app, names)| format!("{app} ({})", names.join(", ")))
+        .collect();
 }
 
 /// Builds the reply's parts as the AI SDK kept them: steps, thinking, text, tool calls with their results, sources.

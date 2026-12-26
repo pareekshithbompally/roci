@@ -262,7 +262,7 @@ impl Backend {
         let Some(audio) = self.inner.duplex_audio.clone() else {
             return Err(ApiError::unavailable("Voice conversations need the app's audio engine"));
         };
-        // Refused here, before anything opens, when no speech model is chosen.
+        // Refused here, before anything opens, when no speech model is chosen or it isn't downloaded.
         read_speech_choice(self.store()).await?;
         let voice = self.read_read_aloud().await?;
         let speaking = Arc::new(ReadingVoice::new(

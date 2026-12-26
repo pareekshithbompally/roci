@@ -980,7 +980,7 @@ mod tests {
         let registry = build_registry(&client, &settings).await;
         assert_eq!(registry.list_tool_names(), vec!["echo"]);
         let echo = registry.get_tool("echo").unwrap();
-        assert!(echo.deferred());
+        assert!(!echo.deferred());
         assert_eq!(echo.description(), "files: echo things");
         let out = run_tool(echo.as_ref(), serde_json::json!({}), &chat_context().0, "c1").await;
         assert_eq!(out.content, "called echo");
@@ -1021,5 +1021,20 @@ mod tests {
         .unwrap();
         let registry = build_registry(&client, &settings).await;
         assert_eq!(registry.list_tool_names(), vec!["echo", "grep"]);
+
+        // Few connected tools are sent whole; many wait for tool_search.
+        for (count, waits) in [(9, false), (10, true)] {
+            *server.tools.write().await = (0..count).map(|i| tool(&format!("tool{i}"))).collect();
+            running.peer().notify_tool_list_changed().await.unwrap();
+            timeout(Duration::from_secs(5), async {
+                while client.list_mcp_tools().await.len() != count {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+            let registry = build_registry(&client, &settings).await;
+            assert!(registry.list_tools().iter().all(|t| t.deferred() == waits), "{count}");
+        }
     }
 }
