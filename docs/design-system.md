@@ -40,6 +40,11 @@ place. Approved before any further UI is written.
   chat or artifact that isn't here shows the large mark instead, never both.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
 - iPhone symbols and buttons are the text's own black or white. Copper is for Send, a switch that is on, links and the mark.
+- Dictating on the iPhone: the mic is at the bottom left of Chats and on Dictations. It opens a `BottomSheet` with the words
+  (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
+  Dictations. One mark at the top left of Chats, there only while something is under way, opens the Activity sheet of `ActivityRow`s.
+- Settings › Dictation has the model, its languages where it needs them, and the keyboard's microphone. What is left to set up
+  is one sheet, each step saying how it stands now.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
   is pulled, and is thrown off the top, turning about its length, the moment the finger lets go. With Reduce Motion it fades.
   Taps are felt through `Haptic`.
@@ -207,6 +212,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: copper while connected; grey with a cross while not. 28 at least (`IconSize.connection`), 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
 | `NumberedSteps` | What to do in order, each step numbered, a quiet line under it where needed (pairing, away from home) |
 | `GlyphRow` | An iPhone settings row led by a tile or the mark: title, a line under it, its value or button at the end |
+| `DictationBar` | A dictation under way on the iPhone: Cancel, the voice's line (or a waveform and the time, in the keyboard, which can't hear), Done |
+| `DictationKeyboard` | The iPhone's dictation keyboard, 176 high: the app's key or the `DictationBar`, one line when something must be said, then globe, space, delete and return |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
 | `SourceEditor` | Source text to edit (JSON, a prompt, a page's HTML): monospaced on the system `TextEditor`, on the raised ground, coloured by its `language` with the code blocks' highlighter, with Copy on hover and an optional placeholder. The one monospaced editor: Settings' MCP JSON and prompt templates, and an artifact's Code tab |

@@ -32,7 +32,7 @@ macos/         Mac app shell (XcodeGen project.yml)
   Platform/    MenuBar/, Shortcuts/, Notifications/, Calendar/, Notes/,
                Spotlight/, AppIntents/, AppleIntelligence/, Permissions/, Updates/
   Resources/   Info.plist, assets
-ios/           iPhone app shell (XcodeGen project.yml): App/, Keyboard/ (ADR 0030)
+ios/           iPhone app shell (XcodeGen project.yml): App/, Keyboard/, Widgets/, Shared/ (ADR 0030, 0046)
 scripts/       build scripts, named verb-noun.sh
 docs/          conventions.md, architecture.md, migration.md, parity.md, adr/
 
@@ -56,8 +56,9 @@ One exception: a chat tool's name string (`roci_knowledge`), which a model reads
 7. Only the name string carries the app's name. A tool's file and type are named for the thing alone.
 
 ## Dependency direction (enforced)
-Rust:  cli, ffi → api → ai → core.  ffi → (link, wire);  remote → (link, wire).  link depends on none of ours, wire
-       on core, ai and api only with `host`, remote never on them. Only ffi, wire and remote depend on uniffi.
+Rust:  cli, ffi → api → ai → core.  ffi → (link, wire);  remote → (link, wire, core).  link depends on none of
+       ours, wire on core with `speech` and on core, ai and api with `host`. remote uses core for the device's own
+       dictating alone (ADR 0046), never ai or api. Only ffi, wire and remote depend on uniffi.
 Swift: macos → Features → (UI, Client);  macos → BackendClients;  BackendClients → (Client, Bindings → FFI).
        ios → Features → (UI, Client);  ios → BackendClients, whose Local/ builds for the Mac only.
 Views use BackendClient only, never Bindings or FFI. macos never imports Bindings: it implements

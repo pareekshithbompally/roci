@@ -21,7 +21,7 @@ after a reconnect. Hex (`anomalyco/hex`, MIT) ships the iOS dictation keyboard. 
 
 ## Decision
 - **One mode:** the iPhone app and its keyboard are clients of the Mac app. They hold a pairing token and a display
-  cache, never a database. There is no standalone mode and no iCloud sync.
+  cache, never a database (ADR 0046 adds one for the iPhone's own dictations). There is no standalone mode and no iCloud sync.
 - **The server is Swift, in the Mac app:** a new `Pairing` target (both platforms) holds:
   - the wire frames;
   - `PairingServer`, generic over `BackendClient`;

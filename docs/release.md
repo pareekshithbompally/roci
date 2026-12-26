@@ -42,7 +42,7 @@ to read, so look at its page (console.groq.com/docs/text-to-speech/orpheus) and 
 APPLE_API_KEY=<key id> APPLE_API_ISSUER=<issuer id> scripts/release-ios.sh   # --no-upload stops at the .ipa
 ```
 
-It archives the Release build, signs it with Xcode's own account and sends it to App Store Connect; the key's `.p8` is in
+It archives the Release build (the app, its keyboard and its widgets), signs it with Xcode's own account and sends it to App Store Connect; the key's `.p8` is in
 `~/.appstoreconnect/private_keys`. The version is the Mac's; the build number is the time, so each upload is new. The app
 works only with a Mac app that has pairing: release or build that first, from the same commit.
 
