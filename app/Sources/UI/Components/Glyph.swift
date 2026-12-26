@@ -26,7 +26,7 @@ public enum Glyph {
         /// One colour on an accent ground: a symbol, or the mark, in `tint` (a floating button).
         case solid
         /// A white symbol on a coloured tile (the iPhone's rows).
-        case color(TileColor)
+        case color(TileGround)
     }
 
     /// Draws the glyph in `style`, a line symbol in `tint`, in a column `size` wide.
@@ -88,6 +88,6 @@ private struct NumberMark: View {
             .font(Typography.callout.weight(Typography.strongWeight))
             .foregroundStyle(Palette.onAccent)
             .frame(width: size, height: size)
-            .background(TileColor.copper.ground.gradient, in: .circle)
+            .background(TileGround.copper.color.gradient, in: .circle)
     }
 }

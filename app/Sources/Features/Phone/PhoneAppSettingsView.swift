@@ -21,7 +21,9 @@
                             isConnected: isConnected, lastConnected: model.computer.lastConnected),
                         glyph: .connection(isConnected: isConnected))
                     ForEach(ConnectionRoute.allCases, id: \.self) { route in
-                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph, color: .blue) { standing(of: route) }
+                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph, color: .blue) {
+                            standing(of: route)
+                        }
                     }
                 } footer: {
                     Text(PhoneCopy.mustBeAwake(appName: model.appName))

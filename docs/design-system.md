@@ -46,7 +46,7 @@ place. Approved before any further UI is written.
   the Mac comes back its mark loses its cross before it leaves. Send waits; typing, reading and copying don't. A chat or
   artifact that isn't here shows the large mark instead, never both.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
-- An iPhone row's icon is a white symbol on a coloured tile, and one thing has one colour everywhere (`TileColor`): dictation
+- An iPhone row's icon is a white symbol on a coloured tile, and one thing has one colour everywhere (`TileGround`): dictation
   copper, the network blue, the microphone pink, the keyboard violet, what waits to be sent teal. The bars' buttons are the
   text's own black or white. Copper is for the one main button (the mic, Dictate, Done,
   Send), what is running, a switch that is on, links and the mark.
@@ -172,7 +172,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
 | `dotGround()` | The Ask panel's ground: dots 1.5 wide every 12 (`Dots`) in `dotRest`; a glow in `dotLit`, 60 in reach, drifts after the pointer on a soft spring; each dot it passes lights at once, a little larger, and cools by itself, so a quick move leaves a trail. It draws only while something moves or cools. Applied by the shell around an Ask chat, never inside `ChatView`; the page chat has none. With Reduce Motion the glow stays right under the pointer, with no drift or trail |
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
-| `SymbolTile` | An SF Symbol on a rounded tile: a Mac Settings row's in the panes' art style (copper on `tileGround`), an iPhone row's white on a `TileColor` |
+| `SymbolTile` | An SF Symbol on a rounded tile: a Mac Settings row's in the panes' art style (copper on `tileGround`), an iPhone row's white on a `TileGround` |
 | `ColorSweep` | The banner's colours from a page's top edge, fading out: under `PageBanner`, and on the iPhone's welcome page |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |

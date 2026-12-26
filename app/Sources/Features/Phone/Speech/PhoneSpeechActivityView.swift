@@ -49,13 +49,13 @@
     extension PhoneSpeechViewModel {
         /// The one mark for what is under way, the most pressing first; nil when nothing is.
         var activityMark: ActivityMark? {
-            if micEndsAt != nil { return .init("mic.fill", tint: TileColor.pink.ground) }
+            if micEndsAt != nil { return .init("mic.fill", tint: TileGround.pink.color) }
             if !downloads.isEmpty {
                 // Several at once: the one furthest from done.
                 return .init(
                     "arrow.down", tint: Palette.accent, fraction: downloads.values.compactMap(\.self).min() ?? 0)
             }
-            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: TileColor.teal.ground)
+            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: TileGround.teal.color)
         }
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The ground of an iPhone row's icon, a white symbol on it: one thing has one colour wherever it shows.
-public enum TileColor: CaseIterable, Sendable {
+public enum TileGround: CaseIterable, Sendable {
     /// Dictation.
     case copper
     /// The network.
@@ -13,7 +13,7 @@ public enum TileColor: CaseIterable, Sendable {
     /// What waits to be sent.
     case teal
 
-    public var ground: Color {
+    public var color: Color {
         switch self {
         case .copper: Palette.glowCore
         case .blue: Palette.categories[0]

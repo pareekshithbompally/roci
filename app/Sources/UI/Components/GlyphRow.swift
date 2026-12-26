@@ -6,13 +6,13 @@
         private let title: String
         private let detail: String?
         private let glyph: Glyph
-        private let color: TileColor
+        private let color: TileGround
         private let accessory: Accessory
         @Environment(\.dynamicTypeSize) private var typeSize
 
         /// `color`: its symbol's tile; a logo, the mark, a number or a ring has its own.
         public init(
-            _ title: String, detail: String? = nil, glyph: Glyph, color: TileColor = .copper,
+            _ title: String, detail: String? = nil, glyph: Glyph, color: TileGround = .copper,
             @ViewBuilder accessory: () -> Accessory
         ) {
             self.title = title
@@ -55,7 +55,7 @@
 
     extension GlyphRow where Accessory == EmptyView {
         public init(
-            _ title: String, detail: String? = nil, glyph: Glyph, color: TileColor = .copper
+            _ title: String, detail: String? = nil, glyph: Glyph, color: TileGround = .copper
         ) {
             self.init(title, detail: detail, glyph: glyph, color: color) { EmptyView() }
         }
