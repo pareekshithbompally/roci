@@ -9,6 +9,9 @@ struct QuestionView: View {
     var fileStates: [String: SourceState] = [:]
     var fileProgress = IndexProgress()
     @Environment(\.openDestination) private var openDestination
+    #if os(iOS)
+        @State private var isSelecting = false
+    #endif
 
     var body: some View {
         BubbleLayout { bubble }
@@ -22,13 +25,41 @@ struct QuestionView: View {
             }
             .font(Typography.prose)
             .lineSpacing(Typography.proseLineSpacing)
-            .textSelection(.enabled)
+            #if os(macOS)
+                .textSelection(.enabled)
+            #endif
             .padding(.horizontal, Spacing.large)
             .padding(.vertical, Spacing.medium)
             .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
-            .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
+            #if os(macOS)
+                .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
+            #else
+                // Held, the bubble lifts out alone, with the system's own tap.
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: Radius.bubble))
+                .contextMenu { heldActions }
+                .bottomSheet(String(localized: "Select Text"), isPresented: $isSelecting) { wholeText }
+            #endif
         }
     }
+
+    #if os(iOS)
+        /// What holding the message offers.
+        @ViewBuilder private var heldActions: some View {
+            Button(String(localized: "Copy"), systemImage: CopyButton.symbol) { Clipboard.copy(turn.text) }
+            Button(String(localized: "Select Text"), systemImage: "selection.pin.in.out") { isSelecting = true }
+            ShareLink(item: turn.text)
+        }
+
+        private var wholeText: some View {
+            ScrollView {
+                Text(turn.text)
+                    .font(Typography.prose)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Spacing.large)
+            }
+        }
+    #endif
 
     private var chips: some View {
         HStack(spacing: Spacing.compact) {

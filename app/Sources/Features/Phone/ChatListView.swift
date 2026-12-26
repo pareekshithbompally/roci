@@ -13,7 +13,7 @@
                 .connectionNote(model.problem)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(PhoneCopy.settings, systemImage: "gearshape") { model.showsSettings = true }
+                        Button(PhoneCopy.settings, systemImage: "gearshape") { model.path.append(.settings) }
                     }
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
@@ -49,8 +49,8 @@
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
+            .glyphRefresh { await model.refresh() }
             .overlay { note }
-            .refreshable { await model.refresh() }
         }
 
         @ViewBuilder private var note: some View {

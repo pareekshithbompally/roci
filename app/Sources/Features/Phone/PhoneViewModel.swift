@@ -11,13 +11,13 @@
             case newChat
             case chat(id: String)
             case dictations
+            case settings
             case artifact(path: String)
         }
 
         let appName: String
         let computer: PairedComputer
         var path: [Screen] = []
-        var showsSettings = false
         var deleting: SessionItem?
         var renaming: SessionItem?
         /// What went wrong, or where to go instead.
@@ -28,6 +28,7 @@
 
         private let client: any BackendClient
         private let connectionStates: () -> AsyncStream<ConnectionState>
+        private let reconnect: () -> Void
         private let chats: PagedList<SessionItem, ItemCursor, Void>
         /// The chats opened, the last one first, so going back to one shows it at once.
         private var opened: [ChatViewModel] = []
@@ -36,12 +37,13 @@
 
         public init(
             client: any BackendClient, computer: PairedComputer, appName: String,
-            connectionStates: @escaping () -> AsyncStream<ConnectionState>
+            connectionStates: @escaping () -> AsyncStream<ConnectionState>, reconnect: @escaping () -> Void
         ) {
             self.client = client
             self.computer = computer
             self.appName = appName
             self.connectionStates = connectionStates
+            self.reconnect = reconnect
             dictations = DictationsViewModel(client: client)
             artifact = ArtifactViewModel(client: client)
             chats = PagedList(failure: String(localized: "Chats couldn’t load")) { after, limit in
@@ -78,6 +80,12 @@
 
         func refresh() async { await chats.refresh() }
 
+        /// Checks the connection now; its state follows through `connection`.
+        func checkConnection() { reconnect() }
+
+        /// Says that a page or setting is on the computer.
+        func pointToComputer() { notice = PhoneCopy.onTheMac(appName: appName, computer: computer.name) }
+
         /// The chat on `screen`: the same instance while it is kept.
         func chat(for screen: Screen) -> ChatViewModel {
             if case .chat(let id) = screen {
@@ -99,7 +107,7 @@
             case .chat(let id), .result(let id): path.append(.chat(id: id))
             case .dictations: path.append(.dictations)
             case .artifact(let artifact): path.append(.artifact(path: artifact))
-            default: notice = PhoneCopy.onTheMac(appName: appName, computer: computer.name)
+            default: pointToComputer()
             }
         }
 

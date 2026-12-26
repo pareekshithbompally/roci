@@ -17,41 +17,110 @@ final class PhoneTests: XCTestCase {
         let composer = app.textViews.firstMatch
         XCTAssert(composer.waitForExistence(timeout: 5))
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new chat is ready to type in")
-        picture("1-new-chat")
+        picture("01-new-chat")
         composer.typeText("What is still open?")
-        picture("2-typed")
         app.buttons["Send"].firstMatch.tap()
-        sleep(5)
+        XCTAssert(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard covers the reply")
-        picture("3-reply")
+        picture("02-reply-arriving")
+        XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40), "the reply ends")
+        app.swipeUp()
+        app.swipeUp()
+        picture("03-reply-done")
+        app.buttons["More"].firstMatch.tap()
+        picture("04-more")
+        app.buttons["Turn Usage"].firstMatch.tap()
+        XCTAssert(app.navigationBars["Turn Usage"].waitForExistence(timeout: 5))
+        picture("05-usage")
+        app.navigationBars["Turn Usage"].buttons.firstMatch.tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        sleep(1)
-        picture("4-chats-after")
+        XCTAssert(app.staticTexts["What is still open?"].waitForExistence(timeout: 5))
+        picture("06-chats")
     }
 
-    /// U2: a saved chat opens to be read, and its artifact opens.
+    /// U2: a saved chat opens to be read: its box is one line, its artifact opens, and what it did opens step by step.
     func testASavedChatIsRead() {
-        app.staticTexts["Launch checklist"].tap()
-        XCTAssert(app.textViews.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
-        picture("5-saved-chat")
+        openSavedChat()
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard covered a chat opened to be read")
+        let closed = app.textViews.firstMatch.frame
+        picture("07-saved-chat")
+        app.swipeDown()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Used 2 tools'")).firstMatch.tap()
+        XCTAssert(app.navigationBars["Activity"].waitForExistence(timeout: 5), "the work opens in the sheet")
+        picture("08-activity")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Searched meetings'")).firstMatch.tap()
+        XCTAssert(app.navigationBars.buttons["Activity"].waitForExistence(timeout: 5), "a step has its own page")
+        picture("09-activity-step")
+        app.navigationBars.buttons["Activity"].tap()
+        app.navigationBars["Activity"].buttons.firstMatch.tap()
+        app.textViews.firstMatch.tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertLessThan(app.textViews.firstMatch.frame.minX, closed.minX, "the box opens when it is tapped")
+        let copy = app.buttons["Copy message"].firstMatch
+        XCTAssertGreaterThanOrEqual(copy.frame.minX, .zero, "the conversation keeps its margin")
+        picture("10-box-open")
+    }
+
+    /// U3: holding a sent message offers its actions; an artifact opens at the phone's width.
+    func testAMessageIsHeldAndAnArtifactOpens() {
+        openSavedChat()
+        app.staticTexts["And how compound interest grows?"].press(forDuration: 1.2)
+        XCTAssert(app.buttons["Select Text"].waitForExistence(timeout: 5))
+        picture("11-message-held")
+        app.buttons["Select Text"].tap()
+        XCTAssert(app.navigationBars["Select Text"].waitForExistence(timeout: 5))
+        app.navigationBars["Select Text"].buttons.firstMatch.tap()
         app.buttons["Open"].firstMatch.tap()
         let page = app.webViews.firstMatch
         XCTAssert(page.waitForExistence(timeout: 10))
         XCTAssert(page.staticTexts.firstMatch.waitForExistence(timeout: 20), "the artifact shows its page")
-        picture("6-artifact")
+        picture("12-artifact")
     }
 
-    /// U3: Dictations and Settings open.
-    func testTheOtherScreensOpen() {
+    /// U4: + opens the sheet; a group of tools is a page in it, and its switches stay put.
+    func testTheAddSheetDrillsDown() {
+        app.buttons["New Chat"].tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Add"].firstMatch.tap()
+        XCTAssert(app.navigationBars["Add"].waitForExistence(timeout: 5))
+        picture("13-add")
+        app.navigationBars["Add"].swipeUp()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Create'")).firstMatch.tap()
+        let all = app.switches.firstMatch
+        XCTAssert(all.waitForExistence(timeout: 5))
+        picture("14-tools")
+        let before = all.value as? String
+        all.switches.firstMatch.tap()
+        sleep(1)
+        XCTAssertNotEqual(all.value as? String, before, "a switch flips in its page")
+    }
+
+    /// U5: Dictations and Settings open, and pulling a list down refreshes it.
+    func testTheOtherScreensOpenAndRefresh() {
+        pull()
         app.staticTexts["Dictations"].tap()
-        sleep(2)
-        picture("7-dictations")
+        XCTAssert(app.navigationBars["Dictations"].waitForExistence(timeout: 5))
+        picture("15-dictations")
+        pull()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Settings"].tap()
         XCTAssert(app.staticTexts["Studio Mac"].waitForExistence(timeout: 5))
-        picture("8-settings")
+        picture("16-settings")
+        pull()
+    }
+
+    private func openSavedChat() {
+        app.staticTexts["Launch checklist"].tap()
+        XCTAssert(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+    }
+
+    private func pull() {
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        top.press(forDuration: 0.05, thenDragTo: low, withVelocity: .slow, thenHoldForDuration: 0.6)
+        sleep(2)
     }
 
     private func picture(_ name: String) {

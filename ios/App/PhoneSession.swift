@@ -73,7 +73,9 @@ final class PhoneSession {
             to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files)
         self.client = client
         state = .paired(
-            PhoneViewModel(client: client, computer: pairing.computer, appName: appName) { client.connectionStates() })
+            PhoneViewModel(
+                client: client, computer: pairing.computer, appName: appName,
+                connectionStates: { client.connectionStates() }, reconnect: { client.wake() }))
     }
 
     /// A pairing already in use stays: a code that failed changes nothing.
@@ -86,9 +88,9 @@ final class PhoneSession {
         private func openSample() {
             let computer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
             state = .paired(
-                PhoneViewModel(client: MockClient.demo(), computer: computer, appName: appName) {
-                    AsyncStream { $0.yield(.connected) }
-                })
+                PhoneViewModel(
+                    client: MockClient.demo(), computer: computer, appName: appName,
+                    connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {}))
         }
     #endif
 }

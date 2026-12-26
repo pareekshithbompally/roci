@@ -30,17 +30,31 @@ struct TurnRow: View, Equatable {
     }
 
     private var runTask: some View {
-        DisclosureGroup(isExpanded: openBinding(step: "task")) {
-            Text(turn.text)
-                .font(Typography.callout)
-                .foregroundStyle(Palette.secondaryText)
-                .textSelection(.enabled)
-        } label: {
-            ActivityLabel(RoutinesCopy.instructionsGiven, glyph: .symbol(SessionSymbol.document), running: false) {
-                EmptyView()
+        #if os(iOS)
+            ActivitySheetLine(title: RoutinesCopy.instructionsGiven, isOpen: openBinding(step: "task")) {
+                runTaskLabel
+            } content: {
+                ScrollView { runTaskText.padding(Spacing.large) }
             }
-        }
-        .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
+        #else
+            DisclosureGroup(isExpanded: openBinding(step: "task")) {
+                runTaskText
+            } label: {
+                runTaskLabel
+            }
+            .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
+        #endif
+    }
+
+    private var runTaskText: some View {
+        Text(turn.text)
+            .font(Typography.callout)
+            .foregroundStyle(Palette.secondaryText)
+            .textSelection(.enabled)
+    }
+
+    private var runTaskLabel: some View {
+        ActivityLabel(RoutinesCopy.instructionsGiven, glyph: .symbol(SessionSymbol.document))
     }
 
     /// The reply; a failed run's reason is in the notice over the composer, not here too.

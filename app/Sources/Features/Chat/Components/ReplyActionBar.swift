@@ -28,6 +28,14 @@ struct ReplyActionBar: View {
     }
 
     var body: some View {
+        #if os(iOS)
+            PhoneReplyBar(turn: turn, usage: usage, suggestions: suggestions, onSuggestion: onSuggestion)
+        #else
+            bar
+        #endif
+    }
+
+    private var bar: some View {
         VStack(alignment: .leading, spacing: .zero) {
             Divider().padding(.top, Spacing.small)
             HStack(spacing: Spacing.xSmall) {

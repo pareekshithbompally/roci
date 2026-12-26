@@ -46,6 +46,7 @@ public struct CopyButton: View {
                 IconButton(copied ? "checkmark" : Self.symbol, help: help, action: copy)
             }
         }
+        .haptic(Haptic.copied, trigger: copied) { $1 }
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: Motion.confirmation)

@@ -1,6 +1,32 @@
 import Foundation
 
 extension MockClient {
+    /// A reply's work in several steps: it thinks, searches the meetings, then the web.
+    private static let demoWork: [ChatPart] = [
+        .reasoning("The launch came up in the standup. I’ll look there first, then check the release notes."),
+        .tool(
+            ToolCall(
+                id: "call-find", name: "roci_knowledge",
+                activity: .init(key: "roci_knowledge.find.meetings", subject: "launch"),
+                arguments: [.init(name: "query", value: "launch"), .init(name: "limit", value: "5")], state: .done,
+                output: .init(
+                    content: "2 meetings",
+                    meta: ToolResultMeta(
+                        toolName: "roci_knowledge", executionMs: 420,
+                        meetings: [
+                            .init(id: "meeting-standup", title: "Weekly standup", date: "Today"),
+                            .init(id: "meeting-review", title: "Design review", date: "Yesterday"),
+                        ])))),
+        .tool(
+            ToolCall(
+                id: "call-web", name: "web_search", activity: .init(key: "web_search", subject: "beta checklist"),
+                arguments: [.init(name: "query", value: "beta checklist")], state: .done,
+                output: .init(
+                    content: "A beta needs release notes, a help page and a way to send feedback.",
+                    meta: ToolResultMeta(toolName: "web_search", executionMs: 910)))),
+        .source(WebSource(url: "https://example.com/beta", title: "Beta checklist")),
+    ]
+
     /// A client with a few meetings, chats, to-dos and memories, for previews and the app's `--mock` mode.
     public static func demo(now: Date = Date()) -> MockClient {
         var state = MockState()
@@ -47,7 +73,8 @@ extension MockClient {
                 createdAt: now.addingTimeInterval(-3 * hour)),
             ChatMessage(
                 id: "m2", role: "model", text: "The docs are still open; the beta ships Friday.",
-                provider: "mock", model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
+                parts: demoWork + [.text("The docs are still open; the beta ships Friday.")], provider: "mock",
+                model: "mock", createdAt: now.addingTimeInterval(-3 * hour)),
         ]
         state.addDemoArtifacts(chatId: "chat-launch", now: now)
         for (index, ask) in ["Show me how a pendulum swings", "And how compound interest grows?"].enumerated() {

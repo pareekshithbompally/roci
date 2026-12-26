@@ -8,18 +8,9 @@
         let model: PhoneViewModel
         let onUnpair: () -> Void
         @State private var confirmsUnpair = false
-        @Environment(\.dismiss) private var dismiss
 
         var body: some View {
-            NavigationStack {
-                Page(title: PhoneCopy.settings) { form }
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(String(localized: "Done"), systemImage: "checkmark") { dismiss() }
-                        }
-                    }
-            }
+            Page(title: PhoneCopy.settings) { form.glyphRefresh { model.checkConnection() } }
         }
 
         private var form: some View {

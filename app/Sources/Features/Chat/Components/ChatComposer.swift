@@ -68,7 +68,11 @@ struct ChatComposer: View {
         ) { result in
             guard case .success(let urls) = result, let pick = filePick else { return }
             switch pick {
-            case .attach: attach(urls)
+            #if os(iOS)
+                case .attach: attach(PickedFiles.copy(urls))
+            #else
+                case .attach: attach(urls)
+            #endif
             case .importMeeting(let transcript):
                 if let url = urls.first { Task { await model.importMeeting(url, transcript: transcript) } }
             }
@@ -97,42 +101,72 @@ struct ChatComposer: View {
                     .padding(.horizontal, Spacing.medium)
                     .padding(.top, Spacing.medium)
             }
-            TokenField(
-                model.placeholder, text: $model.draft, word: Bindable(model.picker).word, isFocused: $focused,
-                editor: editor, catchesTyping: !voiceUp, onClick: model.picker.reopen, onKey: take
-            ) { token, remove in
-                ShownReference(token).map { menu(of: $0, remove: remove) } ?? []
-            }
-            .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
-            .padding(.horizontal, Spacing.medium)
-            .padding(.top, Spacing.medium)
-            .padding(.bottom, Spacing.xSmall)
-            .opacity(showsText ? 1 : 0)
-            .accessibilityIdentifier("chat.composer")
-            HStack(spacing: Spacing.hairline) {
-                addMenu
-                Spacer(minLength: .zero)
-                // Offered the row's free width first, so its name shortens only when there is no more.
-                ModelPicker(model: model).layoutPriority(1)
-                if let usage = model.composer.usage, usage.level != .normal {
-                    ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
+            #if os(iOS)
+                ComposerRows(isOneLine: isResting) {
+                    addMenu
+                    field(showsText: showsText)
+                        .frame(minHeight: isResting ? nil : Layout.composerMinText, alignment: .topLeading)
+                    HStack(spacing: Spacing.hairline) { controls }
+                        .opacity(isResting ? 0 : 1)
+                        .allowsHitTesting(!isResting)
+                        .accessibilityHidden(isResting)
+                    trailing
                 }
-                if let voice, !model.isStreaming {
-                    MicButton(voice: voice, openSettings: openSettings) { Task { await voice.start(into: model) } }
-                    if voice.canConverse {
-                        Button(VoiceCopy.converse, systemImage: "waveform") {
-                            Task { await voice.converse(in: model) }
-                        }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.chip)
-                        .help(VoiceCopy.converse)
-                        .accessibilityIdentifier("chat.converse")
-                    }
+                .motion(Motion.standard, value: isResting)
+            #else
+                field(showsText: showsText)
+                    .frame(minHeight: Layout.composerMinText, alignment: .topLeading)
+                    .padding(.horizontal, Spacing.medium)
+                    .padding(.top, Spacing.medium)
+                    .padding(.bottom, Spacing.xSmall)
+                HStack(spacing: Spacing.hairline) {
+                    addMenu
+                    Spacer(minLength: .zero)
+                    controls
+                    trailing
                 }
-                trailing
+                .padding(.horizontal, Spacing.small)
+                .padding(.bottom, Spacing.small)
+            #endif
+        }
+    }
+
+    #if os(iOS)
+        /// Nothing typed or added and no keyboard: the box is one line until it is tapped.
+        private var isResting: Bool {
+            !focused && model.draft.isEmpty && model.attachments.isEmpty && model.attached.isEmpty
+        }
+    #endif
+
+    private func field(showsText: Bool) -> some View {
+        TokenField(
+            model.placeholder, text: $model.draft, word: Bindable(model.picker).word, isFocused: $focused,
+            editor: editor, catchesTyping: !voiceUp, onClick: model.picker.reopen, onKey: take
+        ) { token, remove in
+            ShownReference(token).map { menu(of: $0, remove: remove) } ?? []
+        }
+        .opacity(showsText ? 1 : 0)
+        .accessibilityIdentifier("chat.composer")
+    }
+
+    /// The model, and what else stands before Send.
+    @ViewBuilder private var controls: some View {
+        // Offered the row's free width first, so its name shortens only when there is no more.
+        ModelPicker(model: model).layoutPriority(1)
+        if let usage = model.composer.usage, usage.level != .normal {
+            ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
+        }
+        if let voice, !model.isStreaming {
+            MicButton(voice: voice, openSettings: openSettings) { Task { await voice.start(into: model) } }
+            if voice.canConverse {
+                Button(VoiceCopy.converse, systemImage: "waveform") {
+                    Task { await voice.converse(in: model) }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.chip)
+                .help(VoiceCopy.converse)
+                .accessibilityIdentifier("chat.converse")
             }
-            .padding(.horizontal, Spacing.small)
-            .padding(.bottom, Spacing.small)
         }
     }
 

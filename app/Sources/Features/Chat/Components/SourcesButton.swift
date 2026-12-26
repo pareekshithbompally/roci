@@ -43,20 +43,7 @@ struct SourcesButton: View {
         }
     }
 
-    /// A source at one of its places. Its id is the list's own: a lazy list leaves out rows whose ids repeat.
-    private struct SourceRow: Identifiable {
-        let id: String
-        let source: ReplySource
-        let opening: ReplySource.Opening
-    }
-
-    private func rows(of kind: ReplySource.Kind) -> [SourceRow] {
-        sources.filter { $0.kind == kind }.flatMap { source in
-            source.openings.enumerated().map { place, opening in
-                SourceRow(id: "\(source.key)#\(place)", source: source, opening: opening)
-            }
-        }
-    }
+    private func rows(of kind: ReplySource.Kind) -> [SourceRow] { SourceRow.rows(of: kind, in: sources) }
 
     private func open(_ source: ReplySource, at opening: ReplySource.Opening) {
         if let destination = opening.destination {
@@ -68,6 +55,62 @@ struct SourcesButton: View {
         }
     }
 }
+
+/// A source at one of its places. Its id is the list's own: a lazy list leaves out rows whose ids repeat.
+private struct SourceRow: Identifiable {
+    let id: String
+    let source: ReplySource
+    let opening: ReplySource.Opening
+
+    static func rows(of kind: ReplySource.Kind, in sources: [ReplySource]) -> [SourceRow] {
+        sources.filter { $0.kind == kind }.flatMap { source in
+            source.openings.enumerated().map { place, opening in
+                SourceRow(id: "\(source.key)#\(place)", source: source, opening: opening)
+            }
+        }
+    }
+}
+
+#if os(iOS)
+    /// The iPhone's list of what a reply drew on, for the bottom sheet; choosing one closes it and opens the source.
+    struct SourcesList: View {
+        let sources: [ReplySource]
+        @Environment(\.openURL) private var openURL
+        @Environment(\.openDestination) private var openDestination
+        @Environment(\.dismiss) private var dismiss
+
+        var body: some View {
+            List {
+                ForEach(ReplySource.Kind.allCases, id: \.self) { kind in
+                    let rows = SourceRow.rows(of: kind, in: sources)
+                    if !rows.isEmpty { Section(kind.heading) { ForEach(rows) { row($0, of: kind) } } }
+                }
+            }
+        }
+
+        private func row(_ row: SourceRow, of kind: ReplySource.Kind) -> some View {
+            Button {
+                dismiss()
+                open(row)
+            } label: {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Label(row.source.title, systemImage: kind.symbol).foregroundStyle(Palette.primaryText)
+                    ForEach([row.opening.detail, row.opening.excerpt].compactMap(\.self), id: \.self) { words in
+                        Text(words).font(Typography.callout).foregroundStyle(Palette.secondaryText).lineLimit(3)
+                    }
+                }
+            }
+        }
+
+        private func open(_ row: SourceRow) {
+            if let destination = row.opening.destination {
+                openDestination(destination)
+            } else if let url = row.source.webURL {
+                openURL(url)
+            }
+        }
+    }
+#endif
 
 #Preview("Sources") {
     let at = Date(timeIntervalSince1970: 1_795_000_000)

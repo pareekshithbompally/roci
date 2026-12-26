@@ -25,8 +25,16 @@ place. Approved before any further UI is written.
   out of the other's build whole.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
 - The iPhone app (`Features/Phone`): Chats is home, an inset grouped `List` with Dictations on top and New Chat at the bottom
-  right; a chat, an artifact and Dictations push over it; Settings is a sheet. Only a new chat opens with the keyboard up, and
-  sending puts it down. A page only the Mac has says so. While the Mac can't be reached, one quiet line stands under the title.
+  right; a chat, an artifact, Dictations and Settings push over it. A page only the Mac has says so. While the Mac can't be
+  reached, one quiet line stands under the title.
+- An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
+  composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending puts the keyboard down.
+- On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
+  and usage. Each row that has more is a page inside the sheet; nothing unfolds in the conversation.
+- Under an iPhone reply: Copy and ⋯, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
+- iPhone symbols and buttons are the text's own black or white. Copper is for Send, a switch that is on, links and the mark.
+- Pull to refresh is `glyphRefresh`: the mark comes down with the list, holds, then climbs off turning about its length; with Reduce
+  Motion it fades. Taps are felt through `Haptic`.
 - iPhone parts are the system's: `Menu`, sheets where the Mac has popovers, and `UITextView` under the token field. Code
   is shown uncoloured there: the highlighter is Mac only.
 

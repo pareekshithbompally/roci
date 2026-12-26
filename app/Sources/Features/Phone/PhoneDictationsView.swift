@@ -30,6 +30,7 @@
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
+            .glyphRefresh { await model.reload() }
             .overlay { note }
         }
 

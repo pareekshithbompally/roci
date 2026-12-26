@@ -54,6 +54,15 @@ public enum Motion {
         public static let fadeDuration: Double = 0.3
     }
 
+    /// Pull to refresh's mark: the least it holds, then its climb out of the screen and the rolls it makes on the way.
+    public enum Refresh {
+        public static let hold = Duration.milliseconds(500)
+        public static let climb = Animation.timingCurve(0.5, 0, 0.9, 0.6, duration: 0.75)
+        public static let roll = Angle.degrees(720)
+        /// The mark's own length, nose to tail.
+        public static let axis: (x: CGFloat, y: CGFloat, z: CGFloat) = (.zero, 1, .zero)
+    }
+
     /// A code block still growing is coloured again at most this often.
     public static let recolorPause: Double = 0.3
 

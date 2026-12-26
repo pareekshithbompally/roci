@@ -88,7 +88,7 @@
     }
 
     extension MenuIcon {
-        fileprivate var picture: Image {
+        var picture: Image {
             switch self {
             case .symbol(let name): .menuSymbol(name)
             case .image(let image): Image(platform: image)

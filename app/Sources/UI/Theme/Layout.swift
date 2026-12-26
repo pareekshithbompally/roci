@@ -152,6 +152,11 @@ public enum Layout {
     public static let sidebarMin: CGFloat = 220
     public static let sidebarIdeal: CGFloat = 260
     public static let sidebarMax: CGFloat = 360
+    /// Pull to refresh (`glyphRefresh`): how far to pull, the mark, the room it holds while it works, and its climb.
+    public static let refreshPull: CGFloat = 80
+    public static let refreshMark: CGFloat = 32
+    public static let refreshRoom: CGFloat = 56
+    public static let refreshClimb: CGFloat = 220
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
     public static let composerMinText: CGFloat = 36
     public static let composerMaxLines = 10

@@ -12,30 +12,45 @@ struct ActivityRun: View {
     @Environment(\.toolsAwaitingApproval) private var awaitingApproval
 
     var body: some View {
-        DisclosureGroup(isExpanded: isOpen("run-\(steps.first?.key ?? "")")) {
-            if let only {
-                ActivityStepContent(step: only.step, isLive: only.index == liveIndex)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(steps, id: \.key) { step in
-                        ActivityStepView(
-                            step: step, isLive: step.index == liveIndex, isOpen: isOpen("step-\(step.key)"))
+        #if os(iOS)
+            ActivitySheetLine(title: String(localized: "Activity"), isOpen: opened) {
+                label
+            } content: {
+                ActivitySheet(steps: steps, liveIndex: liveIndex)
+            }
+            .allowsHitTesting(!isWaiting)
+        #else
+            DisclosureGroup(isExpanded: opened) {
+                if let only {
+                    ActivityStepContent(step: only.step, isLive: only.index == liveIndex)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(steps, id: \.key) { step in
+                            ActivityStepView(
+                                step: step, isLive: step.index == liveIndex, isOpen: isOpen("step-\(step.key)"))
+                        }
                     }
+                    .disclosureGroupStyle(ActivityDisclosureStyle(.row))
                 }
-                .disclosureGroupStyle(ActivityDisclosureStyle(.row))
+            } label: {
+                label
             }
-        } label: {
-            // One label throughout, so the second step rolls the words over rather than replacing the line.
-            let line = only.map { ActivityLine($0.step, isLive: $0.index == liveIndex, awaiting: awaitingApproval) }
-            ActivityLabel(
-                line?.title ?? title, glyph: line?.glyph ?? .symbol("square.3.layers.3d"),
-                running: line?.running ?? (live != nil)
-            ) {
-                if let only, let line { ActivityStepMeta(step: only.step, line: line) } else { meta }
-            }
+            .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
+            .allowsHitTesting(!isWaiting)
+        #endif
+    }
+
+    private var opened: Binding<Bool> { isOpen("run-\(steps.first?.key ?? "")") }
+
+    /// One label throughout, so the second step rolls the words over rather than replacing the line.
+    private var label: some View {
+        let line = only.map { ActivityLine($0.step, isLive: $0.index == liveIndex, awaiting: awaitingApproval) }
+        return ActivityLabel(
+            line?.title ?? title, glyph: line?.glyph ?? .symbol("square.3.layers.3d"),
+            running: line?.running ?? (live != nil)
+        ) {
+            if let only, let line { ActivityStepMeta(step: only.step, line: line) } else { meta }
         }
-        .disclosureGroupStyle(ActivityDisclosureStyle(.inline))
-        .allowsHitTesting(!isWaiting)
     }
 
     /// Nothing to open yet.

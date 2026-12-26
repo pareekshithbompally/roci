@@ -24,8 +24,8 @@
                 model.notice ?? "",
                 isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })
             ) {}
-            .sheet(isPresented: $model.showsSettings) { PhoneAppSettingsView(model: model, onUnpair: onUnpair) }
-            .tint(Palette.accent)
+            // Copper is for Send and what is on; the rest is the text's own black or white.
+            .tint(Palette.primaryText)
         }
 
         private func screen(_ screen: PhoneViewModel.Screen) -> some View {
@@ -34,10 +34,11 @@
                 case .newChat, .chat:
                     let chat = model.chat(for: screen)
                     Page(title: chat.title.isEmpty ? SharedCopy.newChat : chat.title) {
-                        ChatView(model: chat, appName: model.appName, isPage: true)
+                        ChatView(model: chat, appName: model.appName, isPage: true) { _ in model.pointToComputer() }
                     }
                 case .dictations:
                     PhoneDictationsView(model: model.dictations)
+                case .settings: PhoneAppSettingsView(model: model, onUnpair: onUnpair)
                 case .artifact(let path):
                     Page(title: model.artifact.selected?.title ?? "") { ArtifactPane(model: model.artifact) }
                         .task { await model.artifact.open(path: path) }

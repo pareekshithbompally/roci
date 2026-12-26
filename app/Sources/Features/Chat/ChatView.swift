@@ -61,15 +61,23 @@ public struct ChatView: View {
     @Environment(\.pageLoadDelay) private var loadDelay
     /// The chat's own width, as measured: a narrow one has no room for a pane beside it.
     @State private var widthClass = WidthClass.regular
-    /// The centred start; a chat about something (`ChatContext`) starts at the bottom, where every chat goes next.
-    private var isLanding: Bool { model.context == nil && model.turns.isEmpty && !model.isLoading }
+    private var isNew: Bool { model.context == nil && model.turns.isEmpty && !model.isLoading }
+
+    /// The Mac's centred start. An iPhone's new chat, and one about something (`ChatContext`), start at the bottom.
+    private var isLanding: Bool {
+        #if os(macOS)
+            isNew
+        #else
+            false
+        #endif
+    }
 
     /// The composer takes the keyboard as the chat opens; an iPhone's covers half a saved chat, so only a new one's does.
     private var opensReadyToType: Bool {
         #if os(macOS)
             true
         #else
-            isLanding
+            isNew
         #endif
     }
 
@@ -139,6 +147,8 @@ public struct ChatView: View {
             // The reply gets the room the keyboard took.
             .onChange(of: model.sentQuestion) { _, sent in if sent != nil { composerFocused = false } }
         #endif
+        .haptic(Haptic.sent, trigger: model.sentQuestion) { $1 != nil }
+        .haptic(Haptic.finished, trigger: model.isStreaming) { was, now in was && !now }
         .onDisappear {
             model.stop()
             voice?.leave(model)
@@ -213,42 +223,46 @@ public struct ChatView: View {
         ScrollView {
             // Lazy: only the turns near the view are built, so a long chat sends and scrolls as a short one does.
             LazyVStack(alignment: .leading, spacing: .zero) {
-                if model.olderFailed {
-                    FailureNote(
-                        ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } }))
-                } else if model.olderPaging.hasMore {
-                    LoadingGate(isLoading: model.isLoadingOlder) { show in
-                        if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderOlderTurns) }
+                Group {
+                    if model.olderFailed {
+                        FailureNote(
+                            ReplyWords.olderFailed, action: (SharedCopy.tryAgain, { Task { await model.retryOlder() } })
+                        )
+                    } else if model.olderPaging.hasMore {
+                        LoadingGate(isLoading: model.isLoadingOlder) { show in
+                            if show == .placeholder { PlaceholderRows(.turn, count: Layout.placeholderOlderTurns) }
+                        }
+                    }
+                    let voiceLabels = model.voiceLabels
+                    ForEach(model.turns) { turn in
+                        if let label = voiceLabels[turn.id] { VoiceRunLabel(label).padding(.top, Layout.turnGap) }
+                        row(turn)
+                            .frame(minHeight: room(after: turn), alignment: .top)
+                            // In the row, so a question at the top rests clear of the edge's fade, with nowhere left to go.
+                            .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
+                            .holdsPlace(turn.id)
+                    }
+                    if let run = model.run, run.status.isLive {
+                        HStack(spacing: Spacing.small) {
+                            ProgressView().controlSize(.small).frame(width: IconSize.rowGlyph)
+                            ShimmerText(RoutinesCopy.headline(run)).font(Typography.callout)
+                        }
+                        .padding(.top, Layout.turnGap)
+                    }
+                    if let failure = model.failure {
+                        FailureNote(
+                            failure.text,
+                            action: model.recoveryAction(
+                                failure.recovery, retrying: model.turns.last, openSettings: openSettings)
+                        )
+                        .padding(.top, Layout.turnGap)
                     }
                 }
-                let voiceLabels = model.voiceLabels
-                ForEach(model.turns) { turn in
-                    if let label = voiceLabels[turn.id] { VoiceRunLabel(label).padding(.top, Layout.turnGap) }
-                    row(turn)
-                        .frame(minHeight: room(after: turn), alignment: .top)
-                        // In the row, so a question at the top rests clear of the edge's fade, with nowhere left to go.
-                        .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
-                        .holdsPlace(turn.id)
-                }
-                if let run = model.run, run.status.isLive {
-                    HStack(spacing: Spacing.small) {
-                        ProgressView().controlSize(.small).frame(width: IconSize.rowGlyph)
-                        ShimmerText(RoutinesCopy.headline(run)).font(Typography.callout)
-                    }
-                    .padding(.top, Layout.turnGap)
-                }
-                if let failure = model.failure {
-                    FailureNote(
-                        failure.text,
-                        action: model.recoveryAction(
-                            failure.recovery, retrying: model.turns.last, openSettings: openSettings)
-                    )
-                    .padding(.top, Layout.turnGap)
-                }
+                .rowInColumn()
             }
             .scrollTargetLayout()
             .padding(.bottom, Self.endGap)
-            .pageColumn()
+            .rowsInColumn()
         }
         // Where it opens is its place's alone: set before it draws, and again once the rows have their real heights.
         .onAppear { Self.opening(spot, sent: model.sentQuestion).scroll(&position) }
@@ -342,7 +356,11 @@ public struct ChatView: View {
         guard !reduceMotion else { return .opacity }
         // From where its composer stood: centred on the landing, at the bottom when the chat is about something.
         let room = pageHeight - composerHeight
-        let composerTop = model.context == nil ? room / 2 : room - Self.composerGap
+        #if os(macOS)
+            let composerTop = model.context == nil ? room / 2 : room - Self.composerGap
+        #else
+            let composerTop = room - Self.composerGap
+        #endif
         return .asymmetric(insertion: .offset(y: max(composerTop, .zero)), removal: .opacity)
     }
 
@@ -351,6 +369,25 @@ public struct ChatView: View {
         guard let sent = model.sentQuestion, turn.id == model.turns.last?.id else { return 0 }
         let below = viewportHeight - Layout.sentQuestionTop - Self.endGap + Self.endSlack
         return max(turn.id == sent ? below : below - sentQuestionHeight - Layout.turnGap, 0)
+    }
+}
+
+extension View {
+    /// The page's margin round a conversation: inside each row on the iPhone, where a row scrolled to is laid by its edge.
+    fileprivate func rowInColumn() -> some View {
+        #if os(macOS)
+            self
+        #else
+            pageColumn(alignment: .leading)
+        #endif
+    }
+
+    fileprivate func rowsInColumn() -> some View {
+        #if os(macOS)
+            pageColumn()
+        #else
+            self
+        #endif
     }
 }
 
