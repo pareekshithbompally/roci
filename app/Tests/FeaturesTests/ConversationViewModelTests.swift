@@ -69,7 +69,9 @@ import UI
         let heard = ChatTurn(id: "b", isUser: false, parts: [.text("It moved.")])
         let goesOn = SpokenLine.list([question, silent], hearing: "What did we decide?")
         #expect(goesOn.map(\.id) == ["question-1"] && goesOn[0].turn.text == "What did we decide?")
+        #expect(goesOn[0].given == "What did we", "what was on show isn't said again")
         let next = SpokenLine.list([question, heard], hearing: "Why?")
         #expect(next.map(\.id) == ["question-1", "reply-1", "question-2"])
+        #expect(next.map(\.given) == [nil, nil, ""], "only the question being heard is live")
     }
 }

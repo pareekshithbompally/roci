@@ -5,6 +5,8 @@ import UI
 /// A sent question: a bubble on the right, what it names as tokens in it, what it is about beside its words and its files as chips above it, 6 lines until Show more.
 struct QuestionView: View {
     let turn: ChatTurn
+    /// Still being heard, these words of it on show before; nil once it is said.
+    var given: String?
     /// Each sent document's index state, and how far one being read has come, by its app path.
     var fileStates: [String: SourceState] = [:]
     var fileProgress = IndexProgress()
@@ -20,25 +22,40 @@ struct QuestionView: View {
     private var bubble: some View {
         VStack(alignment: .trailing, spacing: Spacing.compact) {
             if !turn.attached.isEmpty || !turn.uploads.isEmpty { chips }
-            ExpandableText(turn.words) { token in
-                ShownReference(token).flatMap(\.destination).map { page in { openDestination(page) } }
+            words
+                .font(Typography.prose)
+                .lineSpacing(Typography.proseLineSpacing)
+                #if os(macOS)
+                    .textSelection(.enabled)
+                #endif
+                .padding(.horizontal, Spacing.large)
+                .padding(.vertical, Spacing.medium)
+                .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
+                // A new line comes up with the bubble's edge, never past it.
+                .clipShape(.rect(cornerRadius: Radius.bubble))
+                #if os(macOS)
+                    .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
+                #else
+                    // Held, the bubble lifts out alone, with the system's own tap.
+                    .contentShape(.contextMenuPreview, .rect(cornerRadius: Radius.bubble))
+                    .contextMenu { heldActions }
+                    .bottomSheet(String(localized: "Select Text"), isPresented: $isSelecting) { WholeText(turn.text) }
+                #endif
+        }
+    }
+
+    /// While it is heard the bubble keeps one width, so no word moves; said, it closes in round its words.
+    private var words: some View {
+        // One bubble round both.
+        ZStack(alignment: .topLeading) {
+            if let given {
+                HeardWords(turn.text, given: given).transition(.opacity)
+            } else {
+                ExpandableText(turn.words) { token in
+                    ShownReference(token).flatMap(\.destination).map { page in { openDestination(page) } }
+                }
+                .transition(.opacity)
             }
-            .font(Typography.prose)
-            .lineSpacing(Typography.proseLineSpacing)
-            #if os(macOS)
-                .textSelection(.enabled)
-            #endif
-            .padding(.horizontal, Spacing.large)
-            .padding(.vertical, Spacing.medium)
-            .background(Palette.bubble, in: .rect(cornerRadius: Radius.bubble))
-            #if os(macOS)
-                .contextMenu { Button("Copy") { Clipboard.copy(turn.text) } }
-            #else
-                // Held, the bubble lifts out alone, with the system's own tap.
-                .contentShape(.contextMenuPreview, .rect(cornerRadius: Radius.bubble))
-                .contextMenu { heldActions }
-                .bottomSheet(String(localized: "Select Text"), isPresented: $isSelecting) { WholeText(turn.text) }
-            #endif
         }
     }
 

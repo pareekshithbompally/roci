@@ -28,7 +28,7 @@ struct ConversationStage: View {
         ) {
             ForEach(lines) { line in
                 if line.turn.isUser {
-                    QuestionView(turn: line.turn)
+                    QuestionView(turn: line.turn, given: line.given)
                 } else {
                     SpokenReplyView(turn: line.turn)
                 }
@@ -46,6 +46,8 @@ struct ConversationStage: View {
 struct SpokenLine: Identifiable, Equatable {
     let id: String
     let turn: ChatTurn
+    /// Still being heard, these words of it on show before; nil once it is said.
+    var given: String?
 
     /// All said so far; a reply nobody has heard yet has no line.
     @MainActor static func list(_ conversation: ConversationViewModel, in chat: ChatViewModel) -> [SpokenLine] {
@@ -62,14 +64,16 @@ struct SpokenLine: Identifiable, Equatable {
         }
         guard !words.isEmpty else { return lines }
         // Until Roci is heard, the user's question goes on: its line says the longer words.
-        if lines.last?.turn.isUser == true { lines.removeLast() } else { questions += 1 }
+        let asked = lines.last.flatMap { $0.turn.isUser ? $0.turn.text : nil }
+        if asked != nil { lines.removeLast() } else { questions += 1 }
         let heard = ChatTurn(id: "hearing", isUser: true, parts: [.text(words)])
-        return lines + [SpokenLine(id: "question-\(questions)", turn: heard)]
+        return lines + [SpokenLine(id: "question-\(questions)", turn: heard, given: asked ?? "")]
     }
 
-    /// Alike when they look alike: the same line, words and failure.
+    /// Alike when they look alike: the same line, words and failure, both heard or both said.
     static func == (lhs: SpokenLine, rhs: SpokenLine) -> Bool {
-        lhs.id == rhs.id && lhs.turn.parts == rhs.turn.parts && lhs.turn.error == rhs.turn.error
+        guard lhs.id == rhs.id, (lhs.given == nil) == (rhs.given == nil) else { return false }
+        return lhs.turn.parts == rhs.turn.parts && lhs.turn.error == rhs.turn.error
     }
 }
 
