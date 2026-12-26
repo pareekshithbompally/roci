@@ -1,0 +1,5 @@
+# The Swift names: the generated file is WireBindings.swift and imports the C module WireFFI.
+[bindings.swift]
+module_name = "WireBindings"
+ffi_module_name = "WireFFI"
+ffi_module_filename = "WireFFI"

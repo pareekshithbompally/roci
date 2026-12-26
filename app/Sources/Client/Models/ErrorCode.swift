@@ -51,6 +51,22 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case noWebSearch = "no_web_search"
     /// The app quit during a run, twice.
     case interrupted
+    /// The paired computer doesn't answer.
+    case computerUnreachable = "computer_unreachable"
+    /// The computer removed this device.
+    case unpaired
+    /// The pairing code was used or ran out.
+    case pairingCodeSpent = "pairing_code_spent"
+    /// This device's app is older than the computer's.
+    case deviceOutdated = "device_outdated"
+    /// The computer's app is older than this device's.
+    case computerOutdated = "computer_outdated"
+    case pairingFailed = "pairing_failed"
+    /// The scanned code or opened link isn't a pairing invite.
+    case badInvite = "bad_invite"
+    case badDeviceKey = "bad_device_key"
+    /// The computer's answer isn't one this app can read.
+    case unreadableAnswer = "unreadable_answer"
     /// A code this app doesn't know yet: treated as `internal`.
     case unknown
 }

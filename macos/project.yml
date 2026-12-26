@@ -53,7 +53,7 @@ targets:
       - package: App
         product: Client
       - package: App
-        product: LocalClient
+        product: BackendClients
       - package: App
         product: UI
       - package: App

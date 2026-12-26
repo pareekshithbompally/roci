@@ -1,0 +1,27 @@
+[package]
+name = "roci-remote"
+description = "A paired device's side of the backend: the same calls, answered by the computer it is paired with (docs/adr/0044)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "roci_remote"
+crate-type = ["staticlib", "lib"]
+
+[dependencies]
+roci-link.workspace = true
+roci-wire.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
+# Not called: its `multi-thread` feature makes the runtime behind `async_runtime = "tokio"` multi-threaded.
+async-compat.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true

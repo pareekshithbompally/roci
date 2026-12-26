@@ -2,7 +2,7 @@ import Bindings
 import Testing
 
 @testable import Client
-@testable import LocalClient
+@testable import BackendClients
 
 @Suite struct ClientErrorTests {
     @Test(arguments: ErrorCode.allCases.filter { $0 != .unknown })

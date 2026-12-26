@@ -59,6 +59,19 @@ impl Secrets {
             .map_err(|_| Error::Keychain("API key is not text".into()))
     }
 
+    /// `text` sealed, as text a setting can hold.
+    pub fn seal_text(&self, text: &str) -> Result<String> {
+        Ok(STANDARD.encode(self.seal_key(text)?))
+    }
+
+    /// What `seal_text` sealed.
+    pub fn open_text(&self, sealed: &str) -> Result<String> {
+        let sealed = STANDARD
+            .decode(sealed)
+            .map_err(|error| Error::Keychain(error.to_string()))?;
+        self.open_key(&sealed)
+    }
+
     /// The Keychain's encryption key; `create` makes and saves one when there is none yet (the first key ever saved).
     fn load_cipher(&self, create: bool) -> Result<&Aes256Gcm> {
         if let Some(cipher) = self.cipher.get() {

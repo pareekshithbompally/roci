@@ -6,8 +6,8 @@ use roci_core::conversation as core_conversation;
 use roci_core::speech::duplex;
 
 use super::{McpApprovalRequest, PermissionKind, PermissionState};
-use crate::ApiError;
 use crate::streams::ConversationStream;
+use roci_wire::ApiError;
 
 /// Where a conversation happens.
 #[derive(Debug, Clone, uniffi::Record)]

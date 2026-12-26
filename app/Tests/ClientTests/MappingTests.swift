@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 @testable import Client
-@testable import LocalClient
+@testable import BackendClients
 
 @Suite struct MappingTests {
     @Test func emptySessionItemIsDropped() {

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 @testable import Client
-@testable import LocalClient
+@testable import BackendClients
 
 /// Callbacks block the backend's thread on async platform work, so one on the main thread would deadlock the app.
 @Suite struct CallbackThreadTests {

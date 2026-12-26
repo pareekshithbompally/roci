@@ -11,7 +11,7 @@ let package = Package(
     products: [
         .library(name: "Gallery", targets: ["Gallery"]),
         .library(name: "Client", targets: ["Client"]),
-        .library(name: "LocalClient", targets: ["LocalClient"]),
+        .library(name: "BackendClients", targets: ["BackendClients"]),
         .library(name: "UI", targets: ["UI"]),
         .library(name: "Features", targets: ["Features"]),
     ],
@@ -31,24 +31,24 @@ let package = Package(
             name: "Bindings",
             dependencies: ["FFI"],
             linkerSettings: [
-                .linkedLibrary("c++"),
-                .linkedFramework("Accelerate"),
-                .linkedFramework("AVFoundation"),
-                .linkedFramework("AppKit"),
-                .linkedFramework("CoreAudio"),
-                .linkedFramework("CoreMedia"),
-                .linkedFramework("Foundation"),
-                .linkedFramework("IOKit"),
-                .linkedFramework("Metal"),
-                .linkedFramework("MetalKit"),
-                .linkedFramework("ScreenCaptureKit"),
-                .linkedFramework("Security"),
-                .linkedFramework("SystemConfiguration"),
+                .linkedLibrary("c++", .when(platforms: [.macOS])),
+                .linkedFramework("Accelerate", .when(platforms: [.macOS])),
+                .linkedFramework("AVFoundation", .when(platforms: [.macOS])),
+                .linkedFramework("AppKit", .when(platforms: [.macOS])),
+                .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+                .linkedFramework("CoreMedia", .when(platforms: [.macOS])),
+                .linkedFramework("Foundation", .when(platforms: [.macOS])),
+                .linkedFramework("IOKit", .when(platforms: [.macOS])),
+                .linkedFramework("Metal", .when(platforms: [.macOS])),
+                .linkedFramework("MetalKit", .when(platforms: [.macOS])),
+                .linkedFramework("ScreenCaptureKit", .when(platforms: [.macOS])),
+                .linkedFramework("Security", .when(platforms: [.macOS])),
+                .linkedFramework("SystemConfiguration", .when(platforms: [.macOS])),
             ]
         ),
         .target(name: "Client"),
-        // The backend in this process: Mac only, so the iPhone never links it (docs/adr/0030).
-        .target(name: "LocalClient", dependencies: ["Client", "Bindings"]),
+        // The backend as each app reaches it: in this process on the Mac, on the paired Mac from an iPhone (docs/adr/0044).
+        .target(name: "BackendClients", dependencies: ["Client", "Bindings"]),
         .target(
             name: "UI",
             dependencies: [
@@ -69,8 +69,8 @@ let package = Package(
         .target(
             name: "Gallery",
             dependencies: ["UI", "Features", .product(name: "PreviewGallery", package: "SnapshotPreviews")]),
-        .testTarget(name: "ClientTests", dependencies: ["Client", "LocalClient", "Bindings"]),
+        .testTarget(name: "ClientTests", dependencies: ["Client", "BackendClients", "Bindings"]),
         .testTarget(name: "UIComponentTests", dependencies: ["UI"]),
-        .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client", "LocalClient"]),
+        .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client", "BackendClients"]),
     ]
 )

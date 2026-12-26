@@ -1,0 +1,5 @@
+# The Swift names: the generated file is RemoteBindings.swift and imports the C module RemoteFFI.
+[bindings.swift]
+module_name = "RemoteBindings"
+ffi_module_name = "RemoteFFI"
+ffi_module_filename = "RemoteFFI"

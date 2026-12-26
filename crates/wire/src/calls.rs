@@ -1,0 +1,100 @@
+//! The calls a paired device can make. Both ends are made from this one table, so they can't disagree.
+
+/// Hands the table to `$make`. `asks` waits for its answer, `tells` can fail at once, `reads` never fails; all as in ffi's
+/// `Backend`, whose method of the same name answers.
+#[macro_export]
+macro_rules! with_calls {
+    ($make:ident) => {
+        $make! {
+            /// Which features run on the computer.
+            reads capabilities() -> Capabilities;
+
+            // Chats
+            /// Chats and other items, newest first.
+            asks list_items(before: Option<ItemCursor>, limit: u32, filter: ItemFilter) -> Vec<SessionItem>;
+            asks get_items(kind: ItemKind, ids: Vec<String>) -> Vec<SessionItem>;
+            asks count_items() -> ItemCounts;
+            asks get_chat(id: String) -> ChatThread;
+            asks get_chat_messages(id: String, before_seq: Option<i64>, limit: u32) -> ChatMessagePage;
+            asks rename_chat(id: String, title: String) -> ();
+            asks delete_chat(id: String) -> ();
+            asks set_chat_model(id: String, model: String) -> ();
+            asks get_chat_usage(chat_id: String) -> Option<ChatUsage>;
+            /// The source a reply's link points to.
+            asks find_passage(chat_id: String, key: String) -> Option<ReplySource>;
+
+            // The composer
+            asks find_references(words: String, group: Option<ReferenceGroup>, chat_id: Option<String>, skip: u32) -> ReferencePage;
+            asks get_chat_tools(chat_id: Option<String>) -> ChatToolsMenu;
+            asks get_attach_options(chat_id: Option<String>) -> AttachOptions;
+            asks list_model_choices(job: ModelJob) -> GroupedChoices;
+            asks get_default_models() -> DefaultModels;
+            asks update_default_models(change: DefaultModelsChange) -> ();
+
+            // What a reply asks
+            asks answer_proposal(message_id: String, call_id: String, approved: bool, edits: ProposalEdits) -> ProposedWrite;
+            asks undo_proposal(message_id: String, call_id: String) -> ProposedWrite;
+            tells answer_mcp_approval(call_id: String, decision: McpDecision) -> ();
+
+            // Files and artifacts
+            asks find_kept_file(source: String) -> Option<String>;
+            asks get_knowledge_file(path: String) -> Option<KnowledgeFile>;
+            asks get_artifact(id: String) -> ArtifactPage;
+            asks find_artifact(path: String) -> Option<Artifact>;
+            asks list_chat_artifacts(chat_id: String) -> Vec<Artifact>;
+            /// A file every artifact page may load, by name.
+            reads get_artifact_runtime_file(name: String) -> Option<Vec<u8>>;
+
+            // Dictations and search
+            asks list_dictations(cursor: Option<String>, limit: u32) -> DictationPage;
+            asks delete_dictation(id: String) -> ();
+            asks search(query: String, kinds: Vec<SearchKind>, cursor: Option<String>, limit: u32) -> SearchPage;
+        }
+    };
+}
+
+/// The calls that aren't in the table: each has its own shape on both ends.
+pub mod stream_calls {
+    /// `ChatInput` in; `ReplyStart`, then every `ChatEvent`, out.
+    pub const STREAM_CHAT: &str = "stream_chat";
+    /// `RetryInput` in; the same out.
+    pub const RETRY_REPLY: &str = "retry_reply";
+    /// Nothing in; an empty event once it is listening, then every `ApiEvent`, out.
+    pub const SUBSCRIBE_EVENTS: &str = "subscribe_events";
+    /// `FileRequest` in; the file's bytes out, a piece at a time.
+    pub const FETCH_FILE: &str = "fetch_file";
+    /// `FilePiece` and its bytes in; where the computer keeps the file out.
+    pub const SEND_FILE_PIECE: &str = "send_file_piece";
+}
+
+/// How much of a file crosses at a time: small enough that a reply's words never wait behind one.
+pub const FILE_PIECE: usize = 256 * 1024;
+
+/// The first thing a reply's stream says.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ReplyStart {
+    pub session_id: String,
+    pub question_id: String,
+    pub reply_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RetryInput {
+    pub session_id: String,
+    pub reasoning_effort: crate::ReasoningEffort,
+}
+
+/// A kept file, by its app path.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FileRequest {
+    pub path: String,
+}
+
+/// Part of a file a device sends with a question.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FilePiece {
+    /// The device's own id for this file.
+    pub upload: String,
+    pub filename: String,
+    pub offset: u64,
+}

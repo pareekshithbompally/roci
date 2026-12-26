@@ -1,0 +1,570 @@
+//! This computer as a host for paired devices: `Backend`'s own methods, answered over `link`.
+
+use std::net::{Ipv6Addr, SocketAddr};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Weak};
+
+use futures::future::BoxFuture;
+use futures::{FutureExt, StreamExt, stream};
+use roci_core::settings::pairing::{PairedDevice as SavedDevice, PairingChange};
+use roci_link::{
+    DeviceKey, Devices, Failure, Host, HostConfig, PairedDevice as NewDevice, Payload, PublicKey, Reply, ReplyStream,
+    Request, Service,
+};
+use roci_wire::*;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tokio::fs::{self, File, OpenOptions};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
+use tokio::sync::{Mutex, watch};
+
+use crate::Backend;
+
+/// Where files sent with a question wait until the chat copies them in, under the app's folder.
+const RECEIVED: &str = "cache/received";
+/// The only folder whose files a device may fetch.
+const KEPT_FILES: &str = "assets";
+
+/// A device paired with this computer.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PairedDevice {
+    pub id: String,
+    pub name: String,
+    pub paired_at: i64,
+    pub last_seen_at: i64,
+}
+
+/// This computer listening for its paired devices. Letting go of it closes every connection.
+#[derive(uniffi::Object)]
+pub struct PairingHost {
+    host: Host,
+    backend: Weak<Backend>,
+    connected: Mutex<watch::Receiver<Vec<PublicKey>>>,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl PairingHost {
+    /// The port it listens on, for the system to announce.
+    pub fn port(&self) -> u16 {
+        self.host.address().port()
+    }
+
+    /// A pairing link to show as a QR code: `hosts` is where this computer can be reached, the closest network first. It
+    /// works once, for five minutes; the one before it stops working.
+    pub fn make_invite_link(&self, hosts: Vec<String>, scheme: String) -> Result<String, ApiError> {
+        let port = self.port();
+        let addresses = hosts.iter().map(|host| format!("{host}:{port}")).collect();
+        let invite = self.host.make_invite(addresses).map_err(convert_link_error)?;
+        invite.write_link(&scheme).map_err(convert_link_error)
+    }
+
+    /// The code left the screen.
+    pub fn cancel_invite(&self) {
+        self.host.cancel_invite();
+    }
+
+    /// Unpairs a device and ends its connection.
+    pub async fn remove_device(&self, id: String) -> Result<(), ApiError> {
+        let key = PublicKey::read_text(&id).map_err(convert_link_error)?;
+        let backend = self
+            .backend
+            .upgrade()
+            .ok_or_else(|| make_error("internal", "the backend is gone"))?;
+        backend.inner.update_pairing(PairingChange::RemoveDevice { id }).await?;
+        self.host.disconnect(&key);
+        Ok(())
+    }
+
+    /// The ids of the devices connected now, on each change; nil once it stopped listening.
+    pub async fn next_connected(&self) -> Option<Vec<String>> {
+        let mut connected = self.connected.lock().await;
+        connected.changed().await.ok()?;
+        Some(
+            connected
+                .borrow_and_update()
+                .iter()
+                .map(PublicKey::write_text)
+                .collect(),
+        )
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl Backend {
+    /// The devices paired with this computer.
+    pub async fn list_paired_devices(&self) -> Result<Vec<PairedDevice>, ApiError> {
+        let devices = self.inner.get_pairing().await?.devices;
+        Ok(devices
+            .into_iter()
+            .map(|device| PairedDevice {
+                id: device.id,
+                name: device.name,
+                paired_at: device.paired_at,
+                last_seen_at: device.last_seen_at,
+            })
+            .collect())
+    }
+
+    /// Listens for paired devices, which see this computer as `computer_name`.
+    pub async fn start_pairing_host(self: Arc<Self>, computer_name: String) -> Result<Arc<PairingHost>, ApiError> {
+        let key = self.load_pairing_key().await?;
+        self.open_host(key, &computer_name).await
+    }
+}
+
+impl Backend {
+    /// Listens on the port paired devices know, or a new one when it is taken.
+    async fn open_host(self: Arc<Self>, key: DeviceKey, name: &str) -> Result<Arc<PairingHost>, ApiError> {
+        // What a device sent for a question that never came.
+        let _ = fs::remove_dir_all(self.inner.resolve_file(RECEIVED.into())).await;
+        let port = self.inner.get_pairing().await?.port;
+        let host = match self.listen(&key, name, port.unwrap_or(0)).await {
+            Err(_) if port.is_some() => self.listen(&key, name, 0).await?,
+            started => started?,
+        };
+        let listening = host.address().port();
+        if port != Some(listening) {
+            self.inner
+                .update_pairing(PairingChange::SetPort { port: listening })
+                .await?;
+        }
+        let mut connected = host.subscribe_connected();
+        connected.mark_changed();
+        Ok(Arc::new(PairingHost {
+            host,
+            backend: Arc::downgrade(&self),
+            connected: Mutex::new(connected),
+        }))
+    }
+
+    async fn listen(self: &Arc<Self>, key: &DeviceKey, name: &str, port: u16) -> Result<Host, ApiError> {
+        let desk = Arc::new(Desk {
+            backend: Arc::downgrade(self),
+        });
+        let config = HostConfig {
+            key: DeviceKey::read_bytes(key.bytes()).map_err(convert_link_error)?,
+            name: name.to_owned(),
+            // Every network, IPv4 as well: a dual-stack socket.
+            listen: SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)),
+            devices: desk.clone(),
+            service: desk,
+        };
+        Host::start(config).await.map_err(convert_link_error)
+    }
+
+    /// This computer's key, made the first time.
+    async fn load_pairing_key(&self) -> Result<DeviceKey, ApiError> {
+        if let Some(text) = self.inner.read_pairing_key().await? {
+            return DeviceKey::read_text(&text).map_err(convert_link_error);
+        }
+        let key = DeviceKey::generate().map_err(convert_link_error)?;
+        self.inner.save_pairing_key(&key.write_text()).await?;
+        Ok(key)
+    }
+}
+
+/// Answers paired devices from the backend, for as long as the app holds it.
+struct Desk {
+    backend: Weak<Backend>,
+}
+
+impl Devices for Desk {
+    fn is_paired<'a>(&'a self, key: &'a PublicKey) -> BoxFuture<'a, bool> {
+        async {
+            let Some(backend) = self.backend.upgrade() else {
+                return false;
+            };
+            let id = key.write_text();
+            let Ok(pairing) = backend.inner.get_pairing().await else {
+                return false;
+            };
+            let paired = pairing.devices.iter().any(|device| device.id == id);
+            if paired {
+                let at = roci_core::now_ms();
+                let _ = backend.inner.update_pairing(PairingChange::NoteSeen { id, at }).await;
+            }
+            paired
+        }
+        .boxed()
+    }
+
+    fn add_device(&self, device: NewDevice) -> BoxFuture<'_, bool> {
+        async move {
+            let Some(backend) = self.backend.upgrade() else {
+                return false;
+            };
+            let now = roci_core::now_ms();
+            let device = SavedDevice {
+                id: device.key.write_text(),
+                name: device.name,
+                paired_at: now,
+                last_seen_at: now,
+            };
+            backend
+                .inner
+                .update_pairing(PairingChange::AddDevice { device })
+                .await
+                .is_ok()
+        }
+        .boxed()
+    }
+}
+
+impl Service for Desk {
+    fn answer(&self, request: Request) -> BoxFuture<'static, Result<Reply, Failure>> {
+        let backend = self.backend.upgrade();
+        async move {
+            let backend = backend.ok_or_else(|| make_error("internal", "the backend is gone"));
+            let answer = match backend {
+                Ok(backend) => backend.answer_request(request).await,
+                Err(error) => Err(error),
+            };
+            answer.map_err(|error| Failure(serde_json::to_value(error).unwrap_or(Value::Null)))
+        }
+        .boxed()
+    }
+}
+
+/// One table row's call on `Backend`, as its kind says.
+macro_rules! run_call {
+    (asks $call:expr) => {
+        $call.await?
+    };
+    (tells $call:expr) => {
+        $call?
+    };
+    (reads $call:expr) => {
+        $call
+    };
+}
+
+macro_rules! make_answers {
+    ($($(#[$doc:meta])* $kind:ident $name:ident($($argument:ident: $type:ty),*) -> $answer:ty;)*) => {
+        impl Backend {
+            /// Runs the table's call named `method`.
+            #[allow(clippy::let_unit_value, reason = "some of the table's calls answer with nothing")]
+            async fn answer_call(&self, method: &str, value: Value) -> Result<Value, ApiError> {
+                match method {
+                    $(
+                        stringify!($name) => {
+                            #[derive(serde::Deserialize)]
+                            struct Arguments {
+                                $($argument: $type),*
+                            }
+                            let Arguments { $($argument),* } = read_value(value)?;
+                            let answer: $answer = run_call!($kind self.$name($($argument),*));
+                            write_value(&answer)
+                        }
+                    )*
+                    // A newer app asked for something this one doesn't have.
+                    _ => Err(make_error("computer_outdated", format!("no call named {method}"))),
+                }
+            }
+        }
+    };
+}
+
+roci_wire::with_calls!(make_answers);
+
+impl Backend {
+    async fn answer_request(&self, request: Request) -> Result<Reply, ApiError> {
+        let Payload { value, bytes } = request.arguments;
+        match request.method.as_str() {
+            stream_calls::STREAM_CHAT => {
+                let input: ChatInput = read_value(value)?;
+                self.check_question(&input)?;
+                Ok(Reply::Stream(send_reply(self.inner.stream_chat(input.into()).await?)))
+            }
+            stream_calls::RETRY_REPLY => {
+                let input: RetryInput = read_value(value)?;
+                let reply = self.inner.retry_reply(input.session_id, input.reasoning_effort.into());
+                Ok(Reply::Stream(send_reply(reply.await?)))
+            }
+            stream_calls::SUBSCRIBE_EVENTS => Ok(Reply::Stream(self.send_events())),
+            stream_calls::FETCH_FILE => self.send_file(read_value(value)?).await,
+            stream_calls::SEND_FILE_PIECE => self.keep_piece(read_value(value)?, &bytes).await.map(Reply::from),
+            method => self.answer_call(method, value).await.map(Reply::from),
+        }
+    }
+
+    /// A device's question carries only files that device sent, and never a model file from this computer.
+    fn check_question(&self, input: &ChatInput) -> Result<(), ApiError> {
+        let received = PathBuf::from(self.inner.resolve_file(RECEIVED.into()));
+        let sent = input.attachments.iter().all(|attachment| {
+            Path::new(&attachment.path)
+                .strip_prefix(&received)
+                .is_ok_and(is_plain_path)
+        });
+        if sent && input.model_file.is_none() {
+            return Ok(());
+        }
+        Err(make_error(
+            "invalid_input",
+            "a question may only carry files its device sent",
+        ))
+    }
+
+    fn send_events(&self) -> ReplyStream {
+        let events = stream::unfold(self.inner.subscribe_events(), |mut events| async move {
+            let event = ApiEvent::from(events.next_event().await?);
+            Some((make_payload(&event), events))
+        });
+        ReplyStream {
+            // First that it is listening, so the device knows no later event is missed.
+            events: stream::iter([Payload::default()]).chain(events).boxed(),
+            cancel: None,
+        }
+    }
+
+    async fn send_file(&self, request: FileRequest) -> Result<Reply, ApiError> {
+        let path = Path::new(&request.path);
+        if !is_plain_path(path) || !path.starts_with(KEPT_FILES) {
+            return Err(make_error("invalid_input", "only a kept file can be fetched"));
+        }
+        let file = File::open(self.inner.resolve_file(request.path))
+            .await
+            .map_err(convert_io)?;
+        let pieces = stream::unfold(file, |mut file| async move {
+            let mut bytes = Vec::with_capacity(FILE_PIECE);
+            let read = (&mut file).take(FILE_PIECE as u64).read_to_end(&mut bytes).await.ok()?;
+            (read > 0).then(|| {
+                let value = Value::Null;
+                (Payload { value, bytes }, file)
+            })
+        });
+        Ok(Reply::Stream(ReplyStream {
+            events: pieces.boxed(),
+            cancel: None,
+        }))
+    }
+
+    /// Writes part of a file a device is sending; answers with where it is.
+    async fn keep_piece(&self, piece: FilePiece, bytes: &[u8]) -> Result<Value, ApiError> {
+        let name = Path::new(&piece.filename).file_name();
+        let relative = Path::new(&piece.upload).join(name.unwrap_or("file".as_ref()));
+        if !is_plain_path(&relative) || relative.components().count() != 2 {
+            return Err(make_error("invalid_input", "that file name can't be used"));
+        }
+        let path = Path::new(&self.inner.resolve_file(RECEIVED.into())).join(relative);
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).await.map_err(convert_io)?;
+        }
+        let opened = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .await;
+        let mut file = opened.map_err(convert_io)?;
+        file.seek(SeekFrom::Start(piece.offset)).await.map_err(convert_io)?;
+        file.write_all(bytes).await.map_err(convert_io)?;
+        file.flush().await.map_err(convert_io)?;
+        Ok(Value::String(path.display().to_string()))
+    }
+}
+
+/// A path of plain names only: nothing absolute, no `..`.
+fn is_plain_path(path: &Path) -> bool {
+    path.components().count() > 0 && path.components().all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// A reply's ids, then its events. Dropped with the connection, it lets the reply go on and be saved.
+fn send_reply(reply: roci_api::ChatStream) -> ReplyStream {
+    let cancel = reply.get_cancel_token();
+    let start = make_payload(&ReplyStart {
+        session_id: reply.session_id(),
+        question_id: reply.question_id(),
+        reply_id: reply.reply_id(),
+    });
+    let events = stream::unfold(reply, |mut reply| async move {
+        let event = ChatEvent::from(reply.next_event().await?);
+        Some((make_payload(&event), reply))
+    });
+    ReplyStream {
+        events: stream::iter([start]).chain(events).boxed(),
+        cancel: Some(Box::new(move || cancel.cancel())),
+    }
+}
+
+fn make_payload(value: &impl Serialize) -> Payload {
+    serde_json::to_value(value).unwrap_or(Value::Null).into()
+}
+
+fn write_value(value: &impl Serialize) -> Result<Value, ApiError> {
+    serde_json::to_value(value).map_err(|error| make_error("internal", error))
+}
+
+fn read_value<T: DeserializeOwned>(value: Value) -> Result<T, ApiError> {
+    serde_json::from_value(value).map_err(|error| make_error("invalid_input", error))
+}
+
+fn make_error(code: &str, message: impl ToString) -> ApiError {
+    ApiError::Failed {
+        code: code.to_owned(),
+        message: message.to_string(),
+        recovery: None,
+    }
+}
+
+fn convert_io(error: std::io::Error) -> ApiError {
+    make_error("io", error)
+}
+
+fn convert_link_error(error: roci_link::Error) -> ApiError {
+    make_error("pairing_failed", error)
+}
+
+#[cfg(test)]
+mod tests {
+    use roci_remote::{Remote, RemoteConfig, RemoteState, make_device_key, pair_device, read_invite};
+
+    use super::*;
+    use crate::BackendConfig;
+
+    async fn start_backend(dir: &Path) -> Arc<Backend> {
+        let at = |name: &str| dir.join(name).display().to_string();
+        std::fs::create_dir_all(dir.join("app/assets")).unwrap();
+        // A fresh models.dev catalog on disk, so starting fetches nothing.
+        let catalog = serde_json::json!({
+            "fetchedAt": roci_core::now_ms(),
+            "data": { "test": { "id": "test", "name": "Test", "models": {} } },
+        });
+        std::fs::write(dir.join("app/models-dev.json"), catalog.to_string()).unwrap();
+        let config = BackendConfig {
+            app_data: at("app"),
+            database: at("app/test.db"),
+            resources: at("resources"),
+            logs: at("logs"),
+            downloads: at("downloads"),
+            llama_server: None,
+            keychain_service: "ffi-tests".into(),
+            keychain_account: "ffi-tests".into(),
+            app_name: "TestApp".into(),
+            app_version: "0.0.0".into(),
+            home_dir: at("home"),
+            hex_data_dir: at("hex"),
+            mcp_command: None,
+        };
+        Backend::start(config, None, None, None, None, None, None, None)
+            .await
+            .unwrap()
+    }
+
+    fn get_code(error: ApiError) -> String {
+        let ApiError::Failed { code, .. } = error;
+        code
+    }
+
+    fn make_question(path: &str) -> ChatInput {
+        ChatInput {
+            session_id: None,
+            text: "What does it say?".into(),
+            meeting_id: None,
+            references: Vec::new(),
+            reasoning_effort: ReasoningEffort::ProviderDefault,
+            model_file: None,
+            attachments: vec![ChatAttachment {
+                path: path.into(),
+                media_type: "text/plain".into(),
+                filename: "../note.txt".into(),
+                send_whole: true,
+                keep: false,
+                pictures: false,
+            }],
+        }
+    }
+
+    // P1: a paired phone reads and changes chats, hears of it, gets kept files and nothing else, and is put out when removed.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_paired_phone_works_through_the_backend() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_backend(dir.path()).await;
+        let chat = ChatsUpsertInput {
+            id: "c1".into(),
+            title: "First".into(),
+            meeting_id: None,
+            last_message_at: 1,
+            messages: Vec::new(),
+            created_at: Some(1),
+            asset_paths: Vec::new(),
+        };
+        backend.save_chat(chat).await.unwrap();
+        std::fs::write(dir.path().join("app/assets/a.bin"), vec![9; FILE_PIECE * 2 + 5]).unwrap();
+        std::fs::write(dir.path().join("private.txt"), "private").unwrap();
+
+        // The key is given, not kept: keeping one would make an item in this Mac's Keychain.
+        let host = backend
+            .clone()
+            .open_host(DeviceKey::generate().unwrap(), "Computer")
+            .await
+            .unwrap();
+        let link = host.make_invite_link(vec!["127.0.0.1".into()], "app".into()).unwrap();
+        let invite = read_invite(link, "app".into()).unwrap();
+        assert_eq!(invite.computer_name, "Computer");
+        let key = make_device_key().unwrap();
+        pair_device(key.clone(), invite.clone(), "Phone".into()).await.unwrap();
+        let paired = backend.list_paired_devices().await.unwrap();
+        assert_eq!(paired.len(), 1);
+        assert_eq!(paired[0].name, "Phone");
+
+        let phone = Remote::connect(RemoteConfig {
+            device_key: key,
+            computer_key: invite.computer_key,
+            addresses: invite.addresses,
+        });
+        let phone = phone.await.unwrap();
+        let state = phone.subscribe_state();
+        while state.next().await != Some(RemoteState::Connected) {}
+        assert_eq!(phone.capabilities().await.unwrap(), backend.capabilities());
+        assert_eq!(phone.get_chat("c1".into()).await.unwrap().title, "First");
+        let missing = phone.get_chat("none".into()).await.unwrap_err();
+        assert_eq!(missing, backend.get_chat("none".into()).await.unwrap_err());
+
+        let events = phone.subscribe_events().await.unwrap();
+        phone.rename_chat("c1".into(), "Renamed".into()).await.unwrap();
+        let saved = ApiEvent::Core {
+            event: Event::ChatSaved {
+                session_id: "c1".into(),
+            },
+        };
+        while events.next().await.unwrap() != saved {}
+        assert_eq!(backend.get_chat("c1".into()).await.unwrap().title, "Renamed");
+
+        let copy = dir.path().join("phone/a.bin");
+        phone
+            .fetch_file("assets/a.bin".into(), copy.display().to_string())
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), vec![9; FILE_PIECE * 2 + 5]);
+        for path in ["test.db", "../private.txt", "assets/../test.db", "/etc/hosts"] {
+            let refused = phone
+                .fetch_file(path.into(), dir.path().join("phone/no").display().to_string())
+                .await;
+            assert_eq!(get_code(refused.unwrap_err()), "invalid_input", "{path}");
+        }
+        // No model is chosen here, so the reply says so; the question's file was taken in under a plain name.
+        let reply = phone
+            .stream_chat(make_question(&copy.display().to_string()))
+            .await
+            .unwrap();
+        let mut last = None;
+        while let Some(event) = reply.next().await.unwrap() {
+            last = Some(event);
+        }
+        assert!(matches!(last, Some(ChatEvent::Failed { .. })), "{last:?}");
+        let received = std::fs::read_dir(dir.path().join("app/cache/received"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert!(received.path().join("note.txt").exists());
+        let outside = backend.check_question(&make_question(&dir.path().join("private.txt").display().to_string()));
+        assert_eq!(get_code(outside.unwrap_err()), "invalid_input");
+
+        host.remove_device(paired[0].id.clone()).await.unwrap();
+        while state.next().await != Some(RemoteState::Unpaired) {}
+        assert_eq!(get_code(phone.get_chat("c1".into()).await.unwrap_err()), "unpaired");
+        backend.shutdown().await;
+    }
+}

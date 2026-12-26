@@ -10,19 +10,19 @@ crates/        Rust
   api/         the one API the apps call (combines core + ai)
   ffi/         UniFFI exports of api. No logic.
   link/        a paired device's connection: keys, pairing, frames, host and client (ADR 0044)
-  wire/        (next) the types that cross to an app, in process or paired; `host` adds their conversions
-  remote/      (next) a paired device's typed calls, exported by UniFFI
+  wire/        the types that cross to an app, in process or paired; `host` adds their conversions
+  remote/      a paired device's typed calls, exported by UniFFI
   cli/         developer CLI over api
 app/           Swift package: shared client, UI and features
   Sources/
-    FFI/       binary target FFI: BackendFFI.xcframework (C module BackendFFI), built from crates/ffi
-               by scripts/build-xcframework.sh. Package.swift: .binaryTarget(name: "FFI",
+    FFI/       binary target FFI: BackendFFI.xcframework (C module BackendFFI), built from crates/ffi (Mac) and
+               crates/remote (iPhone) by scripts/build-xcframework.sh. Package.swift: .binaryTarget(name: "FFI",
                path: "Sources/FFI/BackendFFI.xcframework").
-    Bindings/  target Bindings: UniFFI-generated Bindings.swift (imports BackendFFI). Generated only,
-               never edited.
+    Bindings/  target Bindings: UniFFI-generated: WireBindings.swift (the types, both systems), Bindings.swift
+               (Mac), RemoteBindings.swift (iPhone). Never edited.
     Client/    BackendClient protocol, domain models, MockClient. macOS and iOS.
-    LocalClient/ LocalClient: BackendClient over Bindings. Mac only.
-    RemoteClient/ (next) RemoteClient: BackendClient over crates/remote. iOS only (ADR 0044).
+    BackendClients/ BackendClient over Bindings (ADR 0044). Mapping/: the types, shared.
+               Local/: LocalClient, Mac only. Remote/: RemoteClient, iPhone only.
     UI/        theme and components. Imports nothing else from this repo.
     Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
                Settings/, Onboarding/, Agenda/, People/, Shell/, Search/, Todos/, Calendar/, Dictations/ (ADR 0023)
@@ -58,10 +58,10 @@ One exception: a chat tool's name string (`roci_knowledge`), which a model reads
 ## Dependency direction (enforced)
 Rust:  cli, ffi → api → ai → core.  ffi → (link, wire);  remote → (link, wire).  link depends on none of ours, wire
        on core, ai and api only with `host`, remote never on them. Only ffi, wire and remote depend on uniffi.
-Swift: macos → Features → (UI, Client);  macos → LocalClient;  LocalClient → Bindings → FFI.
-       ios → Features → (UI, Client);  ios → RemoteClient → Client.  ios never imports LocalClient.
+Swift: macos → Features → (UI, Client);  macos → BackendClients;  BackendClients → (Client, Bindings → FFI).
+       ios → Features → (UI, Client);  ios → BackendClients, whose Local/ builds for the Mac only.
 Views use BackendClient only, never Bindings or FFI. macos never imports Bindings: it implements
-Client's platform protocols, which LocalClient adapts (ADR 0020).
+Client's platform protocols, which BackendClients adapts (ADR 0020).
 
 ## Boundary names (fixed)
 - Rust api::Backend: the API object. UniFFI exports it as Swift class Backend.

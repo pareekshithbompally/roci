@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/ai", "crates/api", "crates/ffi", "crates/cli", "crates/link"]
+members = ["crates/core", "crates/ai", "crates/api", "crates/ffi", "crates/cli", "crates/link", "crates/wire", "crates/remote"]
 # Vendored C engines and their Rust bindings (docs/adr/0001): built as core's dependencies, not linted as ours.
 exclude = ["crates/core/vendor"]
 
@@ -37,6 +37,9 @@ unimplemented = "deny"
 roci-core = { path = "crates/core" }
 roci-ai = { path = "crates/ai" }
 roci-api = { path = "crates/api" }
+roci-wire = { path = "crates/wire" }
+roci-link = { path = "crates/link" }
+roci-remote = { path = "crates/remote" }
 # Storage
 rusqlite = { version = "0.43", features = ["bundled", "vtab"] }
 # Its header, for compiling GraphQLite against the same SQLite: the version rusqlite 0.43 uses (docs/adr/0001).

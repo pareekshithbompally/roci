@@ -1,5 +1,6 @@
 //! Sessions: the sidebar's meetings and chats, and a chat's messages.
 
+use roci_core::events::Event;
 use roci_core::library::assets;
 use roci_core::meetings::records::MeetingRow;
 use roci_core::models::registry::keys::{make_model_key, parse_model_key};
@@ -149,10 +150,13 @@ impl Backend {
         let id = SessionId(id);
         // A reply being saved writes its chat whole: never between its read and its write.
         let _writing = self.inner.chat_writes.lock().await;
-        Ok(self
-            .store()
-            .write_blocking(move |conn| chats::rename_chat(conn, &id, &title))
-            .await?)
+        let renamed = id.clone();
+        self.store()
+            .write_blocking(move |conn| chats::rename_chat(conn, &renamed, &title))
+            .await?;
+        // Another device may be showing it.
+        self.store().events().send_event(Event::ChatSaved { session_id: id.0 });
+        Ok(())
     }
 
     /// Deletes a chat and everything it owns.

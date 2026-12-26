@@ -7,6 +7,7 @@ pub mod integrations;
 pub mod keys;
 pub mod markup;
 pub mod notification_prefs;
+pub mod pairing;
 pub mod patch;
 pub mod personalization;
 pub mod providers;
@@ -82,6 +83,12 @@ pub async fn update_storage(store: &Store, change: storage::StorageChange) -> Re
 /// Keeps the style a PDF was last marked up in.
 pub async fn save_markup_style(store: &Store, style: markup::MarkupStyle) -> Result<()> {
     update_settings(store, move |_| style.to_patches()).await?;
+    Ok(())
+}
+
+/// Changes the paired devices, or the key and port they know.
+pub async fn update_pairing(store: &Store, change: pairing::PairingChange) -> Result<()> {
+    update_settings(store, move |saved| change.to_patches(&pairing::read_pairing(saved))).await?;
     Ok(())
 }
 

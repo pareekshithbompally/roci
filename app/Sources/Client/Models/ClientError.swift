@@ -77,6 +77,16 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .noTools: String(localized: "This routine's model can't use tools. Pick another model.")
         case .noWebSearch: String(localized: "This routine's model can't search the web. Pick another model.")
         case .interrupted: String(localized: "It was cut off twice before it could finish.")
+        case .computerUnreachable:
+            String(localized: "Can't reach your Mac. Check that it's awake, online and has the app open.")
+        case .unpaired: String(localized: "Your Mac no longer knows this device. Pair it again.")
+        case .pairingCodeSpent: String(localized: "This code was used or has expired. Show a new one on your Mac.")
+        case .deviceOutdated: String(localized: "Update the app on this device to keep using it with your Mac.")
+        case .computerOutdated, .unreadableAnswer:
+            String(localized: "Update the app on your Mac to keep using it with this device.")
+        case .pairingFailed: String(localized: "Pairing didn't finish. Show a new code on your Mac and try again.")
+        case .badInvite: String(localized: "That isn't a pairing code from your Mac.")
+        case .badDeviceKey: String(localized: "This device's pairing key can't be read. Pair it again.")
         case .conflict, .constraint, .invalidInput, .database, .io, .internal, .unknown:
             String(localized: "Something went wrong.")
         }
@@ -97,14 +107,18 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         switch code {
         case .setupRequired: return .openSettings(.defaultModels)
         case .unauthorized: return .openSettings(.providers)
-        case .network, .provider, .providerSilent, .rateLimited, .emptyReply, .invalidOutput: return .retry
+        case .network, .provider, .providerSilent, .rateLimited, .emptyReply, .invalidOutput,
+            .computerUnreachable:
+            return .retry
         case .mcp: return .openSettings(.mcp)
         case .checksumMismatch: return .downloadAgain
         case .keychain: return .allowKeychain
         case .contextTooLong, .toolFailed, .unavailable, .invalidAddress, .needsHttps, .notFound, .conflict,
             .artifactChanged, .constraint, .invalidInput, .database, .newerData,
             .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation, .micBusyConversation,
-            .inUse, .missing, .tooLate, .timeLimit, .dailyLimit, .noTools, .noWebSearch, .interrupted:
+            .inUse, .missing, .tooLate, .timeLimit, .dailyLimit, .noTools, .noWebSearch, .interrupted,
+            .unpaired, .pairingCodeSpent, .deviceOutdated, .computerOutdated, .pairingFailed, .badInvite, .badDeviceKey,
+            .unreadableAnswer:
             return .none
         }
     }

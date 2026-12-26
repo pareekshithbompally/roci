@@ -2,6 +2,7 @@
 
 mod backend;
 mod error;
+mod pairing;
 mod platform;
 mod streams;
 mod types;
@@ -10,7 +11,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use backend::{Backend, BackendConfig};
-pub use error::{ApiError, AppleModelError, AppleSpeechError, PlatformError};
+pub use error::{AppleModelError, AppleSpeechError, PlatformError};
+pub use pairing::{PairedDevice, PairingHost};
 pub use platform::{
     AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, AudioListener, CalendarSource, DocumentReader,
     DuplexAudio, Notifier,

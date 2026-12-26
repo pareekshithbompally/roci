@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use tokio::runtime::Handle;
 
-use crate::error::ApiError;
 use crate::platform::{
     AppleOnDeviceModel, AppleOnDeviceModelAdapter, AppleSpeech, AppleSpeechAdapter, CalendarSource,
     CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, DuplexAudio, DuplexAudioAdapter, NotesStore,
@@ -13,6 +12,7 @@ use crate::platform::{
 };
 use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;
+use roci_wire::ApiError;
 
 /// What the app hands the backend at startup.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -46,7 +46,7 @@ pub struct BackendConfig {
 /// The backend: one per app run.
 #[derive(uniffi::Object)]
 pub struct Backend {
-    inner: roci_api::Backend,
+    pub(crate) inner: roci_api::Backend,
     runtime: Handle,
 }
 

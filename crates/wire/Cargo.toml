@@ -1,0 +1,25 @@
+[package]
+name = "roci-wire"
+description = "The types that cross to an app, in the same process or on a paired device. `host` adds the backend's conversions."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The conversions from and to the backend's own types: only a computer that runs the backend turns it on.
+host = ["dep:roci-api", "dep:roci-ai", "dep:roci-core"]
+
+[dependencies]
+roci-api = { workspace = true, optional = true }
+roci-core = { workspace = true, optional = true }
+roci-ai = { workspace = true, optional = true }
+uniffi.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

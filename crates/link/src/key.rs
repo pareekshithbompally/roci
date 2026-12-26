@@ -73,6 +73,15 @@ impl DeviceKey {
         &self.pkcs8
     }
 
+    /// The key as text, for storage that keeps only text.
+    pub fn write_text(&self) -> String {
+        URL_SAFE_NO_PAD.encode(&self.pkcs8)
+    }
+
+    pub fn read_text(text: &str) -> Result<Self, Error> {
+        Self::read_bytes(&URL_SAFE_NO_PAD.decode(text).map_err(|_| Error::BadKey)?)
+    }
+
     pub fn public_key(&self) -> &PublicKey {
         &self.public
     }

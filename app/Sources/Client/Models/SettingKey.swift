@@ -36,4 +36,5 @@ public enum SettingKey: Sendable, Hashable {
     case silenceCheckMinutes
     case routines
     case pdfMarkup
+    case pairing
 }

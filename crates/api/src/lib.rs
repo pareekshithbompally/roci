@@ -28,6 +28,7 @@ mod menu_bar;
 mod models;
 mod notices;
 mod overview;
+mod pairing;
 mod personalization;
 mod proposals;
 mod providers;

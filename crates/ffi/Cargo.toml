@@ -26,12 +26,20 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 roci-api.workspace = true
+roci-wire = { workspace = true, features = ["host"] }
 # Only for the definitions ffi mirrors and the traits it adapts.
 roci-core.workspace = true
+roci-link.workspace = true
 roci-ai.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }
 # Not called: its `multi-thread` feature makes the runtime behind `async_runtime = "tokio"` multi-threaded.
 async-compat.workspace = true
 tokio.workspace = true
+futures.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+roci-remote.workspace = true
+tempfile.workspace = true

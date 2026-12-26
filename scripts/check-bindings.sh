@@ -11,9 +11,9 @@ XCF="app/Sources/FFI/BackendFFI.xcframework/macos-arm64"
 OUT="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/bindings-smoke"
 mkdir -p "$OUT"
 
-xcrun swiftc -emit-module -module-name Bindings -swift-version 6 -parse-as-library \
+xcrun swiftc -emit-module -module-name Bindings -swift-version 6 -parse-as-library -wmo \
   -I "$XCF/Headers" -emit-module-path "$OUT/Bindings.swiftmodule" -emit-object -o "$OUT/Bindings.o" \
-  app/Sources/Bindings/Bindings.swift
+  app/Sources/Bindings/WireBindings.swift app/Sources/Bindings/Bindings.swift
 xcrun swiftc -swift-version 5 -I "$OUT" -I "$XCF/Headers" app/Tests/BindingsSmoke/main.swift "$OUT/Bindings.o" \
   "$XCF/libBackendFFI.a" -lc++ \
   -framework Accelerate -framework AVFoundation -framework AppKit -framework CoreAudio -framework CoreMedia \

@@ -2771,10 +2771,16 @@ name = "roci-ffi"
 version = "2.3.5"
 dependencies = [
  "async-compat",
+ "futures",
  "roci-ai",
  "roci-api",
  "roci-core",
+ "roci-link",
+ "roci-remote",
+ "roci-wire",
+ "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "uniffi",
@@ -2795,6 +2801,33 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+]
+
+[[package]]
+name = "roci-remote"
+version = "2.3.5"
+dependencies = [
+ "async-compat",
+ "roci-link",
+ "roci-wire",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uniffi",
+ "uuid",
+]
+
+[[package]]
+name = "roci-wire"
+version = "2.3.5"
+dependencies = [
+ "roci-ai",
+ "roci-api",
+ "roci-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uniffi",
 ]
 
 [[package]]

@@ -5,4 +5,6 @@ rustflags = ["-C", "link-arg=-Wl,-rpath,/usr/lib/swift"]
 # The minimum macOS: the one place it is written. rustc and the C/C++ engines' build scripts target it.
 [env]
 MACOSX_DEPLOYMENT_TARGET = "26.0"
+# The minimum iOS, for a paired iPhone's side (crates/remote).
+IPHONEOS_DEPLOYMENT_TARGET = "26.0"
 CMAKE_ARGS = "-DCMAKE_OSX_DEPLOYMENT_TARGET=26.0"

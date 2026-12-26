@@ -1,56 +1,6 @@
-//! The errors that cross: the API's one error out to Swift.
+//! The errors a platform implementation answers with.
 
 use uniffi::UnexpectedUniFFICallbackError;
-
-use crate::types::{IntegrationKind, ModelChoiceJob};
-
-/// Every failure at the API boundary: a stable snake_case `code` the app keys its sentences on, a `message` for logs.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
-pub enum ApiError {
-    #[error("{code}: {message}")]
-    Failed {
-        code: String,
-        message: String,
-        recovery: Option<Recovery>,
-    },
-}
-
-impl From<roci_api::ApiError> for ApiError {
-    fn from(error: roci_api::ApiError) -> Self {
-        Self::Failed {
-            code: error.code,
-            message: error.message,
-            recovery: error.recovery.map(Into::into),
-        }
-    }
-}
-
-/// What the user can do about a failure (`core::Recovery`); the app names the place and writes the words.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum Recovery {
-    AddApiKey { provider: String },
-    ChooseModel { job: ModelChoiceJob },
-    ChooseLanguages,
-    EnableIntegration { kind: IntegrationKind },
-    Retry,
-    DownloadAgain,
-    AllowKeychain,
-}
-
-impl From<roci_core::Recovery> for Recovery {
-    fn from(recovery: roci_core::Recovery) -> Self {
-        use roci_core::Recovery as Core;
-        match recovery {
-            Core::AddApiKey { provider } => Self::AddApiKey { provider },
-            Core::ChooseModel { job } => Self::ChooseModel { job: job.into() },
-            Core::ChooseLanguages => Self::ChooseLanguages,
-            Core::EnableIntegration { kind } => Self::EnableIntegration { kind: kind.into() },
-            Core::Retry => Self::Retry,
-            Core::DownloadAgain => Self::DownloadAgain,
-            Core::AllowKeychain => Self::AllowKeychain,
-        }
-    }
-}
 
 /// A failure a platform implementation (PDFs, the calendar, notifications, launching the app) reports.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
