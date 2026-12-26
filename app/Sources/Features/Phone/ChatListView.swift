@@ -3,51 +3,45 @@
     import SwiftUI
     import UI
 
-    /// Home: Dictations, then the chats by day.
+    /// Home: Dictations, then the chats by day, over a field that starts a new one.
     struct ChatListView: View {
-        @Bindable var model: PhoneViewModel
-        @State private var newTitle = ""
+        let model: PhoneViewModel
         @State private var showsActivity = false
 
         var body: some View {
             Page(title: PhoneCopy.chats) { list }
+                // The title shares its line with the buttons.
+                .toolbarTitleDisplayMode(.inlineLarge)
                 .connectionNotice(model)
-                .toolbar {
-                    if let mark = model.speech.activityMark {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button {
-                                showsActivity = true
-                            } label: {
-                                mark
-                            }
-                            .accessibilityLabel(PhoneSpeechCopy.activity)
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(PhoneCopy.settings, systemImage: "gearshape") { model.path.append(.settings) }
-                    }
-                    ToolbarItem(placement: .bottomBar) { DictateButton(model: model.speech) }
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) {
-                        Button(SharedCopy.newChat, systemImage: "square.and.pencil", action: model.startChat)
+                .safeAreaBar(edge: .bottom) {
+                    AskBar(PhoneCopy.ask(appName: model.appName), onAsk: model.startChat) {
+                        DictateButton(model: model.speech)
                     }
                 }
+                .toolbar { buttons }
                 .bottomSheet(PhoneSpeechCopy.activity, isPresented: $showsActivity) {
                     PhoneSpeechActivityView(model: model.speech)
                 }
-                .deleteConfirmation(
-                    $model.deleting, title: { String(localized: "Delete “\($0.title)”?") },
-                    message: { _ in PhoneCopy.deleteMessage }
-                ) { item in Task { await model.delete(item) } }
-                .alert(
-                    String(localized: "Rename Chat"),
-                    isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } }),
-                    presenting: model.renaming
-                ) { item in
-                    TextField(String(localized: "Name"), text: $newTitle)
-                    Button(String(localized: "Cancel"), role: .cancel) {}
-                    Button(String(localized: "Rename")) { Task { await model.rename(item, to: newTitle) } }
+                // Nothing is left to show.
+                .onChange(of: model.speech.activityMark == nil) { _, isOver in if isOver { showsActivity = false } }
+        }
+
+        @ToolbarContentBuilder private var buttons: some ToolbarContent {
+            if let mark = model.speech.activityMark {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showsActivity = true
+                    } label: {
+                        mark
+                    }
+                    .accessibilityLabel(PhoneSpeechCopy.activity)
                 }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button(SharedCopy.search, systemImage: "magnifyingglass", action: model.openSearch)
+                Button(PhoneCopy.settings, systemImage: "gearshape") { model.path.append(.settings) }
+            }
         }
 
         private var list: some View {
@@ -64,7 +58,8 @@
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
-            .glyphRefresh(isUnderLargeTitle: true) { await model.refresh() }
+            .groupedCards()
+            .glyphRefresh { await model.refresh() }
             .overlay { note }
         }
 
@@ -84,21 +79,44 @@
                     DatedRow(item.title, when: SharedCopy.when(item.at))
                 }
                 .swipeActions {
-                    Group {
-                        SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.deleting = item }
-                        SwipeButton(SharedCopy.renameEllipsis, systemImage: "pencil") { rename(item) }
-                    }
-                    .disabled(!model.canChange)
+                    SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { model.askToDelete(item) }
+                    SwipeButton(SharedCopy.renameEllipsis, systemImage: "pencil") { model.askToRename(item) }
                 }
-                .contextMenu {
-                    SessionActions(item: item, onRename: rename) { model.deleting = $0 }.disabled(!model.canChange)
-                }
+                .contextMenu { model.actions(for: item) }
             }
         }
+    }
 
-        private func rename(_ item: SessionItem) {
-            newTitle = item.title
-            model.renaming = item
+    extension PhoneViewModel {
+        /// A chat's Rename and Delete, on its row and on its page.
+        func actions(for item: SessionItem) -> SessionActions {
+            SessionActions(item: item, onRename: askToRename, onDelete: askToDelete)
+        }
+    }
+
+    extension View {
+        /// What Rename and Delete ask, over whatever page they were chosen on.
+        func asksAboutChats(_ model: PhoneViewModel) -> some View { modifier(ChatQuestions(model: model)) }
+    }
+
+    private struct ChatQuestions: ViewModifier {
+        @Bindable var model: PhoneViewModel
+
+        func body(content: Content) -> some View {
+            content
+                .deleteConfirmation(
+                    $model.deleting, title: { String(localized: "Delete “\($0.title)”?") },
+                    message: { _ in PhoneCopy.deleteMessage }
+                ) { item in Task { await model.delete(item) } }
+                .alert(
+                    String(localized: "Rename Chat"),
+                    isPresented: Binding(get: { model.renaming != nil }, set: { if !$0 { model.renaming = nil } }),
+                    presenting: model.renaming
+                ) { item in
+                    TextField(String(localized: "Name"), text: $model.newTitle)
+                    Button(SharedCopy.cancel, role: .cancel) {}
+                    Button(String(localized: "Rename")) { Task { await model.rename(item, to: model.newTitle) } }
+                }
         }
     }
 #endif

@@ -41,6 +41,14 @@ import Testing
         #expect(line.words.map(\.text) == ["the", "meter"])
     }
 
+    /// Words stand as far apart as the text that replaces them: measured in the font they are drawn in.
+    @Test func wordsAreMeasuredAsTheyAreDrawn() {
+        let look = LiveWords.Look.composer(width: 300)
+        let drawn = NSAttributedString(
+            string: "shipment", attributes: [.font: look.text.appKitFont(), .kern: Typography.tracking])
+        #expect(look.makeRuler()("shipment") == drawn.size().width)
+    }
+
     /// With every line on show, a better hearing or a new width wraps the words again, none over another.
     @Test func wordsOnShowWrapAgain() {
         var line = LiveWordsLine(room: 100, gap: 10, showsAllLines: true) { CGFloat($0.count) * 10 }

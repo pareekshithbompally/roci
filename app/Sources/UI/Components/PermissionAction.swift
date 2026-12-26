@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Where a macOS permission stands, at a row's end.
+/// Where a permission stands, at a row's end.
 public struct PermissionAction: View {
     public enum State: Sendable, Equatable {
-        /// Not known yet, or not offered on this Mac: nothing shows.
+        /// Not known yet, or not offered on this device: nothing shows.
         case unknown
         case allowed
         case askable
@@ -24,15 +24,33 @@ public struct PermissionAction: View {
         switch state {
         case .unknown:
             EmptyView()
-        case .allowed:
+        case .allowed: allowed
+        case .askable:
+            Button(String(localized: "Allow"), action: onAsk).rowAction()
+        case .deniedInSettings:
+            Button(String(localized: "Open Settings"), action: onOpenSettings).rowAction()
+        }
+    }
+
+    @ViewBuilder private var allowed: some View {
+        #if os(iOS)
+            DoneMark(String(localized: "Allowed"))
+        #else
             Label(String(localized: "Allowed"), systemImage: "checkmark")
                 .font(Typography.body)
                 .foregroundStyle(Palette.success)
-        case .askable:
-            Button(String(localized: "Allow"), action: onAsk)
-        case .deniedInSettings:
-            Button(String(localized: "Open Settings"), action: onOpenSettings)
-        }
+        #endif
+    }
+}
+
+extension View {
+    /// A row's button as each system has it.
+    fileprivate func rowAction() -> some View {
+        #if os(iOS)
+            buttonStyle(.pill)
+        #else
+            self
+        #endif
     }
 }
 

@@ -43,13 +43,37 @@
             public var isRunning: Bool { stage == .starting || stage == .recording || stage == .transcribing }
         }
 
+        /// What the app has heard of `job` so far: its end only, all the keyboard has room for.
+        public struct Heard: Codable, Equatable, Sendable {
+            public let job: String
+            public let committed: String
+            public let tentative: String
+
+            public init(job: String, committed: String, tentative: String) {
+                self.job = job
+                self.committed = Self.cut(committed)
+                self.tentative = tentative
+            }
+
+            /// Characters kept, at least. The start moves on by as many at a time, so the lines shown don't shift with each word.
+            private static let kept = 160
+
+            private static func cut(_ text: String) -> String {
+                let dropped = (text.count / kept - 1) * kept
+                guard dropped > 0 else { return text }
+                let rest = text.dropFirst(dropped)
+                // From a whole word, where the text has words apart.
+                return String(rest.firstIndex(where: \.isWhitespace).map { rest[$0...].dropFirst() } ?? rest)
+            }
+        }
+
         private struct Words: Codable {
             let job: String
             let text: String
             let at: Date
         }
 
-        private enum Key: String { case request, status, words, job, fullAccess }
+        private enum Key: String { case request, status, words, heard, levels, job, fullAccess }
 
         /// How long a request is worth answering.
         nonisolated static let handoffLimit: TimeInterval = 10
@@ -106,7 +130,34 @@
         /// Each change of `status`, and of the words waiting.
         public func statusChanges() -> AsyncStream<Void> { changes(.status) }
 
+        public var heard: Heard? { read(.heard) }
+        public func heardChanges() -> AsyncStream<Void> { changes(.heard) }
+
+        /// The voice's newest levels while the app listens for the keyboard.
+        public func levels() -> AsyncStream<[Float]> {
+            let name = channel(.levels)
+            return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+                var token = NOTIFY_TOKEN_INVALID
+                notify_register_dispatch(name, &token, .main) { token in
+                    var state: UInt64 = 0
+                    notify_get_state(token, &state)
+                    continuation.yield(VoiceMeter.unpack(state))
+                }
+                continuation.onTermination = { [token] _ in notify_cancel(token) }
+            }
+        }
+
         // MARK: The app's side
+
+        public func tell(_ heard: Heard) {
+            write(heard, .heard)
+            notify_post(channel(.heard))
+        }
+        /// The dictation is over: what was heard of it isn't kept.
+        public func dropHeard() { shared.removeObject(forKey: Key.heard.rawValue) }
+
+        /// Where the voice's levels go while a dictation of the keyboard's runs.
+        public func makeVoiceMeter() -> VoiceMeter { VoiceMeter(channel: channel(.levels)) }
 
         /// What the keyboard asked last, once; nil when it was too long ago.
         public func takeRequest() -> Request? {
@@ -161,6 +212,47 @@
                 notify_register_dispatch(name, &token, .main) { _ in continuation.yield() }
                 continuation.onTermination = { [token] _ in notify_cancel(token) }
             }
+        }
+    }
+
+    /// The voice's levels on their way to the keyboard: a number the system holds, so nothing is written to disk.
+    @MainActor
+    public final class VoiceMeter {
+        private let channel: String
+        private let token: Int32
+        private var sentAt = ContinuousClock.Instant.now
+        /// Between two readings: the line eases from one to the next by itself.
+        private static let pause = Duration.milliseconds(50)
+        /// Each band is a byte: how many dB it is under full scale.
+        private nonisolated static let bandBits = 8
+        private nonisolated static let bands = 3
+
+        init(channel: String) {
+            self.channel = channel
+            var token = NOTIFY_TOKEN_INVALID
+            notify_register_check(channel, &token)
+            self.token = token
+        }
+
+        deinit { notify_cancel(token) }
+
+        /// Sends `bands` (low, middle, high), dBFS, unless the last ones only just went.
+        public func send(_ bands: [Float]) {
+            guard sentAt.duration(to: .now) >= Self.pause else { return }
+            sentAt = .now
+            notify_set_state(token, Self.pack(bands))
+            notify_post(channel)
+        }
+
+        nonisolated static func pack(_ bands: [Float]) -> UInt64 {
+            bands.prefix(Self.bands).enumerated().reduce(0) { packed, band in
+                let under = band.element.isFinite ? min(max(-band.element, 0), Float(UInt8.max)) : Float(UInt8.max)
+                return packed | UInt64(under.rounded()) << UInt64(band.offset * bandBits)
+            }
+        }
+
+        nonisolated static func unpack(_ state: UInt64) -> [Float] {
+            (0..<bands).map { -Float(UInt8(truncatingIfNeeded: state >> UInt64($0 * bandBits))) }
         }
     }
 #endif

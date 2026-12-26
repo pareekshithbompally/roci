@@ -24,27 +24,36 @@ place. Approved before any further UI is written.
 - Where the two differ, the kit has two files: `Name+Mac.swift` and `Name+Phone.swift`. A part only one system has is left
   out of the other's build whole.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
-- The iPhone app (`Features/Phone`): Chats is home, an inset grouped `List` with Dictations on top and New Chat at the bottom
-  right; a chat, an artifact, Dictations and Settings push over it. A page only the Mac has says so.
+- The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings; at the bottom,
+  `AskBar`: a field that opens a new chat, and the copper mic. Dictations stands over the chats. A chat, an artifact, Search,
+  Dictations and Settings push over it. A page only the Mac has says so.
+- Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
+  button at a row's end is `.pill`; what is done or chosen is a green `DoneMark`, with no word beside it.
 - An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
   composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending puts the keyboard down.
+- A `BottomSheet` is as tall as what it holds. One whose rows open pages, or that grows as it goes, opens at half the screen.
 - On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
   and usage. Each row that has more is a page inside the sheet; nothing unfolds in the conversation.
-- An iPhone list row is `DatedRow`: two lines at most, its time quiet at the end, the same height open or not. A dictation's
+- An iPhone list row is `DatedRow`: one line cut with …, its time quiet at the end. A search's row has its excerpt under it. A dictation's
   whole text opens in `BottomSheet` as `WholeText`, with Copy.
-- Behind an iPhone row are `SwipeButton`s: Delete red, the others teal.
+- Behind an iPhone row are `SwipeButton`s: Delete red, the others teal. A chat's page has the same Rename and Delete under ⋯.
+  What needs the Mac while it is away says why when it is tapped; it is never just grey. A copy is felt, and its row says Copied.
+- Delete and Rename ask in an alert on the iPhone: a confirmation dialog there points at the view it is on.
 - Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
-- While the Mac can't be used, one `Notice` stands under the title (`connectionNotice`): the crossed mark, one line, one
-  button. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as the Mac comes
-  back its mark regains its copper before it leaves. Send, Rename and Delete wait; typing, reading and copying don't. A
-  chat or artifact that isn't here shows the large mark instead, never both.
+- While the Mac can't be used, one `StatusLine` stands under the title (`connectionNotice`), with no box: the crossed mark,
+  one line, one copper word. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as
+  the Mac comes back its mark regains its copper before it leaves. Send waits; typing, reading and copying don't. A chat or
+  artifact that isn't here shows the large mark instead, never both.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
-- iPhone symbols and buttons are the text's own black or white. Copper is for Send, a switch that is on, links and the mark.
-- Dictating on the iPhone: the mic is at the bottom left of Chats and on Dictations. It opens a `BottomSheet` with the words
-  (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
-  Dictations. One mark at the top left of Chats, there only while something is under way, opens the Activity sheet of `ActivityRow`s.
-- Settings › Dictation has the model, its languages where it needs them, and the keyboard's microphone. What is left to set up
-  is one sheet, each step saying how it stands now.
+- iPhone symbols and buttons are the text's own black or white. Copper is for the one main button (the mic, Dictate, Done,
+  Send), what is running, a switch that is on, links and the mark.
+- Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
+  words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
+  Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
+- The keyboard is one height whatever it shows: the copper key and until when the microphone is on; or the last two lines of
+  what is heard (how long it has listened, for a model that can't write live) over `DictationBar`.
+- Setting up is one sheet: the models, then the microphone and the keyboard, each with its button until it is done. Once a
+  model is here the others leave. Settings › Dictation has the same rows.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
   is pulled, and is thrown off the top, turning about its length, the moment the finger lets go. With Reduce Motion it fades.
   Taps are felt through `Haptic`.
@@ -209,11 +218,14 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SettingsPopover` | A settings row's value that opens a popover to edit it, for what would grow the sheet or the form: Redo's names, a group of tools in a routine's form (`ToolGrantGroup`) |
 | `FormSheet`, `FormSheetButton` | A sheet that adds or edits one thing. Bottom row: its other action at the start (Delete…, Duplicate, Reset to Default), Cancel and the submit at the end. A `SettingsAction` is a card's row, never loose in a sheet |
 | `QRCode` | A link as a QR code, 220 square, black on white in light and dark so any camera reads it (Settings › iPhone) |
-| `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: copper while connected; grey with a cross while not. 28 at least (`IconSize.connection`), 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
-| `NumberedSteps` | What to do in order, each step numbered, a quiet line under it where needed (pairing, away from home) |
-| `GlyphRow` | An iPhone settings row led by a tile or the mark: title, a line under it, its value or button at the end |
-| `DictationBar` | A dictation under way on the iPhone: Cancel, the voice's line (or a waveform and the time, in the keyboard, which can't hear), Done |
-| `DictationKeyboard` | The iPhone's dictation keyboard, 176 high: the app's key or the `DictationBar`, one line when something must be said, then globe, space, delete and return |
+| `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: copper while connected; grey with a cross while not. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
+| `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |
+| `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
+| `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
+| `NumberedSteps` | What to do in order, each step numbered, a quiet line under it where needed (pairing); in a list, `GlyphRow`s with `Glyph.number` |
+| `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
+| `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |
+| `DictationKeyboard` | The iPhone's dictation keyboard: the app's key with a line under it, or the words so far over the `DictationBar`; then globe, space, delete and return as capsules |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
 | `SourceEditor` | Source text to edit (JSON, a prompt, a page's HTML): monospaced on the system `TextEditor`, on the raised ground, coloured by its `language` with the code blocks' highlighter, with Copy on hover and an optional placeholder. The one monospaced editor: Settings' MCP JSON and prompt templates, and an artifact's Code tab |

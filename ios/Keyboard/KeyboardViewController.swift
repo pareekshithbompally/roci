@@ -53,8 +53,12 @@ private struct KeyboardView: View {
 
     var body: some View {
         DictationKeyboard(
-            stage: model.stage, label: model.label, note: model.note, isEnabled: model.canDictate, words: Self.words,
-            switcher: model.needsSwitchKey ? switcher : nil, onKey: model.press)
+            stage: model.stage, label: model.label, note: model.note, heard: model.heard, levels: model.levels,
+            isEnabled: model.canDictate, words: Self.words, switcher: model.needsSwitchKey ? switcher : nil,
+            onKey: model.press
+        )
+        // A keyboard has only so much of the screen, so its text stops growing, as iOS's own does.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private static let words = DictationKeyboard.Words(

@@ -20,15 +20,9 @@
         private var form: some View {
             Form {
                 if !model.isSetUp {
-                    Section { Button(PhoneSpeechCopy.finishSetup) { model.showsSetup = true } }
+                    Section { Button(PhoneSpeechCopy.setUp) { model.showsSetup = true } }
                 }
-                Section {
-                    SpeechModelRows(model: model) { deleting = $0 }
-                } header: {
-                    Text(PhoneSpeechCopy.model)
-                } footer: {
-                    Text(PhoneSpeechCopy.modelNote)
-                }
+                Section(PhoneSpeechCopy.model) { SpeechModelRows(model: model) { deleting = $0 } }
                 SpeechLanguagesSection(model: model)
                 if let minutes = model.micMinutes {
                     Section {
@@ -42,6 +36,7 @@
                     }
                 }
             }
+            .groupedCards()
         }
 
         private func micMinutes(_ minutes: MicMinutes) -> Binding<Int> {
@@ -69,7 +64,7 @@
         }
     }
 
-    /// The speech models: Get one, choose one that is here, swipe to delete it.
+    /// The speech models: Get one, tap one that is here to choose it, swipe to delete it.
     struct SpeechModelRows: View {
         let model: PhoneSpeechViewModel
         /// Asks before deleting; nil where a model can't be deleted.
@@ -77,29 +72,54 @@
 
         var body: some View {
             ForEach(model.models) { speech in
-                GlyphRow(
-                    speech.name, detail: PhoneSpeechCopy.size(speech.bytes),
-                    glyph: .logo(BrandLogo.maker(speech.maker))
-                ) { standing(speech) }
-                .swipeActions {
-                    if let onDelete, speech.state == .ready || speech.state == .partial {
-                        SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { onDelete(speech) }
+                SpeechModelRow(model: model, speech: speech)
+                    .swipeActions {
+                        if let onDelete, speech.state == .ready || speech.state == .partial {
+                            SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { onDelete(speech) }
+                        }
                     }
+            }
+        }
+    }
+
+    /// A speech model: whose it is, what it knows, how big it is, and where it stands.
+    struct SpeechModelRow: View {
+        let model: PhoneSpeechViewModel
+        let speech: PhoneSpeechModel
+
+        var body: some View {
+            if speech.state == .ready, !speech.isChosen {
+                Button {
+                    Task { await model.choose(speech) }
+                } label: {
+                    row.contentShape(.rect)
                 }
+            } else {
+                row
             }
         }
 
-        @ViewBuilder private func standing(_ speech: PhoneSpeechModel) -> some View {
-            if let fraction = model.downloads[speech.id] {
-                DownloadProgress(name: speech.name, fraction: fraction) { await model.cancelDownload(speech.id) }
+        private var isDownloading: Bool { model.downloads[speech.id] != nil }
+
+        private var detail: String {
+            guard isDownloading else { return PhoneSpeechCopy.facts(speech) }
+            return PhoneSpeechCopy.downloaded(model.downloads[speech.id] ?? nil, of: speech.bytes)
+        }
+
+        private var row: some View {
+            GlyphRow(speech.name, detail: detail, glyph: .logo(BrandLogo.maker(speech.maker))) { standing }
+        }
+
+        @ViewBuilder private var standing: some View {
+            if isDownloading {
+                CancelDownloadButton(model: model, speech: speech)
             } else if speech.state == .ready {
-                CheckCircle(isOn: speech.isChosen, label: speech.name) { Task { await model.choose(speech) } }
+                if speech.isChosen { DoneMark(PhoneSpeechCopy.chosen) }
             } else {
-                Button(speech.state == .partial ? PhoneSpeechCopy.resume : PhoneSpeechCopy.get) {
+                Button(speech.state == .partial ? PhoneSpeechCopy.resume : SharedCopy.get) {
                     Task { await model.download(speech.id) }
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
+                .buttonStyle(.pill)
             }
         }
     }

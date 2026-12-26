@@ -3,13 +3,13 @@
     import UI
 
     extension View {
-        /// One line over a screen while the Mac can't be used; what was read stays readable under it.
+        /// One plain line under a screen's title while the Mac can't be used; what was read stays readable under it.
         func connectionNotice(_ model: PhoneViewModel, isHidden: Bool = false) -> some View {
             modifier(ConnectionNotice(model: model, isHidden: isHidden))
         }
     }
 
-    /// Once the Mac is back, the notice's mark regains its copper, and the notice leaves.
+    /// Once the Mac is back, the line's mark regains its copper, and the line leaves.
     private struct ConnectionNotice: ViewModifier {
         let model: PhoneViewModel
         /// The screen says it by itself.
@@ -27,13 +27,8 @@
 
         func body(content: Content) -> some View {
             content
-                .safeAreaInset(edge: .top, spacing: .zero) {
-                    if isShown {
-                        notice
-                            .padding(.horizontal, Spacing.medium)
-                            .padding(.vertical, Spacing.xSmall)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
+                .safeAreaBar(edge: .top, spacing: .zero) {
+                    if isShown { line.transition(.move(edge: .top).combined(with: .opacity)) }
                 }
                 .motion(Motion.standard, value: isShown)
                 .task(id: isNeeded) {
@@ -43,11 +38,10 @@
                 }
         }
 
-        private var notice: some View {
-            Notice(
-                title, glyph: .connection(isConnected: model.problem == nil),
-                action: remedy.map { remedy in PageAction(remedy.title) { model.apply(remedy) } },
-                actionRole: .secondary)
+        private var line: some View {
+            StatusLine(
+                title, isConnected: model.problem == nil,
+                action: remedy.map { remedy in PageAction(remedy.title) { model.apply(remedy) } })
         }
 
         private var title: String {

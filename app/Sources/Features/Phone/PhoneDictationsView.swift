@@ -7,21 +7,37 @@
     struct PhoneDictationsView: View {
         @Bindable var model: DictationsViewModel
         let speech: PhoneSpeechViewModel
-        /// One can be deleted now.
-        let canChange: Bool
-        /// The one shown whole.
-        @State private var opened: DictationsViewModel.Entry?
+        /// Does what needs the Mac, or says why it can't be done now.
+        let changeOnComputer: (() -> Void) -> Void
+        @State private var opened: Whole?
+        /// The row whose words were just copied.
+        @State private var copied: String?
         /// One the Mac hasn't got yet, asked about before it's deleted.
         @State private var deletingWaiting: Dictation?
 
+        /// A dictation shown whole.
+        private struct Whole: Identifiable {
+            let id: String
+            let title: String
+            let text: String
+        }
+
         var body: some View {
             Page(title: DictationsCopy.title) { list }
-                .toolbar { ToolbarItem(placement: .bottomBar) { DictateButton(model: speech) } }
-                .searchable(text: $model.query, prompt: DictationsCopy.search)
-                .task { await model.load() }
-                .sheet(item: $opened) { entry in
-                    BottomSheet(SharedCopy.when(entry.at)) { WholeText(words(of: entry)) }
+                .searchable(text: $model.query, prompt: SharedCopy.search)
+                .toolbar {
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                    ToolbarSpacer(.fixed, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) { DictateButton(model: speech) }
+                        // It has a ground of its own.
+                        .sharedBackgroundVisibility(.hidden)
                 }
+                .task { await model.load() }
+                .task(id: copied) {
+                    try? await Task.sleep(for: Motion.confirmation)
+                    if !Task.isCancelled { copied = nil }
+                }
+                .sheet(item: $opened) { whole in BottomSheet(whole.title) { WholeText(whole.text) } }
                 .deleteConfirmation(
                     $model.deleting, title: { _ in DictationsCopy.deleteQuestion },
                     message: { _ in PhoneCopy.deleteMessage }
@@ -38,20 +54,21 @@
                 if !speech.waiting.isEmpty, model.query.isEmpty {
                     Section(PhoneSpeechCopy.waiting) {
                         ForEach(speech.waiting) { dictation in
-                            row(.init(listed: dictation), canDelete: true) { deletingWaiting = dictation }
+                            row(.init(listed: dictation)) { deletingWaiting = dictation }
                         }
                     }
                 }
                 ForEach(model.days) { day in
                     Section(day.title) {
-                        ForEach(day.items) { entry in row(entry, canDelete: canChange) { model.deleting = entry } }
+                        ForEach(day.items) { entry in row(entry) { changeOnComputer { model.deleting = entry } } }
                     }
                 }
                 if model.paging.hasMore {
                     ProgressView().frame(maxWidth: .infinity).onAppear { model.paging.loadMore() }
                 }
             }
-            .glyphRefresh { await model.reload() }
+            .groupedCards()
+            .glyphRefresh(isUnderLargeTitle: true) { await model.reload() }
             .overlay { note }
         }
 
@@ -65,25 +82,36 @@
             }
         }
 
-        private func words(of entry: DictationsViewModel.Entry) -> String { entry.dictation?.text ?? entry.text }
-
-        private func row(
-            _ entry: DictationsViewModel.Entry, canDelete: Bool, onDelete: @escaping () -> Void
-        ) -> some View {
-            let words = words(of: entry)
-            return Button {
-                opened = entry
+        private func row(_ entry: DictationsViewModel.Entry, onDelete: @escaping () -> Void) -> some View {
+            Button {
+                open(entry)
             } label: {
-                DatedRow(words, when: SharedCopy.when(entry.at))
+                DatedRow(
+                    entry.text, ranges: entry.ranges,
+                    when: copied == entry.id ? PhoneCopy.copied : SharedCopy.when(entry.at))
             }
             .swipeActions {
                 SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete, action: onDelete)
-                    .disabled(!canDelete)
-                SwipeButton(DictationsCopy.copy, systemImage: CopyButton.symbol) { Clipboard.copy(words) }
+                SwipeButton(DictationsCopy.copy, systemImage: CopyButton.symbol) { copy(entry) }
             }
             .contextMenu {
-                CopyButton(words, title: DictationsCopy.copy)
-                DeleteAction(action: onDelete).disabled(!canDelete)
+                ItemAction(DictationsCopy.copy, systemImage: CopyButton.symbol) { copy(entry) }
+                DeleteAction(action: onDelete)
+            }
+        }
+
+        private func open(_ entry: DictationsViewModel.Entry) {
+            Task {
+                guard let text = await model.readWhole(entry) else { return }
+                opened = Whole(id: entry.id, title: SharedCopy.when(entry.at), text: text)
+            }
+        }
+
+        private func copy(_ entry: DictationsViewModel.Entry) {
+            Task {
+                guard let text = await model.readWhole(entry) else { return }
+                Clipboard.copy(text)
+                copied = entry.id
             }
         }
     }

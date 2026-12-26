@@ -19,6 +19,7 @@ public struct SpokenWords: View {
     private var lines = Motion.Voice.liveTextLines
     private var onTextHeight: (CGFloat) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The words' full height and the room they wrap in, measured.
     @State private var textHeight: CGFloat = Typography.proseLineHeight
     @State private var textWidth: CGFloat = .zero
@@ -98,6 +99,8 @@ public struct SpokenWords: View {
             committed: committed, tentative: tentative, look: look,
             settling: isOver ? Palette.primaryText : Palette.tertiaryText, given: given, isOver: isOver
         )
+        // Measured once for its text size: another one sets the words afresh.
+        .id(typeSize)
         .frame(minWidth: .zero, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGSize.self, of: \.size) {
             textWidth = $0.width

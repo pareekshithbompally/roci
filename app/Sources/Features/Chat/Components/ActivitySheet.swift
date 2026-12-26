@@ -25,7 +25,7 @@
             }
             .buttonStyle(.plain)
             .haptic(Haptic.opened, trigger: isOpen) { $1 }
-            .bottomSheet(title, isPresented: $isOpen, content: content)
+            .bottomSheet(title, height: .half, isPresented: $isOpen, content: content)
         }
     }
 
@@ -43,6 +43,7 @@
                     NavigationLink(value: step.key) { row(step) }
                 }
             }
+            .groupedCards()
             .navigationDestination(for: String.self) { key in
                 if let step = steps.first(where: { $0.key == key }) {
                     Page(title: line(step).title) {
@@ -126,6 +127,7 @@
                     }
                 }
             }
+            .groupedCards()
         }
     }
 #endif

@@ -14,42 +14,41 @@
 
         private var form: some View {
             Form {
-                Section(String(localized: "Your Mac")) {
+                Section {
                     GlyphRow(
                         model.computer.name,
                         detail: PhoneCopy.presence(
                             isConnected: isConnected, lastConnected: model.computer.lastConnected),
                         glyph: .connection(isConnected: isConnected))
+                    ForEach(ConnectionRoute.allCases, id: \.self) { route in
+                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph) { standing(of: route) }
+                    }
+                } footer: {
+                    Text(PhoneCopy.mustBeAwake(appName: model.appName))
                 }
                 Section {
                     NavigationLink(value: PhoneViewModel.Screen.dictationSettings) {
                         GlyphRow(
                             PhoneSpeechCopy.title,
-                            detail: model.speech.isSetUp ? PhoneSpeechCopy.ready : PhoneSpeechCopy.finishSetup,
+                            detail: model.speech.isSetUp ? PhoneSpeechCopy.ready : PhoneSpeechCopy.notSetUp,
                             glyph: .symbol(SessionSymbol.dictation))
                     }
                 }
                 Section {
-                    ForEach(ConnectionRoute.allCases, id: \.self) { route in
-                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph) { standing(of: route) }
-                    }
-                } header: {
-                    Text("How it connects")
-                } footer: {
-                    Text(PhoneCopy.mustBeAwake(appName: model.appName))
-                }
-                Section(String(localized: "About")) {
                     LabeledContent(String(localized: "Version"), value: Self.version)
                     NavigationLink(String(localized: "Acknowledgements")) { PhoneAcknowledgementsView() }
                 }
                 Section {
                     Button(PhoneCopy.unpair, role: .destructive) { confirmsUnpair = true }
-                        .confirmationDialog(PhoneCopy.unpair, isPresented: $confirmsUnpair) {
-                            Button(String(localized: "Unpair"), role: .destructive, action: model.unpair)
-                        }
-                } footer: {
-                    Text(PhoneCopy.unpairNote)
+                        .foregroundStyle(Palette.failure)
                 }
+            }
+            .groupedCards()
+            .alert(PhoneCopy.unpairQuestion, isPresented: $confirmsUnpair) {
+                Button(PhoneCopy.unpairAction, role: .destructive, action: model.unpair)
+                Button(SharedCopy.cancel, role: .cancel) {}
+            } message: {
+                Text(PhoneCopy.unpairNote)
             }
         }
 
@@ -60,7 +59,7 @@
             if route == .home || model.computer.worksAway == true {
                 Text(ConnectionRoute.ready)
             } else {
-                Button(PhoneCopy.setUp) { model.showsAwaySetup = true }
+                Button(PhoneCopy.setUp) { model.showsAwaySetup = true }.buttonStyle(.pill)
             }
         }
 
@@ -87,6 +86,7 @@
                     }
                 }
             }
+            .groupedCards()
         }
     }
 #endif

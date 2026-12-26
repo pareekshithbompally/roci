@@ -7,6 +7,10 @@
         public static let small: CGFloat = 36
         public static let medium: CGFloat = 44
         public static let large: CGFloat = 50
+        /// A row's button (`.pill`).
+        public static let pill: CGFloat = 34
+        /// What stands in a bar at the thumb: Home's field, the microphone, a dictation's Cancel and Done.
+        public static let bar: CGFloat = 48
         /// The least a finger is given to tap (Apple's guideline), whatever size the control is drawn.
         public static let touch: CGFloat = 44
     }
@@ -19,6 +23,8 @@
         public static let glyphType: CGFloat = 17
         public static let medium: CGFloat = 24
         public static let large: CGFloat = 28
+        /// A menu's logos: as in every list.
+        public static let menu = large
         public static let xLarge: CGFloat = 44
     }
 #endif

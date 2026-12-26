@@ -23,7 +23,7 @@
                 label
             }
             .haptic(Haptic.opened, trigger: isOpen) { $1 }
-            .bottomSheet(title, isPresented: $isOpen, onDismiss: runChosen) {
+            .bottomSheet(title, height: .half, isPresented: $isOpen, onDismiss: runChosen) {
                 MenuSheetRows(entries: entries, place: [], choose: choose)
                     .navigationDestination(for: [String].self) { place in
                         Page(title: place.last ?? title) {
@@ -67,6 +67,7 @@
                     }
                 }
             }
+            .groupedCards()
         }
 
         @ViewBuilder private func row(_ entry: MenuEntry) -> some View {

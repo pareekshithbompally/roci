@@ -29,7 +29,8 @@ enum VoiceWords {
         }
     }
 
-    private static func languages(_ codes: [String]) -> String? {
+    /// The one language it knows, or how many.
+    static func languages(_ codes: [String]) -> String? {
         guard let first = codes.first else { return nil }
         return codes.count == 1 ? PersonalizationWords.language(first) : String(localized: "\(codes.count) languages")
     }

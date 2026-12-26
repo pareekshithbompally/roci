@@ -206,8 +206,9 @@ public enum Layout {
     public static let dictationHUDTextWidth: CGFloat = 400
     public static let dictationHUDTextLine: CGFloat = 17
     public static let dictationHUDTextGap: CGFloat = 6
-    /// The iPhone's dictation keyboard: a line, the app's key and one row of keys, no taller than iOS's own.
-    public static let dictationKeyboardHeight: CGFloat = 176
+    /// The iPhone's dictation keyboard over its row of keys: two lines of words, then the voice's line; and a key.
+    static let dictationKeyboardMain: CGFloat = 114
+    static let keyWidth: CGFloat = 60
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// The latest turns whose code is coloured before a chat shows: about a screenful.

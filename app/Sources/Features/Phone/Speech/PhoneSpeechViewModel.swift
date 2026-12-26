@@ -63,6 +63,10 @@
         private var events: AsyncStream<AppEvent>?
         /// What the keyboard was told last.
         private var keyboardStatus = KeyboardLink.Status()
+        /// The words the keyboard was told last.
+        private var toldHeard: KeyboardLink.Heard?
+        /// The voice's levels on their way to the keyboard.
+        private var relaying: Task<Void, Never>?
         /// Shortcuts waiting for the words.
         private var asking: [CheckedContinuation<String, Never>] = []
         /// iOS's own buttons waiting to know that the microphone is open.
@@ -88,6 +92,8 @@
         public func follow() async {
             refreshSetup()
             system.show(nil)
+            // iOS may have ended Roci in the middle of a dictation.
+            dropHeard()
             tellKeyboard()
             guard let speech = await getSpeech(), let events else { return }
             await reload()
@@ -151,6 +157,9 @@
             case .dictationStateChanged(let id, let state, let changedAt): enter(state, id: id, at: changedAt)
             case .dictationTextChanged(let id, let committed, let tentative):
                 change(id) { ($0.committed, $0.tentative) = (committed, tentative) }
+                if let take { tellHeard(take.committed, take.tentative) }
+            // No more come live. What the keyboard shows would stand still; Roci's own sheet keeps it.
+            case .dictationLiveLost(let id): if take?.dictation == id { tellHeard("", "") }
             case .dictationEnded(let id, let ending, let failure, let text):
                 if take?.dictation == id { settle(ending, failure: failure, text: text) }
             case .modelDownloadProgressed(let id, let done, let total):
@@ -190,6 +199,7 @@
             levels.bands = []
             keyboardStatus.job = nil
             link?.dropWords()
+            dropHeard()
             system.beginWork()
             if !system.isInFront { onRunInBackground() }
             announce()
@@ -292,6 +302,7 @@
                 }
             }
             announce()
+            if state == .recording { relayLevels() }
             if state != .starting { answerButtons(.success(())) }
         }
 
@@ -320,6 +331,9 @@
                 take?.failure = reason ?? VoiceCopy.failed(failure)
             case .cancelled: take?.phase = .done
             }
+            relaying?.cancel()
+            relaying = nil
+            dropHeard()
             announce()
             for words in asking { words.resume(returning: take?.text ?? "") }
             asking = []
@@ -357,6 +371,32 @@
         private func tellKeyboard() {
             keyboardStatus.micOpenUntil = micEndsAt
             link?.publish(keyboardStatus)
+        }
+
+        /// The keyboard shows the words as they come.
+        private func tellHeard(_ committed: String, _ tentative: String) {
+            guard let take, case .keyboard(let job) = take.origin else { return }
+            let now = KeyboardLink.Heard(job: job, committed: committed, tentative: tentative)
+            // Every slice of sound is answered with all of the words, changed or not.
+            guard now != toldHeard else { return }
+            toldHeard = now
+            link?.tell(now)
+        }
+
+        private func dropHeard() {
+            toldHeard = nil
+            link?.dropHeard()
+        }
+
+        /// The keyboard's line moves with the voice for as long as its dictation runs.
+        private func relayLevels() {
+            guard relaying == nil, let link, let speech, let take, case .keyboard = take.origin else { return }
+            let meter = link.makeVoiceMeter()
+            relaying = Task {
+                for await frame in speech.dictationLevels() where frame.id == take.dictation {
+                    meter.send([frame.low, frame.middle, frame.high])
+                }
+            }
         }
 
         private var activity: PhoneSpeechActivity? {

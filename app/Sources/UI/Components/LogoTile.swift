@@ -32,7 +32,7 @@ public struct LogoTile: View {
     }
 
     /// The tile drawn into an image at `size`, for native menus (which draw images, not views).
-    @MainActor public static func menuImage(_ name: String, size: CGFloat = IconSize.small) -> Image {
+    @MainActor public static func menuImage(_ name: String, size: CGFloat = IconSize.menu) -> Image {
         renderMenuImage(LogoTile(name, size: size)) ?? Art.logo(name)
     }
 }

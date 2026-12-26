@@ -86,6 +86,7 @@ private struct SourceRow: Identifiable {
                     if !rows.isEmpty { Section(kind.heading) { ForEach(rows) { row($0, of: kind) } } }
                 }
             }
+            .groupedCards()
         }
 
         private func row(_ row: SourceRow, of kind: ReplySource.Kind) -> some View {

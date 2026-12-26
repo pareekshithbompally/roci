@@ -8,7 +8,9 @@
         let model: PhoneSpeechViewModel
 
         var body: some View {
-            Button(PhoneSpeechCopy.dictate, systemImage: SessionSymbol.dictation) {
+            RoundButton(
+                systemImage: SessionSymbol.dictation, role: .copper, size: .bar, help: PhoneSpeechCopy.dictate
+            ) {
                 // Without a model there is nothing to hear with: setup comes first.
                 if model.chosenModel == nil { model.showsSetup = true } else { Task { await model.start(.app) } }
             }
@@ -28,8 +30,12 @@
 
         func body(content: Content) -> some View {
             content
-                .bottomSheet(PhoneSpeechCopy.title, isPresented: isShown) { RecorderView(model: model) }
-                .bottomSheet(PhoneSpeechCopy.finishSetup, isPresented: setup) {
+                // While it listens, its bar has the way out.
+                .bottomSheet(
+                    PhoneSpeechCopy.title, height: .half, showsClose: model.take?.isRunning != true,
+                    isPresented: isShown
+                ) { RecorderView(model: model) }
+                .bottomSheet(PhoneSpeechCopy.setUp, isPresented: setup) {
                     PhoneSpeechSetupView(model: model, appName: appName)
                 }
                 .alert(
@@ -75,10 +81,12 @@
                     notice: notice(take)
                 )
                 .frame(maxHeight: .infinity, alignment: .top)
-                DictationBar(
-                    phase: take.phase, since: take.since, levels: model.levels,
-                    label: VoiceCopy.label(take.phase, ending: nil, failure: nil),
-                    words: (PhoneSpeechCopy.cancel, PhoneSpeechCopy.done), onCancel: model.close, onDone: model.finish)
+                if take.isRunning {
+                    DictationBar(
+                        phase: take.phase, levels: model.levels,
+                        label: VoiceCopy.label(take.phase, ending: nil, failure: nil),
+                        words: (SharedCopy.cancel, PhoneSpeechCopy.done), onCancel: model.close, onDone: model.finish)
+                }
             }
             .padding(Spacing.large)
             .task { await model.followLevels() }

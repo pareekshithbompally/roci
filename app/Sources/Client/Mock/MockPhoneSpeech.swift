@@ -13,10 +13,12 @@
 
         public static let sampleModels = [
             PhoneSpeechModel(
-                id: "parakeet", name: "Parakeet", maker: "nvidia", bytes: 731_000_000, state: .ready, isChosen: true),
+                id: "parakeet", name: "Parakeet", maker: "nvidia", bytes: 731_000_000, state: .ready, isChosen: true,
+                languages: [.init(code: "en", isSpoken: true)]),
             PhoneSpeechModel(
                 id: "whisper", name: "Whisper Small", maker: "openai", bytes: 270_000_000, state: .missing,
-                isChosen: false),
+                isChosen: false,
+                languages: ["en", "es", "fr", "de", "hi", "ja"].map { .init(code: $0, isSpoken: $0 == "en") }),
             PhoneSpeechModel(
                 id: "indic", name: "Indic Transcribe Flex", maker: "ai4bharat", bytes: 1_410_000_000, state: .partial,
                 isChosen: false,

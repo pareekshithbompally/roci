@@ -9,6 +9,7 @@
         /// What opens over the list of chats.
         enum Screen: Hashable {
             case newChat
+            case search
             case chat(id: String)
             case dictations
             case settings
@@ -21,6 +22,8 @@
         var path: [Screen] = []
         var deleting: SessionItem?
         var renaming: SessionItem?
+        /// What the chat being renamed will be called.
+        var newTitle = ""
         /// What went wrong, or where to go instead.
         var notice: String?
         private(set) var connection = ConnectionState.connecting
@@ -33,6 +36,7 @@
         /// The steps that make the Mac work away from home.
         var showsAwaySetup = false
         let dictations: DictationsViewModel
+        let search: ChatSearchViewModel
         let speech: PhoneSpeechViewModel
         let artifact: ArtifactViewModel
 
@@ -45,6 +49,8 @@
         /// The chats opened, the last one first, so going back to one shows it at once.
         private var opened: [ChatViewModel] = []
         private var draft: ChatViewModel?
+        /// The open chat's row, where the list hasn't come to it.
+        private var unlisted: SessionItem?
         private static let openedLimit = 5
 
         public init(
@@ -60,6 +66,7 @@
             self.reconnect = reconnect
             self.unpair = unpair
             dictations = DictationsViewModel(client: client)
+            search = ChatSearchViewModel(client: client)
             artifact = ArtifactViewModel(client: client)
             chats = PagedList(failure: String(localized: "Chats couldn’t load")) { after, limit in
                 let items = try await client.listItems(before: after, limit: limit, filter: ItemFilter(kind: .chat))
@@ -87,9 +94,14 @@
                 group.addTask { await self.followConnection() }
                 group.addTask {
                     await self.chats.refresh()
-                    for await _ in changes { await self.chats.refresh() }
+                    for await _ in changes { await self.refreshShown() }
                 }
             }
+        }
+
+        private func refreshShown() async {
+            await chats.refresh()
+            if path.contains(.search) { await search.refresh() }
         }
 
         private func followConnection() async {
@@ -158,6 +170,37 @@
         /// Checks the connection now; its state follows through `connection`.
         func checkConnection() { reconnect() }
 
+        /// Does `change`, or says why the computer can't be told of it now.
+        func changeOnComputer(_ change: () -> Void) {
+            guard let problem else { return change() }
+            notice = problem.title(appName: appName, computer: computer.name)
+        }
+
+        func askToRename(_ item: SessionItem) {
+            changeOnComputer { (newTitle, renaming) = (item.title, item) }
+        }
+
+        func askToDelete(_ item: SessionItem) {
+            changeOnComputer { deleting = item }
+        }
+
+        /// The row of the chat with `id`, once it is saved: as listed, or as `findRow` read it.
+        func item(ofChat id: String?) -> SessionItem? {
+            let isIt = { (item: SessionItem) in if case .chat(let chat) = item { chat.id == id } else { false } }
+            return chats.items.first(where: isIt) ?? unlisted.flatMap { isIt($0) ? $0 : nil }
+        }
+
+        /// Reads the row of an open chat further back than the list has come: search and links open those too.
+        func findRow(ofChat id: String?) async {
+            guard let id, item(ofChat: id) == nil else { return }
+            unlisted = try? await client.getItems(kind: .chat, ids: [id]).first
+        }
+
+        func openSearch() {
+            search.query = ""
+            path.append(.search)
+        }
+
         /// Says that a page or setting is on the computer.
         func pointToComputer() { notice = PhoneCopy.onTheMac(appName: appName, computer: computer.name) }
 
@@ -213,6 +256,7 @@
             await run {
                 try await client.deleteChat(id: chat.id)
                 chats.remove { $0.id == item.id }
+                path.removeAll { $0 == .chat(id: chat.id) || $0 == .newChat && draft?.sessionId == chat.id }
             }
         }
 
@@ -222,6 +266,7 @@
             await run {
                 try await client.renameChat(id: chat.id, title: title)
                 chats.update(item.id) { $0 = $0.renamed(title) }
+                if unlisted?.id == item.id { unlisted = item.renamed(title) }
             }
         }
 

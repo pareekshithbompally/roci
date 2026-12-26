@@ -30,11 +30,10 @@ struct LiveWords: View {
         /// How tall `lines` lines are.
         func height(ofLines lines: Int) -> CGFloat { CGFloat(lines - 1) * pitch + lineHeight }
 
-        /// `text`'s width as `LiveWord` draws it.
-        func measure(_ string: String) -> CGFloat {
-            let font = PlatformFont.systemFont(ofSize: text.size)
-            return NSAttributedString(string: string, attributes: [.font: font, .kern: Typography.tracking]).size()
-                .width
+        /// Measures words as `LiveWord` draws them: in the reader's text size, which `systemFont(ofSize:)` ignores.
+        @MainActor func makeRuler() -> (String) -> CGFloat {
+            let marks: [NSAttributedString.Key: Any] = [.font: text.appKitFont(), .kern: Typography.tracking]
+            return { NSAttributedString(string: $0, attributes: marks).size().width }
         }
     }
 
@@ -61,10 +60,11 @@ struct LiveWords: View {
         self.settling = settling
         self.given = given
         self.isOver = isOver
+        let ruler = look.makeRuler()
         _line = State(
             initialValue: LiveWordsLine(
-                room: look.width, gap: look.showsAllLines ? look.measure(" ") : Spacing.xSmall,
-                showsAllLines: look.showsAllLines, width: look.measure))
+                room: look.width, gap: look.showsAllLines ? ruler(" ") : Spacing.xSmall,
+                showsAllLines: look.showsAllLines, width: ruler))
     }
 
     private struct Heard: Equatable {

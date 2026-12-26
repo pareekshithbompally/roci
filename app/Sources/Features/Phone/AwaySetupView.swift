@@ -2,35 +2,27 @@
     import SwiftUI
     import UI
 
-    /// How to reach the Mac from anywhere, a step at a time: what its bottom sheet shows.
+    /// How to reach the Mac from anywhere: the app that does it, then what to do, in order.
     struct AwaySetupView: View {
         let appName: String
         @Environment(\.openURL) private var openURL
 
         var body: some View {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    HStack(spacing: Spacing.medium) {
-                        LogoTile(TailscaleApp.logo, size: IconSize.xLarge)
-                        Text(PhoneCopy.awayMessage)
-                            .font(Typography.body)
-                            .foregroundStyle(Palette.secondaryText)
+            List {
+                Section {
+                    GlyphRow(TailscaleApp.name, detail: PhoneCopy.awayMessage, glyph: .logo(TailscaleApp.logo)) {
+                        Button(SharedCopy.get) { if let url = TailscaleApp.phoneDownload { openURL(url) } }
+                            .buttonStyle(.pill)
+                            .accessibilityLabel(TailscaleApp.getTitle)
                     }
-                    NumberedSteps(PhoneCopy.awaySteps(appName: appName))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Spacing.large)
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    if let url = TailscaleApp.phoneDownload { openURL(url) }
-                } label: {
-                    Text(TailscaleApp.getTitle).frame(maxWidth: .infinity)
+                Section(PhoneCopy.then) {
+                    ForEach(Array(PhoneCopy.awaySteps(appName: appName).enumerated()), id: \.offset) { index, step in
+                        GlyphRow(step.title, detail: step.detail, glyph: .number(index + 1))
+                    }
                 }
-                .buttonStyle(.glass)
-                .controlSize(.extraLarge)
-                .padding(Spacing.large)
             }
+            .groupedCards()
         }
     }
 

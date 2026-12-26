@@ -45,6 +45,8 @@ Dictating on the iPhone (ADR 0046) works paired or not. `PhoneSpeechViewModel` (
 dictation there, whoever asked for it: the app, the keyboard or iOS's own buttons. It uses three protocols and types of
 `Client/PhoneSpeech`: `PhoneSpeech` (`DevicePhoneSpeech`, over `crates/remote`), `PhoneSpeechSystem` (`ios/App/SpeechSystem`:
 the permission, time to finish, the Live Activity) and `KeyboardLink`, the App Group the app and `ios/Keyboard` talk through.
+While the keyboard's dictation runs, the app leaves it the end of what is heard, erased when the dictation is over, and the
+voice's three levels as one number on a system notification (`VoiceMeter`, 20 a second at most, nothing on disk).
 `ios/Widgets` draws the Live Activity and the Control Center button; `ios/Shared` holds the intents both it and the app need.
 
 ## core

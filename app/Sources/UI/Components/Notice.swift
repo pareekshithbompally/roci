@@ -8,16 +8,13 @@ public struct Notice: View {
     private let tone: StatusBadge.Tone
     private let isWorking: Bool
     private let action: PageAction?
-    private let actionRole: ActionRole
     private let secondaryAction: PageAction?
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// `actionRole`: how prominent `action` is; `secondaryAction`: a second choice before it (the recording check's Stop
-    /// beside Keep).
+    /// `secondaryAction`: a second choice before `action` (the recording check's Stop beside Keep).
     public init(
         _ title: String, message: String? = nil, glyph: Glyph, tone: StatusBadge.Tone = .neutral,
-        isWorking: Bool = false, action: PageAction? = nil, actionRole: ActionRole = .primary,
-        secondaryAction: PageAction? = nil
+        isWorking: Bool = false, action: PageAction? = nil, secondaryAction: PageAction? = nil
     ) {
         self.title = title
         self.message = message
@@ -25,7 +22,6 @@ public struct Notice: View {
         self.tone = tone
         self.isWorking = isWorking
         self.action = action
-        self.actionRole = actionRole
         self.secondaryAction = secondaryAction
     }
 
@@ -59,7 +55,7 @@ public struct Notice: View {
             }
             if let action {
                 Button(action: action.action) { Text(action.title) }
-                    .action(actionRole)
+                    .action(.primary)
             }
         }
         .padding(Spacing.medium)
@@ -88,9 +84,6 @@ public struct Notice: View {
         Notice(
             "Couldn't summarize", message: "No summary model is set up.", systemImage: "exclamationmark.triangle",
             tone: .failure, action: PageAction("Set up AI") {})
-        Notice(
-            "Can't reach Studio Mac", glyph: .connection(isConnected: false), action: PageAction("Try Again") {},
-            actionRole: .secondary)
     }
     .padding(Layout.sectionGap)
     .frame(maxHeight: .infinity, alignment: .top)

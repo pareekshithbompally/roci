@@ -54,6 +54,23 @@ import UI
         #expect(shell.dictations.selection.selectedId == "d1")
     }
 
+    // A search's hit from further down than the list has read copies and opens as its excerpt alone.
+    @Test func aHitIsReadWhole() async {
+        let client = MockClient()
+        let words = "Order the spare meters before the warehouse closes"
+        let old = Date(timeIntervalSinceNow: -86_400)
+        client.update {
+            for index in 0..<Paging.pageSize {
+                $0.dictations["n\(index)"] = Dictation(id: "n\(index)", text: "Newer", createdAt: Date())
+            }
+            $0.dictations["old"] = Dictation(id: "old", text: words, createdAt: old)
+        }
+        let model = DictationsViewModel(client: client)
+        await model.load()
+        let hit = TextHit(kind: .dictation, id: "old", title: "", excerpt: "spare meters", at: old)
+        #expect(await model.readWhole(.init(hit: hit, dictation: nil)) == words)
+    }
+
     // T4 (V1): the search asks the backend for dictations and shows its hits newest first, matched words marked.
     @Test func theSearchShowsTheBackendsHitsInOrder() async {
         let client = MockClient()

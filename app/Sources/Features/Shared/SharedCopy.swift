@@ -31,6 +31,9 @@ enum SharedCopy {
     static let notNow = String(localized: "Not Now")
     static let open = String(localized: "Open")
     static let delete = String(localized: "Delete")
+    static let cancel = String(localized: "Cancel")
+    static let get = String(localized: "Get")
+    static let search = String(localized: "Search")
     static let renameEllipsis = String(localized: "Rename…")
     static let chatActions = String(localized: "Chat Actions")
 

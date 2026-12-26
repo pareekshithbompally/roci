@@ -13,7 +13,7 @@ final class PhoneTests: XCTestCase {
 
     /// U1: a question asked here is answered, and its chat is in the list.
     func testAQuestionIsAnsweredAndKept() {
-        app.buttons["New Chat"].tap()
+        ask()
         let composer = app.textViews.firstMatch
         XCTAssert(composer.waitForExistence(timeout: 5))
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new chat is ready to type in")
@@ -80,7 +80,7 @@ final class PhoneTests: XCTestCase {
 
     /// U4: + opens the sheet; a group of tools is a page in it, and its switches stay put.
     func testTheAddSheetDrillsDown() {
-        app.buttons["New Chat"].tap()
+        ask()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.buttons["Add"].firstMatch.tap()
         XCTAssert(app.navigationBars["Add"].waitForExistence(timeout: 5))
@@ -151,6 +151,81 @@ final class PhoneTests: XCTestCase {
             if stop.exists { stop.tap() }
             XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40))
         }
+    }
+
+    /// U8: Home's search finds a chat by its title and opens it.
+    func testAChatIsFoundAndOpened() {
+        app.buttons["Search"].firstMatch.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 5))
+        field.typeText("Launch")
+        XCTAssert(app.staticTexts["Launch checklist"].waitForExistence(timeout: 5))
+        picture("18-search")
+        openSavedChat()
+    }
+
+    /// U9: a chat's Delete asks in the middle of the screen, says what goes, and can be left.
+    func testDeletingAsksFirst() {
+        app.staticTexts["Launch checklist"].press(forDuration: 1.2)
+        app.buttons["Delete…"].firstMatch.tap()
+        let question = app.alerts.firstMatch
+        XCTAssert(question.waitForExistence(timeout: 5))
+        XCTAssert(question.label.contains("Launch checklist"), "the question names the chat")
+        picture("19-delete")
+        question.buttons["Cancel"].tap()
+        XCTAssert(app.staticTexts["Launch checklist"].waitForExistence(timeout: 5))
+    }
+
+    /// U10: Settings' rows open what they name: the away sheet, then dictation's own page.
+    func testSettingsOpensItsSheets() {
+        app.buttons["Settings"].tap()
+        app.buttons["Set Up"].firstMatch.tap()
+        XCTAssert(app.staticTexts["Tailscale"].firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        picture("20-away")
+        app.buttons["Close"].firstMatch.tap()
+        app.staticTexts["Dictation"].tap()
+        XCTAssert(app.staticTexts["Parakeet"].waitForExistence(timeout: 5))
+        picture("21-dictation-settings")
+        app.buttons["Set Up Dictation"].firstMatch.tap()
+        XCTAssert(app.staticTexts["Microphone"].waitForExistence(timeout: 5))
+        sleep(1)
+        picture("24-setup")
+    }
+
+    /// U11: what waits for the Mac is one tap away, and the mic listens until it is told to stop.
+    func testDictatingAndItsActivity() {
+        app.buttons["Activity"].firstMatch.tap()
+        XCTAssert(app.staticTexts["1 dictation waiting"].waitForExistence(timeout: 5))
+        sleep(1)
+        picture("22-activity")
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Dictate"].firstMatch.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssert(cancel.waitForExistence(timeout: 5))
+        picture("23-dictating")
+        cancel.tap()
+        XCTAssert(cancel.waitForNonExistence(timeout: 5))
+    }
+
+    /// U12: with the Mac out of reach one line says so, and what needs the Mac says why it can't.
+    func testTheMacIsOutOfReach() {
+        app.terminate()
+        app.launchArguments = ["--mock", "--mock-away"]
+        app.launch()
+        XCTAssert(app.buttons["Try Again"].waitForExistence(timeout: 10))
+        sleep(1)
+        picture("25-away-line")
+        app.staticTexts["Launch checklist"].press(forDuration: 1.2)
+        app.buttons["Rename…"].firstMatch.tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.textFields.firstMatch.exists, "nothing is asked that can't be done")
+        picture("26-away-rename")
+    }
+
+    /// Home's field opens a new chat; it is named after the app.
+    private func ask() {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ask '")).firstMatch.tap()
     }
 
     private func openSavedChat() {

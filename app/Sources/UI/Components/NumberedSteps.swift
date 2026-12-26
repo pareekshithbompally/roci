@@ -3,8 +3,8 @@ import SwiftUI
 /// What to do, in order: each step numbered, with a quiet line under it where it needs one.
 public struct NumberedSteps: View {
     public struct Step: Sendable {
-        let title: String
-        let detail: String?
+        public let title: String
+        public let detail: String?
 
         public init(_ title: String, detail: String? = nil) {
             self.title = title

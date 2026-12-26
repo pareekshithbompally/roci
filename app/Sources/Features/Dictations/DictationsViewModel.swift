@@ -77,7 +77,7 @@ public final class DictationsViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .dictationSaved, .lagged: await self?.reload()
+                case .dictationSaved, .lagged: await self?.reloadAll()
                 case .dictationDeleted(let id): self?.drop(id)
                 default: break
                 }
@@ -90,9 +90,31 @@ public final class DictationsViewModel {
         await shown.refresh()
     }
 
+    /// Something was kept: the list under a search too, for when the search is cleared.
+    private func reloadAll() async {
+        await listed.refresh()
+        if isSearching { await found.refresh() }
+    }
+
     /// The next page, while there is one and none is loading.
     public func loadMore() async {
         await shown.loadMore()
+    }
+
+    /// All of `entry`'s words; nil, with a note, when they can't be read. A search's hit not listed yet has only an
+    /// excerpt, so the list is read down to it.
+    func readWhole(_ entry: Entry) async -> String? {
+        if let whole = entry.dictation { return whole.text }
+        failure = nil
+        var read = -1
+        while listed.items.count > read {
+            if let found = listed.items.first(where: { $0.id == entry.id }) { return found.text }
+            read = listed.items.count
+            guard let last = listed.items.last, last.at >= entry.at else { break }
+            await listed.loadMore()
+        }
+        failure = DictationsCopy.loadFailed
+        return nil
     }
 
     /// A search's hits, each with its dictation when that has been listed.

@@ -3,7 +3,7 @@
     import SwiftUI
     import UI
 
-    /// Everything dictating needs, each step as it stands now: a model, the microphone, the keyboard, Full Access.
+    /// Everything dictating needs, as it stands now: a model, the microphone, the keyboard, then a place to try it.
     struct PhoneSpeechSetupView: View {
         let model: PhoneSpeechViewModel
         let appName: String
@@ -11,57 +11,56 @@
 
         var body: some View {
             Form {
-                if model.chosenModel == nil {
-                    Section(PhoneSpeechCopy.model) { SpeechModelRows(model: model) }
+                if let chosen = model.chosenModel {
+                    Section {
+                        SpeechModelRow(model: model, speech: chosen)
+                        microphone
+                        keyboard
+                    }
+                    SpeechLanguagesSection(model: model)
+                    Section(PhoneSpeechCopy.tryKeyboard) {
+                        TextField(PhoneSpeechCopy.tryIt(appName: appName), text: $tried, axis: .vertical)
+                    }
                 } else {
-                    step(PhoneSpeechCopy.model, detail: model.chosenModel?.name, symbol: "waveform") { done }
+                    Section(PhoneSpeechCopy.chooseModel) { SpeechModelRows(model: model) }
+                    SpeechLanguagesSection(model: model)
+                    Section(PhoneSpeechCopy.turnOn) {
+                        microphone
+                        keyboard
+                    }
                 }
-                SpeechLanguagesSection(model: model)
-                step(PhoneSpeechCopy.microphone, symbol: "mic") {
-                    PermissionAction(
-                        microphone, onAsk: { Task { await model.askForMicrophone() } },
-                        onOpenSettings: model.system.openSettings)
-                }
-                step(
-                    PhoneSpeechCopy.addKeyboard, detail: PhoneSpeechCopy.addKeyboardNote(appName: appName),
-                    symbol: "keyboard"
-                ) { if model.isKeyboardAdded { done } else { settingsButton } }
-                Section {
-                    row(
-                        PhoneSpeechCopy.fullAccess, detail: PhoneSpeechCopy.fullAccessNote(appName: appName),
-                        symbol: "lock.open"
-                    ) { if model.hasFullAccess { done } else { settingsButton } }
-                    TextField(PhoneSpeechCopy.tryIt, text: $tried, axis: .vertical)
+            }
+            .groupedCards()
+        }
+
+        private var microphone: some View {
+            GlyphRow(PhoneSpeechCopy.microphone, glyph: .symbol("mic")) {
+                PermissionAction(
+                    permission, onAsk: { Task { await model.askForMicrophone() } },
+                    onOpenSettings: model.system.openSettings)
+            }
+        }
+
+        /// The keyboard and its Full Access are turned on in the same place, so they are one step.
+        private var keyboard: some View {
+            GlyphRow(
+                PhoneSpeechCopy.keyboard, detail: PhoneSpeechCopy.keyboardNote(appName: appName),
+                glyph: .symbol("keyboard")
+            ) {
+                if model.isKeyboardAdded, model.hasFullAccess {
+                    DoneMark(PhoneSpeechCopy.ready)
+                } else {
+                    Button(SharedCopy.open, action: model.system.openSettings).buttonStyle(.pill)
                 }
             }
         }
 
-        private var microphone: PermissionAction.State {
+        private var permission: PermissionAction.State {
             switch model.microphone {
             case .notAsked: .askable
             case .allowed: .allowed
             case .refused: .deniedInSettings
             }
-        }
-
-        private var done: some View {
-            Image(systemName: "checkmark").foregroundStyle(Palette.success).accessibilityLabel(PhoneSpeechCopy.ready)
-        }
-
-        private var settingsButton: some View {
-            Button(PhoneSpeechCopy.openSettings, action: model.system.openSettings)
-        }
-
-        private func step(
-            _ title: String, detail: String? = nil, symbol: String, @ViewBuilder standing: () -> some View
-        ) -> some View {
-            Section { row(title, detail: detail, symbol: symbol, standing: standing) }
-        }
-
-        private func row(
-            _ title: String, detail: String? = nil, symbol: String, @ViewBuilder standing: () -> some View
-        ) -> some View {
-            GlyphRow(title, detail: detail, glyph: .symbol(symbol), accessory: standing)
         }
     }
 
@@ -88,6 +87,6 @@
     }
 
     #Preview("Dictation setup") {
-        BottomSheet(PhoneSpeechCopy.finishSetup) { PhoneSpeechSetupView(model: .sample(), appName: "App") }
+        BottomSheet(PhoneSpeechCopy.setUp) { PhoneSpeechSetupView(model: .sample(), appName: "App") }
     }
 #endif

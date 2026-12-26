@@ -18,6 +18,7 @@
             }
             .environment(\.openDestination) { model.open($0) }
             .task { await model.follow() }
+            .asksAboutChats(model)
             .alert(
                 model.notice ?? "",
                 isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })
@@ -25,7 +26,7 @@
             .bottomSheet(PhoneCopy.awayTitle(appName: model.appName), isPresented: $model.showsAwaySetup) {
                 AwaySetupView(appName: model.appName)
             }
-            // Copper is for Send and what is on; the rest is the text's own black or white.
+            // Copper is for the main button and what is on; the rest is the text's own black or white.
             .tint(Palette.primaryText)
         }
 
@@ -34,15 +35,20 @@
                 switch screen {
                 case .newChat, .chat:
                     chatPage(model.chat(for: screen))
+                case .search:
+                    ChatSearchView(model: model.search).connectionNotice(model)
                 case .dictations:
-                    PhoneDictationsView(model: model.dictations, speech: model.speech, canChange: model.canChange)
-                        .connectionNotice(model)
+                    PhoneDictationsView(
+                        model: model.dictations, speech: model.speech, changeOnComputer: model.changeOnComputer
+                    )
+                    .connectionNotice(model)
                 case .settings: PhoneAppSettingsView(model: model)
                 case .dictationSettings: PhoneSpeechSettingsView(model: model.speech, appName: model.appName)
                 case .artifact(let path): PhoneArtifactPage(model: model, path: path)
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            // A list has its large title; the rest give the room to what they hold.
+            .navigationBarTitleDisplayMode(screen == .dictations ? .large : .inline)
         }
 
         /// A chat; one that isn't saved here says so while the Mac is away, and opens once it is back.
@@ -52,10 +58,14 @@
                     OpensLater(title: PhoneCopy.noChatHere)
                         .task(id: model.connection) { await model.reopen(chat) }
                 } else {
-                    ChatView(model: chat, appName: model.appName, isPage: true) { _ in model.pointToComputer() }
+                    ChatView(
+                        model: chat, appName: model.appName, isPage: true,
+                        actions: model.item(ofChat: chat.sessionId).map(model.actions(for:))
+                    ) { _ in model.pointToComputer() }
                 }
             }
             .connectionNotice(model, isHidden: chat.isOutOfReach)
+            .task(id: chat.sessionId) { await model.findRow(ofChat: chat.sessionId) }
         }
     }
 

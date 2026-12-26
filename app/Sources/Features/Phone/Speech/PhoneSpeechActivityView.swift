@@ -3,56 +3,63 @@
     import SwiftUI
     import UI
 
-    /// What dictation has under way: the open microphone, models downloading, dictations waiting for the Mac.
+    /// What dictation has under way: models downloading, the open microphone, dictations waiting for the Mac.
     struct PhoneSpeechActivityView: View {
         let model: PhoneSpeechViewModel
 
         var body: some View {
             List {
-                if let end = model.micEndsAt {
-                    ActivityRow(
-                        PhoneSpeechCopy.micOn, mark: .openMic,
-                        actions: [
-                            .init("stop.fill", help: PhoneSpeechCopy.turnOff, perform: model.closeMicrophone)
-                        ]
-                    ) { Text(PhoneSpeechCopy.micUntil(end)) }
+                ForEach(model.models.filter { model.downloads[$0.id] != nil }) { speech in
+                    let fraction = model.downloads[speech.id] ?? nil
+                    GlyphRow(
+                        speech.name, detail: PhoneSpeechCopy.downloaded(fraction, of: speech.bytes),
+                        glyph: .progress(fraction)
+                    ) { CancelDownloadButton(model: model, speech: speech) }
                 }
-                ForEach(model.models.filter { model.downloads[$0.id] != nil }) { download($0) }
-                if !model.waiting.isEmpty {
-                    ActivityRow(PhoneSpeechCopy.waitingCount(model.waiting.count), mark: .waiting) {
-                        Text(PhoneSpeechCopy.waitingNote)
+                if let end = model.micEndsAt {
+                    GlyphRow(
+                        PhoneSpeechCopy.micOn, detail: PhoneSpeechCopy.micUntil(end), glyph: .symbol("mic.fill"),
+                        style: .line, tint: Palette.accent
+                    ) {
+                        Button(PhoneSpeechCopy.turnOff, action: model.closeMicrophone).buttonStyle(.pill)
                     }
                 }
+                if !model.waiting.isEmpty {
+                    GlyphRow(
+                        PhoneSpeechCopy.waitingCount(model.waiting.count), detail: PhoneSpeechCopy.waitingNote,
+                        glyph: .symbol("tray.and.arrow.up"), style: .line)
+                }
             }
-            .listStyle(.plain)
-            .overlay {
-                if model.activityMark == nil { EmptyState(PhoneSpeechCopy.nothing, systemImage: "checkmark.circle") }
-            }
+            .groupedCards()
         }
+    }
 
-        private func download(_ speech: PhoneSpeechModel) -> some View {
-            let fraction = model.downloads[speech.id] ?? nil
-            return ActivityRow(
-                speech.name, mark: .download, fraction: fraction,
-                actions: [
-                    .init("xmark", help: PhoneSpeechCopy.cancel) { Task { await model.cancelDownload(speech.id) } }
-                ]
-            ) { Text(ModelWords.downloading(fraction)) }
+    /// Stops a model's download.
+    struct CancelDownloadButton: View {
+        let model: PhoneSpeechViewModel
+        let speech: PhoneSpeechModel
+
+        var body: some View {
+            RoundButton(systemImage: "xmark", role: .quiet, help: PhoneSpeechCopy.cancelDownload(speech.name)) {
+                Task { await model.cancelDownload(speech.id) }
+            }
         }
     }
 
     extension PhoneSpeechViewModel {
         /// The one mark for what is under way, the most pressing first; nil when nothing is.
         var activityMark: ActivityMark? {
-            if micEndsAt != nil { return .openMic }
-            if !downloads.isEmpty { return .download }
-            return waiting.isEmpty ? nil : .waiting
+            if micEndsAt != nil { return .init("mic.fill", tint: Palette.accent) }
+            if !downloads.isEmpty {
+                // Several at once: the one furthest from done.
+                return .init(
+                    "arrow.down", tint: Palette.accent, fraction: downloads.values.compactMap(\.self).min() ?? 0)
+            }
+            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: Palette.primaryText)
         }
     }
 
-    extension ActivityMark {
-        fileprivate static var openMic: Self { .init("mic.fill", tint: Palette.accent) }
-        fileprivate static var download: Self { .init("arrow.down.circle", tint: Palette.accent, activity: .pulse) }
-        fileprivate static var waiting: Self { .init("tray.and.arrow.up", tint: Palette.secondaryText) }
+    #Preview("Dictation activity") {
+        BottomSheet(PhoneSpeechCopy.activity) { PhoneSpeechActivityView(model: .sample()) }
     }
 #endif

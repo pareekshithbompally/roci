@@ -28,7 +28,7 @@
                 SourcesList(sources: turn.sources)
             }
             .bottomSheet(ReplyWords.turnUsage, isPresented: $showsUsage) {
-                List { FactListRows(sections: usage) }
+                List { FactListRows(sections: usage) }.groupedCards()
             }
         }
 

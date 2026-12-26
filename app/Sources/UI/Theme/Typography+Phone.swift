@@ -22,8 +22,12 @@
         public static var appKitProse: PlatformFont { .preferredFont(forTextStyle: .body) }
         /// An inline formula's size: the prose's.
         static var inlineMathSize: CGFloat { appKitProse.pointSize }
-        /// One prose line's own height, without the space under it.
-        static let proseLineHeight: CGFloat = 20
+        /// One body line's height at the standard text size.
+        static let bodyLine: CGFloat = 20.5
+        /// One prose line's own height at the reader's text size, without the space under it.
+        static var proseLineHeight: CGFloat { (appKitProse.pointSize * proseLine).rounded() }
+        /// A prose line's height as a share of its size.
+        private static let proseLine: CGFloat = 1.18
         /// Letter spacing: iOS sets its own.
         public static let tracking: CGFloat = 0
     }

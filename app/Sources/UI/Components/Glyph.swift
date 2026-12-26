@@ -10,6 +10,10 @@ public enum Glyph {
     case mark
     /// The app's mark as the connection's sign (`ConnectionMark`), never under `IconSize.connection`.
     case connection(isConnected: Bool)
+    /// A step's place in what to do.
+    case number(Int)
+    /// How far something has come; nil while that isn't known.
+    case progress(Double?)
     /// A person's initials (`NameBadge`), at a card's size.
     case person(String)
 
@@ -45,6 +49,14 @@ public enum Glyph {
             AppMark(size: size, tint: tint)
         case (.logo(let name), _):
             LogoTile(name, size: size)
+        case (.number(let number), _):
+            NumberMark(number, size: size)
+        case (.progress(let fraction), _):
+            Group {
+                if let fraction { ProgressRing(fraction) } else { ProgressView() }
+            }
+            .frame(height: size)
+            .glyphColumn(size)
         case (.person(let name), _):
             NameBadge(.person(name))
         case (.mark, _):
@@ -54,5 +66,24 @@ public enum Glyph {
         case (.art(let image), _):
             image.resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size, height: size)
         }
+    }
+}
+
+/// A step's number on a quiet circle.
+private struct NumberMark: View {
+    private let number: Int
+    @ScaledSize private var size: CGFloat
+
+    init(_ number: Int, size: CGFloat) {
+        self.number = number
+        _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
+    }
+
+    var body: some View {
+        Text(number, format: .number)
+            .font(Typography.callout.weight(Typography.strongWeight))
+            .foregroundStyle(Palette.primaryText)
+            .frame(width: size, height: size)
+            .background(Palette.pressed, in: .circle)
     }
 }

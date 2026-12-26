@@ -6,12 +6,19 @@
     enum PhoneCopy {
         static let chats = String(localized: "Chats")
         static let settings = String(localized: "Settings")
+        static func ask(appName: String) -> String { String(localized: "Ask \(appName)") }
+        static let copied = String(localized: "Copied")
+        static let searchChats = String(localized: "Search chats")
+        static let noChatsMatch = String(localized: "No chats match")
+        static let searchFailed = String(localized: "Search couldn’t run")
         static let scan = String(localized: "Scan Code")
         static let pairing = String(localized: "Pairing…")
         static let privacy = String(localized: "The connection to your Mac is private and encrypted.")
         static let tagline = String(localized: "Your meeting notes and chat, from your Mac.")
         static let noChats = String(localized: "Start one here, or on your Mac.")
         static let unpair = String(localized: "Unpair This iPhone")
+        static let unpairQuestion = String(localized: "Unpair this iPhone?")
+        static let unpairAction = String(localized: "Unpair")
         static let unpairNote = String(
             localized:
                 "Unpairing erases what was saved here from your Mac. Nothing on your Mac changes, and dictations it hasn’t got yet stay."
@@ -38,7 +45,7 @@
 
         static let connected = String(localized: "Connected")
         static let connecting = String(localized: "Connecting…")
-        static let setUp = String(localized: "Set Up…")
+        static let setUp = String(localized: "Set Up")
         static func mustBeAwake(appName: String) -> String {
             String(localized: "Your Mac must be awake with \(appName) open.")
         }
@@ -48,17 +55,17 @@
         static let noArtifactHere = String(localized: "This artifact isn’t on your iPhone")
         static let opensLater = String(localized: "It opens when your Mac can be reached.")
 
-        static func awayTitle(appName: String) -> String { String(localized: "Use \(appName) away from home") }
-        static let awayMessage = String(
-            localized: "Tailscale is a separate app that privately links your own devices.")
+        static func awayTitle(appName: String) -> String { String(localized: "Use \(appName) Away from Home") }
+        static let awayMessage = String(localized: "Privately links your devices")
+        static let then = String(localized: "Then")
 
         static func awaySteps(appName: String) -> [NumberedSteps.Step] {
             [
-                .init(String(localized: "Turn on Tailscale on your Mac")),
+                .init(String(localized: "Set it up on your Mac")),
                 .init(
                     String(localized: "Turn it on here"), detail: String(localized: "Sign in with the same account")),
                 .init(
-                    String(localized: "Open \(appName) once on your home Wi-Fi"),
+                    String(localized: "Open \(appName) once on home Wi-Fi"),
                     detail: String(localized: "No need to pair again")),
             ]
         }

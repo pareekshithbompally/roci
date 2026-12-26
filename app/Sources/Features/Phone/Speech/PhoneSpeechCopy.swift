@@ -1,4 +1,5 @@
 #if os(iOS)
+    import Client
     import Foundation
     import UI
 
@@ -6,56 +7,71 @@
     enum PhoneSpeechCopy {
         static let title = String(localized: "Dictation")
         static let dictate = String(localized: "Dictate")
-        static let cancel = String(localized: "Cancel")
         static let done = String(localized: "Done")
         static let goBack = String(localized: "Swipe right along the bottom edge to go back. Your words go in there.")
 
         // Settings
         static let model = String(localized: "Speech Model")
-        static let get = String(localized: "Get")
         static let resume = String(localized: "Resume")
-        static let modelNote = String(
-            localized: "Speech is turned into text on this iPhone. It works without your Mac.")
+        static let chosen = String(localized: "Chosen")
+        /// What a model knows, and its size until it is here: "English · 731 MB".
+        static func facts(_ speech: PhoneSpeechModel) -> String {
+            let knows = knownLanguages(speech.languages.map(\.code))
+            let size = speech.state == .ready ? nil : speech.bytes.formatted(.byteCount(style: .file))
+            return [knows, size].compactMap(\.self).joined(separator: MenuOption.factSeparator)
+        }
+        /// Its language, "Indian languages" when most of them are at home there, else how many.
+        private static func knownLanguages(_ codes: [String]) -> String? {
+            let indian = codes.filter { code in
+                let whole = Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier)
+                return whole.region == .india
+            }
+            if codes.count > 1, indian.count * 2 > codes.count { return String(localized: "Indian languages") }
+            return VoiceWords.languages(codes)
+        }
+        /// How far a download is: "292 of 731 MB"; Preparing… until that is known.
+        static func downloaded(_ fraction: Double?, of bytes: Int) -> String {
+            guard let fraction else { return ModelWords.progress(nil) }
+            let count = ByteCountFormatter()
+            count.countStyle = .file
+            count.allowedUnits = bytes < 1_000_000_000 ? .useMB : .useGB
+            let whole = count.string(fromByteCount: Int64(bytes))
+            count.includesUnit = false
+            let done = count.string(fromByteCount: Int64(Double(bytes) * fraction))
+            return String(localized: "\(done) of \(whole)")
+        }
+        static func cancelDownload(_ name: String) -> String { String(localized: "Cancel downloading \(name)") }
         static let languages = String(localized: "Languages You Speak")
         static let keyboard = String(localized: "Keyboard")
         static let keepMicOn = String(localized: "Keep Microphone On")
         static func keepMicOnNote(appName: String) -> String {
-            String(
-                localized:
-                    "Your next dictation starts without opening \(appName). iOS shows an orange dot while it’s on.")
+            String(localized: "While it is on, the keyboard starts without opening \(appName).")
         }
         static func minutes(_ minutes: Int) -> String {
             minutes == 0
                 ? String(localized: "Off") : Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes]))
         }
-        static func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .file)) }
         static func deleteModel(_ name: String) -> String { String(localized: "Delete \(name)?") }
         static let deleteModelNote = String(localized: "You can download it again.")
 
         // Setup
-        static let finishSetup = String(localized: "Finish Setup")
+        static let setUp = String(localized: "Set Up Dictation")
+        static let notSetUp = String(localized: "Not set up yet")
+        static let chooseModel = String(localized: "Choose a Speech Model")
+        static let turnOn = String(localized: "Turn On")
         static let ready = String(localized: "Ready")
         static let microphone = String(localized: "Microphone")
-        static let addKeyboard = String(localized: "Add the Keyboard")
-        static func addKeyboardNote(appName: String) -> String {
-            String(localized: "In Settings, tap Keyboards and turn on \(appName).")
+        static func keyboardNote(appName: String) -> String {
+            String(localized: "Turn on \(appName) and Full Access")
         }
-        static let fullAccess = String(localized: "Allow Full Access")
-        static func fullAccessNote(appName: String) -> String {
-            String(
-                localized:
-                    "Lets the keyboard and \(appName) pass your words to each other. After you turn it on, tap below and switch to the keyboard once."
-            )
-        }
-        static let tryIt = String(localized: "Try the keyboard here")
-        static let openSettings = String(localized: "Open Settings")
+        static let tryKeyboard = String(localized: "Try the Keyboard")
+        static func tryIt(appName: String) -> String { String(localized: "Tap here, then switch to \(appName)") }
 
         // Activity
         static let activity = String(localized: "Activity")
-        static let nothing = String(localized: "Nothing Running")
         static let waiting = String(localized: "Waiting for Your Mac")
         static func waitingCount(_ count: Int) -> String {
-            count == 1 ? String(localized: "1 dictation") : String(localized: "\(count) dictations")
+            count == 1 ? String(localized: "1 dictation waiting") : String(localized: "\(count) dictations waiting")
         }
         static let waitingNote = String(localized: "Sent when your Mac is connected")
         static let deleteWaitingNote = String(localized: "Your Mac hasn’t got it yet. This can’t be undone.")

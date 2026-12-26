@@ -17,6 +17,8 @@
         public static let glyphType: CGFloat = 13
         public static let medium: CGFloat = 20
         public static let large: CGFloat = 24
+        /// A menu's logos.
+        public static let menu = small
         public static let xLarge: CGFloat = 40
     }
 #endif
