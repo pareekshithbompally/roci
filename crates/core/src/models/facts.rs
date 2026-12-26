@@ -284,6 +284,19 @@ impl Catalog {
         })
     }
 
+    /// The thinking levels a model takes, by name (`none`: it can be turned off); empty when its entry doesn't say.
+    pub fn list_thinking_levels(&self, provider: &str, model_id: &str) -> Vec<String> {
+        let entry = self.find_model(provider, model_id).unwrap_or_default();
+        let options = || entry["reasoning_options"].as_array().into_iter().flatten();
+        let can_turn_off = options().any(|option| option["type"] == "toggle");
+        let levels = options().filter_map(|option| option["values"].as_array()).flatten();
+        levels
+            .filter_map(Value::as_str)
+            .chain(can_turn_off.then_some("none"))
+            .map(str::to_string)
+            .collect()
+    }
+
     /// A model's price from its catalog entry.
     pub fn get_pricing(&self, provider: &str, model_id: &str) -> Option<ModelPrice> {
         let model = self.find_model(provider, model_id)?;

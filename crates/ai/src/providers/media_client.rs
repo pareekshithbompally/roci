@@ -1,7 +1,6 @@
 //! The one provider switch for media: a provider's Rig client, each media operation as Rig's `DynModel`.
 
 use rig_core::DynModel;
-use rig_core::audio_generation::{AudioGenerationRequest, AudioGenerationRequestBuilder};
 use rig_core::image_generation::{ImageGenerationRequest, ImageGenerationRequestBuilder};
 use rig_core::operation::{AudioGeneration, ImageGeneration};
 use rig_core::providers::gemini::Gemini;
@@ -53,15 +52,6 @@ impl MediaClient {
         match self {
             MediaClient::Gemini(client) => client.image_generation(model).into(),
             MediaClient::Wire(client) => client.image_generation(model).into(),
-        }
-    }
-
-    /// `text` in `voice`, as WAV so its length can be measured: Gemini answers WAV, the OpenAI wire is asked for it.
-    pub(crate) fn speech_request(&self, text: &str, voice: &str) -> AudioGenerationRequest {
-        let request = AudioGenerationRequestBuilder::new(text, voice);
-        match self {
-            MediaClient::Gemini(_) => request.build(),
-            MediaClient::Wire(_) => request.additional_params(json!({ "response_format": "wav" })).build(),
         }
     }
 

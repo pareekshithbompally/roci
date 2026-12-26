@@ -18,6 +18,7 @@ pub mod mistral;
 pub mod ollama;
 pub mod openai;
 pub mod openai_compatible;
+mod speaker;
 #[cfg(test)]
 pub(crate) mod test_server;
 
@@ -368,6 +369,40 @@ impl ReasoningEffort {
             ReasoningEffort::Max => Some(Reasoning::Effort(Effort::Max)),
         }
     }
+
+    /// Whether a model with these `levels` takes it; its top one may be named `xhigh`.
+    fn is_among(self, levels: &[String]) -> bool {
+        let names: &[&str] = match self {
+            ReasoningEffort::ProviderDefault => return true,
+            ReasoningEffort::None => &["none"],
+            ReasoningEffort::Low => &["low"],
+            ReasoningEffort::Medium => &["medium"],
+            ReasoningEffort::High => &["high"],
+            ReasoningEffort::Max => &["max", "xhigh"],
+        };
+        levels.iter().any(|level| names.contains(&level.as_str()))
+    }
+
+    /// The nearest level a model takes: the next one up, else the next one down. Itself when `levels` names none.
+    fn fit(self, levels: &[String]) -> Self {
+        const RISING: [ReasoningEffort; 5] = [
+            ReasoningEffort::None,
+            ReasoningEffort::Low,
+            ReasoningEffort::Medium,
+            ReasoningEffort::High,
+            ReasoningEffort::Max,
+        ];
+        let at = RISING.iter().position(|level| *level == self).unwrap_or_default();
+        let (below, above) = RISING.split_at(at);
+        // Thinking that was asked for is never turned off.
+        let below = below.iter().rev().filter(|level| **level != ReasoningEffort::None);
+        let nearest = above.iter().chain(below).find(|level| level.is_among(levels));
+        if self.is_among(levels) {
+            self
+        } else {
+            nearest.copied().unwrap_or(self)
+        }
+    }
 }
 
 /// How a model is built: `web_search` picks OpenAI's Responses API.
@@ -539,8 +574,9 @@ impl CallSettings {
     }
 }
 
-/// A chat call's settings: the thinking level as Rig's own `reasoning`, plus what its provider must be asked for.
+/// A chat call's settings: the nearest thinking level the model takes as Rig's own `reasoning`, plus what its provider must be asked for.
 pub fn make_chat_settings(resolved: &ResolvedModel, effort: ReasoningEffort, catalog: &Catalog) -> CallSettings {
+    let effort = effort.fit(&catalog.list_thinking_levels(&resolved.provider, &resolved.model_id));
     let thinks =
         effort != ReasoningEffort::None && read_profile(catalog, &resolved.provider, &resolved.model).reasoning;
     let mut options = GenerationOptions::new().on_unsupported(OnUnsupported::Ignore);
@@ -788,6 +824,25 @@ mod tests {
         let plain = make_chat_settings(&resolved("openrouter"), ReasoningEffort::ProviderDefault, &catalog);
         assert_eq!(plain.options.reasoning, None);
         assert_eq!(plain.options.cache, None);
+    }
+
+    // T1: a model that can't stop thinking refuses every spoken question.
+    #[test]
+    fn a_model_is_asked_only_for_a_thinking_level_it_takes() {
+        let fit = |effort: ReasoningEffort, levels: &[&str]| {
+            effort.fit(&levels.iter().map(|level| (*level).to_owned()).collect::<Vec<_>>())
+        };
+        let always = ["low", "high", "max"];
+        assert_eq!(fit(ReasoningEffort::None, &always), ReasoningEffort::Low);
+        assert_eq!(fit(ReasoningEffort::Medium, &always), ReasoningEffort::High);
+        assert_eq!(fit(ReasoningEffort::None, &["none", "high"]), ReasoningEffort::None);
+        assert_eq!(fit(ReasoningEffort::Max, &["none", "high"]), ReasoningEffort::High);
+        assert_eq!(fit(ReasoningEffort::Low, &["none"]), ReasoningEffort::Low);
+        assert_eq!(fit(ReasoningEffort::None, &[]), ReasoningEffort::None);
+        assert_eq!(
+            fit(ReasoningEffort::ProviderDefault, &always),
+            ReasoningEffort::ProviderDefault
+        );
     }
 
     #[test]

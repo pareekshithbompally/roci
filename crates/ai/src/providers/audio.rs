@@ -1,4 +1,4 @@
-//! Cloud audio through Rig: core's `CloudVoice` and `CloudTranscriber` on each provider's own Rig client.
+//! Cloud audio through Rig: core's `CloudVoice` on each provider's `Speaker`, and `CloudTranscriber` on its `Transcriber`.
 
 use futures::future::BoxFuture;
 use rig_core::error::ProviderError;
@@ -21,6 +21,7 @@ use roci_core::transcription::{Timed, TimedText, types::TranscriptResult};
 use serde_json::Value;
 
 use super::live::{LiveSession, LiveSetup};
+use super::speaker::get_speaker;
 use super::{
     MediaClient, ProviderType, assemblyai, deepgram, elevenlabs, gemini, get_provider_type, groq, mistral, openai,
     read_settings_and_providers, to_ai_error,
@@ -226,10 +227,10 @@ impl CloudAudio {
             .map(str::to_owned)
             .or_else(|| self.list_voices(model).into_iter().next().map(|v| v.id))
             .unwrap_or_default();
-        let client = MediaClient::of(&resolved)?;
-        let wav = client
-            .speech(&resolved.model_id)
-            .call(client.speech_request(text, &voice))
+        let speaker = get_speaker(&model.provider);
+        let wav = speaker
+            .create_model(&resolved)?
+            .call(speaker.make_speech_request(text, &voice))
             .await
             .map_err(to_ai_error)?
             .audio;
@@ -275,19 +276,7 @@ impl CloudVoice for CloudAudio {
     }
 
     fn list_voices(&self, model: &ModelRef) -> Vec<VoiceOption> {
-        let voices: &[&str] = match get_provider_type(&model.provider) {
-            ProviderType::Openai => openai::VOICES,
-            ProviderType::Gemini => gemini::VOICES,
-            _ => &[],
-        };
-        voices
-            .iter()
-            .map(|voice| VoiceOption {
-                id: (*voice).to_owned(),
-                name: (*voice).to_owned(),
-                detail: None,
-            })
-            .collect()
+        get_speaker(&model.provider).list_voices(&model.model)
     }
 }
 

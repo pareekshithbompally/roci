@@ -11,6 +11,7 @@ use rig_core::providers::openai::extension::{OpenAiOptions, ReasoningSummary};
 use rig_core::transcription::{TranscriptionRequest, TranscriptionRequestBuilder};
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::sources::ResolvedModel;
+use roci_core::speech::VoiceOption;
 use roci_core::transcription::adapters::{CloudProfile, PartRequest, SessionRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use roci_core::transcription::types::TranscriptResult;
@@ -19,10 +20,11 @@ use serde_json::{Map, Value, json};
 use super::ImageAspectRatio;
 use super::audio::{PART_FILE_NAME, Transcriber, make_upload, send_upload};
 use super::live::{LiveSetup, SESSION_LIMIT};
+use super::speaker::{Speaker, make_voices};
 use crate::Result;
 
 /// The voices OpenAI's speech models take, its default first.
-pub const VOICES: &[&str] = &[
+const VOICES: &[&str] = &[
     "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
 ];
 
@@ -69,8 +71,14 @@ const GPT_PART_SECONDS: usize = 30;
 /// The model that hears recorded audio for the live one.
 const RECORDED_MODEL: &str = "gpt-transcribe";
 
-/// OpenAI's speech-to-text models.
+/// OpenAI's speech models, both ways.
 pub(crate) struct Speech;
+
+impl Speaker for Speech {
+    fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
+        make_voices(VOICES.iter().map(|voice| (*voice, *voice)))
+    }
+}
 
 impl Transcriber for Speech {
     fn describe(&self, model_id: &str) -> CloudProfile {

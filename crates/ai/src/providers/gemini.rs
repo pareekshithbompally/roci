@@ -5,6 +5,7 @@ mod live;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use futures::future::BoxFuture;
+use rig_core::audio_generation::{AudioGenerationRequest, AudioGenerationRequestBuilder};
 use rig_core::completion::{CompletionRequest, Message, ProviderOptions};
 use rig_core::driver::Model;
 use rig_core::message::{Audio, AudioMediaType, DocumentSourceKind, UserContent};
@@ -15,6 +16,7 @@ use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::{ListedModel, ModelReport};
 use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::models::registry::spine::Modality;
+use roci_core::speech::VoiceOption;
 use roci_core::transcription::adapters::{CloudProfile, PartRequest, SessionRequest};
 use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use roci_core::transcription::language::find_language_hint;
@@ -23,11 +25,12 @@ use serde_json::{Map, Value, json};
 
 use super::audio::{Transcriber, to_part_error};
 use super::live::LiveSetup;
+use super::speaker::{Speaker, make_voices};
 use super::{ImageAspectRatio, ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
 /// The voices Gemini's speech models take, its default first.
-pub const VOICES: &[&str] = &["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"];
+const VOICES: &[&str] = &["Kore", "Puck", "Charon", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"];
 
 /// Gemini's list returns 50 per page unless asked; this asks for its maximum, so the whole list arrives at once.
 const PAGE_SIZE: u32 = 1000;
@@ -208,9 +211,21 @@ const SPEECH_LOCALES: &[&str] = &[
 const SPEECH_INSTRUCTION: &str = "Write down the words exactly as spoken, each in the language it is said in. \
                                   Do not translate or add anything. If nobody speaks, answer with nothing.";
 
-/// Gemini's speech-to-text, on its Interactions API: the one that takes terms and languages as fields.
+/// Gemini's speech models, both ways.
 pub(crate) struct Speech;
 
+impl Speaker for Speech {
+    fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
+        make_voices(VOICES.iter().map(|voice| (*voice, *voice)))
+    }
+
+    /// Gemini always answers WAV, and takes no field for it.
+    fn make_speech_request(&self, text: &str, voice: &str) -> AudioGenerationRequest {
+        AudioGenerationRequestBuilder::new(text, voice).build()
+    }
+}
+
+/// On the Interactions API: the one that takes terms and languages as fields.
 impl Transcriber for Speech {
     fn describe(&self, model_id: &str) -> CloudProfile {
         let streams = live::is_live_model(model_id);
