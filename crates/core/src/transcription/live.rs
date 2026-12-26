@@ -100,6 +100,7 @@ fn serve_stream(
     }
     // No engine takes the vocabulary in a stream.
     let options = loaded.build_run_options(language, &[]);
+    let place = loaded.place;
     let mut stream = loaded
         .session
         .stream(&options, &StreamOptions::default())
@@ -107,10 +108,14 @@ fn serve_stream(
     let _ = ready.send(Ok(()));
     for (request, reply) in inbox {
         let finishing = matches!(request, Request::Finish);
-        let update = gpu::run_in_turn(Priority::Realtime, || match request {
+        let update = gpu::run_in_place(place, Priority::Realtime, || match request {
             Request::Feed(pcm) => stream.feed(&pcm),
             Request::Finish => stream.finalize(),
         });
+        let Some(update) = update else {
+            // Ended here, so its model is freed now; what was said is still in the clip.
+            return Err(Error::Unavailable("the GPU can't be used in the background".into()));
+        };
         let _ = reply.send(update.map(|_| LiveText::of_stream(&stream)).map_err(to_engine_error));
         if finishing {
             return Ok(());

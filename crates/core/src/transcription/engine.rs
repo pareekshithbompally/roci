@@ -8,13 +8,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use transcribe_cpp::{DeviceType, Feature, Itn, Model, RunOptions, Session, SessionOptions};
+use transcribe_cpp::{
+    Backend, DeviceType, Feature, Itn, Model, ModelOptions, RunOptions, Session, SessionOptions, Transcript,
+};
 
 use super::audio::{self, read_wav};
 use super::language::SpeechLanguage;
 use super::vocabulary::VocabularySlot;
 use crate::models::catalog;
-use crate::models::gpu::{self, Priority};
+use crate::models::gpu::{self, Place, Priority};
 use crate::models::readings::log_memory;
 use crate::settings::personalization::SpeechScript;
 use crate::{Error, Result};
@@ -45,6 +47,8 @@ pub struct Timed {
 
 pub(super) struct Loaded {
     id: &'static str,
+    /// Where it was loaded, and so runs.
+    pub(super) place: Place,
     pub(super) session: Session,
     /// Longest audio per run in samples; 0 = no limit (the family chunks itself).
     max_samples: usize,
@@ -117,7 +121,14 @@ impl Engine {
         }
     }
 
-    /// Runs `work` on the model at `path` (loaded if needed), holding the engine for the whole call.
+    /// Frees a model on a GPU that can't be used now; one that is running frees itself as it ends.
+    pub(super) fn release_misplaced(&self) {
+        if let Some(mut loaded) = self.loaded.try_lock() {
+            drop_misplaced(&mut loaded);
+        }
+    }
+
+    /// Runs `work` on the model at `path` (loaded where it belongs now, if needed), holding the engine for the whole call.
     pub(super) fn with_loaded<R>(
         &self,
         id: &'static str,
@@ -125,15 +136,18 @@ impl Engine {
         work: impl FnOnce(&mut Loaded) -> Result<R>,
     ) -> Result<R> {
         let mut guard = self.loaded.lock();
-        if guard.as_ref().map(|l| l.id) != Some(id) {
+        let place = gpu::get_place();
+        if guard.as_ref().map(|l| (l.id, l.place)) != Some((id, place)) {
             guard.take();
-            *guard = Some(load_model(id, path)?);
+            *guard = Some(load_model(id, path, place)?);
         }
-        work(
+        let worked = work(
             guard
                 .as_mut()
                 .ok_or_else(|| Error::NotFound(format!("the model {id} isn't downloaded")))?,
-        )
+        );
+        drop_misplaced(&mut guard);
+        worked
     }
 
     /// Loads the model at `path` if another (or none) is warm, so the next run finds it ready.
@@ -154,18 +168,41 @@ impl Engine {
         let mut out = Timed::default();
         for window in cut_windows(pcm, max_samples) {
             let span = (to_seconds(window.start), to_seconds(window.end));
-            let transcript = self.with_loaded(id, path, |loaded| {
-                let options = loaded.build_run_options(language, terms);
-                keep_heard(
-                    gpu::run_in_turn(Priority::Realtime, || loaded.session.run(&pcm[window], &options)),
-                    span,
-                )
-            })?;
-            let heard = to_timed(transcript, span);
+            let transcript = self.run_window(id, path, &pcm[window], language, terms)?;
+            let heard = to_timed(keep_heard(transcript, span)?, span);
             out.segments.extend(heard.segments);
             out.words.extend(heard.words);
         }
         Ok(out)
+    }
+
+    /// One window's run; one whose model lost the GPU while it waited runs again where the model belongs then.
+    fn run_window(
+        &self,
+        id: &'static str,
+        path: &Path,
+        pcm: &[f32],
+        language: &SpeechLanguage,
+        terms: &[String],
+    ) -> Result<transcribe_cpp::Result<Transcript>> {
+        loop {
+            let ran = self.with_loaded(id, path, |loaded| {
+                let options = loaded.build_run_options(language, terms);
+                Ok(gpu::run_in_place(loaded.place, Priority::Realtime, || {
+                    loaded.session.run(pcm, &options)
+                }))
+            })?;
+            if let Some(ran) = ran {
+                return Ok(ran);
+            }
+        }
+    }
+}
+
+/// Lets go of a model whose place can't be used now.
+fn drop_misplaced(loaded: &mut Option<Loaded>) {
+    if loaded.take_if(|loaded| !gpu::may_run_in(loaded.place)).is_some() {
+        log_memory("left the GPU: unloaded speech-to-text");
     }
 }
 
@@ -181,9 +218,16 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Vec<f32>> {
     Ok(read_wav(bytes).map_err(invalid)?.0)
 }
 
-fn load_model(id: &'static str, path: &Path) -> Result<Loaded> {
+fn load_model(id: &'static str, path: &Path, place: Place) -> Result<Loaded> {
     init_logging();
-    let model = Model::load(path).map_err(to_engine_error)?;
+    let options = ModelOptions {
+        backend: match place {
+            Place::Gpu => Backend::Auto,
+            Place::Cpu => Backend::CpuAccel,
+        },
+        ..ModelOptions::default()
+    };
+    let model = Model::load_with(path, &options).map_err(to_engine_error)?;
     let capabilities = model.capabilities().map_err(to_engine_error)?;
     let max_ms = find_run_limit_ms(
         capabilities.max_audio_ms,
@@ -204,6 +248,7 @@ fn load_model(id: &'static str, path: &Path) -> Result<Loaded> {
     log_memory(&format!("loaded {id}"));
     Ok(Loaded {
         id,
+        place,
         session,
         max_samples: max_ms * SAMPLE_RATE / 1000,
         streams: capabilities.supports_streaming,
@@ -232,10 +277,7 @@ pub(super) fn to_engine_error(error: transcribe_cpp::Error) -> Error {
 }
 
 /// A window's run → what it heard: stopped early (repeating, at its output cap) keeps its text; too short is silence.
-fn keep_heard(
-    result: transcribe_cpp::Result<transcribe_cpp::Transcript>,
-    (start, end): (f64, f64),
-) -> Result<transcribe_cpp::Transcript> {
+fn keep_heard(result: transcribe_cpp::Result<Transcript>, (start, end): (f64, f64)) -> Result<Transcript> {
     match result {
         Err(
             transcribe_cpp::Error::OutputRepetition {
@@ -254,7 +296,7 @@ fn keep_heard(
             );
             Ok(*partial)
         }
-        Err(transcribe_cpp::Error::InputTooShort(_)) => Ok(transcribe_cpp::Transcript::default()),
+        Err(transcribe_cpp::Error::InputTooShort(_)) => Ok(Transcript::default()),
         result => result.map_err(to_engine_error),
     }
 }
@@ -264,7 +306,7 @@ fn to_seconds(sample: usize) -> f64 {
 }
 
 /// Timed segments and words shifted onto the audio's clock; untimed text gives one segment spanning its window.
-fn to_timed(transcript: transcribe_cpp::Transcript, (start, end): (f64, f64)) -> Timed {
+fn to_timed(transcript: Transcript, (start, end): (f64, f64)) -> Timed {
     let at = |ms: i64| start + ms as f64 / 1000.0;
     let words = transcript
         .words
@@ -336,7 +378,7 @@ mod tests {
     /// One window stuck repeating keeps what it heard, so the meeting around it is never lost.
     #[test]
     fn a_window_stopped_early_keeps_what_it_heard() {
-        let heard = transcribe_cpp::Transcript {
+        let heard = Transcript {
             text: "we ship on friday".into(),
             ..Default::default()
         };

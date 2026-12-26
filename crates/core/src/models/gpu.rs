@@ -1,6 +1,7 @@
 //! One GPU turn at a time across the app's in-process engines: Metal has no priority between engines.
 
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::{Condvar, Mutex, MutexGuard};
 
@@ -13,6 +14,41 @@ pub enum Priority {
     Interactive = 1,
     /// Indexing embeddings.
     Background = 2,
+}
+
+/// Where a model is loaded and runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Gpu,
+    Cpu,
+}
+
+/// The app is in the background on an iPhone, where iOS ends GPU work.
+static IS_OFF_LIMITS: AtomicBool = AtomicBool::new(false);
+
+/// Where a model loaded now belongs.
+pub fn get_place() -> Place {
+    if IS_OFF_LIMITS.load(Ordering::SeqCst) {
+        Place::Cpu
+    } else {
+        Place::Gpu
+    }
+}
+
+/// Whether a model loaded in `place` may still run there.
+pub fn may_run_in(place: Place) -> bool {
+    place == Place::Cpu || get_place() == Place::Gpu
+}
+
+/// Keeps new work off the GPU, and returns once the work already on it has ended.
+pub fn leave_gpu() {
+    IS_OFF_LIMITS.store(true, Ordering::SeqCst);
+    run_in_turn(Priority::Realtime, || ());
+}
+
+/// The app is in front again: models load on the GPU from now on.
+pub fn return_to_gpu() {
+    IS_OFF_LIMITS.store(false, Ordering::SeqCst);
 }
 
 #[derive(Default)]
@@ -84,6 +120,11 @@ pub fn run_in_turn<T>(priority: Priority, work: impl FnOnce() -> T) -> T {
     QUEUE.take_turn(&mut QUEUE.state.lock(), priority);
     let _turn = Turn;
     work()
+}
+
+/// Runs `work` in its turn; None when its model's `place` may no longer be used, checked once the turn has come.
+pub fn run_in_place<T>(place: Place, priority: Priority, work: impl FnOnce() -> T) -> Option<T> {
+    run_in_turn(priority, || may_run_in(place).then(work))
 }
 
 /// Runs more urgent `priority` work waiting between pieces of a reply, which then resumes; cheap when nothing waits.
@@ -180,6 +221,30 @@ mod tests {
             handle.join().unwrap();
         }
         assert_eq!(*order.lock(), ["reply starts", "speech", "reply ends", "embedding"]);
+    }
+
+    #[test]
+    fn leaving_the_gpu_waits_for_its_work_and_keeps_new_work_off_it() {
+        let _serial = SERIAL.lock();
+        let (started, hold) = mpsc::channel::<()>();
+        let (release, held) = mpsc::channel::<()>();
+        let running = thread::spawn(move || {
+            run_in_place(Place::Gpu, Priority::Background, || {
+                started.send(()).unwrap();
+                held.recv().unwrap();
+            })
+        });
+        hold.recv().unwrap();
+        let leaving = thread::spawn(leave_gpu);
+        settle();
+        assert!(!leaving.is_finished(), "work is still on the GPU");
+        release.send(()).unwrap();
+        assert!(running.join().unwrap().is_some());
+        leaving.join().unwrap();
+        assert_eq!(run_in_place(Place::Gpu, Priority::Realtime, || ()), None);
+        assert_eq!(run_in_place(Place::Cpu, Priority::Realtime, || ()), Some(()));
+        return_to_gpu();
+        assert_eq!(run_in_place(Place::Gpu, Priority::Realtime, || ()), Some(()));
     }
 
     #[test]

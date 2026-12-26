@@ -35,7 +35,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use crate::models::catalog::{Kind, find_model_of_kind};
-use crate::models::{ModelId, reservation, storage};
+use crate::models::{ModelId, gpu, reservation, storage};
 use crate::{Error, Paths, Result};
 
 pub use apple::AppleSpeech;
@@ -203,6 +203,17 @@ impl Transcription {
         if !reservation::is_reserved() {
             self.inner.engine.release_if_idle();
         }
+    }
+
+    /// The app goes to the background on an iPhone: returns once nothing runs on the GPU and its model is freed.
+    pub async fn leave_gpu(&self) -> Result<()> {
+        let engine = Arc::clone(&self.inner.engine);
+        tokio::task::spawn_blocking(move || {
+            gpu::leave_gpu();
+            engine.release_misplaced();
+        })
+        .await?;
+        Ok(())
     }
 
     /// Lets go of a speech model about to be deleted (no-op when another is warm).
