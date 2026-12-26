@@ -1,5 +1,6 @@
 //! A paired device's side of the backend, for the phone apps: the calls the computer answers, over `link`, and its own dictating.
 
+mod apple_model;
 mod calls;
 mod delivery;
 mod error;

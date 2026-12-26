@@ -35,6 +35,11 @@ targets:
           - Info.plist
       # One icon for both apps.
       - path: ../macos/Resources/AppIcon.icon
+      # Apple's speech model, as the Mac app uses it.
+      - path: ../macos/Platform/AppleIntelligence/AnalyzerSpeechRecognizer.swift
+      - path: ../macos/Platform/AppleIntelligence/LiveTranscription.swift
+      - path: ../macos/Platform/AppleIntelligence/SpeechAccess.swift
+      - path: ../macos/Platform/AppleIntelligence/SpeechTranscriber+Language.swift
       # Finds the speech in a recording (crates/core).
       - path: ../crates/core/resources/silero-vad-v6.2-F32.gguf
         buildPhase: resources

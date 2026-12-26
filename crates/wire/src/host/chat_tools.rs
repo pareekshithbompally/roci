@@ -1,6 +1,5 @@
 //! From the backend's chat tools types to the wire's, and back.
 
-use super::*;
 use crate::*;
 
 impl From<roci_api::BuiltInTool> for BuiltInTool {

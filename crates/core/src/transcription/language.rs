@@ -1,5 +1,6 @@
 //! What each speech engine is told about the language: the one rule from the languages the user speaks to a run's options.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::apple::{AppleSpeech, get_apple_speech_status};
@@ -65,6 +66,12 @@ pub fn change_spoken(spoken: &[String], code: String, on: bool) -> Vec<String> {
 /// A language without its region (`en-IN` → `en`), as Hex and the providers take it.
 pub(super) fn get_base_language(language: &str) -> &str {
     language.split('-').next().unwrap_or(language)
+}
+
+/// `codes` without their regions, each language once, in alphabetical order.
+pub fn list_base_languages(codes: &[String]) -> Vec<&str> {
+    let languages: BTreeSet<&str> = codes.iter().map(|code| get_base_language(code)).collect();
+    languages.into_iter().collect()
 }
 
 /// The first of `codes` when they are all one language (`en-US` and `en-GB`).

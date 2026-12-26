@@ -26,11 +26,6 @@ mod settings;
 mod skills;
 mod usage;
 
-/// Every item of a list, converted.
-pub fn convert_all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
-    items.into_iter().map(U::from).collect()
-}
-
 /// A JSON value as its text.
 fn write_json(value: &serde_json::Value) -> String {
     value.to_string()

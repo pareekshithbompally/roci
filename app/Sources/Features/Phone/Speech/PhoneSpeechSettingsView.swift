@@ -22,7 +22,7 @@
                 if !model.isSetUp {
                     Section { Button(PhoneSpeechCopy.setUp) { model.showsSetup = true } }
                 }
-                Section(PhoneSpeechCopy.model) { SpeechModelRows(model: model) { deleting = $0 } }
+                SpeechModelSection(PhoneSpeechCopy.model, model: model, appName: appName) { deleting = $0 }
                 if let minutes = model.micMinutes {
                     Section {
                         Picker(PhoneSpeechCopy.keepMicOn, selection: micMinutes(minutes)) {
@@ -55,10 +55,14 @@
                         Section {
                             Toggle(PhoneSpeechCopy.useModel, isOn: isChosen(speech)).disabled(speech.isChosen)
                         }
-                        Section(PhoneSpeechCopy.languages) {
+                        Section {
                             ForEach(speech.languages) { language in
                                 Toggle(PersonalizationWords.language(language.code), isOn: spoken(language))
                             }
+                        } header: {
+                            Text(PhoneSpeechCopy.languages)
+                        } footer: {
+                            if let language = speech.builtInLanguage { Text(PhoneSpeechCopy.oneLanguage(language)) }
                         }
                     }
                     .tint(Palette.accent)
@@ -79,20 +83,45 @@
     }
 
     /// The speech models: Get one, tap one that is here to choose it or tell it your languages, swipe to delete it.
-    struct SpeechModelRows: View {
-        let model: PhoneSpeechViewModel
-        /// Asks before deleting; nil where a model can't be deleted.
-        var onDelete: ((PhoneSpeechModel) -> Void)?
+    struct SpeechModelSection: View {
+        private let title: String
+        private let model: PhoneSpeechViewModel
+        private let appName: String
+        private let onDelete: ((PhoneSpeechModel) -> Void)?
+
+        /// `onDelete` asks before deleting; nil where a model can't be deleted.
+        init(
+            _ title: String, model: PhoneSpeechViewModel, appName: String,
+            onDelete: ((PhoneSpeechModel) -> Void)? = nil
+        ) {
+            self.title = title
+            self.model = model
+            self.appName = appName
+            self.onDelete = onDelete
+        }
 
         var body: some View {
-            ForEach(model.models) { speech in
-                SpeechModelRow(model: model, speech: speech)
-                    .swipeActions {
-                        if let onDelete, speech.state == .ready || speech.state == .partial {
-                            SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { onDelete(speech) }
+            Section {
+                ForEach(model.models) { speech in
+                    SpeechModelRow(model: model, speech: speech)
+                        .swipeActions {
+                            if let onDelete, canDelete(speech) {
+                                SwipeButton(SharedCopy.delete, systemImage: "trash", look: .delete) { onDelete(speech) }
+                            }
                         }
-                    }
+                }
+            } header: {
+                Text(title)
+            } footer: {
+                if let builtIn = model.models.first(where: \.isBuiltIn) {
+                    Text(PhoneSpeechCopy.modelNote(builtIn.name, appName: appName))
+                }
             }
+        }
+
+        /// iOS keeps its own model.
+        private func canDelete(_ speech: PhoneSpeechModel) -> Bool {
+            !speech.isBuiltIn && (speech.state == .ready || speech.state == .partial)
         }
     }
 
@@ -102,7 +131,7 @@
         let speech: PhoneSpeechModel
 
         var body: some View {
-            if speech.state == .ready, speech.needsLanguages {
+            if speech.needsLanguages, speech.state == .ready || speech.isBuiltIn {
                 NavigationLink {
                     SpeechModelPage(model: model, id: speech.id)
                 } label: {
@@ -122,13 +151,15 @@
         private var isDownloading: Bool { model.downloads[speech.id] != nil }
 
         private var detail: String {
-            guard isDownloading else { return PhoneSpeechCopy.facts(speech) }
+            guard isDownloading, !speech.isBuiltIn else { return PhoneSpeechCopy.facts(speech) }
             return PhoneSpeechCopy.downloaded(model.downloads[speech.id] ?? nil, of: speech.bytes)
         }
 
         private var row: some View {
-            GlyphRow(speech.name, detail: detail, glyph: .logo(BrandLogo.maker(speech.maker))) { standing }
+            GlyphRow(speech.name, detail: detail, glyph: glyph) { standing }
         }
+
+        private var glyph: Glyph { speech.isBuiltIn ? .symbol("waveform") : .logo(BrandLogo.maker(speech.maker)) }
 
         @ViewBuilder private var standing: some View {
             if isDownloading {

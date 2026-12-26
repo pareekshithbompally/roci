@@ -3,7 +3,6 @@
 use roci_core::knowledge;
 use roci_core::memories;
 
-use super::*;
 use crate::*;
 
 impl From<knowledge::EntityHit> for EntityHit {

@@ -13,6 +13,10 @@
 
         public static let sampleModels = [
             PhoneSpeechModel(
+                id: "apple", name: "Apple Speech", maker: "", bytes: 0, state: .ready, isChosen: false,
+                languages: [.init(code: "en", isSpoken: true), .init(code: "es", isSpoken: false)],
+                needsLanguages: true, builtInLanguage: "en"),
+            PhoneSpeechModel(
                 id: "parakeet", name: "Parakeet", maker: "nvidia", bytes: 731_000_000, state: .ready, isChosen: true,
                 languages: [.init(code: "en", isSpoken: true)]),
             PhoneSpeechModel(

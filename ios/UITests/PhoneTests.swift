@@ -186,6 +186,7 @@ final class PhoneTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         app.staticTexts["Dictation"].tap()
         XCTAssert(app.staticTexts["Parakeet"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Apple Speech"].exists, "Apple's model stands beside the local ones")
         picture("21-dictation-settings")
         app.buttons["Set Up Dictation"].firstMatch.tap()
         XCTAssert(app.staticTexts["Microphone"].waitForExistence(timeout: 5))

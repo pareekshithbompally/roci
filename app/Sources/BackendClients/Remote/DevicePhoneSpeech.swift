@@ -11,13 +11,17 @@
             self.device = device
         }
 
-        /// `folder` keeps the models and what waits for the Mac; `resources` holds the files shipped with the app.
-        @concurrent public static func open(folder: URL, resources: URL) async throws -> DevicePhoneSpeech {
+        /// `folder` keeps the models and what waits for the Mac; `resources` holds the files shipped with the app; `apple` is Apple's own model.
+        @concurrent public static func open(
+            folder: URL, resources: URL, apple: any SpeechRecognizer
+        ) async throws -> DevicePhoneSpeech {
             try folder.makePrivateFolder()
             let config = DeviceSpeechConfig(
                 folder: folder.path(percentEncoded: false), resources: resources.path(percentEncoded: false))
             return DevicePhoneSpeech(
-                device: try await ClientError.mapping { try await DeviceSpeech.open(config: config) })
+                device: try await ClientError.mapping {
+                    try await DeviceSpeech.open(config: config, appleSpeech: SpeechRecognizerAdapter(apple))
+                })
         }
 
         // MARK: Models
@@ -119,7 +123,7 @@
                 id: value.id, name: value.name, maker: value.maker, bytes: Int(value.bytes), state: State(value.state),
                 isChosen: value.isChosen,
                 languages: value.languages.map { Language(code: $0.code, isSpoken: $0.isSpoken) },
-                needsLanguages: value.needsLanguages)
+                needsLanguages: value.needsLanguages, builtInLanguage: value.builtInLanguage)
         }
     }
 

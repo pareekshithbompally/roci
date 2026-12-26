@@ -72,10 +72,12 @@
         public var languages: [Language]
         /// It must be told which of its languages are spoken.
         public var needsLanguages: Bool
+        /// Apple's model, which iOS keeps: the one language it writes. Nil for a model of Roci's own.
+        public var builtInLanguage: String?
 
         public init(
             id: String, name: String, maker: String, bytes: Int, state: State, isChosen: Bool,
-            languages: [Language] = [], needsLanguages: Bool = false
+            languages: [Language] = [], needsLanguages: Bool = false, builtInLanguage: String? = nil
         ) {
             self.id = id
             self.name = name
@@ -85,7 +87,12 @@
             self.isChosen = isChosen
             self.languages = languages
             self.needsLanguages = needsLanguages
+            self.builtInLanguage = builtInLanguage
         }
+
+        public var isBuiltIn: Bool { builtInLanguage != nil }
+        /// It knows what it must about the languages spoken.
+        public var isTold: Bool { !needsLanguages || languages.contains(where: \.isSpoken) }
     }
 
     /// How long the microphone is kept open between dictations; 0: only while dictating.

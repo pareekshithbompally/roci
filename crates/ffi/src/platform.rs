@@ -7,13 +7,11 @@ use roci_ai::providers::apple_on_device as apple_model;
 use roci_core::integrations::{apple_notes, calendar, notifications};
 use roci_core::library;
 use roci_core::speech::duplex;
-use roci_core::transcription::apple as apple_speech;
 
-use crate::error::{AppleModelError, AppleSpeechError, PlatformError};
+use crate::error::{AppleModelError, PlatformError};
 use crate::types::{
-    AppleAvailability, AppleChatRequest, AppleNote, AppleSpeechStatus, CalendarEvent, ComputerReach, EventDraft,
-    LiveText, NoteWording, Notice, NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, Playhead,
-    Timed, convert_all,
+    AppleAvailability, AppleChatRequest, AppleNote, CalendarEvent, ComputerReach, EventDraft, NoteWording, Notice,
+    NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, Playhead, convert_all,
 };
 
 /// Apple's on-device language model (FoundationModels).
@@ -96,71 +94,6 @@ impl apple_model::AppleOnDeviceModel for AppleOnDeviceModelAdapter {
 
     fn cancel(&self, request_id: u64) {
         self.0.cancel(request_id);
-    }
-}
-
-/// On-device speech-to-text (SpeechAnalyzer). Each method blocks until Apple's frameworks answer.
-#[uniffi::export(foreign)]
-pub trait AppleSpeech: Send + Sync {
-    /// Whether Apple speech runs here, its permission, and whether `language`'s model is downloaded.
-    fn get_status(&self, language: String) -> Result<AppleSpeechStatus, AppleSpeechError>;
-    /// The Speech Recognition prompt (only while undecided); whether it's granted.
-    fn request_access(&self) -> Result<bool, AppleSpeechError>;
-    /// Downloads `language`'s speech model when missing.
-    fn prepare_language(&self, language: String) -> Result<(), AppleSpeechError>;
-    /// Transcribes the audio file at `path`.
-    fn transcribe_file(&self, path: String, language: String) -> Result<Timed, AppleSpeechError>;
-    /// Starts live stream `stream_id` with its own analyzer; one already running under that id is abandoned.
-    fn start_live(&self, stream_id: u32, language: String) -> Result<(), AppleSpeechError>;
-    /// Feeds stream `stream_id` 16 kHz mono samples; the text so far.
-    fn feed_live(&self, stream_id: u32, pcm: Vec<f32>) -> Result<LiveText, AppleSpeechError>;
-    /// Ends stream `stream_id` once its audio is transcribed; everything it heard.
-    fn finish_live(&self, stream_id: u32) -> Result<String, AppleSpeechError>;
-    /// Abandons stream `stream_id`, if it's running.
-    fn cancel_live(&self, stream_id: u32);
-}
-
-pub(crate) struct AppleSpeechAdapter(pub(crate) Arc<dyn AppleSpeech>);
-
-impl apple_speech::AppleSpeech for AppleSpeechAdapter {
-    fn get_status(&self, language: String) -> Result<apple_speech::AppleSpeechStatus, apple_speech::AppleSpeechError> {
-        Ok(self.0.get_status(language)?.into())
-    }
-
-    fn request_access(&self) -> Result<bool, apple_speech::AppleSpeechError> {
-        Ok(self.0.request_access()?)
-    }
-
-    fn prepare_language(&self, language: String) -> Result<(), apple_speech::AppleSpeechError> {
-        Ok(self.0.prepare_language(language)?)
-    }
-
-    fn transcribe_file(
-        &self,
-        path: String,
-        language: String,
-    ) -> Result<roci_core::transcription::Timed, apple_speech::AppleSpeechError> {
-        Ok(self.0.transcribe_file(path, language)?.into())
-    }
-
-    fn start_live(&self, stream_id: u32, language: String) -> Result<(), apple_speech::AppleSpeechError> {
-        Ok(self.0.start_live(stream_id, language)?)
-    }
-
-    fn feed_live(
-        &self,
-        stream_id: u32,
-        pcm: Vec<f32>,
-    ) -> Result<roci_core::transcription::LiveText, apple_speech::AppleSpeechError> {
-        Ok(self.0.feed_live(stream_id, pcm)?.into())
-    }
-
-    fn finish_live(&self, stream_id: u32) -> Result<String, apple_speech::AppleSpeechError> {
-        Ok(self.0.finish_live(stream_id)?)
-    }
-
-    fn cancel_live(&self, stream_id: u32) {
-        self.0.cancel_live(stream_id);
     }
 }
 

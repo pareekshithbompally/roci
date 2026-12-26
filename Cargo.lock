@@ -2808,6 +2808,7 @@ name = "roci-remote"
 version = "2.3.7"
 dependencies = [
  "async-compat",
+ "parking_lot 0.12.5",
  "roci-core",
  "roci-link",
  "roci-wire",

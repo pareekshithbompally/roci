@@ -11,11 +11,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub use backend::{Backend, BackendConfig};
-pub use error::{AppleModelError, AppleSpeechError, PlatformError};
+pub use error::{AppleModelError, PlatformError};
 pub use pairing::{PairedDevice, PairingHost, PairingInvite};
 pub use platform::{
-    AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, AudioListener, CalendarSource, DocumentReader,
-    DuplexAudio, Notifier, PairingNetwork,
+    AppLauncher, AppleOnDeviceModel, AppleTextSink, AudioListener, CalendarSource, DocumentReader, DuplexAudio,
+    Notifier, PairingNetwork,
 };
 pub use streams::{ChatStream, ConversationStream, DictationLevelsStream, EventStream};
 pub use types::*;

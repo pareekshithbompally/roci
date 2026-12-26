@@ -73,6 +73,8 @@
         private var beginning: [CheckedContinuation<Void, any Error>] = []
         /// The keyboard's job that opened Roci by link.
         private var linkedJob: String?
+        /// How many times the models were read.
+        private var reloads = 0
         /// Downloads iOS may have cut off while Roci was off the screen: each is taken up again once.
         private var cutOff: Set<String> = []
 
@@ -144,21 +146,18 @@
 
         private func reload() async {
             guard let speech else { return }
+            reloads += 1
+            let mine = reloads
             do {
-                models = try await speech.listModels()
-                tellLanguages()
+                let listed = try await speech.listModels()
+                // One begun later knows more.
+                guard mine == reloads else { return }
+                models = listed
+                link?.tellAppleLanguage(keyboardLanguage)
                 waiting = try await speech.listWaitingDictations()
             } catch {
                 failure = Self.describe(error)
             }
-        }
-
-        /// The keyboard writes with Apple's model only where that knows them all.
-        private func tellLanguages() {
-            let known = chosenModel?.languages ?? []
-            let isTold = chosenModel?.needsLanguages == true
-            let spoken = isTold ? known.filter(\.isSpoken) : known.count == 1 ? known : []
-            link?.tellLanguages(spoken.map(\.code))
         }
 
         private func apply(_ event: AppEvent) async {
@@ -442,15 +441,21 @@
 
         /// The model that can write a dictation now: here, chosen, and told the languages it needs.
         var chosenModel: PhoneSpeechModel? {
-            models.first {
-                $0.isChosen && $0.state == .ready && (!$0.needsLanguages || $0.languages.contains(where: \.isSpoken))
-            }
+            models.first { $0.isChosen && $0.state == .ready && $0.isTold }
+        }
+
+        /// What the keyboard writes by itself; Apple's model needn't be here yet, as the keyboard gets it too.
+        private var keyboardLanguage: String? {
+            models.first { $0.isChosen && $0.isBuiltIn && $0.isTold }?.builtInLanguage
         }
 
         func choose(_ model: PhoneSpeechModel) async { await run { try await $0.chooseModel(id: model.id) } }
 
         func setSpoken(_ language: PhoneSpeechModel.Language, _ isSpoken: Bool) async {
             await run { try await $0.setLanguageSpoken(code: language.code, isSpoken: isSpoken) }
+            // Apple's model is a download for each language.
+            let apple = models.first { $0.isBuiltIn && $0.isChosen && $0.isTold }
+            if let apple, apple.state == .missing { await download(apple.id) }
         }
 
         func download(_ id: String) async {

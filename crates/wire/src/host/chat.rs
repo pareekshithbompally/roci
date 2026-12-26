@@ -12,7 +12,6 @@ use roci_ai::tools::skill as ai_skill;
 use roci_ai::tools::todo::TodoAction;
 use roci_core::events as core_events;
 
-use super::*;
 use crate::*;
 
 impl From<ChatAttachment> for roci_api::ChatAttachment {

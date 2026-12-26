@@ -73,7 +73,7 @@
             let at: Date
         }
 
-        private enum Key: String { case request, status, words, heard, levels, job, fullAccess, languages }
+        private enum Key: String { case request, status, words, heard, levels, job, fullAccess, appleLanguage }
 
         /// How long a request is worth answering.
         nonisolated static let handoffLimit: TimeInterval = 10
@@ -154,12 +154,15 @@
             }
         }
 
-        /// The languages the user told the app they speak; none: it finds them out by itself.
-        public var languages: [String] { shared.stringArray(forKey: Key.languages.rawValue) ?? [] }
+        /// What the keyboard writes by itself, with Apple's model; nil: another model is chosen, which only the app can run.
+        public var appleLanguage: String? { shared.string(forKey: Key.appleLanguage.rawValue) }
 
         // MARK: The app's side
 
-        public func tellLanguages(_ codes: [String]) { shared.set(codes, forKey: Key.languages.rawValue) }
+        /// `language`: the one Apple's model writes, while it is the model chosen.
+        public func tellAppleLanguage(_ language: String?) {
+            shared.set(language, forKey: Key.appleLanguage.rawValue)
+        }
 
         public func tell(_ heard: Heard) {
             write(heard, .heard)

@@ -2,7 +2,6 @@
 
 use roci_api::types::RecordAction as Action;
 
-use super::*;
 use crate::*;
 
 impl From<Action> for RecordAction {

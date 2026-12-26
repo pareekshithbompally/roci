@@ -4,7 +4,7 @@ import Foundation
 import Speech
 import Synchronization
 
-/// Apple's on-device speech recognition through SpeechAnalyzer, off the main actor (ADR 0020).
+/// Apple's on-device speech recognition through SpeechAnalyzer, for the Mac and the iPhone, off the main actor (ADR 0020).
 final class AnalyzerSpeechRecognizer: SpeechRecognizer {
     private let appName: String
     private let streams = Mutex<[UInt32: LiveTranscription]>([:])
@@ -16,30 +16,15 @@ final class AnalyzerSpeechRecognizer: SpeechRecognizer {
     func status(language: String) async throws -> AppleSpeechStatus {
         guard SpeechTranscriber.isAvailable else {
             return AppleSpeechStatus(
-                available: false, authorization: Self.authorizationName(), installed: false, languages: [])
+                available: false, authorization: SpeechAccess.name, installed: false, languages: [])
         }
         let installed = await installedTranscriber(language) != nil
         let languages = await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) }
         return AppleSpeechStatus(
-            available: true, authorization: Self.authorizationName(), installed: installed, languages: languages)
+            available: true, authorization: SpeechAccess.name, installed: installed, languages: languages)
     }
 
-    /// Asks only from the app bundle: macOS aborts a process that lacks the usage description.
-    func requestAccess() async throws -> Bool {
-        switch SFSpeechRecognizer.authorizationStatus() {
-        case .authorized: return true
-        case .denied, .restricted: return false
-        default: break
-        }
-        guard Bundle.main.bundleURL.pathExtension == "app",
-            Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil
-        else {
-            throw SpeechRecognizerError.unavailable("Speech Recognition can only be allowed from the \(appName) app.")
-        }
-        return await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
-        }
-    }
+    func requestAccess() async throws -> Bool { try await SpeechAccess.request(appName: appName) }
 
     func prepareLanguage(_ language: String) async throws {
         guard let transcriber = await SpeechTranscriber.find(language: language) else {
@@ -108,20 +93,10 @@ final class AnalyzerSpeechRecognizer: SpeechRecognizer {
     private func readyTranscriber(
         _ language: String, reporting: Set<SpeechTranscriber.ReportingOption> = []
     ) async throws -> SpeechTranscriber {
-        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { throw SpeechRecognizerError.notAuthorized }
+        guard SpeechAccess.isAllowed else { throw SpeechRecognizerError.notAuthorized }
         guard let transcriber = await installedTranscriber(language, reporting: reporting) else {
             throw SpeechRecognizerError.modelNotReady
         }
         return transcriber
-    }
-
-    private static func authorizationName() -> String {
-        switch SFSpeechRecognizer.authorizationStatus() {
-        case .authorized: "authorized"
-        case .denied: "denied"
-        case .restricted: "restricted"
-        case .notDetermined: "not_determined"
-        @unknown default: "not_determined"
-        }
     }
 }

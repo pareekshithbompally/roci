@@ -719,7 +719,7 @@ mod tests {
             folder: folder.display().to_string(),
             resources: dir.path().display().to_string(),
         };
-        let speech = DeviceSpeech::open(config).await.unwrap();
+        let speech = DeviceSpeech::open(config, None).await.unwrap();
         let said = |id: &str, at: i64| SpokenDictation {
             id: id.into(),
             text: format!("said {id}"),

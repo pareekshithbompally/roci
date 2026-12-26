@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use roci_core::events::{Event as CoreEvent, Events};
 use roci_core::models::catalog::PHONE_SPEECH_MODELS;
+use roci_core::models::registry::SettingValues;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
 use roci_core::models::status::ModelStatus;
@@ -20,7 +21,8 @@ use roci_core::settings::{update_default_models, update_settings};
 use roci_core::store::Store;
 use roci_core::transcription::Transcription;
 use roci_core::transcription::adapters::SpeechEngines;
-use roci_core::transcription::catalog::read_speech_selection;
+use roci_core::transcription::apple;
+use roci_core::transcription::catalog::{APPLE_SPEECH_MODEL, APPLE_SPEECH_PROVIDER, read_speech_selection};
 use roci_core::transcription::dictation_session::DictationSession;
 use roci_core::transcription::dictations::{DictationId, create_dictation, delete_dictation, list_dictations};
 use roci_core::transcription::language::{change_spoken, find_language_hint};
@@ -29,6 +31,7 @@ use roci_core::{Error, KeychainItem, Paths};
 use roci_wire::*;
 use tokio::sync::{Mutex, broadcast, watch};
 
+use crate::apple_model::AppleModel;
 use crate::error::convert_core_error;
 
 /// Minutes an unused model stays in a phone's memory.
@@ -67,6 +70,8 @@ pub struct DeviceSpeechModel {
     pub languages: Vec<DeviceLanguage>,
     /// It must be told which languages are spoken.
     pub needs_languages: bool,
+    /// Apple's model, which iOS keeps: the one language it writes. None for a model of this app's own.
+    pub built_in_language: Option<String>,
 }
 
 impl DeviceSpeechModel {
@@ -100,6 +105,7 @@ pub struct MicSessionState {
 pub struct DeviceSpeech {
     store: Store,
     models: Models,
+    apple: AppleModel,
     engines: SpeechEngines,
     session: DictationSession,
 }
@@ -141,7 +147,6 @@ impl DeviceSpeech {
             (_, _, true) => SpeechModelState::Partial,
             _ => SpeechModelState::Missing,
         };
-        let is_spoken = |code: &str| spoken.iter().any(|s| find_language_hint(&[code], s).is_some());
         DeviceSpeechModel {
             id: model.id.into(),
             name: model.name.into(),
@@ -149,17 +154,45 @@ impl DeviceSpeech {
             bytes: model.bytes,
             state,
             is_chosen: chosen == Some(model.id),
-            languages: model
-                .languages
-                .iter()
-                .map(|code| DeviceLanguage {
-                    code: (*code).into(),
-                    is_spoken: is_spoken(code),
-                })
-                .collect(),
+            languages: mark_spoken(model.languages, spoken),
             needs_languages: !model.detects_language && model.languages.len() > 1,
+            built_in_language: None,
         }
     }
+
+    async fn read_settings(&self) -> Result<SettingValues, ApiError> {
+        let settings = self.store.read_blocking(read_setting_values).await;
+        settings.map_err(convert_core_error)
+    }
+
+    async fn list_spoken(&self) -> Result<Vec<String>, ApiError> {
+        Ok(read_personalization(&self.read_settings().await?).spoken_languages)
+    }
+
+    /// Chooses Apple's model, which then knows at least one of the languages spoken.
+    async fn choose_apple(&self) -> Result<(), ApiError> {
+        if let Some(language) = self.apple.find_missing_language(&self.list_spoken().await?).await {
+            self.set_language_spoken(language, true).await?;
+        }
+        self.write_choice(ModelRef::new(APPLE_SPEECH_PROVIDER, APPLE_SPEECH_MODEL))
+            .await
+    }
+
+    async fn write_choice(&self, model: ModelRef) -> Result<(), ApiError> {
+        update_default_models(&self.store, DefaultModelsChange::SetTranscriptionModel(Some(model)))
+            .await
+            .map_err(convert_core_error)
+    }
+}
+
+/// The languages `codes`, those in `spoken` marked.
+pub(crate) fn mark_spoken(codes: &[&str], spoken: &[String]) -> Vec<DeviceLanguage> {
+    let is_spoken = |code: &str| spoken.iter().any(|s| find_language_hint(&[code], s).is_some());
+    let mark = |code: &&str| DeviceLanguage {
+        code: (*code).into(),
+        is_spoken: is_spoken(code),
+    };
+    codes.iter().map(mark).collect()
 }
 
 /// Frees the model once a microphone session ends, and after a dictation in the background without one: iOS may
@@ -204,7 +237,10 @@ fn check_offered(id: String) -> Result<ModelId, ApiError> {
 #[uniffi::export(async_runtime = "tokio")]
 impl DeviceSpeech {
     #[uniffi::constructor]
-    pub async fn open(config: DeviceSpeechConfig) -> Result<Arc<Self>, ApiError> {
+    pub async fn open(
+        config: DeviceSpeechConfig,
+        apple_speech: Option<Arc<dyn AppleSpeech>>,
+    ) -> Result<Arc<Self>, ApiError> {
         let folder = PathBuf::from(config.folder);
         let paths = Paths {
             database: folder.join("dictations.db"),
@@ -230,9 +266,12 @@ impl DeviceSpeech {
             let transcription = transcription.clone();
             move || transcription.release_idle_model()
         });
+        let apple_speech =
+            apple_speech.map(|speech| Arc::new(AppleSpeechAdapter(speech)) as Arc<dyn apple::AppleSpeech>);
+        let apple = AppleModel::new(apple_speech.clone(), events.clone());
         let engines = SpeechEngines {
             transcription,
-            apple_speech: None,
+            apple_speech,
             hex_data_dir: PathBuf::new(),
             models_dev: ModelsDev::new(&paths, events),
             cloud: None,
@@ -248,6 +287,7 @@ impl DeviceSpeech {
         Ok(Arc::new(Self {
             store,
             models,
+            apple,
             engines,
             session,
         }))
@@ -257,22 +297,24 @@ impl DeviceSpeech {
 
     pub async fn list_models(&self) -> Result<Vec<DeviceSpeechModel>, ApiError> {
         let listed = self.models.list_models().await.map_err(convert_core_error)?;
-        let settings = self.store.read_blocking(read_setting_values).await;
-        let settings = settings.map_err(convert_core_error)?;
+        let settings = self.read_settings().await?;
         let chosen = read_speech_selection(&settings).map(|selection| selection.model);
         let spoken = read_personalization(&settings).spoken_languages;
-        Ok(PHONE_SPEECH_MODELS
+        let is_apple_chosen = chosen.as_deref() == Some(APPLE_SPEECH_MODEL);
+        let own = PHONE_SPEECH_MODELS
             .iter()
             .filter_map(|id| listed.iter().find(|model| model.id == *id))
-            .map(|model| self.describe_model(model, chosen.as_deref(), &spoken))
-            .collect())
+            .map(|model| self.describe_model(model, chosen.as_deref(), &spoken));
+        let apple = self.apple.describe(is_apple_chosen, &spoken).await;
+        Ok(apple.into_iter().chain(own).collect())
     }
 
     pub async fn choose_model(&self, id: String) -> Result<(), ApiError> {
-        let model = ModelRef::new(ON_DEVICE_PROVIDER, check_offered(id)?.as_str());
-        update_default_models(&self.store, DefaultModelsChange::SetTranscriptionModel(Some(model)))
+        if id == APPLE_SPEECH_MODEL {
+            return self.choose_apple().await;
+        }
+        self.write_choice(ModelRef::new(ON_DEVICE_PROVIDER, check_offered(id)?.as_str()))
             .await
-            .map_err(convert_core_error)
     }
 
     pub async fn set_language_spoken(&self, code: String, is_spoken: bool) -> Result<(), ApiError> {
@@ -289,16 +331,24 @@ impl DeviceSpeech {
 
     /// Starts or continues a download; `ModelDownloadProgressed` and `ModelDownloadFinished` follow it.
     pub async fn start_model_download(&self, id: String) -> Result<(), ApiError> {
-        let id = check_offered(id)?;
         // The first model asked for is the one dictations use; so is a new one once the chosen one was deleted.
         if !self.list_models().await?.iter().any(DeviceSpeechModel::is_in_use) {
-            self.choose_model(id.0.clone()).await?;
+            self.choose_model(id.clone()).await?;
         }
+        if id == APPLE_SPEECH_MODEL {
+            self.apple.start_download(&self.list_spoken().await?).await;
+            return Ok(());
+        }
+        let id = check_offered(id)?;
         self.models.start_model_download(&id).map_err(convert_core_error)
     }
 
     /// Stops a download; what arrived is kept.
     pub fn cancel_model_download(&self, id: String) -> Result<(), ApiError> {
+        if id == APPLE_SPEECH_MODEL {
+            self.apple.cancel_download();
+            return Ok(());
+        }
         let id = check_offered(id)?;
         self.models.cancel_model_download(&id).map_err(convert_core_error)
     }
@@ -337,9 +387,8 @@ impl DeviceSpeech {
 
     /// How long the microphone is kept open for the keyboard, and the times to pick from; 0: only while dictating.
     pub async fn get_mic_minutes(&self) -> Result<MicMinutes, ApiError> {
-        let settings = self.store.read_blocking(read_setting_values).await;
         Ok(MicMinutes {
-            chosen: read_mic_minutes(&settings.map_err(convert_core_error)?),
+            chosen: read_mic_minutes(&self.read_settings().await?),
             choices: MINUTES.to_vec(),
         })
     }

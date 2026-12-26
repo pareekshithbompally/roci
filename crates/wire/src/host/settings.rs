@@ -13,7 +13,6 @@ use roci_core::settings::integrations;
 use roci_core::settings::notification_prefs;
 use roci_core::settings::storage as storage_settings;
 
-use super::*;
 use crate::*;
 
 impl From<general::Transcribe> for Transcribe {

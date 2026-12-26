@@ -18,10 +18,10 @@ final class KeyboardDictation {
     private static let modelLimit = Duration.seconds(4)
     private static let lastWordsLimit = Duration.seconds(8)
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "dictation")
-    /// Gets Apple's model for these languages: once for the process, again after a failure.
-    private static var getting: (languages: [String], task: Task<String, any Error>)?
+    /// Gets Apple's model for this language: once for the process, again after a failure.
+    private static var getting: (language: String, task: Task<Void, any Error>)?
 
-    private let languages: [String]
+    private let language: String
     private let microphone = KeyboardMicrophone.shared
     private var live: LiveTranscription?
     /// What was said before the model was ready.
@@ -32,9 +32,8 @@ final class KeyboardDictation {
     /// Ends once the model is ready, or won't be.
     private let opened = AsyncStream.makeStream(of: Void.self)
 
-    /// `languages`: those spoken, the first being written; none: the iPhone's own.
-    init(languages: [String]) {
-        self.languages = languages
+    init(language: String) {
+        self.language = language
     }
 
     static var hasRoom: Bool {
@@ -44,7 +43,7 @@ final class KeyboardDictation {
     }
 
     /// Gets the model ahead of the first dictation.
-    static func prepare(languages: [String]) { _ = getModel(languages) }
+    static func prepare(language: String) { _ = getModel(language) }
 
     /// Listens until `finish`, then gives all the words; `onSound`: the words so far and the voice's loudness.
     func write(onSound: (LiveText, [Float]) -> Void) async throws -> String {
@@ -119,7 +118,7 @@ final class KeyboardDictation {
 
     private func openLive() async {
         do {
-            let language = try await Self.getModel(languages).value
+            try await Self.getModel(language).value
             // One for each dictation: a transcriber gives nothing more once its session has ended.
             guard let transcriber = await SpeechTranscriber.find(language: language, reporting: [.volatileResults])
             else { throw Refusal.language }
@@ -138,32 +137,17 @@ final class KeyboardDictation {
         }
     }
 
-    /// The language it writes, its model here.
-    private static func getModel(_ languages: [String]) -> Task<String, any Error> {
-        if let getting, getting.languages == languages { return getting.task }
-        let task = Task { () async throws -> String in
-            guard let language = await findLanguage(languages),
+    /// Ends once the model that writes `language` is here.
+    private static func getModel(_ language: String) -> Task<Void, any Error> {
+        if let getting, getting.language == language { return getting.task }
+        let task = Task { () async throws -> Void in
+            guard SpeechTranscriber.isAvailable,
                 let transcriber = await SpeechTranscriber.find(language: language, reporting: [.volatileResults])
             else { throw Refusal.language }
             if await !transcriber.isInstalled { try await transcriber.install() }
-            return language
         }
-        getting = (languages, task)
+        getting = (language, task)
         return task
-    }
-
-    /// Apple's model must know every language told, or the app's own model writes better; untold, the first it knows.
-    private static func findLanguage(_ languages: [String]) async -> String? {
-        guard SpeechTranscriber.isAvailable else { return nil }
-        var known: [String] = []
-        for language in languages.isEmpty ? Locale.preferredLanguages : languages {
-            if await SpeechTranscriber.find(language: language) != nil {
-                known.append(language)
-            } else if !languages.isEmpty {
-                return nil
-            }
-        }
-        return known.first
     }
 
     /// All of the words; those written so far when the model never finishes.

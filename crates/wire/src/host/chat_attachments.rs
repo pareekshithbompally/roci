@@ -1,6 +1,5 @@
 //! From the backend's chat attachments types to the wire's, and back.
 
-use super::*;
 use crate::*;
 
 impl From<roci_api::AttachmentKind> for AttachmentKind {

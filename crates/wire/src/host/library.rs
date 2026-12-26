@@ -5,7 +5,6 @@ use roci_core::library::artifacts;
 use roci_core::library::gallery;
 use roci_core::search as core_search;
 
-use super::*;
 use crate::*;
 
 impl From<artifacts::Artifact> for Artifact {

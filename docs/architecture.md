@@ -32,7 +32,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 |---|---|
 | `app/Sources/UI` | Theme tokens and shared components. Imports nothing else from this repo. |
 | `app/Sources/Client` | The `BackendClient` protocol views use, the domain models, and the platform protocols; `Mock/` is sample data. Builds for macOS and iOS. |
-| `app/Sources/BackendClients` | `BackendClient` over the bindings. `Local/` is `LocalClient`, the backend in this process, and what starts it (Mac only); `Remote/` is `RemoteClient`, the paired computer's backend (iPhone only); `Mapping/` turns the wire's types into `Client`'s. `ClientNames` makes a bare name `Client`'s where Bindings has the same one. |
+| `app/Sources/BackendClients` | `BackendClient` over the bindings. `Local/` is `LocalClient`, the backend in this process, and what starts it (Mac only); `Remote/` is `RemoteClient`, the paired computer's backend (iPhone only); `Callbacks/` is Apple's speech model as the backend calls it, for both; `Mapping/` turns the wire's types into `Client`'s. `ClientNames` makes a bare name `Client`'s where Bindings has the same one. |
 | `app/Sources/Features` | One folder per screen or feature: views and their view models. `Artifacts/` holds `ArtifactViewModel`, the one holder of a chat's artifacts (the reply's cards, the side pane and the full page read from it), and `ArtifactPane`, the one view of an artifact, which the pane and `ArtifactPage` both show. |
 | `app/Sources/Bindings`, `FFI` | Generated from `crates/ffi` (Mac) and `crates/remote` (iPhone), with `WireBindings` shared. Never edited; only `BackendClients` imports them. |
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
@@ -47,7 +47,9 @@ dictation there, whoever asked for it: the app, the keyboard or iOS's own button
 the permission, time to finish, the Live Activity) and `KeyboardLink`, the App Group the app and `ios/Keyboard` talk through.
 While the keyboard's dictation runs, the app leaves it the end of what is heard, erased when the dictation is over, and the
 voice's three levels as one number on a system notification (`VoiceMeter`, 20 a second at most, nothing on disk).
-The keyboard first dictates by itself (ADR 0047): `KeyboardMicrophone` hears, `KeyboardDictation` writes with Apple's model.
+With Apple Speech chosen the keyboard dictates by itself (ADR 0047): `KeyboardMicrophone` hears, `KeyboardDictation` writes.
+With one of Roci's own models chosen it asks the app. In the app, Apple Speech is `AppleModel` (`crates/remote`) over the Mac's
+own `AnalyzerSpeechRecognizer`, handed in as the `AppleSpeech` callback `crates/wire` exports to both apps.
 `ios/Widgets` draws the Live Activity and the Control Center button; `ios/Shared` holds the intents both it and the app need.
 
 ## core
@@ -211,7 +213,7 @@ words what comes back.
 
 ## What the Mac app supplies (ADR 0002)
 
-Traits the backend calls and the Mac app implements through UniFFI callback interfaces: `AppleOnDeviceModel`,
+Traits the backend calls and the Mac app implements through UniFFI callback interfaces (the iPhone app too for `AppleSpeech`, which `crates/wire` exports): `AppleOnDeviceModel`,
 `AppleSpeech`, `DocumentReader`, `CalendarSource`, `NotesStore`, `Notifier`, `AppLauncher`. Without one, the feature reports itself unavailable in
 `capabilities()`; the CLI runs with none. Spotlight, the menu bar, shortcuts and `roci://`
 links are the Mac app's own, on events and `api` calls (ADR 0011). So are its actions in Spotlight and Shortcuts (`Platform/AppIntents`): each runs a link's `UrlAction` through

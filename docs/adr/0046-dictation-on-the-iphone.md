@@ -10,7 +10,7 @@ must reach it once.
 ## Decision
 - **One engine.** `crates/remote` opens core's own `Models`, `Transcription` and `DictationSession` over a small database,
   `speech/dictations.db`. There is no second engine, download or queue. The phone offers three models
-  (`PHONE_SPEECH_MODELS`).
+  (`PHONE_SPEECH_MODELS`), and Apple's beside them (ADR 0047).
 - **The table is the queue.** A dictation is a row of core's `dictations` until the Mac has answered `save_dictation`, then
   it is deleted. The Mac keeps an id once, so one sent twice is one dictation. Sending starts on two events: connected, and
   dictation saved. No timer looks for work. Unpairing leaves the rows.

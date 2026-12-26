@@ -1,6 +1,8 @@
 //! The types that cross to an app: in the same process through ffi, or to a paired device through link (docs/adr/0044).
 
 mod activity;
+#[cfg(feature = "speech")]
+mod apple_speech;
 mod calendar;
 mod calls;
 mod capabilities;
@@ -32,6 +34,8 @@ mod speech;
 mod usage;
 
 pub use activity::*;
+#[cfg(feature = "speech")]
+pub use apple_speech::*;
 pub use calendar::*;
 pub use calls::*;
 pub use capabilities::*;
@@ -40,8 +44,6 @@ pub use chat_attachments::*;
 pub use chat_tools::*;
 pub use chat_usage::*;
 pub use error::*;
-#[cfg(feature = "host")]
-pub use host::convert_all;
 pub use knowledge::*;
 pub use library::*;
 pub use markup::*;
@@ -61,3 +63,9 @@ pub use skills::*;
 pub use usage::*;
 
 uniffi::setup_scaffolding!("wire");
+
+/// Every item of a list, converted.
+#[cfg(feature = "speech")]
+pub fn convert_all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
+    items.into_iter().map(U::from).collect()
+}

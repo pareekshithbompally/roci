@@ -46,7 +46,10 @@ final class PhoneSession {
             speech = PhoneSpeechViewModel(system: system, link: nil) { MockPhoneSpeech() }
         } else {
             let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL
-            let opening = Task { try await DevicePhoneSpeech.open(folder: Self.speechFolder, resources: resources) }
+            let apple = AnalyzerSpeechRecognizer(appName: Bundle.main.string("AppName"))
+            let opening = Task {
+                try await DevicePhoneSpeech.open(folder: Self.speechFolder, resources: resources, apple: apple)
+            }
             self.opening = opening
             speech = PhoneSpeechViewModel(system: system, link: link) { try await opening.value }
         }

@@ -34,7 +34,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard model?.canDictate == true else { return }
+        guard model?.listensItself == true else { return }
         KeyboardMicrophone.shared.attach(to: view, loads: KeyboardDictation.hasRoom)
     }
 

@@ -3,7 +3,6 @@
 use roci_ai::mcp::server;
 use roci_api::types as api;
 
-use super::*;
 use crate::*;
 
 impl From<api::ActivityKind> for ActivityKind {

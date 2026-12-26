@@ -25,7 +25,7 @@ pub const HEX_PROVIDER: &str = "hex";
 /// Apple speech (Integrations › Apple Intelligence): on-device, no key, one model.
 pub const APPLE_SPEECH_PROVIDER: &str = APPLE_INTELLIGENCE_PROVIDER;
 pub const APPLE_SPEECH_MODEL: &str = "apple-speech";
-const APPLE_SPEECH_LABEL: &str = "Apple Speech";
+pub const APPLE_SPEECH_LABEL: &str = "Apple Speech";
 /// Hex models not offered: Apple speech runs natively (Apple Intelligence), never through Hex.
 const HIDDEN_HEX_MODELS: &[&str] = &["apple_speech"];
 /// Hex exists on the Mac only.

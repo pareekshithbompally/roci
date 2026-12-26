@@ -2,7 +2,6 @@
 
 use roci_core::knowledge;
 
-use super::*;
 use crate::*;
 
 impl From<roci_api::Overview> for Overview {

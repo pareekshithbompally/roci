@@ -18,3 +18,6 @@ The backend takes six callback interfaces from Bindings (`AppleOnDeviceModel`, `
 ## Consequences
 `macos` imports Client, UI and Features only. MockClient takes no platform services. A new callback in the ffi needs a
 Client protocol, an adapter and a Platform implementation.
+
+The iPhone supplies `AppleSpeech` too (ADR 0047): `crates/wire` exports that trait, its adapter is in
+`BackendClients/Callbacks`, and `DevicePhoneSpeech` hands it to `crates/remote`.

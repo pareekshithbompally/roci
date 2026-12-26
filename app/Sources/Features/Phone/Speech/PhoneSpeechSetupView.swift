@@ -11,7 +11,7 @@
 
         var body: some View {
             Form {
-                Section(PhoneSpeechCopy.chooseModel) { SpeechModelRows(model: model) }
+                SpeechModelSection(PhoneSpeechCopy.chooseModel, model: model, appName: appName)
                 Section(PhoneSpeechCopy.turnOn) {
                     microphone
                     keyboard

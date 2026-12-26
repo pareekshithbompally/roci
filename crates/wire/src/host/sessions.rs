@@ -5,7 +5,6 @@ use roci_core::search as core_search;
 use roci_core::sessions::chats as core_chats;
 use roci_core::sessions::items as core_items;
 
-use super::*;
 use crate::*;
 
 impl From<ItemCursor> for core_items::ItemCursor {

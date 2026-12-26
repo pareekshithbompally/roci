@@ -18,11 +18,25 @@
         /// One that must be told its languages, once here: those told.
         static func facts(_ speech: PhoneSpeechModel) -> String {
             if speech.state == .ready, speech.needsLanguages {
-                return VoiceWords.languages(speech.languages.filter(\.isSpoken).map(\.code)) ?? chooseLanguages
+                let told = speech.languages.filter(\.isSpoken).map(\.code)
+                if told.isEmpty { return chooseLanguages }
+                if !speech.isBuiltIn { return VoiceWords.languages(told) ?? chooseLanguages }
             }
+            if let language = speech.builtInLanguage { return joinFacts(VoiceWords.languages([language]), builtIn) }
             let knows = knownLanguages(speech.languages.map(\.code))
             let size = speech.state == .ready ? nil : speech.bytes.formatted(.byteCount(style: .file))
-            return [knows, size].compactMap(\.self).joined(separator: MenuOption.factSeparator)
+            return joinFacts(knows, size)
+        }
+        private static func joinFacts(_ facts: String?...) -> String {
+            facts.compactMap(\.self).joined(separator: MenuOption.factSeparator)
+        }
+        static let builtIn = String(localized: "Built in")
+        /// Which models the keyboard can run by itself.
+        static func modelNote(_ builtIn: String, appName: String) -> String {
+            String(localized: "The keyboard runs \(builtIn) by itself. The others need \(appName) open for a moment.")
+        }
+        static func oneLanguage(_ language: String) -> String {
+            String(localized: "It writes one language at a time, now \(PersonalizationWords.language(language)).")
         }
         /// Its language, "Indian languages" when most of them are at home there, else how many.
         private static func knownLanguages(_ codes: [String]) -> String? {

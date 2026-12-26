@@ -4,7 +4,6 @@ use roci_core::models::registry::capabilities;
 use roci_core::models::registry::profile;
 use roci_core::models::registry::spine;
 
-use super::*;
 use crate::*;
 
 impl From<spine::Modality> for Modality {

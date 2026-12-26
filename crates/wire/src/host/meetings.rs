@@ -15,7 +15,6 @@ use roci_core::transcription::meeting as core_meeting;
 use roci_core::transcription::meeting::find_waiting_step;
 use roci_core::transcription::turns;
 
-use super::*;
 use crate::*;
 
 impl From<records::MeetingDetail> for MeetingDetail {

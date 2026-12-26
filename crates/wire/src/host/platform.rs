@@ -3,10 +3,7 @@
 use roci_ai::providers::apple_on_device as apple_model;
 use roci_core::integrations::calendar;
 use roci_core::integrations::notifications;
-use roci_core::transcription as core_transcription;
-use roci_core::transcription::apple as apple_speech;
 
-use super::*;
 use crate::*;
 
 impl From<AppleAvailability> for apple_model::AppleAvailability {
@@ -59,56 +56,6 @@ impl From<apple_model::AppleRole> for AppleRole {
         match role {
             apple_model::AppleRole::User => Self::User,
             apple_model::AppleRole::Assistant => Self::Assistant,
-        }
-    }
-}
-
-impl From<apple_speech::AppleSpeechStatus> for AppleSpeechStatus {
-    fn from(status: apple_speech::AppleSpeechStatus) -> Self {
-        Self {
-            available: status.available,
-            authorization: status.authorization,
-            installed: status.installed,
-            languages: status.languages,
-        }
-    }
-}
-
-impl From<AppleSpeechStatus> for apple_speech::AppleSpeechStatus {
-    fn from(status: AppleSpeechStatus) -> Self {
-        Self {
-            available: status.available,
-            authorization: status.authorization,
-            installed: status.installed,
-            languages: status.languages,
-        }
-    }
-}
-
-impl From<Timed> for core_transcription::Timed {
-    fn from(timed: Timed) -> Self {
-        Self {
-            segments: convert_all(timed.segments),
-            words: convert_all(timed.words),
-        }
-    }
-}
-
-impl From<TimedText> for core_transcription::TimedText {
-    fn from(text: TimedText) -> Self {
-        Self {
-            text: text.text,
-            start: text.start,
-            end: text.end,
-        }
-    }
-}
-
-impl From<LiveText> for core_transcription::LiveText {
-    fn from(text: LiveText) -> Self {
-        Self {
-            committed: text.committed,
-            tentative: text.tentative,
         }
     }
 }

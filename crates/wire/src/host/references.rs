@@ -1,6 +1,5 @@
 //! From the backend's references types to the wire's, and back.
 
-use super::*;
 use crate::*;
 
 impl From<roci_api::ReferenceKind> for ReferenceKind {

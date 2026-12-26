@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// What the keyboard shows and does: it dictates by itself, or asks the app to when it can't, and types the words.
+/// What the keyboard shows and does: it dictates by itself with Apple's model, or asks the app to, and types the words.
 @Observable @MainActor
 final class KeyboardModel {
     private(set) var stage = DictationKeyboard.Stage.ready
@@ -24,7 +24,7 @@ final class KeyboardModel {
     private let openApp: (URL) -> Bool
     /// The dictation running in the keyboard itself.
     private var dictation: KeyboardDictation?
-    /// It couldn't dictate and said why: the next press opens the app.
+    /// It couldn't dictate by itself and said why: the next press opens the app.
     private var isRefused = false
     private var isShown = false
     /// The dictation this keyboard asked for.
@@ -49,6 +49,9 @@ final class KeyboardModel {
         }
     }
 
+    /// Apple's model is chosen, so the keyboard needs its own microphone.
+    var listensItself: Bool { canDictate && link?.appleLanguage != nil }
+
     /// The line under the app's key.
     var note: String? {
         let mic = micOpenUntil.map { $0.formatted(date: .omitted, time: .shortened) }
@@ -64,7 +67,7 @@ final class KeyboardModel {
         }
         isShown = true
         link.noteFullAccess()
-        KeyboardDictation.prepare(languages: link.languages)
+        if let language = link.appleLanguage { KeyboardDictation.prepare(language: language) }
         job = link.lastJob
         rest(nil)
         // The last dictation's words are still being written.
@@ -103,17 +106,20 @@ final class KeyboardModel {
         }
     }
 
-    /// The app listens while its microphone is open, or after the keyboard said that it can't itself.
+    /// The app listens while its microphone is open, for a model only it can run, or after the keyboard said that it can't.
     private func start() {
         guard let link, dictation == nil else { return }
-        let opensApp = isRefused
+        let ownLanguage = isRefused ? nil : link.appleLanguage
         let job = UUID().uuidString
         self.job = job
         rest(nil)
-        guard link.status.isMicOpen else { return opensApp ? open(job) : dictate(job) }
+        let begin = { [weak self] in
+            if let ownLanguage { self?.dictate(job, in: ownLanguage) } else { self?.open(job) }
+        }
+        guard link.status.isMicOpen else { return begin() }
         stage = .dictating(.starting, since: .now)
         // An app that iOS closed doesn't answer.
-        ask(.start) { [weak self] in opensApp ? self?.open(job) : self?.dictate(job) }
+        ask(.start, onSilence: { begin() })
     }
 
     private func finish() {
@@ -132,9 +138,8 @@ final class KeyboardModel {
 
     // MARK: In the keyboard itself
 
-    private func dictate(_ job: String) {
-        guard let link else { return }
-        let dictation = KeyboardDictation(languages: link.languages)
+    private func dictate(_ job: String, in language: String) {
+        let dictation = KeyboardDictation(language: language)
         self.dictation = dictation
         stage = .dictating(.starting, since: .now)
         // Holds the model until the words are in: the keyboard may go before.

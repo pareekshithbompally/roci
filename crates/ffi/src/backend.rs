@@ -6,9 +6,8 @@ use std::sync::Arc;
 use tokio::runtime::Handle;
 
 use crate::platform::{
-    AppleOnDeviceModel, AppleOnDeviceModelAdapter, AppleSpeech, AppleSpeechAdapter, CalendarSource,
-    CalendarSourceAdapter, DocumentReader, DocumentReaderAdapter, DuplexAudio, DuplexAudioAdapter, NotesStore,
-    NotesStoreAdapter, Notifier, NotifierAdapter,
+    AppleOnDeviceModel, AppleOnDeviceModelAdapter, CalendarSource, CalendarSourceAdapter, DocumentReader,
+    DocumentReaderAdapter, DuplexAudio, DuplexAudioAdapter, NotesStore, NotesStoreAdapter, Notifier, NotifierAdapter,
 };
 use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;

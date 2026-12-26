@@ -7,7 +7,6 @@ use roci_core::settings::routines::MINUTE_OPTIONS;
 use roci_core::settings::routines::TOOL_CALL_OPTIONS;
 use std::collections::HashMap;
 
-use super::*;
 use crate::*;
 
 impl From<api::Trigger> for RoutineTrigger {

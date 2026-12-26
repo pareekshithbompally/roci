@@ -35,7 +35,11 @@ use crate::{Error, Paths, Result};
 /// What this device is called in messages.
 const DEVICE_NAME: &str = if cfg!(target_os = "macos") { "Mac" } else { "device" };
 /// Where Apple speech is set up (Settings › Providers › On this device).
-const APPLE_SPEECH_SETTINGS: &str = "Settings › Providers › On this device";
+const APPLE_SPEECH_SETTINGS: &str = if cfg!(target_os = "macos") {
+    "Settings › Providers › On this device"
+} else {
+    "Settings › Dictation"
+};
 /// Why a provider's model can't transcribe in a build without one (the CLI, tests).
 const NO_CLOUD_TRANSCRIPTION: &str = "Providers' speech models aren't available here";
 

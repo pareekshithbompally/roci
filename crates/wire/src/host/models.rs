@@ -8,7 +8,6 @@ use roci_core::settings::engine as core_engine;
 use roci_core::settings::providers as core_providers;
 use roci_core::speech::{self, marks};
 
-use super::*;
 use crate::*;
 
 impl From<roci_api::LocalModelInfo> for LocalModelInfo {

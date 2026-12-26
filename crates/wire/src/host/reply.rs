@@ -3,7 +3,6 @@
 use roci_ai::tools as ai_tools;
 use roci_ai::tools::chart as ai_chart;
 
-use super::*;
 use crate::*;
 
 impl From<roci_api::ChatThread> for ChatThread {

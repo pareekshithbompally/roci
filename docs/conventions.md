@@ -22,6 +22,7 @@ app/           Swift package: shared client, UI and features
                (Mac), RemoteBindings.swift (iPhone). Never edited.
     Client/    BackendClient protocol, domain models, MockClient. macOS and iOS.
     BackendClients/ BackendClient over Bindings (ADR 0044). Mapping/: the types, shared.
+               Callbacks/: Apple's speech model for the backend, shared.
                Local/: LocalClient, Mac only. Remote/: RemoteClient, iPhone only.
     UI/        theme and components. Imports nothing else from this repo.
     Features/  Chat/, Meetings/, Knowledge/, Library/, Memories/, Models/,
