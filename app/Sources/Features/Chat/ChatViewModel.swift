@@ -468,19 +468,21 @@ public final class ChatViewModel {
         await artifacts.add(path: path, isNew: isStreaming)
     }
 
-    /// A screenshot to attach, or why it couldn't be taken.
-    func attachScreenshot(_ window: ScreenCapture.Window?) async {
-        do {
-            attach([try await ScreenCapture.capture(window)])
-        } catch {
-            failure = ClientError(
-                code: .unavailable,
-                detail: String(
-                    localized:
-                        "Couldn’t take the screenshot. Allow Roci in System Settings › Privacy & Security › Screen Recording."
-                ))
+    #if os(macOS)
+        /// A screenshot to attach, or why it couldn't be taken.
+        func attachScreenshot(_ window: ScreenCapture.Window?) async {
+            do {
+                attach([try await ScreenCapture.capture(window)])
+            } catch {
+                failure = ClientError(
+                    code: .unavailable,
+                    detail: String(
+                        localized:
+                            "Couldn’t take the screenshot. Allow Roci in System Settings › Privacy & Security › Screen Recording."
+                    ))
+            }
         }
-    }
+    #endif
 
     public func removeAttachment(_ attachment: ChatAttachment) {
         attachments.removeAll { $0 == attachment }

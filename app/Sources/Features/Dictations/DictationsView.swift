@@ -1,4 +1,3 @@
-import AppKit
 import Client
 import SwiftUI
 import UI
@@ -43,7 +42,7 @@ public struct DictationsView: View {
             model.selected, move: model.move, open: { _ in model.toggleSelectedDetails() },
             delete: { model.deleting = $0 }
         )
-        .onCopyCommand { model.selected?.dictation.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
+        .onCopy { model.selected?.dictation.map { [NSItemProvider(object: $0.text as NSString)] } ?? [] }
     }
 
     /// A dictation's details, as a click or its ⓘ shows them: its words in full, its facts and actions.

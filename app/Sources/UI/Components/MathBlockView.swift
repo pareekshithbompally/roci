@@ -10,8 +10,8 @@ struct MathBlockView: View {
             latex: latex, fontSize: Typography.displayMathSize, inline: false, dark: colorScheme == .dark)
         {
             ViewThatFits(in: .horizontal) {
-                Image(nsImage: image).frame(maxWidth: .infinity)
-                ScrollView(.horizontal) { Image(nsImage: image) }
+                Image(platform: image).frame(maxWidth: .infinity)
+                ScrollView(.horizontal) { Image(platform: image) }
             }
             .accessibilityLabel(latex)
         } else {

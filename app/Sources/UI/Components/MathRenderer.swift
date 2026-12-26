@@ -1,10 +1,10 @@
-import AppKit
 import SwiftMath
+import SwiftUI
 
 /// LaTeX drawn to images with SwiftMath, natively and on this Mac (docs/adr/0024).
 @MainActor
 enum MathRenderer {
-    private static let cache = NSCache<NSString, NSImage>()
+    private static let cache = NSCache<NSString, PlatformImage>()
     private static var descents: [String: CGFloat] = [:]
     private static var failed: Set<String> = []
 
@@ -14,7 +14,7 @@ enum MathRenderer {
     }
 
     /// `inline` sets the formula in text style, to sit in a line; otherwise display style.
-    static func image(latex: String, fontSize: CGFloat, inline: Bool, dark: Bool) -> NSImage? {
+    static func image(latex: String, fontSize: CGFloat, inline: Bool, dark: Bool) -> PlatformImage? {
         let key = "\(inline ? "i" : "d")|\(fontSize)|\(dark)|\(latex)"
         if failed.contains(key) { return nil }
         if let cached = cache.object(forKey: key as NSString) { return cached }

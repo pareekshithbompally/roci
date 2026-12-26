@@ -15,7 +15,18 @@ public struct Page<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.page)
             .navigationTitle(title)
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .clearToolbar()
+    }
+}
+
+extension View {
+    /// The page's own ground under the toolbar: asked for on the Mac, already so on the iPhone.
+    fileprivate func clearToolbar() -> some View {
+        #if os(macOS)
+            toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        #else
+            self
+        #endif
     }
 }
 

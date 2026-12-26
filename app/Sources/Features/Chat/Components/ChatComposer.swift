@@ -60,7 +60,7 @@ struct ChatComposer: View {
         .onAppear { model.picker.onOutcome = finish }
         .contentShape(.rect)
         // The arrow everywhere but the words.
-        .pointerStyle(.default)
+        .arrowPointer()
         .onTapGesture { if !voiceUp { focused = true } }
         .fileImporter(
             isPresented: $isPickingFile, allowedContentTypes: filePick?.types(model.composer.attach) ?? [.item],
@@ -229,16 +229,11 @@ struct ChatComposer: View {
         isPickingFile = true
     }
 
-    private func attachScreenshot(_ window: ScreenCapture.Window?) {
-        Task { await model.attachScreenshot(window) }
-    }
-
     private var addMenu: some View {
         AddMenu(
-            composer: model.composer, isRecording: recorder.meetingId != nil,
+            model: model, isRecording: recorder.meetingId != nil,
             addContext: { editor.start("@") }, upload: { openPicker(.attach) },
-            screenshot: attachScreenshot, importMeeting: { openPicker(.importMeeting(transcript: $0)) },
-            record: onRecord, openSettings: openSettings)
+            importMeeting: { openPicker(.importMeeting(transcript: $0)) }, record: onRecord, openSettings: openSettings)
     }
 
     /// One round button: Stop while a reply streams, else Send, greyed until there is something to send.

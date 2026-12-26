@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A code block: the code in monospace, coloured by its language, which a slim header names when there is one.
@@ -51,7 +50,7 @@ struct CodeBlockView: View {
                 .background(Palette.raised, in: .rect(cornerRadius: Radius.small))
                 .padding(.trailing, Spacing.xSmall)
                 .frame(minHeight: Control.small)
-                .opacity(isHovered ? 1 : 0)
+                .shownOnHover(isHovered)
         }
         .background(Palette.raised, in: .rect(cornerRadius: Radius.block))
         .clipShape(.rect(cornerRadius: Radius.block))

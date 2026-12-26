@@ -1,113 +1,117 @@
-import Client
-import SwiftUI
-import UI
+#if os(macOS)
+    import Client
+    import SwiftUI
+    import UI
 
-/// The ⌘K palette: a floating panel with its field on top, the rows in their groups.
-public struct SearchView: View {
-    @Bindable private var model: SearchViewModel
-    private let onChoose: (PaletteItem) -> Void
-    private let onClose: () -> Void
-    @FocusState private var focused: Bool
+    /// The ⌘K palette: a floating panel with its field on top, the rows in their groups.
+    public struct SearchView: View {
+        @Bindable private var model: SearchViewModel
+        private let onChoose: (PaletteItem) -> Void
+        private let onClose: () -> Void
+        @FocusState private var focused: Bool
 
-    public init(model: SearchViewModel, onChoose: @escaping (PaletteItem) -> Void, onClose: @escaping () -> Void) {
-        self.model = model
-        self.onChoose = onChoose
-        self.onClose = onClose
-    }
-
-    public var body: some View {
-        VStack(spacing: 0) {
-            field
-            Divider().overlay(Palette.hairline)
-            rows
-            Divider().overlay(Palette.hairline)
-            footer
+        public init(model: SearchViewModel, onChoose: @escaping (PaletteItem) -> Void, onClose: @escaping () -> Void) {
+            self.model = model
+            self.onChoose = onChoose
+            self.onClose = onClose
         }
-        .frame(width: Layout.paletteWidth)
-        .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
-        .shadow(color: Palette.shadow, radius: Spacing.xLarge, y: Spacing.small)
-        .onAppear { focused = true }
-    }
 
-    private var field: some View {
-        HStack(spacing: Spacing.small) {
-            Image(systemName: "magnifyingglass").fontWeight(SymbolWeight.line).foregroundStyle(Palette.secondaryText)
-            TextField(String(localized: "Search meetings and chats, or type a command…"), text: $model.query)
-                .textFieldStyle(.plain)
-                .font(Typography.prose)
-                .focused($focused)
-                .onKeyPress(.downArrow) {
-                    model.move(1)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    model.move(-1)
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    onClose()
-                    return .handled
-                }
-                .onSubmit { if let item = model.selected { onChoose(item) } }
-            if model.isSearching { ProgressView().controlSize(.small) }
+        public var body: some View {
+            VStack(spacing: 0) {
+                field
+                Divider().overlay(Palette.hairline)
+                rows
+                Divider().overlay(Palette.hairline)
+                footer
+            }
+            .frame(width: Layout.paletteWidth)
+            .background(Palette.raised, in: .rect(cornerRadius: Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Palette.shadowRing))
+            .shadow(color: Palette.shadow, radius: Spacing.xLarge, y: Spacing.small)
+            .onAppear { focused = true }
         }
-        .padding(.horizontal, Spacing.large)
-        .frame(height: Layout.paletteField)
-    }
 
-    /// The groups, paged as they scroll; placeholders while the first hits load, the note when nothing matches.
-    private var rows: some View {
-        ResultList(
-            model.groups, phase: model.phase, empty: noMatch, noMatch: noMatch, maxHeight: Layout.paletteHeight,
-            selection: $model.selection, onChoose: onChoose
-        ) { item in
-            if !item.keys.isEmpty { KeyCaps(item.keys) }
+        private var field: some View {
+            HStack(spacing: Spacing.small) {
+                Image(systemName: "magnifyingglass").fontWeight(SymbolWeight.line).foregroundStyle(
+                    Palette.secondaryText)
+                TextField(String(localized: "Search meetings and chats, or type a command…"), text: $model.query)
+                    .textFieldStyle(.plain)
+                    .font(Typography.prose)
+                    .focused($focused)
+                    .onKeyPress(.downArrow) {
+                        model.move(1)
+                        return .handled
+                    }
+                    .onKeyPress(.upArrow) {
+                        model.move(-1)
+                        return .handled
+                    }
+                    .onKeyPress(.escape) {
+                        onClose()
+                        return .handled
+                    }
+                    .onSubmit { if let item = model.selected { onChoose(item) } }
+                if model.isSearching { ProgressView().controlSize(.small) }
+            }
+            .padding(.horizontal, Spacing.large)
+            .frame(height: Layout.paletteField)
         }
-        .loadsMore(model.paging)
-    }
 
-    private var noMatch: ListNote {
-        ListNote(String(localized: "No results for “\(model.query)”"), systemImage: "magnifyingglass")
-    }
-
-    private var footer: some View {
-        HStack(spacing: Spacing.large) {
-            hint(["↑", "↓"], String(localized: "Navigate"))
-            hint(["↩"], String(localized: "Open"))
-            hint(["esc"], String(localized: "Close"))
-            Spacer()
+        /// The groups, paged as they scroll; placeholders while the first hits load, the note when nothing matches.
+        private var rows: some View {
+            ResultList(
+                model.groups, phase: model.phase, empty: noMatch, noMatch: noMatch, maxHeight: Layout.paletteHeight,
+                selection: $model.selection, onChoose: onChoose
+            ) { item in
+                if !item.keys.isEmpty { KeyCaps(item.keys) }
+            }
+            .loadsMore(model.paging)
         }
-        .padding(.horizontal, Spacing.large)
-        .frame(height: Control.medium)
-    }
 
-    private func hint(_ keys: [String], _ title: String) -> some View {
-        HStack(spacing: Spacing.xSmall) {
-            KeyCaps(keys)
-            Text(title).font(Typography.caption).foregroundStyle(Palette.tertiaryText)
+        private var noMatch: ListNote {
+            ListNote(String(localized: "No results for “\(model.query)”"), systemImage: "magnifyingglass")
+        }
+
+        private var footer: some View {
+            HStack(spacing: Spacing.large) {
+                hint(["↑", "↓"], String(localized: "Navigate"))
+                hint(["↩"], String(localized: "Open"))
+                hint(["esc"], String(localized: "Close"))
+                Spacer()
+            }
+            .padding(.horizontal, Spacing.large)
+            .frame(height: Control.medium)
+        }
+
+        private func hint(_ keys: [String], _ title: String) -> some View {
+            HStack(spacing: Spacing.xSmall) {
+                KeyCaps(keys)
+                Text(title).font(Typography.caption).foregroundStyle(Palette.tertiaryText)
+            }
         }
     }
-}
 
-#Preview("Palette: before typing") {
-    SearchView(
-        model: SearchViewModel(
-            client: MockClient.demo(), recents: [],
-            commands: [
-                PaletteItem(
-                    id: "n", title: "New Chat", systemImage: "square.and.pencil", keys: ["⌘", "N"], action: .newChat),
-                PaletteItem(id: "t", title: "To-dos", systemImage: "checklist", action: .open(.agenda(.todos))),
-            ]), onChoose: { _ in }, onClose: {}
-    )
-    .padding(Spacing.xLarge)
-    .background(Palette.page)
-}
-
-#Preview("Palette: no results") {
-    let model = SearchViewModel(client: MockClient.demo(), recents: [], commands: [])
-    model.query = "zzz"
-    return SearchView(model: model, onChoose: { _ in }, onClose: {})
+    #Preview("Palette: before typing") {
+        SearchView(
+            model: SearchViewModel(
+                client: MockClient.demo(), recents: [],
+                commands: [
+                    PaletteItem(
+                        id: "n", title: "New Chat", systemImage: "square.and.pencil", keys: ["⌘", "N"], action: .newChat
+                    ),
+                    PaletteItem(id: "t", title: "To-dos", systemImage: "checklist", action: .open(.agenda(.todos))),
+                ]), onChoose: { _ in }, onClose: {}
+        )
         .padding(Spacing.xLarge)
         .background(Palette.page)
-}
+    }
+
+    #Preview("Palette: no results") {
+        let model = SearchViewModel(client: MockClient.demo(), recents: [], commands: [])
+        model.query = "zzz"
+        return SearchView(model: model, onChoose: { _ in }, onClose: {})
+            .padding(Spacing.xLarge)
+            .background(Palette.page)
+    }
+#endif

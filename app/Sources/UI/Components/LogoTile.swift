@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A brand's logo tile, as the old app drew it: a rounded square with a faint edge, at the list-art size by default.

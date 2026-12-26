@@ -169,7 +169,7 @@ private struct SidePaneHost<Pane: View>: ViewModifier {
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { pane.resized(to: $0) }
                 .inspectorColumnWidth(min: pane.width.min, ideal: pane.width.ideal, max: pane.width.max)
                 .onDisappear { pane.slidShut() }
-                .onExitCommand { pane.show(nil) }
+                .onEscape { pane.show(nil) }
                 .toolbar {
                     if pane.isShowing, let shown = pane.shown { topRow(bar(shown)) { perform(shown, $0) } }
                 }

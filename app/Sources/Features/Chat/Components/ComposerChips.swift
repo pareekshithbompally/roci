@@ -1,5 +1,4 @@
 import Client
-import QuickLookThumbnailing
 import SwiftUI
 import UI
 
@@ -9,7 +8,7 @@ struct ComposerChips: View {
     /// What a file's menu offers, by its path and name, given how to take it out.
     let fileMenu: (_ path: String, _ name: String, _ remove: @escaping @MainActor () -> Void) -> [MenuEntry]
     /// Each file's thumbnail, made once by Quick Look, by path.
-    @State private var thumbnails: [String: Image] = [:]
+    @State private var thumbnails: [String: PlatformImage] = [:]
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -39,7 +38,7 @@ struct ComposerChips: View {
         _ name: String, symbol: String, path: String, menu: @escaping () -> [MenuEntry]
     ) -> some View {
         MenuButton(entries: menu) {
-            ContextChip(name, systemImage: symbol, thumbnail: thumbnails[path])
+            ContextChip(name, systemImage: symbol, thumbnail: thumbnails[path].map(Image.init(platform:)))
         }
         .buttonStyle(.plain)
     }
@@ -50,14 +49,8 @@ struct ComposerChips: View {
 
     /// Thumbnails for the files that have none yet, drawn by Quick Look off the main thread.
     private func makeThumbnails() async {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
         for path in paths where thumbnails[path] == nil {
-            let request = QLThumbnailGenerator.Request(
-                fileAt: model.fileURL(of: path), size: CGSize(width: IconSize.small, height: IconSize.small),
-                scale: scale, representationTypes: .thumbnail)
-            if let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
-                thumbnails[path] = Image(nsImage: made.nsImage)
-            }
+            thumbnails[path] = await Thumbnails.shared.image(of: model.fileURL(of: path), side: IconSize.small)
         }
     }
 }

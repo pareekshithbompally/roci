@@ -1,0 +1,24 @@
+#if os(iOS)
+    import SwiftUI
+
+    extension Control {
+        /// Heights of icon buttons, chips and rows.
+        public static let xSmall: CGFloat = 28
+        public static let small: CGFloat = 36
+        public static let medium: CGFloat = 44
+        public static let large: CGFloat = 50
+        /// The least a finger is given to tap (Apple's guideline), whatever size the control is drawn.
+        public static let touch: CGFloat = 44
+    }
+
+    extension IconSize {
+        public static let xSmall: CGFloat = 16
+        public static let small: CGFloat = 20
+        /// The box an icon button's symbol never outgrows, and the type size whose circled symbols just fill it.
+        public static let glyphBox: CGFloat = 20
+        public static let glyphType: CGFloat = 17
+        public static let medium: CGFloat = 24
+        public static let large: CGFloat = 28
+        public static let xLarge: CGFloat = 44
+    }
+#endif

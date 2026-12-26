@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A run of inline Markdown, parsed once when its block is made; drawing it only styles what was parsed.
@@ -107,6 +106,6 @@ public struct InlineMarkdown: Hashable, Sendable, ExpressibleByStringLiteral {
             return Text(verbatim: "$\(latex)$")
         }
         let descent = MathRenderer.descent(latex: latex, fontSize: size, dark: dark)
-        return Text(Image(nsImage: image)).baselineOffset(-descent)
+        return Text(Image(platform: image)).baselineOffset(-descent)
     }
 }

@@ -1,4 +1,3 @@
-import AppKit
 import Client
 import QuickLook
 import SwiftUI
@@ -89,7 +88,7 @@ public struct GalleryView: View {
             model.selected, along: .horizontal, move: model.move, open: open,
             space: { quickLook = model.fileURL($0) }, delete: { model.deleting = $0 }
         )
-        .onCopyCommand(perform: copyFile)
+        .onCopy(perform: copyFile)
     }
 
     private func tile(_ item: GalleryItem) -> some View {
@@ -133,7 +132,7 @@ public struct GalleryView: View {
             model.selected, move: model.move, open: { openDestination(.artifact(path: $0.path)) },
             delete: { model.deleting = $0 }
         )
-        .onCopyCommand(perform: copyFile)
+        .onCopy(perform: copyFile)
     }
 
     /// An artifact: a click opens its page; its menu opens its chat, shows its file or deletes it.
@@ -175,7 +174,7 @@ public struct GalleryView: View {
             model.selected, move: model.move, open: { _ in model.toggleSelectedDetails() },
             space: { _ in model.playSelected() }, delete: { model.deleting = $0 }
         )
-        .onCopyCommand { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
+        .onCopy { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 
     /// A recording's details, as a click or its ⓘ shows them: its words, player and where it came from.

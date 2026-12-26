@@ -38,7 +38,8 @@ public struct SourceEditor: View {
                 CopyButton(text)
                     .background(Palette.raised, in: .rect(cornerRadius: Radius.small))
                     .padding(Spacing.small)
-                    .opacity(isHovered && !text.isEmpty ? 1 : 0)
+                    .shownOnHover(isHovered)
+                    .opacity(text.isEmpty ? 0 : 1)
             }
             .onHover { isHovered = $0 }
             .onChange(of: shown) { keep() }

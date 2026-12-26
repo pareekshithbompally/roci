@@ -25,17 +25,25 @@ public struct HighlightedText: View {
     }
 
     public var body: some View {
-        if let style, let action {
+        #if os(macOS)
+            if let style, let action { proseText(style, action: action) } else { styled }
+        #else
+            styled
+        #endif
+    }
+
+    #if os(macOS)
+        private func proseText(_ style: TextStyle, action: TextAction) -> some View {
             let heard = current.flatMap { Self.matches(in: text, [$0]).first }.map { NSRange($0, in: text) }
             let matches = Self.matches(in: text, ranges).map { NSRange($0, in: text) }
-            ProseText(
+            return ProseText(
                 words: ProseWords.plain(text, style: style, color: color, matches: matches, heard: heard),
                 heard: heard, action: action)
-        } else if let style {
-            drawn.font(style).foregroundStyle(color)
-        } else {
-            drawn
         }
+    #endif
+
+    @ViewBuilder private var styled: some View {
+        if let style { drawn.font(style).foregroundStyle(color) } else { drawn }
     }
 
     @ViewBuilder private var drawn: some View {

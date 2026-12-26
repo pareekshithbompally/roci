@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Copies text to the clipboard and says so in place for a moment, in place of a toast.

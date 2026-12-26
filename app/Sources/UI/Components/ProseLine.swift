@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A line of Markdown that no longer moves. With a link, or a page's `textAction`, it is drawn on the system text view,
-/// which shows the hand over a link and the I-beam over words; SwiftUI's selectable text shows the I-beam over both.
+/// A line of Markdown that no longer moves. With a link, or a page's `textAction`, the Mac draws it on the system text
+/// view, which shows the hand over a link and the I-beam over words; SwiftUI's selectable text shows the I-beam over both.
 struct ProseLine<Line: View>: View {
     let text: InlineMarkdown
     let style: TextStyle
@@ -15,13 +15,17 @@ struct ProseLine<Line: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if isStill, action != nil || text.hasLink {
-            ProseText(
-                words: ProseWords.markdown(
-                    text, style: style, color: color, lineSpacing: lineSpacing, dark: colorScheme == .dark),
-                action: action)
-        } else {
+        #if os(macOS)
+            if isStill, action != nil || text.hasLink {
+                ProseText(
+                    words: ProseWords.markdown(
+                        text, style: style, color: color, lineSpacing: lineSpacing, dark: colorScheme == .dark),
+                    action: action)
+            } else {
+                line
+            }
+        #else
             line
-        }
+        #endif
     }
 }

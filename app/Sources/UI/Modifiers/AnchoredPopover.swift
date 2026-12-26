@@ -9,7 +9,16 @@ public struct AnchoredPopover<Panel: View>: ViewModifier {
 
     public func body(content: Content) -> some View {
         content.popover(
-            isPresented: $isPresented, attachmentAnchor: anchor, arrowEdge: arrowEdge, content: panel)
+            isPresented: $isPresented, attachmentAnchor: anchor, arrowEdge: arrowEdge, content: sized)
+    }
+
+    /// On an iPhone the system shows a popover as a sheet: half the screen first, then all of it.
+    private func sized() -> some View {
+        #if os(macOS)
+            panel()
+        #else
+            panel().presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        #endif
     }
 }
 

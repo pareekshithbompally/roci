@@ -6,12 +6,14 @@ import SwiftUI
     public typealias PlatformColor = NSColor
     public typealias PlatformFont = NSFont
     public typealias PlatformImage = NSImage
+    typealias PlatformView = NSView
 #else
     import UIKit
 
     public typealias PlatformColor = UIColor
     public typealias PlatformFont = UIFont
     public typealias PlatformImage = UIImage
+    typealias PlatformView = UIView
 #endif
 
 /// The one place the kit names each system's own drawing types; everything else uses these.

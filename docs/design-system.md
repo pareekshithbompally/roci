@@ -18,6 +18,15 @@ place. Approved before any further UI is written.
 - **Native behaviour, Roci's look.** SwiftUI and macOS for behaviour (menus, keyboard, focus, accessibility); the
   tokens below for the look.
 
+
+## Mac and iPhone (ADR 0030)
+- One name, one API: a screen writes `SearchField`, `MenuButton` or `TokenField` and never asks which system it is on.
+- Where the two differ, the kit has two files: `Name+Mac.swift` and `Name+Phone.swift`. A part only one system has is left
+  out of the other's build whole.
+- iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
+- iPhone parts are the system's: `Menu`, sheets where the Mac has popovers, and `UITextView` under the token field. Code
+  is shown uncoloured there: the highlighter is Mac only.
+
 ## 2. Colour (roles; light / dark)
 
 | Role | Light | Dark | Used for |

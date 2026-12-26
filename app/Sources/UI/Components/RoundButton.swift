@@ -40,7 +40,7 @@ public struct RoundButton: View {
             .overlay {
                 if role == .secondary { Circle().strokeBorder(Palette.strongHairline) }
             }
-            .contentShape(.circle)
+            .touchTarget(.circle)
         }
         // One button changing what it does in place (Send ⇄ Stop ⇄ Record): the glyph swaps, the fill blends.
         .motion(Motion.quick, value: systemImage)

@@ -101,8 +101,7 @@ public struct InfoButton: View {
 
     public var body: some View {
         IconButton("info.circle", help: String(localized: "Show Details"), tone: .accent, action: details.toggle)
-            .opacity(isVisible ? 1 : 0)
-            .allowsHitTesting(isVisible)
+            .shownOnHover(isVisible)
             .motion(Motion.quick, value: isVisible)
             .detailsPopover(isPresented: details.isPresented) { details.content }
     }

@@ -16,20 +16,20 @@ public struct FormSheetButton {
 }
 
 /// A sheet that adds or edits one thing: its title, its fields, the failure of the last submit.
-public struct FormSheet<Content: View>: View {
-    private let title: String
-    private let action: String
-    private let busyAction: String?
-    private let isBusy: Bool
-    private let canSubmit: Bool
-    private let isDirty: Bool
-    private let failure: String?
-    private let showsCancel: Bool
-    private let leading: FormSheetButton?
-    private let onCancel: () -> Void
-    private let onSubmit: () -> Void
-    private let content: Content
-    @State private var confirmingDiscard = false
+public struct FormSheet<Content: View> {
+    let title: String
+    let action: String
+    let busyAction: String?
+    let isBusy: Bool
+    let canSubmit: Bool
+    let isDirty: Bool
+    let failure: String?
+    let showsCancel: Bool
+    let leading: FormSheetButton?
+    let onCancel: () -> Void
+    let onSubmit: () -> Void
+    let content: Content
+    @State var confirmingDiscard = false
 
     /// `showsCancel`: false for a sheet that only shows something; Esc still closes it.
     public init(
@@ -51,43 +51,7 @@ public struct FormSheet<Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.large) {
-            Text(title).font(Typography.title2).foregroundStyle(Palette.primaryText)
-            content
-            if let failure { FailureNote(failure) }
-            HStack(spacing: Spacing.small) {
-                if let leading {
-                    Button(leading.title, role: leading.role, action: leading.action)
-                        .disabled(isBusy || !leading.isEnabled)
-                }
-                Spacer()
-                if isBusy { ProgressView().controlSize(.small) }
-                if showsCancel {
-                    Button(String(localized: "Cancel"), role: .cancel, action: cancel)
-                        .keyboardShortcut(.cancelAction)
-                }
-                Button(isBusy ? busyAction ?? action : action, action: onSubmit)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canSubmit || isBusy)
-            }
-        }
-        .padding(Spacing.large)
-        .frame(width: Layout.sheetWidth)
-        .background(Palette.page)
-        // A sheet is its own window: it takes the app's accent itself.
-        .tint(Palette.accent)
-        .interactiveDismissDisabled(isDirty)
-        .onExitCommand(perform: cancel)
-        .confirmationDialog(
-            String(localized: "Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible
-        ) {
-            Button(String(localized: "Discard"), role: .destructive, action: onCancel)
-            Button(String(localized: "Keep Editing"), role: .cancel) {}
-        }
-    }
-
-    private func cancel() {
+    func cancel() {
         if isDirty { confirmingDiscard = true } else { onCancel() }
     }
 }

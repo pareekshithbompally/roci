@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// One item of a native menu.
@@ -29,12 +28,7 @@ public struct MenuOption: View {
 
     /// An option led by an SF Symbol, drawn as a line glyph like every native menu's (docs/design-system.md, Row glyphs).
     public init(_ title: String, detail: String? = nil, systemImage: String) {
-        self.init(title, detail: detail, image: Self.lineSymbol(systemImage))
-    }
-
-    /// A template image, which the menu draws as its text (`systemIcons`).
-    private static func lineSymbol(_ name: String) -> Image {
-        NSImage.menuSymbol(name).map(Image.init(nsImage:)) ?? Image(systemName: name)
+        self.init(title, detail: detail, image: .menuSymbol(systemImage))
     }
 
     /// Between the facts of one detail line, as the old app joined them.

@@ -1,344 +1,352 @@
-import Client
-import SwiftUI
-import UI
+#if os(macOS)
+    import Client
+    import SwiftUI
+    import UI
 
-/// Settings › Personalization: Prompts, Skills, Memory, Speech & Vocabulary, Model Tuning.
-struct PersonalizationSettingsView: View {
-    @Bindable var model: PersonalizationViewModel
-    let defaultModels: DefaultModelsViewModel
-    let onDevice: OnDeviceViewModel
-    let header: PaneHeader
+    /// Settings › Personalization: Prompts, Skills, Memory, Speech & Vocabulary, Model Tuning.
+    struct PersonalizationSettingsView: View {
+        @Bindable var model: PersonalizationViewModel
+        let defaultModels: DefaultModelsViewModel
+        let onDevice: OnDeviceViewModel
+        let header: PaneHeader
 
-    var body: some View {
-        SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
-            SettingsSection(
-                footer: String(localized: "Kept on this device; a model sees it only as part of a request.")
-            ) {
-                SettingsLink(
-                    String(localized: "Prompts"), glyph: .symbol("text.bubble"),
-                    value: PersonalizationViewModel.Route.prompts)
-                SettingsLink(
-                    SkillsCopy.title, glyph: .symbol(SessionSymbol.skill),
-                    value: PersonalizationViewModel.Route.skills
+        var body: some View {
+            SettingsPage(header: header, failure: model.saving.failure, isLoading: !model.saving.isLoaded) {
+                SettingsSection(
+                    footer: String(localized: "Kept on this device; a model sees it only as part of a request.")
                 ) {
-                    let count = model.skills.skills.count
-                    if count > 0 { SettingsValue(SkillsCopy.count(count)) }
-                }
-                SettingsLink(
-                    String(localized: "Memory"), glyph: .symbol("brain"),
-                    value: PersonalizationViewModel.Route.memory)
-                SettingsLink(
-                    String(localized: "Speech & Vocabulary"), glyph: .symbol("waveform"),
-                    value: PersonalizationViewModel.Route.speech
-                ) {
-                    let count = model.settings.vocabulary.count
-                    if count > 0 {
-                        SettingsValue(count == 1 ? String(localized: "1 term") : String(localized: "\(count) terms"))
+                    SettingsLink(
+                        String(localized: "Prompts"), glyph: .symbol("text.bubble"),
+                        value: PersonalizationViewModel.Route.prompts)
+                    SettingsLink(
+                        SkillsCopy.title, glyph: .symbol(SessionSymbol.skill),
+                        value: PersonalizationViewModel.Route.skills
+                    ) {
+                        let count = model.skills.skills.count
+                        if count > 0 { SettingsValue(SkillsCopy.count(count)) }
                     }
-                }
-                SettingsLink(
-                    String(localized: "Model Tuning"), glyph: .symbol("slider.horizontal.3"),
-                    value: PersonalizationViewModel.Route.modelTuning)
-            }
-        }
-        .navigationDestination(for: PersonalizationViewModel.Route.self) { route in
-            switch route {
-            case .prompts: PromptsView(model: model)
-            case .skills: SkillsView(model: model.skills)
-            case .memory: MemoryView(model: model)
-            case .speech: SpeechVocabularyView(model: model, defaultModels: defaultModels, onDevice: onDevice)
-            case .languages: SpokenLanguagesView(model: model)
-            case .modelTuning: ModelTuningView(model: model)
-            }
-        }
-        .followsSpeechModels(of: defaultModels, onDevice: onDevice)
-        .task { await model.load() }
-        .task { await defaultModels.load() }
-    }
-}
-
-// MARK: Prompts
-
-struct PromptsView: View {
-    let model: PersonalizationViewModel
-    @State private var editing: PromptTemplate?
-    @State private var showingPrompt = false
-
-    var body: some View {
-        let s = model.settings
-        SettingsPage(String(localized: "Prompts"), failure: model.saving.failure) {
-            SettingsSection(
-                String(localized: "Custom Instructions"),
-                footer: String(localized: "Roci follows these in every chat.")
-            ) {
-                SettingsTextRow(
-                    placeholder: String(localized: "For example: Use metric units. Explain technical terms briefly."),
-                    text: s.customInstructions, lines: 3
-                ) { text in Task { await model.change(.setCustomInstructions(text)) } }
-            }
-            SettingsSection(
-                String(localized: "Responses"),
-                footer: s.styleEdited ? String(localized: "Your edited Chat Answer Style is in use.") : nil
-            ) {
-                choice(String(localized: "Length"), s.length, PersonalizationWords.length) { .setLength($0) }
-                choice(String(localized: "Tone"), s.tone, PersonalizationWords.tone) { .setTone($0) }
-                choice(String(localized: "Formatting"), s.format, PersonalizationWords.format) { .setFormat($0) }
-            }
-            .disabled(s.styleEdited)
-            SettingsSection(
-                String(localized: "Prompt Templates"),
-                footer: String(localized: "The instructions Roci gives a model for each task.")
-            ) {
-                ForEach(s.templates) { template in
-                    let name = PersonalizationWords.template(template.id)
-                    SettingsRow(name) {
-                        if template.edited { SettingsValue(String(localized: "Edited")) }
-                        Button(String(localized: "Edit…")) { editing = template }
-                            .accessibilityLabel(String(localized: "Edit \(name)"))
-                    }
-                }
-                SettingsRow(String(localized: "Full System Prompt")) {
-                    Button(String(localized: "View…")) { showingPrompt = true }
-                        .accessibilityLabel(String(localized: "View Full System Prompt"))
-                }
-            }
-        }
-        .sheet(item: $editing) { template in
-            TemplateSheet(model: model, template: template) { editing = nil }
-        }
-        .sheet(isPresented: $showingPrompt) {
-            SystemPromptSheet(model: model) { showingPrompt = false }
-        }
-    }
-
-    /// One way answers read, as a pop-up menu.
-    private func choice<Value: Hashable & CaseIterable & Sendable>(
-        _ title: String, _ saved: Value, _ word: @escaping (Value) -> String,
-        change: @escaping (Value) -> PersonalizationChange
-    ) -> some View {
-        SettingsMenuRow(title, saved, Array(Value.allCases), label: word) { await model.change(change($0)) }
-    }
-}
-
-struct TemplateSheet: View {
-    let model: PersonalizationViewModel
-    let template: PromptTemplate
-    let done: () -> Void
-    @State private var text = ""
-    @State private var failure: String?
-
-    var body: some View {
-        FormSheet(
-            String(localized: "Edit \(PersonalizationWords.template(template.id))"), action: String(localized: "Save"),
-            canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isDirty: text != template.text,
-            failure: failure, leading: reset, onCancel: done, onSubmit: save
-        ) {
-            SourceEditor(text: $text)
-                .frame(height: Layout.sheetListHeight)
-        }
-        .onAppear { text = template.text }
-    }
-
-    /// Puts the default back in the editor; Save keeps it.
-    private var reset: FormSheetButton {
-        FormSheetButton(String(localized: "Reset to Default"), isEnabled: text != template.defaultText) {
-            text = template.defaultText
-        }
-    }
-
-    private func save() {
-        Task {
-            failure = await model.change(.setTemplate(template.id, text: text))
-            if failure == nil { done() }
-        }
-    }
-}
-
-struct SystemPromptSheet: View {
-    let model: PersonalizationViewModel
-    let done: () -> Void
-    @State private var text = ""
-
-    var body: some View {
-        FormSheet(
-            String(localized: "Full System Prompt"), action: String(localized: "Done"), onCancel: done, onSubmit: done
-        ) {
-            Text(
-                "Sent to the chat model with every message: Roci’s instructions, with yours added. Shown as a new chat sends it."
-            )
-            .font(Typography.callout)
-            .foregroundStyle(Palette.secondaryText)
-            SourceText(text).frame(height: Layout.sheetListHeight)
-        }
-        .task { text = await model.systemPrompt() }
-    }
-}
-
-// MARK: Memory
-
-struct MemoryView: View {
-    let model: PersonalizationViewModel
-    @State private var editing: MemorySheet.Target?
-    @Environment(\.openDestination) private var openDestination
-    @State private var confirmingDeleteAll = false
-    @State private var deleting: Memory?
-
-    var body: some View {
-        SettingsPage(String(localized: "Memory"), failure: model.saving.failure) {
-            SettingsSection(
-                footer: String(
-                    localized:
-                        "Roci uses what it knows about you in every chat, and may suggest something to remember. Nothing is saved until you approve it."
-                )
-            ) {
-                SettingsRow(String(localized: "Use Memory")) {
-                    Toggle(
-                        String(localized: "Use Memory"),
-                        isOn: .saving(model.settings.memoryEnabled) { await model.change(.setMemoryEnabled($0)) }
-                    )
-                    .settingsSwitch()
-                }
-            }
-            list
-        }
-        .sheet(item: $editing) { target in MemorySheet(model: model, target: target) { editing = nil } }
-        .deleteConfirmation(
-            $deleting, title: { _ in String(localized: "Delete this memory?") },
-            message: { String(localized: "Roci forgets “\($0.text)”. This can’t be undone.") }
-        ) { memory in Task { await model.deleteMemory(memory.id) } }
-        .confirmationDialog(
-            String(localized: "Delete All Memories?"), isPresented: $confirmingDeleteAll, titleVisibility: .visible
-        ) {
-            Button(String(localized: "Delete All"), role: .destructive) { Task { await model.deleteAllMemories() } }
-        } message: {
-            Text("Roci forgets everything it knows about you. This can’t be undone.")
-        }
-    }
-
-    private var list: some View {
-        VStack(alignment: .leading, spacing: Layout.sectionGap) {
-            EditableList(
-                String(localized: "Saved Memories"),
-                footer: String(
-                    localized:
-                        "Kept on this device. Chat models read them in the system prompt, and coding agents you connect to Roci can look them up."
-                ),
-                items: model.memories.memories.sorted { $0.updatedAt > $1.updatedAt },
-                searchPrompt: String(localized: "Search Memories"),
-                addHelp: String(localized: "Add Memory"), removeHelp: String(localized: "Delete Memory"),
-                matches: { m, q in m.text.localizedCaseInsensitiveContains(q) },
-                onAdd: { editing = .new },
-                onRemove: { deleting = $0 },
-                onOpen: { editing = .edit($0) }
-            ) {
-                TableColumn(String(localized: "Memory")) { memory in
-                    HStack(spacing: Spacing.compact) {
-                        if memory.pinned {
-                            Image(systemName: "pin.fill")
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(String(localized: "Pinned"))
+                    SettingsLink(
+                        String(localized: "Memory"), glyph: .symbol("brain"),
+                        value: PersonalizationViewModel.Route.memory)
+                    SettingsLink(
+                        String(localized: "Speech & Vocabulary"), glyph: .symbol("waveform"),
+                        value: PersonalizationViewModel.Route.speech
+                    ) {
+                        let count = model.settings.vocabulary.count
+                        if count > 0 {
+                            SettingsValue(
+                                count == 1 ? String(localized: "1 term") : String(localized: "\(count) terms"))
                         }
-                        Text(memory.text).lineLimit(1)
+                    }
+                    SettingsLink(
+                        String(localized: "Model Tuning"), glyph: .symbol("slider.horizontal.3"),
+                        value: PersonalizationViewModel.Route.modelTuning)
+                }
+            }
+            .navigationDestination(for: PersonalizationViewModel.Route.self) { route in
+                switch route {
+                case .prompts: PromptsView(model: model)
+                case .skills: SkillsView(model: model.skills)
+                case .memory: MemoryView(model: model)
+                case .speech: SpeechVocabularyView(model: model, defaultModels: defaultModels, onDevice: onDevice)
+                case .languages: SpokenLanguagesView(model: model)
+                case .modelTuning: ModelTuningView(model: model)
+                }
+            }
+            .followsSpeechModels(of: defaultModels, onDevice: onDevice)
+            .task { await model.load() }
+            .task { await defaultModels.load() }
+        }
+    }
+
+    // MARK: Prompts
+
+    struct PromptsView: View {
+        let model: PersonalizationViewModel
+        @State private var editing: PromptTemplate?
+        @State private var showingPrompt = false
+
+        var body: some View {
+            let s = model.settings
+            SettingsPage(String(localized: "Prompts"), failure: model.saving.failure) {
+                SettingsSection(
+                    String(localized: "Custom Instructions"),
+                    footer: String(localized: "Roci follows these in every chat.")
+                ) {
+                    SettingsTextRow(
+                        placeholder: String(
+                            localized: "For example: Use metric units. Explain technical terms briefly."),
+                        text: s.customInstructions, lines: 3
+                    ) { text in Task { await model.change(.setCustomInstructions(text)) } }
+                }
+                SettingsSection(
+                    String(localized: "Responses"),
+                    footer: s.styleEdited ? String(localized: "Your edited Chat Answer Style is in use.") : nil
+                ) {
+                    choice(String(localized: "Length"), s.length, PersonalizationWords.length) { .setLength($0) }
+                    choice(String(localized: "Tone"), s.tone, PersonalizationWords.tone) { .setTone($0) }
+                    choice(String(localized: "Formatting"), s.format, PersonalizationWords.format) { .setFormat($0) }
+                }
+                .disabled(s.styleEdited)
+                SettingsSection(
+                    String(localized: "Prompt Templates"),
+                    footer: String(localized: "The instructions Roci gives a model for each task.")
+                ) {
+                    ForEach(s.templates) { template in
+                        let name = PersonalizationWords.template(template.id)
+                        SettingsRow(name) {
+                            if template.edited { SettingsValue(String(localized: "Edited")) }
+                            Button(String(localized: "Edit…")) { editing = template }
+                                .accessibilityLabel(String(localized: "Edit \(name)"))
+                        }
+                    }
+                    SettingsRow(String(localized: "Full System Prompt")) {
+                        Button(String(localized: "View…")) { showingPrompt = true }
+                            .accessibilityLabel(String(localized: "View Full System Prompt"))
                     }
                 }
-                TableColumn(String(localized: "About")) { memory in
-                    let entity = model.entity(of: memory)
-                    if let entity {
-                        Button(PersonalizationWords.about(entity)) { openDestination(.entity(id: entity.id)) }
-                            .buttonStyle(.textLink)
-                    } else {
-                        Text(PersonalizationWords.about(nil))
+            }
+            .sheet(item: $editing) { template in
+                TemplateSheet(model: model, template: template) { editing = nil }
+            }
+            .sheet(isPresented: $showingPrompt) {
+                SystemPromptSheet(model: model) { showingPrompt = false }
+            }
+        }
+
+        /// One way answers read, as a pop-up menu.
+        private func choice<Value: Hashable & CaseIterable & Sendable>(
+            _ title: String, _ saved: Value, _ word: @escaping (Value) -> String,
+            change: @escaping (Value) -> PersonalizationChange
+        ) -> some View {
+            SettingsMenuRow(title, saved, Array(Value.allCases), label: word) { await model.change(change($0)) }
+        }
+    }
+
+    struct TemplateSheet: View {
+        let model: PersonalizationViewModel
+        let template: PromptTemplate
+        let done: () -> Void
+        @State private var text = ""
+        @State private var failure: String?
+
+        var body: some View {
+            FormSheet(
+                String(localized: "Edit \(PersonalizationWords.template(template.id))"),
+                action: String(localized: "Save"),
+                canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                isDirty: text != template.text,
+                failure: failure, leading: reset, onCancel: done, onSubmit: save
+            ) {
+                SourceEditor(text: $text)
+                    .frame(height: Layout.sheetListHeight)
+            }
+            .onAppear { text = template.text }
+        }
+
+        /// Puts the default back in the editor; Save keeps it.
+        private var reset: FormSheetButton {
+            FormSheetButton(String(localized: "Reset to Default"), isEnabled: text != template.defaultText) {
+                text = template.defaultText
+            }
+        }
+
+        private func save() {
+            Task {
+                failure = await model.change(.setTemplate(template.id, text: text))
+                if failure == nil { done() }
+            }
+        }
+    }
+
+    struct SystemPromptSheet: View {
+        let model: PersonalizationViewModel
+        let done: () -> Void
+        @State private var text = ""
+
+        var body: some View {
+            FormSheet(
+                String(localized: "Full System Prompt"), action: String(localized: "Done"), onCancel: done,
+                onSubmit: done
+            ) {
+                Text(
+                    "Sent to the chat model with every message: Roci’s instructions, with yours added. Shown as a new chat sends it."
+                )
+                .font(Typography.callout)
+                .foregroundStyle(Palette.secondaryText)
+                SourceText(text).frame(height: Layout.sheetListHeight)
+            }
+            .task { text = await model.systemPrompt() }
+        }
+    }
+
+    // MARK: Memory
+
+    struct MemoryView: View {
+        let model: PersonalizationViewModel
+        @State private var editing: MemorySheet.Target?
+        @Environment(\.openDestination) private var openDestination
+        @State private var confirmingDeleteAll = false
+        @State private var deleting: Memory?
+
+        var body: some View {
+            SettingsPage(String(localized: "Memory"), failure: model.saving.failure) {
+                SettingsSection(
+                    footer: String(
+                        localized:
+                            "Roci uses what it knows about you in every chat, and may suggest something to remember. Nothing is saved until you approve it."
+                    )
+                ) {
+                    SettingsRow(String(localized: "Use Memory")) {
+                        Toggle(
+                            String(localized: "Use Memory"),
+                            isOn: .saving(model.settings.memoryEnabled) { await model.change(.setMemoryEnabled($0)) }
+                        )
+                        .settingsSwitch()
                     }
                 }
-                .width(min: Layout.labelColumn.min, ideal: Layout.labelColumn.ideal)
-                TableColumn(String(localized: "Updated")) {
-                    Text($0.updatedAt.formatted(.relative(presentation: .named)))
-                        .foregroundStyle(.secondary)
-                }
-                .width(min: Layout.dateColumn.min, ideal: Layout.dateColumn.ideal)
+                list
             }
-            if !model.memories.memories.isEmpty {
-                SettingsSection {
-                    SettingsAction(String(localized: "Delete All Memories…"), role: .destructive) {
-                        confirmingDeleteAll = true
+            .sheet(item: $editing) { target in MemorySheet(model: model, target: target) { editing = nil } }
+            .deleteConfirmation(
+                $deleting, title: { _ in String(localized: "Delete this memory?") },
+                message: { String(localized: "Roci forgets “\($0.text)”. This can’t be undone.") }
+            ) { memory in Task { await model.deleteMemory(memory.id) } }
+            .confirmationDialog(
+                String(localized: "Delete All Memories?"), isPresented: $confirmingDeleteAll, titleVisibility: .visible
+            ) {
+                Button(String(localized: "Delete All"), role: .destructive) { Task { await model.deleteAllMemories() } }
+            } message: {
+                Text("Roci forgets everything it knows about you. This can’t be undone.")
+            }
+        }
+
+        private var list: some View {
+            VStack(alignment: .leading, spacing: Layout.sectionGap) {
+                EditableList(
+                    String(localized: "Saved Memories"),
+                    footer: String(
+                        localized:
+                            "Kept on this device. Chat models read them in the system prompt, and coding agents you connect to Roci can look them up."
+                    ),
+                    items: model.memories.memories.sorted { $0.updatedAt > $1.updatedAt },
+                    searchPrompt: String(localized: "Search Memories"),
+                    addHelp: String(localized: "Add Memory"), removeHelp: String(localized: "Delete Memory"),
+                    matches: { m, q in m.text.localizedCaseInsensitiveContains(q) },
+                    onAdd: { editing = .new },
+                    onRemove: { deleting = $0 },
+                    onOpen: { editing = .edit($0) }
+                ) {
+                    TableColumn(String(localized: "Memory")) { memory in
+                        HStack(spacing: Spacing.compact) {
+                            if memory.pinned {
+                                Image(systemName: "pin.fill")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel(String(localized: "Pinned"))
+                            }
+                            Text(memory.text).lineLimit(1)
+                        }
+                    }
+                    TableColumn(String(localized: "About")) { memory in
+                        let entity = model.entity(of: memory)
+                        if let entity {
+                            Button(PersonalizationWords.about(entity)) { openDestination(.entity(id: entity.id)) }
+                                .buttonStyle(.textLink)
+                        } else {
+                            Text(PersonalizationWords.about(nil))
+                        }
+                    }
+                    .width(min: Layout.labelColumn.min, ideal: Layout.labelColumn.ideal)
+                    TableColumn(String(localized: "Updated")) {
+                        Text($0.updatedAt.formatted(.relative(presentation: .named)))
+                            .foregroundStyle(.secondary)
+                    }
+                    .width(min: Layout.dateColumn.min, ideal: Layout.dateColumn.ideal)
+                }
+                if !model.memories.memories.isEmpty {
+                    SettingsSection {
+                        SettingsAction(String(localized: "Delete All Memories…"), role: .destructive) {
+                            confirmingDeleteAll = true
+                        }
                     }
                 }
             }
         }
     }
-}
 
-struct MemorySheet: View {
-    enum Target: Identifiable {
-        case new
-        case edit(Memory)
-        var id: String {
-            switch self {
-            case .new: "+new"
-            case .edit(let m): m.id
+    struct MemorySheet: View {
+        enum Target: Identifiable {
+            case new
+            case edit(Memory)
+            var id: String {
+                switch self {
+                case .new: "+new"
+                case .edit(let m): m.id
+                }
+            }
+        }
+
+        let model: PersonalizationViewModel
+        let target: Target
+        let done: () -> Void
+        @State private var text = ""
+        @State private var kind = "you"
+        @State private var name = ""
+        @State private var pinned = false
+        @State private var failure: String?
+
+        private var existing: Memory? {
+            if case .edit(let m) = target { return m }
+            return nil
+        }
+
+        var body: some View {
+            FormSheet(
+                existing == nil ? String(localized: "Add Memory") : String(localized: "Edit Memory"),
+                action: String(localized: "Save"),
+                canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && (kind == "you" || !name.trimmingCharacters(in: .whitespaces).isEmpty),
+                isDirty: text != (existing?.text ?? "") || pinned != (existing?.pinned ?? false) || kind != savedKind
+                    || name != savedName, failure: failure, onCancel: done, onSubmit: save
+            ) {
+                TextField(String(localized: "For example: I lead the payments team."), text: $text, axis: .vertical)
+                    .lineLimit(3, reservesSpace: true)
+                    .textFieldStyle(.roundedBorder)
+                Picker(String(localized: "About"), selection: $kind) {
+                    Text("You").tag("you")
+                    ForEach(model.memories.entityKinds, id: \.self) { Text(PersonalizationWords.kind($0)).tag($0) }
+                }
+                if kind != "you" {
+                    TextField("Priya Raman", text: $name).textFieldStyle(.roundedBorder)
+                }
+                Toggle(String(localized: "Pinned"), isOn: $pinned).settingsSwitch()
+            }
+            .onAppear {
+                guard let existing else { return }
+                text = existing.text
+                pinned = existing.pinned
+                if let entity = model.entity(of: existing) {
+                    kind = entity.entityType
+                    name = entity.name
+                }
+            }
+        }
+
+        /// What the memory is about as saved: "you", or its entity's kind and name.
+        private var savedKind: String { existing.flatMap { model.entity(of: $0)?.entityType } ?? "you" }
+        private var savedName: String { existing.flatMap { model.entity(of: $0)?.name } ?? "" }
+
+        /// Closes only once saved; a failed save keeps the sheet and what was typed.
+        private func save() {
+            let about =
+                kind == "you" ? nil : EntityRef(name: name.trimmingCharacters(in: .whitespaces), entityType: kind)
+            let input = MemoryInput(
+                id: existing?.id, text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                source: existing?.source ?? "you", about: about, pinned: pinned)
+            Task {
+                failure = await model.saveMemory(input)
+                if failure == nil { done() }
             }
         }
     }
-
-    let model: PersonalizationViewModel
-    let target: Target
-    let done: () -> Void
-    @State private var text = ""
-    @State private var kind = "you"
-    @State private var name = ""
-    @State private var pinned = false
-    @State private var failure: String?
-
-    private var existing: Memory? {
-        if case .edit(let m) = target { return m }
-        return nil
-    }
-
-    var body: some View {
-        FormSheet(
-            existing == nil ? String(localized: "Add Memory") : String(localized: "Edit Memory"),
-            action: String(localized: "Save"),
-            canSubmit: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && (kind == "you" || !name.trimmingCharacters(in: .whitespaces).isEmpty),
-            isDirty: text != (existing?.text ?? "") || pinned != (existing?.pinned ?? false) || kind != savedKind
-                || name != savedName, failure: failure, onCancel: done, onSubmit: save
-        ) {
-            TextField(String(localized: "For example: I lead the payments team."), text: $text, axis: .vertical)
-                .lineLimit(3, reservesSpace: true)
-                .textFieldStyle(.roundedBorder)
-            Picker(String(localized: "About"), selection: $kind) {
-                Text("You").tag("you")
-                ForEach(model.memories.entityKinds, id: \.self) { Text(PersonalizationWords.kind($0)).tag($0) }
-            }
-            if kind != "you" {
-                TextField("Priya Raman", text: $name).textFieldStyle(.roundedBorder)
-            }
-            Toggle(String(localized: "Pinned"), isOn: $pinned).settingsSwitch()
-        }
-        .onAppear {
-            guard let existing else { return }
-            text = existing.text
-            pinned = existing.pinned
-            if let entity = model.entity(of: existing) {
-                kind = entity.entityType
-                name = entity.name
-            }
-        }
-    }
-
-    /// What the memory is about as saved: "you", or its entity's kind and name.
-    private var savedKind: String { existing.flatMap { model.entity(of: $0)?.entityType } ?? "you" }
-    private var savedName: String { existing.flatMap { model.entity(of: $0)?.name } ?? "" }
-
-    /// Closes only once saved; a failed save keeps the sheet and what was typed.
-    private func save() {
-        let about = kind == "you" ? nil : EntityRef(name: name.trimmingCharacters(in: .whitespaces), entityType: kind)
-        let input = MemoryInput(
-            id: existing?.id, text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-            source: existing?.source ?? "you", about: about, pinned: pinned)
-        Task {
-            failure = await model.saveMemory(input)
-            if failure == nil { done() }
-        }
-    }
-}
+#endif

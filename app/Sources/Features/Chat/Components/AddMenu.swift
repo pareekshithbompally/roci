@@ -4,18 +4,20 @@ import UI
 
 /// The composer's + menu: what "@" offers, files the model takes, a screenshot, a meeting to import or record, and Tools.
 struct AddMenu: View {
-    let composer: ComposerViewModel
+    let model: ChatViewModel
     let isRecording: Bool
     /// Types the "@" that offers everything to use.
     let addContext: () -> Void
     /// Opens one file picker for every kind the model takes.
     let upload: () -> Void
-    let screenshot: (ScreenCapture.Window?) -> Void
     let importMeeting: (_ transcript: Bool) -> Void
     /// Starts or stops a meeting recording.
     let record: () -> Void
     let openSettings: (SettingsPane) -> Void
-    @State private var windows: [ScreenCapture.Window] = []
+    #if os(macOS)
+        @State private var windows: [ScreenCapture.Window] = []
+    #endif
+    private var composer: ComposerViewModel { model.composer }
 
     var body: some View {
         MenuButton(entries: entries) {
@@ -25,7 +27,9 @@ struct AddMenu: View {
         .buttonStyle(.chip)
         .fixedSize()
         .help(String(localized: "Add context, files, a screenshot or a meeting; choose tools"))
-        .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
+        #if os(macOS)
+            .onHover { if $0 { Task { windows = await ScreenCapture.listWindows() } } }
+        #endif
     }
 
     private func entries() -> [MenuEntry] {
@@ -58,18 +62,25 @@ struct AddMenu: View {
         if composer.attach?.items.isEmpty == false {
             entries.append(.action(String(localized: "Upload Files…"), icon: .symbol("paperclip")) { upload() })
         }
-        if composer.attach?.takesImages == true {
-            let screen = MenuEntry.action(String(localized: "Full Screen"), icon: .symbol("display")) {
-                screenshot(nil)
-            }
-            let apps = windows.map { window in
-                MenuEntry.action(window.app, icon: window.icon.map(MenuIcon.image)) { screenshot(window) }
-            }
-            entries.append(
-                .submenu(
-                    String(localized: "Take Screenshot"), icon: .symbol("camera.viewfinder"),
-                    entries: [screen] + (apps.isEmpty ? [] : [.divider]) + apps))
-        }
+        #if os(macOS)
+            if composer.attach?.takesImages == true { entries.append(screenshot) }
+        #endif
         return entries
     }
+
+    #if os(macOS)
+        private var screenshot: MenuEntry {
+            let screen = MenuEntry.action(String(localized: "Full Screen"), icon: .symbol("display")) { attach(nil) }
+            let apps = windows.map { window in
+                MenuEntry.action(window.app, icon: window.icon.map(MenuIcon.image)) { attach(window) }
+            }
+            return .submenu(
+                String(localized: "Take Screenshot"), icon: .symbol("camera.viewfinder"),
+                entries: [screen] + (apps.isEmpty ? [] : [.divider]) + apps)
+        }
+
+        private func attach(_ window: ScreenCapture.Window?) {
+            Task { await model.attachScreenshot(window) }
+        }
+    #endif
 }

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A row a `ResultList` draws: its title and matched words, what goes with it, and its symbol.
@@ -147,6 +146,15 @@ private struct ResultRow<Item: ResultItem, Trailing: View>: View {
     let onChoose: (Item) -> Void
     let trailing: (Item) -> Trailing
 
+    /// Where the pointer is, on the Mac's screen; an iPad's pointer is only known by its place in the window.
+    private static func pointer(at place: CGPoint) -> CGPoint {
+        #if os(macOS)
+            NSEvent.mouseLocation
+        #else
+            place
+        #endif
+    }
+
     var body: some View {
         Button {
             onChoose(item)
@@ -163,9 +171,11 @@ private struct ResultRow<Item: ResultItem, Trailing: View>: View {
         .buttonStyle(.plain)
         .disabled(!item.isEnabled)
         // One highlight: a moving pointer moves the selection, as the arrow keys do.
-        .onContinuousHover { hover in
-            guard case .active = hover, item.isEnabled, NSEvent.mouseLocation != pointer else { return }
-            pointer = NSEvent.mouseLocation
+        .onContinuousHover(coordinateSpace: .global) { hover in
+            guard case .active(let place) = hover, item.isEnabled else { return }
+            let now = Self.pointer(at: place)
+            guard now != pointer else { return }
+            pointer = now
             selection = item.id
         }
     }

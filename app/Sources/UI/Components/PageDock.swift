@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A page's dock: one glass capsule holding its audio and Ask, the Format tools while writing.
@@ -15,14 +14,12 @@ struct PageDock: View {
                 audio.compact(writing != nil)
                 DockDivider()
             }
-            if let writing {
-                FormatTools(document: writing)
-                Button(String(localized: "Done"), systemImage: "checkmark") {
-                    NSApp.keyWindow?.makeFirstResponder(nil)
+            #if os(macOS)
+                if let writing {
+                    WritingTools(document: writing)
+                    DockDivider()
                 }
-                .help(String(localized: "Done"))
-                DockDivider()
-            }
+            #endif
             if let isAsking { AskChip(isOn: isAsking) }
         }
         // One height on every page, whatever it holds, so every dock sits alike.
@@ -64,46 +61,8 @@ private struct AskChip: View {
     }
 }
 
-/// The Format commands in the dock as Table and four menus; short of room, the one Aa menu.
-private struct FormatTools: View {
-    let document: String
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Spacing.small) {
-                MarkdownCommandButton(.table, document: document)
-                menu(String(localized: "Headings"), systemImage: "textformat.size") {
-                    ForEach(MarkdownCommand.headings, id: \.self) { MarkdownCommandButton($0, document: document) }
-                }
-                menu(String(localized: "Lists"), systemImage: "list.bullet") {
-                    ForEach(MarkdownCommand.blocks, id: \.self) { MarkdownCommandButton($0, document: document) }
-                }
-                menu(String(localized: "Text Color"), systemImage: "paintpalette") {
-                    MarkdownColorItems(document: document)
-                }
-                menu(String(localized: "Text Style"), systemImage: "bold.italic.underline") {
-                    ForEach(MarkdownCommand.inline, id: \.self) { MarkdownCommandButton($0, document: document) }
-                }
-            }
-            MarkdownFormatMenu(document: document)
-        }
-        .menuStyle(.button)
-        .menuIndicator(.visible)
-    }
-
-    private func menu(_ title: String, systemImage: String, @ViewBuilder items: () -> some View) -> some View {
-        Menu {
-            items().labelStyle(.titleAndIcon).systemIcons()
-        } label: {
-            Label(title, systemImage: systemImage)
-        }
-        .fixedSize()
-        .help(title)
-    }
-}
-
 /// The hairline between the dock's groups.
-private struct DockDivider: View {
+struct DockDivider: View {
     var body: some View {
         Divider().frame(height: IconSize.small)
     }

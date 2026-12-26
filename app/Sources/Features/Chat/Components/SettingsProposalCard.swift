@@ -46,7 +46,7 @@ struct SettingsProposalCard: View {
     private func row(_ change: SettingChange, at place: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             if isWaiting, changes.count > 1 {
-                Toggle(change.label, isOn: $edits.ticks(place)).labelsHidden().toggleStyle(.checkbox)
+                Toggle(change.label, isOn: $edits.ticks(place)).labelsHidden().toggleStyle(.tick)
             }
             VStack(alignment: .leading, spacing: Spacing.hairline) {
                 if changes.count > 1 { Text(change.label).font(Typography.callout) }

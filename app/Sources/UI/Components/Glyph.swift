@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// What leads a row or a menu item: an SF Symbol, a brand's logo, a piece of art (a pane's icon) or the app's mark.

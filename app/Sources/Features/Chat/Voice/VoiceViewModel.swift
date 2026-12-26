@@ -121,14 +121,16 @@ public final class VoiceViewModel {
     /// The HUD is up over other apps.
     public var isHUDUp: Bool { isActive && surface == .hud }
 
-    /// How the HUD ends: a check once the words landed, where they're kept when they couldn't.
-    public var hudOutcome: DictationHUD.Outcome? {
-        switch delivered {
-        case .pasted: .pasted
-        case .unpasted: .kept(note: VoiceCopy.kept)
-        case nil: nil
+    #if os(macOS)
+        /// How the HUD ends: a check once the words landed, where they're kept when they couldn't.
+        public var hudOutcome: DictationHUD.Outcome? {
+            switch delivered {
+            case .pasted: .pasted
+            case .unpasted: .kept(note: VoiceCopy.kept)
+            case nil: nil
+            }
         }
-    }
+    #endif
 
     /// A dictation into another app is listening or transcribing: Esc cancels it from anywhere.
     public var isCapturingAnywhere: Bool { isCapturing && surface == .hud }

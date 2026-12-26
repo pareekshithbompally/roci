@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The words being dictated, as the HUD and the composer show them: each shows whole, where it belongs, and stays there.
@@ -33,7 +32,7 @@ struct LiveWords: View {
 
         /// `text`'s width as `LiveWord` draws it.
         func measure(_ string: String) -> CGFloat {
-            let font = NSFont.systemFont(ofSize: text.size)
+            let font = PlatformFont.systemFont(ofSize: text.size)
             return NSAttributedString(string: string, attributes: [.font: font, .kern: Typography.tracking]).size()
                 .width
         }

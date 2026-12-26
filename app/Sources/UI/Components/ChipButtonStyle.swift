@@ -23,7 +23,7 @@ public struct ChipButtonStyle: ButtonStyle {
                     isPressed ? Palette.pressed : isHovered ? Palette.fill : .clear,
                     in: .rect(cornerRadius: Radius.small)
                 )
-                .contentShape(.rect)
+                .touchTarget()
                 .onHover { isHovered = $0 }
         }
     }

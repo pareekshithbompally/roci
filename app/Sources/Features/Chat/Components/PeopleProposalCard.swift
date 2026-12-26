@@ -41,7 +41,7 @@ struct PeopleProposalCard: View {
     private func row(_ change: EntityChange, at place: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             if isWaiting {
-                Toggle(change.profile.name, isOn: $edits.ticks(place)).labelsHidden().toggleStyle(.checkbox)
+                Toggle(change.profile.name, isOn: $edits.ticks(place)).labelsHidden().toggleStyle(.tick)
             }
             VStack(alignment: .leading, spacing: Spacing.hairline) {
                 HStack(spacing: Spacing.small) {

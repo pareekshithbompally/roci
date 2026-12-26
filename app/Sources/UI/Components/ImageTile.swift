@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// An image as a rounded tile: square and cropped to fill (a grid), or in its own shape (a reply); hover and selection.
@@ -14,7 +13,7 @@ public struct ImageTile: View {
     private let label: String
     private let shape: Shape
     private let isSelected: Bool
-    @State private var image: NSImage?
+    @State private var image: PlatformImage?
     @State private var isHovered = false
 
     /// `url`: the file (its written preview when it has one); nil or unreadable shows the placeholder fill.
@@ -49,10 +48,10 @@ public struct ImageTile: View {
     @ViewBuilder private var picture: some View {
         switch (shape, image) {
         case (.natural, let image?):
-            Image(nsImage: image).resizable().scaledToFit()
+            Image(platform: image).resizable().scaledToFit()
         case (.square, let image?):
             Palette.fill.aspectRatio(1, contentMode: .fit)
-                .overlay { Image(nsImage: image).resizable().scaledToFill() }
+                .overlay { Image(platform: image).resizable().scaledToFill() }
         case (_, nil):
             Palette.fill.aspectRatio(1, contentMode: .fit)
         }

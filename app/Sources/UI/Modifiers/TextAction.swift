@@ -13,17 +13,20 @@ struct TextAction: Equatable {
 }
 
 extension EnvironmentValues {
-    /// What the text inside offers on a right-click; with one, the kit draws that text in `ProseText`.
+    /// What the text inside offers on a right-click, on the Mac alone; with one, the kit draws that text in `ProseText`.
     @Entry var textAction: TextAction?
 }
 
-extension View {
-    /// Adds `title` to the right-click menu of the text inside (`MarkdownView`, and `HighlightedText` given a style): the
-    /// Mac selects the word clicked, or keeps the words selected, and `panel` opens at them.
-    public func textAction<Panel: View>(
-        _ title: String, isEnabled: Bool = true,
-        @ViewBuilder panel: @escaping @MainActor (_ words: String, _ close: @escaping @MainActor () -> Void) -> Panel
-    ) -> some View {
-        environment(\.textAction, TextAction(title: title, isEnabled: isEnabled) { AnyView(panel($0, $1)) })
+#if os(macOS)
+    extension View {
+        /// Adds `title` to the right-click menu of the text inside (`MarkdownView`, and `HighlightedText` given a style): the
+        /// Mac selects the word clicked, or keeps the words selected, and `panel` opens at them.
+        public func textAction<Panel: View>(
+            _ title: String, isEnabled: Bool = true,
+            @ViewBuilder panel:
+                @escaping @MainActor (_ words: String, _ close: @escaping @MainActor () -> Void) -> Panel
+        ) -> some View {
+            environment(\.textAction, TextAction(title: title, isEnabled: isEnabled) { AnyView(panel($0, $1)) })
+        }
     }
-}
+#endif

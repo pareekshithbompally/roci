@@ -12,5 +12,13 @@ public enum Art {
     #if os(macOS)
         /// The app's own icon, as the Dock, Finder and update alerts show it (the bundle's `AppIcon`): never a copy.
         @MainActor public static var appIcon: Image { Image(nsImage: NSApp.applicationIconImage) }
+    #else
+        /// The app's own icon, as the Home Screen shows it (the bundle's primary icon): never a copy.
+        @MainActor public static var appIcon: Image {
+            let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+            let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+            let largest = (primary?["CFBundleIconFiles"] as? [String])?.last
+            return Image(uiImage: largest.flatMap(UIImage.init(named:)) ?? UIImage())
+        }
     #endif
 }

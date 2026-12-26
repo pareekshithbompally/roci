@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A file's own actions, the same wherever a file shows (a reply's image, a Gallery tile, an image page's ⋯ menu).
@@ -18,7 +17,9 @@ public struct FileMenuItems: View {
         ItemAction(String(localized: "Quick Look"), systemImage: "eye") { quickLook = url }
         ItemAction(String(localized: "Copy"), systemImage: CopyButton.symbol) { Clipboard.copy(file: url) }
         ShareLink(item: url) { Label(Self.share, systemImage: "square.and.arrow.up") }.systemIcons()
-        ShowInFinderAction(url: url)
+        #if os(macOS)
+            ShowInFinderAction(url: url)
+        #endif
     }
 }
 

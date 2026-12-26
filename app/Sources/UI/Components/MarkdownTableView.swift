@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// A Markdown table: columns set once, held still as rows arrive; too wide, it widens into the page, then scrolls.

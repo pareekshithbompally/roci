@@ -1,12 +1,7 @@
 import SwiftUI
 
-/// Control and icon sizes (docs/design-system.md §4).
+/// Control and icon sizes (docs/design-system.md §4); the ones that differ are in `Control+Mac` and `Control+Phone`.
 public enum Control {
-    /// Heights of icon buttons, chips and rows.
-    public static let xSmall: CGFloat = 24
-    public static let small: CGFloat = 28
-    public static let medium: CGFloat = 32
-    public static let large: CGFloat = 36
     /// Settings rows.
     public static let settingsRow: CGFloat = 44
     /// The clear edge an icon button keeps round its glyph box: a row trims its margin by it, so the icon lines up.
@@ -15,14 +10,6 @@ public enum Control {
 
 /// Icon edges (docs/design-system.md §4).
 public enum IconSize {
-    public static let xSmall: CGFloat = 14
-    public static let small: CGFloat = 16
-    /// The box an icon button's symbol never outgrows, and the type size whose circled symbols just fill it (measured).
-    public static let glyphBox: CGFloat = 15
-    public static let glyphType: CGFloat = 13
-    public static let medium: CGFloat = 20
-    public static let large: CGFloat = 24
-    public static let xLarge: CGFloat = 40
     /// A page's own badge, on its banner (`NameBadge`).
     public static let banner: CGFloat = 72
     /// The column every row's leading glyph sits in (sidebars, menus, settings rows), so titles line up.

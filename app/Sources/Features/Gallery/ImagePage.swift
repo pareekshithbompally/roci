@@ -1,4 +1,3 @@
-import AppKit
 import Client
 import QuickLook
 import SwiftUI
@@ -153,12 +152,12 @@ private struct PagePicture: View {
     let url: URL
     let label: String
     let onOpen: () -> Void
-    @State private var picture: NSImage?
+    @State private var picture: PlatformImage?
 
     var body: some View {
         Group {
             if let picture {
-                Image(nsImage: picture)
+                Image(platform: picture)
                     .resizable()
                     .scaledToFit()
                     .clipShape(.rect(cornerRadius: Radius.medium))

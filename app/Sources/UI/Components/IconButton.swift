@@ -61,7 +61,7 @@ private struct IconButtonFace<Label: View>: View {
             .foregroundStyle(color)
             .frame(width: Control.small, height: Control.small)
             .background(isHovered ? Palette.fill : .clear, in: .rect(cornerRadius: Radius.small))
-            .contentShape(.rect)
+            .touchTarget()
             .onHover { isHovered = $0 }
     }
 }
