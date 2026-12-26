@@ -25,6 +25,10 @@ public struct ChatView: View {
     @State private var sentQuestionHeight: CGFloat
     /// The sent question that has risen: each does once.
     @State private var raisedQuestion: String?
+    /// The iPhone's keyboard is up or on its way down: the view changes height with it, which would stop a rise.
+    @State private var isKeyboardUp = false
+    /// How far the sent question was from the top as it waits for the keyboard; nil while its row isn't built.
+    @State private var waitingDistance: CGFloat?
     /// The chat's whole height: with the composer's, how far the first question rises.
     @State private var pageHeight: CGFloat = 0
     /// The composer's height, so the first question can rise from its edge as later ones are pushed from it.
@@ -147,6 +151,7 @@ public struct ChatView: View {
             // The reply gets the room the keyboard took.
             .onChange(of: model.sentQuestion) { _, sent in if sent != nil { composerFocused = false } }
         #endif
+        .tracksKeyboard($isKeyboardUp)
         .haptic(Haptic.sent, trigger: model.sentQuestion) { $1 != nil }
         .haptic(Haptic.finished, trigger: model.isStreaming) { was, now in was && !now }
         .onDisappear {
@@ -283,7 +288,13 @@ public struct ChatView: View {
         // Sent from further up than the rows built, its row isn't there to rise: brought in at the end, it is.
         .onChange(of: model.sentQuestion) { _, question in
             guard let question else { return }
-            Task { if raisedQuestion != question { bringIn(question) } }
+            waitingDistance = nil
+            Task { if raisedQuestion != question, !isKeyboardUp { bringIn(question) } }
+        }
+        // The keyboard has gone and the view has its height: the question that waited rises.
+        .onChange(of: isKeyboardUp) { _, isUp in
+            guard !isUp, let question = model.sentQuestion else { return }
+            Task { raise(question, over: waitingDistance ?? .infinity) }
         }
         .loadsMore(model.olderPaging, edge: .top)
         .scrollEdgeFade(under: behindComposer)
@@ -300,6 +311,7 @@ public struct ChatView: View {
     /// The question just sent rises to the top, once, from where it was laid out `distance` below it.
     private func raise(_ question: String, over distance: CGFloat) {
         guard raisedQuestion != question else { return }
+        guard !isKeyboardUp else { return waitingDistance = distance }
         raisedQuestion = question
         // Already there: held by the question all the same, so nothing else moves it.
         guard distance > 0, viewportHeight > 0 else { return position.scrollTo(id: question, anchor: .top) }

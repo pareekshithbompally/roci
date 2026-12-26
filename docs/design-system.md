@@ -279,7 +279,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom. The turns are a lazy
   stack of `TurnRow`s, each equal one skipped, so a long chat sends and scrolls as a short one. **One scroll rule for every chat** (a page's, a
   result's, Ask's in the side pane, recording or not; `ChatView` alone owns it): a sent question, typed, dictated or spoken in a conversation, rises to the top once, by one motion that nothing else joins (from anywhere in the chat: one below the rows built is brought to the bottom edge first, then rises)
-  and is held there; its reply is never followed. A chat never rests on its end while a reply writes, as SwiftUI follows
+  and is held there; its reply is never followed. On an iPhone it rises once the keyboard has gone, typed or picked alike. A chat never rests on its end while a reply writes, as SwiftUI follows
   an end it is held at.
 - **Under a reply** (`ReplyActionBar`, the same on a page and in the Ask panel): a line, then one row: "Ask next" at the
   leading edge (when it has suggestions), then at the trailing edge Sources ("7 sources", `SourcesButton`: one popover,

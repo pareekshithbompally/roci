@@ -132,6 +132,8 @@ final class PhoneTests: XCTestCase {
     func testEveryTypedQuestionGoesToTheTop() {
         openSavedChat()
         for question in ["who", "docs", "beta"] {
+            // The last from further up the chat.
+            if question == "beta" { app.swipeDown() }
             app.textViews["chat.composer"].firstMatch.tap()
             XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
             // Pressed, not `typeText`: that puts the keyboard away by itself on iOS 27.
