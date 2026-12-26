@@ -9,7 +9,7 @@ import UI
 /// However a question is sent, one motion takes it to the top of the conversation, and it rests in the same place.
 /// Skipped while the display is off: nothing animates then.
 @MainActor @Suite(.enabled(if: CGDisplayIsAsleep(CGMainDisplayID()) == 0)) struct SentQuestionTests {
-    enum Way: CaseIterable { case typed, dictatedThenSent, dictatedAndSent }
+    enum Way: CaseIterable { case typed, suggested, dictatedThenSent, dictatedAndSent }
 
     /// Where a question is sent from: the Ask panel at its end, or a page scrolled up.
     enum Place: CaseIterable, Sendable { case panel, page }
@@ -36,6 +36,20 @@ import UI
             rests.append(try #require(page.offset))
         }
         #expect(rests.allSatisfy { abs($0 - rests[0]) <= 1 }, "they rest apart: \(rests)")
+    }
+
+    // T1: closing a voice conversation leaves the chat elsewhere than its last question, or the next send no longer rises.
+    @Test func aVoiceConversationLeavesTheChatAsASendDoes() async throws {
+        let page = try await ChatPage(width: Layout.previewPaneWidth, words: "Why?")
+        defer { page.close() }
+        let typed = try #require(page.room)
+        try await page.converse()
+        let spoken = try #require(page.room)
+        #expect(abs(spoken - typed) <= 1, "it rests \(spoken) from its end, a typed one \(typed)")
+        let path = try await page.send("Why?", .typed)
+        #expect(path.count > 4, "it glides: \(path.map { Int($0.minY) })")
+        try await page.pause(0.5)
+        #expect(abs(try #require(page.room) - typed) <= 1)
     }
 }
 
@@ -78,6 +92,19 @@ import UI
     /// How far down the conversation is scrolled.
     var offset: CGFloat? { scroll?.contentView.bounds.minY }
 
+    /// What is left below the view: the same under every question at rest at the top.
+    var room: CGFloat? {
+        scroll.flatMap { scroll in scroll.documentView.map { $0.frame.height - scroll.contentView.bounds.maxY } }
+    }
+
+    /// A voice conversation in its full view, closed once Roci has begun its reply.
+    func converse() async throws {
+        await voice.converse(in: chat)
+        while voice.conversation.state != .speaking { try await pause(0.05) }
+        await voice.conversation.close()
+        try await pause(1)
+    }
+
     func scrollUp() {
         guard let scroll else { return }
         scroll.contentView.scroll(to: CGPoint(x: 0, y: max(scroll.contentView.bounds.minY - 300, 0)))
@@ -92,6 +119,8 @@ import UI
             chat.draft = TokenText(words)
             try await pause(0.3)
             chat.send()
+        case .suggested:
+            chat.send(suggestion: words)
         case .dictatedThenSent:
             await voice.start(into: chat)
             try await pause(1)

@@ -70,7 +70,7 @@ pub enum ConversationEvent {
     StateChanged {
         state: ConversationState,
     },
-    /// The user's words not answered yet, as they are heard; empty once they are asked.
+    /// The user's words not answered yet, as they are heard; empty once their question is in the chat (`Asked`).
     WordsHeard {
         text: String,
     },
@@ -508,16 +508,21 @@ impl Owner {
         for action in self.rules.hear(message) {
             self.act(action);
         }
-        let (state, words) = (self.rules.state(), self.rules.words());
-        // A question being answered is in the chat, no longer over the row.
-        let words = if self.reply.is_some() { String::new() } else { words };
-        if words != self.shown_words {
-            self.shown_words.clone_from(&words);
-            self.show(ConversationEvent::WordsHeard { text: words });
-        }
+        self.show_words();
+        let state = self.rules.state();
         if state != self.shown_state {
             self.shown_state = state;
             self.show(ConversationEvent::StateChanged { state });
+        }
+    }
+
+    /// The user's words, until their question is in the chat: they never leave the screen on the way.
+    fn show_words(&mut self) {
+        let is_in_chat = self.reply.as_ref().is_some_and(|reply| reply.id.is_some());
+        let words = if is_in_chat { String::new() } else { self.rules.words() };
+        if words != self.shown_words {
+            self.shown_words.clone_from(&words);
+            self.show(ConversationEvent::WordsHeard { text: words });
         }
     }
 
@@ -591,6 +596,7 @@ impl Owner {
             reply_id: question.reply_id,
             text: question.text,
         });
+        self.show_words();
         // Stopped before its question was in the chat.
         if !self.is_current(turn) {
             self.show(ConversationEvent::ReplyEnded { reply_id });

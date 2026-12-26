@@ -127,9 +127,7 @@ public struct ChatView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(
-            UnderStage(
-                conversation: voice?.conversation, chat: model, showToolActivity: showToolActivity,
-                openSettings: openSettings)
+            UnderStage(conversation: voice?.conversation, chat: model, openSettings: openSettings)
         )
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
@@ -455,7 +453,6 @@ extension ChatViewModel {
 private struct UnderStage: ViewModifier {
     let conversation: ConversationViewModel?
     let chat: ChatViewModel
-    let showToolActivity: Bool
     let openSettings: (SettingsPane) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -469,11 +466,8 @@ private struct UnderStage: ViewModifier {
             .accessibilityHidden(isUp)
             .overlay {
                 if isUp, let conversation {
-                    ConversationStage(
-                        conversation: conversation, chat: chat, showToolActivity: showToolActivity,
-                        openSettings: openSettings
-                    )
-                    .transition(.opacity)
+                    ConversationStage(conversation: conversation, chat: chat, openSettings: openSettings)
+                        .transition(.opacity)
                 }
             }
             .animation(Motion.animation(Motion.Voice.stage, reduceMotion: reduceMotion), value: isUp)

@@ -91,6 +91,8 @@ public final class ConversationViewModel {
             self.state = state
         case .wordsHeard(let text): words = text
         case .asked(let sessionId, let question, let reply, let text):
+            // In one update with their message, which takes their place.
+            words = ""
             await chat?.takeSpoken(text, question: question, reply: reply, in: sessionId, voice: id ?? "")
         case .voiceAwaited(let reply): chat?.awaitVoice(of: reply)
         case .replyHeard(let reply, let text): chat?.showHeard(text, of: reply)

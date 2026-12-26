@@ -1,30 +1,32 @@
 import SwiftUI
 
 /// A voice conversation's full view: its turns held to the bottom, over the form and its buttons.
-public struct VoiceStage<Turns: View, Asked: View>: View {
+public struct VoiceStage<Line: Equatable, Turns: View, Asked: View>: View {
     private let stage: HorizonView.Stage
     private let levels: HorizonLevels
     private let label: String
     private let actions: [VoicePill.Action]
     private let onClose: () -> Void
+    private let lines: [Line]
     private let turns: Turns
     private let asked: Asked
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var turnsHeight: CGFloat = 0
     /// The form has grown to its place.
     @State private var isUp = false
 
     /// `label`: what the form shows, said under it; `actions`: the buttons under that; `onClose`: Esc;
-    /// `asked`: what waits for an answer, over the form.
+    /// `lines`: what `turns` draws, whose every change glides; `asked`: what waits for an answer, over the form.
     public init(
         stage: HorizonView.Stage, levels: HorizonLevels, label: String, actions: [VoicePill.Action],
-        onClose: @escaping () -> Void, @ViewBuilder turns: () -> Turns, @ViewBuilder asked: () -> Asked
+        onClose: @escaping () -> Void, lines: [Line], @ViewBuilder turns: () -> Turns,
+        @ViewBuilder asked: () -> Asked
     ) {
         self.stage = stage
         self.levels = levels
         self.label = label
         self.actions = actions
         self.onClose = onClose
+        self.lines = lines
         self.turns = turns()
         self.asked = asked()
     }
@@ -46,21 +48,18 @@ public struct VoiceStage<Turns: View, Asked: View>: View {
         }
     }
 
-    /// Fixed: older turns leave through the top's fade, and new lines push the rest up.
+    /// Fixed: older turns leave through the top's fade, and new lines push the rest up in one glide.
     private var spoken: some View {
         Color.clear.overlay(alignment: .bottom) {
             VStack(alignment: .leading, spacing: Layout.turnGap) { turns }
+                // Words appear as they are said; only their place moves.
+                .contentTransition(.identity)
                 .fixedSize(horizontal: false, vertical: true)
                 .pageColumn()
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: {
-                    turnsHeight = $0
-                }
-                .animation(
-                    Motion.animation(Motion.Voice.stageLine, reduceMotion: reduceMotion), value: turnsHeight)
         }
         .clipped()
+        // Round the whole view, so where the turns are held moves with them.
+        .animation(Motion.animation(Motion.Voice.stageLine, reduceMotion: reduceMotion), value: lines)
         .mask {
             VStack(spacing: .zero) {
                 LinearGradient(colors: [.clear, Palette.primaryText], startPoint: .top, endPoint: .bottom)
@@ -100,7 +99,7 @@ public struct VoiceStage<Turns: View, Asked: View>: View {
             .init(systemImage: "mic", role: .secondary, help: "Mute") {},
             .init(systemImage: "text.bubble", role: .secondary, help: "Show the chat") {},
             .init(systemImage: "xmark", role: .cancel, help: "End") {},
-        ], onClose: {}
+        ], onClose: {}, lines: ["launch"]
     ) {
         Text("What did we decide about the launch?")
         Text("It moved to Friday. Maya asked for one more day of testing.")

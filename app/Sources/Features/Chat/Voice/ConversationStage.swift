@@ -2,16 +2,20 @@ import Client
 import SwiftUI
 import UI
 
-/// A voice conversation's full view over its chat: the chat's own turns and its own cards, in the kit's stage.
+/// A voice conversation's full view over its chat: what each said, and the chat's own cards, in the kit's stage.
 struct ConversationStage: View {
     let conversation: ConversationViewModel
     let chat: ChatViewModel
-    let showToolActivity: Bool
     let openSettings: (SettingsPane) -> Void
-    /// Turns further up than this are past the view's top.
-    private static let shownTurns = 6
+    /// Lines further up than this are past the view's top.
+    private static let shownLines = 6
 
     var body: some View {
+        let lines = SpokenLine.list(conversation, in: chat).suffix(Self.shownLines)
+        return stage(Array(lines))
+    }
+
+    private func stage(_ lines: [SpokenLine]) -> some View {
         VoiceStage(
             stage: conversation.stage, levels: conversation.levels, label: conversation.label,
             actions: [
@@ -20,18 +24,14 @@ struct ConversationStage: View {
                     conversation.show(full: false)
                 },
                 conversation.endAction,
-            ], onClose: { conversation.show(full: false) }
+            ], onClose: { conversation.show(full: false) }, lines: lines
         ) {
-            ForEach(turns) { turn in
-                TurnRow(
-                    turn: turn, isLast: false, showToolActivity: showToolActivity, model: chat,
-                    openSettings: openSettings
-                )
-                .equatable()
-            }
-            // The user's words, where their message will stand.
-            if !conversation.words.isEmpty {
-                QuestionView(turn: ChatTurn(id: "hearing", isUser: true, parts: [.text(conversation.words)]))
+            ForEach(lines) { line in
+                if line.turn.isUser {
+                    QuestionView(turn: line.turn)
+                } else {
+                    SpokenReplyView(turn: line.turn)
+                }
             }
         } asked: {
             if conversation.hasChangedVoice {
@@ -40,10 +40,54 @@ struct ConversationStage: View {
             ComposerRequest(model: chat, openSettings: openSettings)
         }
     }
+}
 
-    private var turns: ArraySlice<ChatTurn> {
+/// One thing said in a conversation. The user's words and the message they become are one line, so it is never drawn anew.
+struct SpokenLine: Identifiable, Equatable {
+    let id: String
+    let turn: ChatTurn
+
+    /// All said so far; a reply nobody has heard yet has no line.
+    @MainActor static func list(_ conversation: ConversationViewModel, in chat: ChatViewModel) -> [SpokenLine] {
         guard let id = conversation.id else { return [] }
-        return chat.turns.filter { $0.voice == id }.suffix(Self.shownTurns)
+        return list(chat.turns.filter { $0.voice == id }, hearing: conversation.words)
+    }
+
+    static func list(_ turns: [ChatTurn], hearing words: String) -> [SpokenLine] {
+        var lines: [SpokenLine] = []
+        var questions = 0
+        for turn in turns where turn.isUser || turn.isHeard {
+            if turn.isUser { questions += 1 }
+            lines.append(SpokenLine(id: turn.isUser ? "question-\(questions)" : "reply-\(questions)", turn: turn))
+        }
+        guard !words.isEmpty else { return lines }
+        // Until Roci is heard, the user's question goes on: its line says the longer words.
+        if lines.last?.turn.isUser == true { lines.removeLast() } else { questions += 1 }
+        let heard = ChatTurn(id: "hearing", isUser: true, parts: [.text(words)])
+        return lines + [SpokenLine(id: "question-\(questions)", turn: heard)]
+    }
+
+    /// Alike when they look alike: the same line, words and failure.
+    static func == (lhs: SpokenLine, rhs: SpokenLine) -> Bool {
+        lhs.id == rhs.id && lhs.turn.parts == rhs.turn.parts && lhs.turn.error == rhs.turn.error
+    }
+}
+
+extension ChatTurn {
+    /// Something of it has been said, or why it couldn't be.
+    fileprivate var isHeard: Bool { !text.isEmpty || error != nil }
+}
+
+/// Roci's words as they are heard, with nothing round them: the chat shows the model and the reply's actions.
+private struct SpokenReplyView: View {
+    let turn: ChatTurn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            if !turn.text.isEmpty { MarkdownView(turn.text) }
+            if let error = turn.error { FailureNote(error.text) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

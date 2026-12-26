@@ -43,4 +43,33 @@ import UI
         #expect(chat.turns.last?.text == whole)
         #expect(chat.voiceLabels.keys.contains(chat.turns[0].id))
     }
+
+    // T1: the user's words leave the screen while their message is on its way, or it is drawn anew.
+    @Test func theUsersWordsStayUntilTheyAreTheirMessage() async throws {
+        let voice = VoiceViewModel(client: MockClient(), system: PreviewSystemServices())
+        let chat = ChatViewModel(client: MockClient())
+        await voice.converse(in: chat)
+        let conversation = voice.conversation
+        await until { !SpokenLine.list(conversation, in: chat).isEmpty }
+        var said = 0
+        while chat.turns.last?.voiceAwaitedAt == nil {
+            let lines = SpokenLine.list(conversation, in: chat)
+            try #require(lines.map(\.id) == ["question-1"])
+            try #require(lines[0].turn.text.count >= said)
+            said = lines[0].turn.text.count
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        await conversation.close()
+    }
+
+    // T1: a question that goes on after a pause shows twice, or a new one takes the place of an answered one.
+    @Test func wordsJoinTheQuestionRociHasNotAnswered() {
+        let question = ChatTurn(id: "a", isUser: true, parts: [.text("What did we")])
+        let silent = ChatTurn(id: "b", isUser: false, parts: [])
+        let heard = ChatTurn(id: "b", isUser: false, parts: [.text("It moved.")])
+        let goesOn = SpokenLine.list([question, silent], hearing: "What did we decide?")
+        #expect(goesOn.map(\.id) == ["question-1"] && goesOn[0].turn.text == "What did we decide?")
+        let next = SpokenLine.list([question, heard], hearing: "Why?")
+        #expect(next.map(\.id) == ["question-1", "reply-1", "question-2"])
+    }
 }

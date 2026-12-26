@@ -793,7 +793,7 @@ public final class MockClient: BackendClient {
 
     // MARK: Transcription
 
-    /// A scripted voice conversation: a question and its reply word by word, then it listens until it is ended.
+    /// A scripted voice conversation: two questions and their replies word by word, then it listens until it is ended.
     public func startConversation(_ input: ConversationInput) async throws -> ConversationStart {
         try enter()
         let id = UUID().uuidString
@@ -812,10 +812,25 @@ public final class MockClient: BackendClient {
                 }))
     }
 
+    private static let demoConversation = [
+        ("What did we decide about the launch?", "It moved to Friday. Maya asked for one more day of testing."),
+        (
+            "What is left to test before then?",
+            "Two things: the import of old notes, and the invite email. Sam has both, and expects to finish on Wednesday."
+        ),
+    ]
+
     private func talk(in chat: String, conversation: String, tell: @Sendable (ConversationEvent) -> Void) async {
-        let (asked, answer) = (
-            "What did we decide about the launch?", "It moved to Friday. Maya asked for one more day of testing."
-        )
+        for (asked, answer) in Self.demoConversation {
+            guard await talk(asked, answer, in: chat, conversation: conversation, tell: tell) else { return }
+        }
+    }
+
+    /// One question and its reply, in the backend's order; false once the conversation has ended.
+    private func talk(
+        _ asked: String, _ answer: String, in chat: String, conversation: String,
+        tell: @Sendable (ConversationEvent) -> Void
+    ) async -> Bool {
         let ids = (question: UUID().uuidString, reply: UUID().uuidString)
         /// Says `text` a word at a time; false once the conversation has ended.
         func say(_ text: String, _ show: (String) -> ConversationEvent) async -> Bool {
@@ -829,17 +844,19 @@ public final class MockClient: BackendClient {
             return true
         }
         tell(.stateChanged(.listening))
-        guard await say(asked, ConversationEvent.wordsHeard) else { return }
+        guard await say(asked, ConversationEvent.wordsHeard) else { return false }
+        tell(.stateChanged(.thinking))
+        // The question is saved first; its words stay until it is in the chat.
+        guard (try? await Task.sleep(for: Self.demoWordGap)) != nil else { return false }
         let now = Date()
         store.withLock { state in
             state.chats[chat] = state.chats[chat] ?? Chat(id: chat, title: asked, lastMessageAt: now)
             state.chatMessages[chat, default: []].append(
                 ChatMessage(id: ids.question, role: "user", text: asked, voice: conversation, createdAt: now))
         }
-        tell(.wordsHeard(""))
         tell(.asked(sessionId: chat, questionId: ids.question, replyId: ids.reply, text: asked))
-        tell(.stateChanged(.thinking))
-        guard (try? await Task.sleep(for: Self.demoThinking)) != nil else { return }
+        tell(.wordsHeard(""))
+        guard (try? await Task.sleep(for: Self.demoThinking)) != nil else { return false }
         store.withLock {
             $0.chatMessages[chat, default: []].append(
                 ChatMessage(id: ids.reply, role: "model", text: answer, voice: conversation, createdAt: now))
@@ -848,11 +865,12 @@ public final class MockClient: BackendClient {
         tell(.stateChanged(.listening))
         tell(.stateChanged(.thinking))
         tell(.voiceAwaited(replyId: ids.reply))
-        guard (try? await Task.sleep(for: Self.demoWordGap)) != nil else { return }
+        guard (try? await Task.sleep(for: Self.demoWordGap)) != nil else { return false }
         tell(.stateChanged(.speaking))
-        guard await say(answer, { .replyHeard(replyId: ids.reply, text: $0) }) else { return }
+        guard await say(answer, { .replyHeard(replyId: ids.reply, text: $0) }) else { return false }
         tell(.replyEnded(replyId: ids.reply))
         tell(.stateChanged(.listening))
+        return true
     }
 
     private static let demoWordGap = Duration.milliseconds(300)
@@ -2119,6 +2137,17 @@ public final class MockClient: BackendClient {
         send(.settingChanged(.pairing))
     }
 
+    public func getKeepsAwake() async throws -> Bool {
+        try enter()
+        return store.withLock { $0.keepsAwake }
+    }
+
+    public func setKeepsAwake(_ on: Bool) async throws {
+        try enter()
+        store.withLock { $0.keepsAwake = on }
+        send(.settingChanged(.pairing))
+    }
+
     public func getNotifications() async throws -> NotificationSettings {
         try enter()
         return store.withLock { $0.notifications }
@@ -2137,17 +2166,6 @@ public final class MockClient: BackendClient {
 
     public func getIntegration(_ kind: IntegrationKind) async throws -> IntegrationSetting {
         try enter()
-    public func getKeepsAwake() async throws -> Bool {
-        try enter()
-        return store.withLock { $0.keepsAwake }
-    }
-
-    public func setKeepsAwake(_ on: Bool) async throws {
-        try enter()
-        store.withLock { $0.keepsAwake = on }
-        send(.settingChanged(.pairing))
-    }
-
         return store.withLock { $0.integrations[kind] ?? IntegrationSetting() }
     }
 
