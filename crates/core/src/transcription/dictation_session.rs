@@ -12,7 +12,7 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
 use super::LiveText;
-use super::adapters::SpeechJob;
+use super::adapters::{SpeechEngines, SpeechJob, prepare_speech_job, read_speech_choice};
 use super::audio::SAMPLE_RATE;
 use super::bands::{BandMeter, SILENCE_DB, WINDOW_SAMPLES};
 use super::capture::{DictationCapture, TranscribeClip, transcribe_dictation_clip};
@@ -233,6 +233,16 @@ impl DictationSession {
                 levels: watch::Sender::new(None),
             }),
         }
+    }
+
+    /// Starts a dictation with the chosen speech model; its caller has checked the microphone permission.
+    pub async fn start_chosen_dictation(&self, engines: &SpeechEngines) -> Result<DictationId> {
+        let (selection, saved) = read_speech_choice(&self.inner.store).await?;
+        let (engines, paths) = (engines.clone(), self.inner.store.paths().clone());
+        self.start_dictation(async move {
+            let (spoken, script) = (&saved.spoken_languages, saved.read_speech_script());
+            prepare_speech_job(&engines, &paths, &selection, spoken, script).await
+        })
     }
 
     /// Starts a dictation with the speech model `load` readies; its caller has checked the microphone permission.
@@ -566,7 +576,7 @@ impl DictationSession {
             .write_blocking(move |conn| create_dictation(conn, &row))
             .await
         {
-            Ok(()) => self
+            Ok(_) => self
                 .inner
                 .store
                 .events()

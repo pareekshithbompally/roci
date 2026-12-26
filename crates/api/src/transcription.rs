@@ -12,7 +12,7 @@ use roci_core::models::registry::records::list_media_records;
 use roci_core::models::registry::spine::ModelJob;
 use roci_core::recording::permissions::{PermissionKind, PermissionRow, find_missing_permission};
 use roci_core::settings::general::read_general;
-use roci_core::settings::personalization::{Personalization, read_personalization};
+use roci_core::settings::personalization::read_personalization;
 use roci_core::transcription::adapters::{SpeechJob, prepare_speech_job};
 use roci_core::transcription::apple::{
     AppleSpeechStatus, get_apple_speech_status, prepare_apple_speech, request_apple_speech_access,
@@ -87,13 +87,6 @@ impl Backend {
         prepare_speech_job(&self.inner.engines, self.store().paths(), &selection, spoken, script).await
     }
 
-    /// The chosen speech model, and Personalization for the languages and script; `SetupRequired` when none is chosen or its engine is off.
-    pub(crate) async fn read_speech_choice(&self) -> roci_core::Result<(SpeechSelection, Personalization)> {
-        let settings = self.store().read_blocking(read_setting_values).await?;
-        let selection = require_speech_selection(&settings)?;
-        Ok((selection, read_personalization(&settings)))
-    }
-
     /// Starts a dictation with the chosen speech model; its id, once it is `Starting` and before the model loads.
     pub async fn start_dictation(&self) -> ApiResult<DictationStart> {
         if let Some(PermissionRow { kind, state }) =
@@ -101,13 +94,7 @@ impl Backend {
         {
             return Ok(DictationStart::MissingPermission { kind, state });
         }
-        let (selection, saved) = self.read_speech_choice().await?;
-        let (engines, paths) = (self.inner.engines.clone(), self.store().paths().clone());
-        let load = async move {
-            let (spoken, script) = (&saved.spoken_languages, saved.read_speech_script());
-            prepare_speech_job(&engines, &paths, &selection, spoken, script).await
-        };
-        let id = self.inner.dictation.start_dictation(load)?;
+        let id = self.inner.dictation.start_chosen_dictation(&self.inner.engines).await?;
         Ok(DictationStart::Started { id: id.0 })
     }
 
@@ -153,6 +140,19 @@ impl Backend {
             })
             .collect();
         Ok(DictationPage { items, next: page.next })
+    }
+
+    /// Keeps a dictation a paired device made; one sent again changes nothing.
+    pub async fn save_dictation(&self, dictation: DictationRow) -> ApiResult<()> {
+        let id = dictation.id.to_string();
+        let added = self
+            .store()
+            .write_blocking(move |conn| dictations::create_dictation(conn, &dictation))
+            .await?;
+        if added {
+            self.store().events().send_event(Event::DictationSaved { id });
+        }
+        Ok(())
     }
 
     pub async fn delete_dictation(&self, id: String) -> ApiResult<()> {

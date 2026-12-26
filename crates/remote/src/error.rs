@@ -11,6 +11,11 @@ pub(crate) fn make_error(code: &str, message: impl ToString) -> ApiError {
     }
 }
 
+/// Core's failure on this device, as the computer's would arrive.
+pub(crate) fn convert_core_error(error: roci_core::Error) -> ApiError {
+    make_error(error.code(), error)
+}
+
 /// `error` as the app hears it; an error the computer's backend answered with arrives as it was.
 pub(crate) fn convert_error(error: Error) -> ApiError {
     let code = match &error {

@@ -141,6 +141,9 @@ impl LocalModel {
     }
 }
 
+/// The speech models an iPhone offers, in its order: small enough for its memory.
+pub const PHONE_SPEECH_MODELS: [&str; 3] = ["parakeet-unified-en", "whisper-small", "indic-transcribe-flex"];
+
 /// Picker order within each kind: the live-capable speech models first.
 pub const MODELS: &[LocalModel] = &[
     LocalModel {

@@ -65,14 +65,16 @@ pub fn list_dictations(conn: &Connection, cursor: Option<&str>, limit: u32) -> R
     Ok(DictationsPage { items, next })
 }
 
-pub fn create_dictation(conn: &Connection, input: &DictationRow) -> Result<()> {
+/// Keeps a dictation; false when its id is kept already (a phone that missed the answer sends it again).
+pub fn create_dictation(conn: &Connection, input: &DictationRow) -> Result<bool> {
     let tx = conn.unchecked_transaction()?;
-    tx.execute(
-        "INSERT INTO dictations (id, text, created_at, duration_ms, model) VALUES (?1, ?2, ?3, ?4, ?5)",
+    let added = tx.execute(
+        "INSERT INTO dictations (id, text, created_at, duration_ms, model) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(id) DO NOTHING",
         rusqlite::params![input.id, input.text, input.created_at, input.duration_ms, input.model],
     )?;
     tx.commit()?;
-    Ok(())
+    Ok(added > 0)
 }
 
 pub fn delete_dictation(conn: &Connection, id: &DictationId) -> Result<()> {
@@ -102,7 +104,11 @@ mod tests {
     #[test]
     fn dictations_list_newest_first_and_delete_one() {
         let conn = open_test_db();
-        create_dictation(&conn, &dictation("a", 1)).expect("create a");
+        assert!(create_dictation(&conn, &dictation("a", 1)).expect("create a"));
+        assert!(
+            !create_dictation(&conn, &dictation("a", 1)).expect("sent again"),
+            "one sent twice is kept once"
+        );
         create_dictation(&conn, &dictation("b", 2)).expect("create b");
 
         let listed = list_dictations(&conn, None, 10).expect("list");

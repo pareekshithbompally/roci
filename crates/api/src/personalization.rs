@@ -31,7 +31,7 @@ use roci_core::settings::personalization::{
 use roci_core::settings::{SettingKey, read_settings, update_settings};
 use roci_core::store::Store;
 use roci_core::transcription::catalog::HEX_PROVIDER;
-use roci_core::transcription::language::find_language_hint;
+use roci_core::transcription::language::{change_spoken, find_language_hint};
 
 use crate::{ApiResult, Backend};
 
@@ -324,18 +324,6 @@ fn list_languages(offered: &[String], spoken: &[String]) -> Vec<LanguageView> {
         if !languages.iter().any(|listed| listed.code == language.code) {
             languages.push(language);
         }
-    }
-    languages
-}
-
-/// `spoken` with `code` added last or removed; the others keep the region they were saved with, however a model spells them.
-fn change_spoken(spoken: &[String], code: String, on: bool) -> Vec<String> {
-    let saved = find_language_hint(spoken, &code);
-    let mut languages = spoken.to_vec();
-    match saved {
-        None if on => languages.push(code),
-        Some(saved) if !on => languages.retain(|language| *language != saved),
-        _ => {}
     }
     languages
 }

@@ -20,6 +20,7 @@ use roci_core::settings::default_models::ReadAloud;
 use roci_core::speech::duplex::{DuplexAudio, DuplexListener, Playhead};
 use roci_core::speech::sentences::Sentence;
 use roci_core::speech::{Backup, ReadingVoice, SpokenChunk};
+use roci_core::transcription::adapters::read_speech_choice;
 use roci_core::transcription::bands::{BandMeter, WINDOW_SAMPLES};
 use roci_core::transcription::dictation_session::DictationLevels;
 use roci_core::transcription::ears::Ears;
@@ -262,7 +263,7 @@ impl Backend {
             return Err(ApiError::unavailable("Voice conversations need the app's audio engine"));
         };
         // Refused here, before anything opens, when no speech model is chosen.
-        self.read_speech_choice().await?;
+        read_speech_choice(self.store()).await?;
         let voice = self.read_read_aloud().await?;
         let speaking = Arc::new(ReadingVoice::new(
             voice.engine.as_stored(),

@@ -14,9 +14,11 @@ use tokio::sync::{Mutex, watch};
 use tokio::time::sleep;
 
 use crate::calls;
+use crate::delivery::deliver_dictations;
 use crate::error::{convert_error, make_error};
 use crate::files::{receive_file, send_file};
 use crate::saved::{Saved, follow_computer};
+use crate::speech::DeviceSpeech;
 use crate::streams::{RemoteChatStream, RemoteEventStream};
 
 /// How long the computer has to answer before a saved item does, while there is no connection.
@@ -32,6 +34,8 @@ pub struct RemoteConfig {
     pub addresses: Vec<String>,
     /// The folder what is saved for while the computer can't be reached goes in, made and protected by the app.
     pub saved_folder: String,
+    /// This device's own dictations, sent to the computer whenever it is connected.
+    pub speech: Option<Arc<DeviceSpeech>>,
 }
 
 /// How this device stands with the computer.
@@ -180,6 +184,9 @@ impl Remote {
             client,
             saved: Saved::new(config.saved_folder.into()),
         });
+        if let Some(speech) = config.speech {
+            tokio::spawn(deliver_dictations(Arc::downgrade(&remote), speech, state.clone()));
+        }
         tokio::spawn(follow_computer(Arc::downgrade(&remote), state));
         Ok(remote)
     }

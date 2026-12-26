@@ -1,9 +1,7 @@
 //! From the backend's recording types to the wire's, and back.
 
 use roci_core::recording as core_recording;
-use roci_core::recording::permissions;
 use roci_core::transcription::catalog;
-use roci_core::transcription::dictation_session;
 use roci_core::transcription::dictations;
 use roci_core::transcription::meeting_live;
 
@@ -50,34 +48,6 @@ impl From<core_recording::RecordingStart> for RecordingStart {
                 kind: kind.into(),
                 state: state.into(),
             },
-        }
-    }
-}
-
-impl From<PermissionKind> for permissions::PermissionKind {
-    fn from(kind: PermissionKind) -> Self {
-        match kind {
-            PermissionKind::Microphone => Self::Microphone,
-            PermissionKind::SystemAudio => Self::SystemAudio,
-        }
-    }
-}
-
-impl From<permissions::PermissionKind> for PermissionKind {
-    fn from(kind: permissions::PermissionKind) -> Self {
-        match kind {
-            permissions::PermissionKind::Microphone => Self::Microphone,
-            permissions::PermissionKind::SystemAudio => Self::SystemAudio,
-        }
-    }
-}
-
-impl From<permissions::PermissionState> for PermissionState {
-    fn from(state: permissions::PermissionState) -> Self {
-        match state {
-            permissions::PermissionState::Ready => Self::Ready,
-            permissions::PermissionState::NeedsRequest => Self::NeedsRequest,
-            permissions::PermissionState::NeedsSettings => Self::NeedsSettings,
         }
     }
 }
@@ -170,80 +140,6 @@ impl From<catalog::ModelCredit> for ModelCredit {
             label: credit.label,
             logo: credit.logo,
             maker: credit.maker,
-        }
-    }
-}
-
-impl From<dictation_session::DictationState> for DictationState {
-    fn from(state: dictation_session::DictationState) -> Self {
-        match state {
-            dictation_session::DictationState::Starting => Self::Starting,
-            dictation_session::DictationState::Recording => Self::Recording,
-            dictation_session::DictationState::Transcribing => Self::Transcribing,
-        }
-    }
-}
-
-impl From<dictation_session::DictationLevels> for DictationLevels {
-    fn from(levels: dictation_session::DictationLevels) -> Self {
-        Self {
-            id: levels.id,
-            low: levels.low,
-            middle: levels.middle,
-            high: levels.high,
-        }
-    }
-}
-
-impl From<dictation_session::DictationSnapshot> for DictationSnapshot {
-    fn from(snapshot: dictation_session::DictationSnapshot) -> Self {
-        Self {
-            id: snapshot.id,
-            state: snapshot.state.into(),
-            changed_at: snapshot.changed_at,
-        }
-    }
-}
-
-impl From<DictationIntent> for dictation_session::DictationIntent {
-    fn from(intent: DictationIntent) -> Self {
-        match intent {
-            DictationIntent::Box => Self::Box,
-            DictationIntent::Send => Self::Send,
-        }
-    }
-}
-
-impl From<dictation_session::DictationFailure> for DictationFailure {
-    fn from(failure: dictation_session::DictationFailure) -> Self {
-        match failure {
-            dictation_session::DictationFailure::MicUnavailable => Self::MicUnavailable,
-            dictation_session::DictationFailure::ModelUnavailable => Self::ModelUnavailable,
-            dictation_session::DictationFailure::TranscriptionFailed => Self::TranscriptionFailed,
-        }
-    }
-}
-
-impl From<dictation_session::DictationStart> for DictationStart {
-    fn from(start: dictation_session::DictationStart) -> Self {
-        match start {
-            dictation_session::DictationStart::Started { id } => Self::Started { id },
-            dictation_session::DictationStart::MissingPermission { kind, state } => Self::MissingPermission {
-                kind: kind.into(),
-                state: state.into(),
-            },
-        }
-    }
-}
-
-impl From<dictation_session::DictationEnding> for DictationEnding {
-    fn from(ending: dictation_session::DictationEnding) -> Self {
-        match ending {
-            dictation_session::DictationEnding::Box => Self::Box,
-            dictation_session::DictationEnding::Send => Self::Send,
-            dictation_session::DictationEnding::Empty => Self::Empty,
-            dictation_session::DictationEnding::Failed => Self::Failed,
-            dictation_session::DictationEnding::Cancelled => Self::Cancelled,
         }
     }
 }

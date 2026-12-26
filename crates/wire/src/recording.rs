@@ -107,6 +107,18 @@ pub struct DictationRow {
     pub model: Option<ModelCredit>,
 }
 
+/// A dictation as the device that made it holds it, until its computer has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct SpokenDictation {
+    pub id: String,
+    pub text: String,
+    /// When it was said (Unix ms).
+    pub created_at: i64,
+    pub duration_ms: Option<i64>,
+    /// The key of the model that wrote it.
+    pub model: Option<String>,
+}
+
 /// One page of dictations and the opaque cursor of the next (none at the end).
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
 pub struct DictationPage {

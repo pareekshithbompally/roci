@@ -27,6 +27,8 @@ mod routines;
 mod sessions;
 mod settings;
 mod skills;
+#[cfg(feature = "speech")]
+mod speech;
 mod usage;
 
 pub use activity::*;

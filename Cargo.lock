@@ -2808,6 +2808,7 @@ name = "roci-remote"
 version = "2.3.6"
 dependencies = [
  "async-compat",
+ "roci-core",
  "roci-link",
  "roci-wire",
  "serde",

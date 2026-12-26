@@ -48,6 +48,8 @@ macro_rules! with_calls {
             // Dictations and search
             asks list_dictations(cursor: Option<String>, limit: u32) -> DictationPage;
             asks delete_dictation(id: String) -> ();
+            /// Keeps a dictation made on the device; one sent again changes nothing.
+            asks save_dictation(dictation: SpokenDictation) -> ();
             asks search(query: String, kinds: Vec<SearchKind>, cursor: Option<String>, limit: u32) -> SearchPage;
         }
     };

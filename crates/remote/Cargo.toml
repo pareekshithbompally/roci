@@ -17,7 +17,8 @@ crate-type = ["staticlib", "lib"]
 
 [dependencies]
 roci-link.workspace = true
-roci-wire.workspace = true
+roci-wire = { workspace = true, features = ["speech"] }
+roci-core.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }
 # Not called: its `multi-thread` feature makes the runtime behind `async_runtime = "tokio"` multi-threaded.
 async-compat.workspace = true

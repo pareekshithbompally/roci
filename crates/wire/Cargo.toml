@@ -13,7 +13,9 @@ workspace = true
 
 [features]
 # The conversions from and to the backend's own types: only a computer that runs the backend turns it on.
-host = ["dep:roci-api", "dep:roci-ai", "dep:roci-core"]
+host = ["speech", "dep:roci-api", "dep:roci-ai"]
+# The dictation types' conversions from and to core's: on for every device that dictates.
+speech = ["dep:roci-core"]
 
 [dependencies]
 roci-api = { workspace = true, optional = true }

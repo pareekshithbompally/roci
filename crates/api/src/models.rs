@@ -99,13 +99,7 @@ impl Backend {
     pub async fn delete_model(&self, id: String) -> ApiResult<()> {
         let id = ModelId(id);
         match catalog::find_model(id.as_str())?.kind {
-            Kind::Speech => {
-                let transcription = self.inner.transcription.clone();
-                let forgotten = id.clone();
-                tokio::task::spawn_blocking(move || transcription.forget_model(&forgotten))
-                    .await
-                    .map_err(roci_core::Error::from)?;
-            }
+            Kind::Speech => self.inner.transcription.forget_model(&id).await?,
             Kind::Voice => self.inner.speech.forget_model(&id),
             Kind::Embedding | Kind::Reranker | Kind::Chat => {}
         }

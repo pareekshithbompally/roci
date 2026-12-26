@@ -1518,6 +1518,10 @@ impl Backend {
         Ok(self.inner.list_dictations(cursor, limit).await?.into())
     }
 
+    pub async fn save_dictation(&self, dictation: SpokenDictation) -> Result<(), ApiError> {
+        Ok(self.inner.save_dictation(dictation.into()).await?)
+    }
+
     pub async fn delete_dictation(&self, id: String) -> Result<(), ApiError> {
         Ok(self.inner.delete_dictation(id).await?)
     }

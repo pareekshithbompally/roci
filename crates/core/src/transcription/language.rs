@@ -50,6 +50,18 @@ pub fn find_language_hint<T: AsRef<str>>(advertised: &[T], language: &str) -> Op
         .map(str::to_string)
 }
 
+/// `spoken` with `code` added last or removed; the others keep the region they were saved with, however a model spells them.
+pub fn change_spoken(spoken: &[String], code: String, on: bool) -> Vec<String> {
+    let saved = find_language_hint(spoken, &code);
+    let mut languages = spoken.to_vec();
+    match saved {
+        None if on => languages.push(code),
+        Some(saved) if !on => languages.retain(|language| *language != saved),
+        _ => {}
+    }
+    languages
+}
+
 /// A language without its region (`en-IN` → `en`), as Hex and the providers take it.
 pub(super) fn get_base_language(language: &str) -> &str {
     language.split('-').next().unwrap_or(language)

@@ -458,7 +458,9 @@ fn convert_link_error(error: roci_link::Error) -> ApiError {
 
 #[cfg(test)]
 mod tests {
-    use roci_remote::{Remote, RemoteConfig, RemoteState, make_device_key, pair_device, read_invite};
+    use roci_remote::{
+        DeviceSpeech, DeviceSpeechConfig, Remote, RemoteConfig, RemoteState, make_device_key, pair_device, read_invite,
+    };
 
     use super::*;
     use crate::BackendConfig;
@@ -590,6 +592,7 @@ mod tests {
             // As paired before the computer had its second address.
             addresses: invite.addresses[..1].to_vec(),
             saved_folder: make_saved_folder(dir.path()),
+            speech: None,
         });
         let phone = phone.await.unwrap();
         let state = phone.subscribe_state();
@@ -670,6 +673,7 @@ mod tests {
             computer_key: invite.computer_key,
             addresses: invite.addresses[..1].to_vec(),
             saved_folder: folder.clone(),
+            speech: None,
         });
         let phone = phone.await.unwrap();
         // The dictations are saved last.
@@ -702,6 +706,56 @@ mod tests {
         while std::fs::read_dir(&folder).unwrap().next().is_some() {
             tokio::task::yield_now().await;
         }
+        backend.shutdown().await;
+    }
+
+    // P4: what was dictated without the computer reaches it once, then leaves the phone; one it has already isn't kept twice.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn dictations_made_away_reach_the_computer_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_backend(dir.path()).await;
+        let folder = dir.path().join("speech");
+        let config = DeviceSpeechConfig {
+            folder: folder.display().to_string(),
+            resources: dir.path().display().to_string(),
+        };
+        let speech = DeviceSpeech::open(config).await.unwrap();
+        let said = |id: &str, at: i64| SpokenDictation {
+            id: id.into(),
+            text: format!("said {id}"),
+            created_at: at,
+            duration_ms: Some(900),
+            model: None,
+        };
+        // The answer to "a" was lost, so the phone still holds what the computer has.
+        backend.save_dictation(said("a", 1)).await.unwrap();
+        for dictation in [said("a", 1), said("b", 2)] {
+            speech.keep_dictation(dictation).await.unwrap();
+        }
+
+        let host = backend
+            .clone()
+            .open_host(DeviceKey::generate().unwrap(), Arc::new(TestNetwork));
+        let host = host.await.unwrap();
+        let link = host.make_invite("app".into()).unwrap().link;
+        let invite = read_invite(link, "app".into()).unwrap();
+        let key = make_device_key().unwrap();
+        pair_device(key.clone(), invite.clone(), "Phone".into()).await.unwrap();
+        let _phone = Remote::connect(RemoteConfig {
+            device_key: key,
+            computer_key: invite.computer_key,
+            addresses: invite.addresses[..1].to_vec(),
+            saved_folder: make_saved_folder(dir.path()),
+            speech: Some(speech.clone()),
+        })
+        .await
+        .unwrap();
+        while !speech.list_waiting_dictations().await.unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let kept = backend.list_dictations(None, 60).await.unwrap().items;
+        let ids: Vec<&str> = kept.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["b", "a"]);
         backend.shutdown().await;
     }
 }

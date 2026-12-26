@@ -11,7 +11,7 @@ use super::apple::{AppleSpeech, prepare_apple_speech, transcribe_with_apple_spee
 use super::audio::encode_wav;
 use super::catalog::{
     CHOOSE_SPEECH_MODEL, CHOOSE_TRANSCRIPTION, CLOUD_PART_SECONDS, HEX_PROVIDER, LOCAL_PART_SECONDS, SpeechAdapter,
-    find_speech_adapter,
+    find_speech_adapter, require_speech_selection,
 };
 use super::hex::{describe_hex_error, find_default_hex_model};
 use super::language::{
@@ -27,7 +27,8 @@ use crate::models::catalog::{Kind, TermsUse, find_model, find_model_of_kind};
 use crate::models::registry::keys::ModelRef;
 use crate::models::usage::{UsageCall, log_usage};
 use crate::models::{LANGUAGE, ModelId, ModelsDev};
-use crate::settings::personalization::SpeechScript;
+use crate::settings::personalization::{Personalization, SpeechScript, read_personalization};
+use crate::settings::values::read_setting_values;
 use crate::store::Store;
 use crate::{Error, Paths, Result};
 
@@ -154,6 +155,13 @@ pub struct SpeechJob {
     spoken: Vec<String>,
     /// Who and what this run is likely to hear, beside the vocabulary.
     names: Vec<String>,
+}
+
+/// The chosen speech model, and Personalization for the languages and script; `SetupRequired` when none is chosen or its engine is off.
+pub async fn read_speech_choice(store: &Store) -> Result<(SpeechSelection, Personalization)> {
+    let settings = store.read_blocking(read_setting_values).await?;
+    let selection = require_speech_selection(&settings)?;
+    Ok((selection, read_personalization(&settings)))
 }
 
 /// The engine and model for `selection`, told the languages `spoken`: `SetupRequired` when no model is chosen, or it needs a language.

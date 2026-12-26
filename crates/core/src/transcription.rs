@@ -217,8 +217,10 @@ impl Transcription {
     }
 
     /// Lets go of a speech model about to be deleted (no-op when another is warm).
-    pub fn forget_model(&self, model: &ModelId) {
-        self.inner.engine.forget(model.as_str());
+    pub async fn forget_model(&self, model: &ModelId) -> Result<()> {
+        let (engine, id) = (Arc::clone(&self.inner.engine), model.clone());
+        tokio::task::spawn_blocking(move || engine.forget(id.as_str())).await?;
+        Ok(())
     }
 }
 

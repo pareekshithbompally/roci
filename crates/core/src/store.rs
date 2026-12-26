@@ -17,8 +17,8 @@ use crate::library::{ASSETS_DIR, assets};
 use crate::secrets::Secrets;
 use crate::{Error, Paths, Result, now_ms};
 
-/// How many read-only connections read beside the writer.
-const READERS: u32 = 4;
+/// How many read-only connections read beside the writer; an iPhone's database holds little and is read by one screen.
+const READERS: u32 = if cfg!(target_os = "ios") { 1 } else { 4 };
 /// How long a connection waits for a lock (a checkpoint, the writer at open) before it fails busy.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
