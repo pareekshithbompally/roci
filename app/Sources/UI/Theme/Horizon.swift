@@ -87,7 +87,7 @@ enum Horizon {
         static let threads = 18
         static let wave = 0.105
         static let spread = 0.048
-        /// Closed this far, its colours are kept and only turn.
+        /// Closed and coloured this far, its colours are kept and only turn.
         static let closed = 0.999
         /// How fast the light runs round, over the weave's pace.
         static let lightPace = 1.25

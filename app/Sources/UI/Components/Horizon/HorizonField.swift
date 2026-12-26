@@ -74,6 +74,12 @@ final class HorizonField {
             shake: shake.value)
     }
 
+    /// The ring is closed and in its own colours (under Reduce Motion it closes before it has them).
+    var isRingSettled: Bool {
+        let settled = Horizon.Fold.closed
+        return roll.fold > settled && cool.value > settled && fail.value < 1 - settled
+    }
+
     /// Half the height a ribbon may use: the row's half height less the rim clearance, pt.
     var free: Double { Horizon.height / 2 - Horizon.rimClearance }
 

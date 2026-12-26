@@ -71,6 +71,19 @@ import Testing
         #expect(voices.findChosen(ReadAloud(engine: grok, voice: nil), in: grok) == "eve")
     }
 
+    // T1: a company with no voices leaves its name over nothing, or one that failed says nothing.
+    @Test func aCompanyWithNoVoicesHasNothingToShow() async {
+        let client = MockClient.demo()
+        client.update { $0.voices[grok]?.voices = [] }
+        let voices = VoicesViewModel(client: client)
+        #expect(!voices.hasNothing(grok))
+        await voices.load(grok)
+        #expect(voices.hasNothing(grok))
+        client.update { $0.failures["refreshVoices"] = ClientError(code: .provider, detail: "Key refused") }
+        await voices.load(grok)
+        #expect(!voices.hasNothing(grok))
+    }
+
     // T1: with no connection the voices vanish, or nothing says they are old.
     @Test func voicesStayWhenTheirCompanyCantBeAsked() async throws {
         let client = MockClient.demo()

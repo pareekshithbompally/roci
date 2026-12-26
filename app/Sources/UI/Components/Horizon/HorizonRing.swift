@@ -72,7 +72,7 @@ extension HorizonPainter {
             deep: Palette.horizonSilkDeep.resolve(in: context.environment),
             mid: Palette.horizonSilk.resolve(in: context.environment),
             sheen: Palette.horizonSilkSheen.resolve(in: context.environment), isDark: isDark)
-        let isClosed = fold > Horizon.Fold.closed && pose.fail == 0
+        let isClosed = field.isRingSettled
         let paints = paints(of: silk, bend, fold: fold, strength: strength, isClosed: isClosed)
         let paths = isClosed ? closedPaths(bend) : openPaths(bend, fold: fold)
         let angle = Angle.radians(
