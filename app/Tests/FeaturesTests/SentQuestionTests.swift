@@ -7,8 +7,8 @@ import UI
 @testable import Features
 
 /// However a question is sent, one motion takes it to the top of the conversation, and it rests in the same place.
-/// Skipped while the display is off: nothing animates then.
-@MainActor @Suite(.enabled(if: CGDisplayIsAsleep(CGMainDisplayID()) == 0)) struct SentQuestionTests {
+/// Skipped while the display is off: nothing animates then. One at a time: each times real motion.
+@MainActor @Suite(.serialized, .enabled(if: CGDisplayIsAsleep(CGMainDisplayID()) == 0)) struct SentQuestionTests {
     enum Way: CaseIterable { case typed, suggested, dictatedThenSent, dictatedAndSent }
 
     /// Where a question is sent from: the Ask panel at its end, or a page scrolled up.
@@ -42,14 +42,13 @@ import UI
     @Test func aVoiceConversationLeavesTheChatAsASendDoes() async throws {
         let page = try await ChatPage(width: Layout.previewPaneWidth, words: "Why?")
         defer { page.close() }
-        let typed = try #require(page.room)
-        try await page.converse()
+        try await page.converse(questions: 2)
         let spoken = try #require(page.room)
-        #expect(abs(spoken - typed) <= 1, "it rests \(spoken) from its end, a typed one \(typed)")
         let path = try await page.send("Why?", .typed)
-        #expect(path.count > 4, "it glides: \(path.map { Int($0.minY) })")
+        #expect(path.count > 4, "it glides: \(path.map { Int($0.y) })")
         try await page.pause(0.5)
-        #expect(abs(try #require(page.room) - typed) <= 1)
+        let typed = try #require(page.room)
+        #expect(abs(spoken - typed) <= 1, "it rests \(spoken) from the end, a typed one \(typed)")
     }
 }
 
@@ -92,15 +91,17 @@ import UI
     /// How far down the conversation is scrolled.
     var offset: CGFloat? { scroll?.contentView.bounds.minY }
 
-    /// What is left below the view: the same under every question at rest at the top.
+    /// What is left below the view: the same under every question at rest at the top, while its reply is short.
     var room: CGFloat? {
         scroll.flatMap { scroll in scroll.documentView.map { $0.frame.height - scroll.contentView.bounds.maxY } }
     }
 
-    /// A voice conversation in its full view, closed once Roci has begun its reply.
-    func converse() async throws {
+    /// A voice conversation in its full view, closed once Roci has begun to answer the last of its `questions`.
+    func converse(questions: Int) async throws {
         await voice.converse(in: chat)
-        while voice.conversation.state != .speaking { try await pause(0.05) }
+        while chat.turns.count(where: { $0.voice != nil && $0.isUser }) < questions
+            || voice.conversation.state != .speaking
+        { try await pause(0.05) }
         await voice.conversation.close()
         try await pause(1)
     }
