@@ -21,7 +21,6 @@ settings:
     CURRENT_PROJECT_VERSION: "${BUILD_NUMBER}"
     APP_GROUP: "group.${BUNDLE_ID}"
     KEYBOARD_ID: "${BUNDLE_ID}.keyboard"
-    TARGETED_DEVICE_FAMILY: "1"
 targets:
   Phone:
     type: application
@@ -55,6 +54,7 @@ targets:
         PRODUCT_NAME: "${DISPLAY_NAME}"
         PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}"
         INFOPLIST_FILE: Resources/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: Shared/AppGroup.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # The dictation keyboard: no model, no backend and no microphone; the app does the listening.
@@ -78,6 +78,7 @@ targets:
         PRODUCT_NAME: Keyboard
         PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.keyboard"
         INFOPLIST_FILE: Keyboard/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: Shared/AppGroup.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
   # Dictation's Live Activity and Control Center button.
@@ -100,6 +101,7 @@ targets:
         PRODUCT_NAME: Widgets
         PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.widgets"
         INFOPLIST_FILE: Widgets/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
         APPLICATION_EXTENSION_API_ONLY: YES
   PhoneUITests:
     type: bundle.ui-testing
