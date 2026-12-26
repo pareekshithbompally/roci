@@ -16,7 +16,7 @@ public final class SettingsViewModel {
     public static let groups = [
         Group(
             title: String(localized: "App"),
-            panes: [.general, .recording, .notifications, .integrations, .shortcuts]),
+            panes: [.general, .recording, .notifications, .integrations, .phone, .shortcuts]),
         Group(title: String(localized: "AI"), panes: [.providers, .defaultModels, .personalization, .mcp]),
         Group(title: String(localized: "Data"), panes: [.storage, .usage]),
         Group(title: nil, panes: [.about]),
@@ -42,6 +42,7 @@ public final class SettingsViewModel {
     public let personalization: PersonalizationViewModel
     public let integrations: IntegrationsViewModel
     public let analytics: AnalyticsViewModel
+    public let phone: PhoneSettingsViewModel
 
     public init(
         client: any BackendClient, appName: String, system: any SystemServices = PreviewSystemServices(),
@@ -61,6 +62,7 @@ public final class SettingsViewModel {
         personalization = PersonalizationViewModel(client: client)
         integrations = IntegrationsViewModel(client: client, system: system)
         analytics = AnalyticsViewModel(client: client)
+        phone = PhoneSettingsViewModel(client: client)
     }
 
     /// Loads every pane at once when Settings first opens, so switching panes finds their data there.
@@ -96,6 +98,7 @@ extension SettingsPane {
         case .recording: String(localized: "Recording & Dictation")
         case .notifications: String(localized: "Notifications")
         case .integrations: String(localized: "Integrations")
+        case .phone: String(localized: "iPhone")
         case .shortcuts: String(localized: "Shortcuts")
         case .about: String(localized: "About")
         }
@@ -122,6 +125,7 @@ extension SettingsPane {
         case .notifications: String(localized: "Meeting reminders and alerts, and when \(appName) sends them.")
         case .integrations:
             String(localized: "Connect \(appName) to Calendar, Reminders, Notes, Spotlight and your coding agents.")
+        case .phone: String(localized: "Use your chats and dictations on your iPhone, through this Mac.")
         case .shortcuts: String(localized: "The keys \(appName) answers to, in the app and anywhere on your Mac.")
         case .about: String(localized: "Private meeting notes and AI chat for Mac, iPhone and iPad.")
         }
@@ -130,7 +134,7 @@ extension SettingsPane {
     /// The pane's art (sidebar, header), in the current appearance.
     @MainActor public var art: Image {
         switch self {
-        case .you: Image(systemName: systemImage)
+        case .you, .phone: Image(systemName: systemImage)
         case .about: Art.appIcon
         case .recording: Art.pane("welcome-talk")
         default: Art.pane(rawValue)
@@ -155,6 +159,7 @@ extension SettingsPane {
         case .recording: "waveform"
         case .notifications: "bell"
         case .integrations: "square.grid.2x2"
+        case .phone: "iphone"
         case .shortcuts: "command"
         case .about: "info.circle"
         }

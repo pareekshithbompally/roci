@@ -2065,6 +2065,28 @@ public final class MockClient: BackendClient {
         return store.withLock { $0.modelDirectory }
     }
 
+    public func listPairedDevices() async throws -> [PairedDevice] {
+        try enter()
+        return store.withLock { $0.pairedDevices }
+    }
+
+    public func connectedDevices() -> AsyncStream<Set<String>> {
+        AsyncStream { $0.yield(["phone-1"]) }
+    }
+
+    public func makePairingInvite() async throws -> PairingInvite {
+        try enter()
+        return PairingInvite(link: "app://pair?invite=sample", expiresAt: .now + 300)
+    }
+
+    public func cancelPairingInvite() async {}
+
+    public func removePairedDevice(id: String) async throws {
+        try enter()
+        store.withLock { $0.pairedDevices.removeAll { $0.id == id } }
+        send(.settingChanged(.pairing))
+    }
+
     public func getNotifications() async throws -> NotificationSettings {
         try enter()
         return store.withLock { $0.notifications }

@@ -6,6 +6,7 @@ public enum SettingsPane: String, Sendable, Hashable, CaseIterable, Identifiable
     case recording
     case notifications
     case integrations
+    case phone
     case shortcuts
     case providers
     case defaultModels

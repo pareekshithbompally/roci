@@ -429,4 +429,16 @@ public protocol BackendClient: AnyObject, Sendable {
     func syncHex() async throws -> HexSyncState
     /// The app came forward: Rust catches up with Hex when it's due.
     func noteAppActive() async
+
+    // MARK: Paired devices
+
+    func listPairedDevices() async throws -> [PairedDevice]
+    /// The ids of the devices connected now, then after each change.
+    func connectedDevices() -> AsyncStream<Set<String>>
+    /// A code that pairs one device; the one before it stops working.
+    func makePairingInvite() async throws -> PairingInvite
+    /// The code left the screen: it no longer works.
+    func cancelPairingInvite() async
+    /// Unpairs a device and ends its connection.
+    func removePairedDevice(id: String) async throws
 }

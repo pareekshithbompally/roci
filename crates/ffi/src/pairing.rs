@@ -8,8 +8,8 @@ use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt, stream};
 use roci_core::settings::pairing::{PairedDevice as SavedDevice, PairingChange};
 use roci_link::{
-    DeviceKey, Devices, Failure, Host, HostConfig, PairedDevice as NewDevice, Payload, PublicKey, Reply, ReplyStream,
-    Request, Service,
+    CODE_LIFE, DeviceKey, Devices, Failure, Host, HostConfig, PairedDevice as NewDevice, Payload, PublicKey, Reply,
+    ReplyStream, Request, Service,
 };
 use roci_wire::*;
 use serde::Serialize;
@@ -35,6 +35,13 @@ pub struct PairedDevice {
     pub last_seen_at: i64,
 }
 
+/// A pairing link to show as a QR code, and when it stops working (Unix milliseconds).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PairingInvite {
+    pub link: String,
+    pub expires_at: i64,
+}
+
 /// This computer listening for its paired devices. Letting go of it closes every connection.
 #[derive(uniffi::Object)]
 pub struct PairingHost {
@@ -50,13 +57,16 @@ impl PairingHost {
         self.host.address().port()
     }
 
-    /// A pairing link to show as a QR code: `hosts` is where this computer can be reached, the closest network first. It
-    /// works once, for five minutes; the one before it stops working.
-    pub fn make_invite_link(&self, hosts: Vec<String>, scheme: String) -> Result<String, ApiError> {
+    /// A new invite: `hosts` is where this computer can be reached, the closest network first. It
+    /// works once, while it lasts; the one before it stops working.
+    pub fn make_invite(&self, hosts: Vec<String>, scheme: String) -> Result<PairingInvite, ApiError> {
         let port = self.port();
         let addresses = hosts.iter().map(|host| format!("{host}:{port}")).collect();
         let invite = self.host.make_invite(addresses).map_err(convert_link_error)?;
-        invite.write_link(&scheme).map_err(convert_link_error)
+        Ok(PairingInvite {
+            link: invite.write_link(&scheme).map_err(convert_link_error)?,
+            expires_at: roci_core::now_ms() + CODE_LIFE.as_millis() as i64,
+        })
     }
 
     /// The code left the screen.
@@ -499,7 +509,7 @@ mod tests {
             .open_host(DeviceKey::generate().unwrap(), "Computer")
             .await
             .unwrap();
-        let link = host.make_invite_link(vec!["127.0.0.1".into()], "app".into()).unwrap();
+        let link = host.make_invite(vec!["127.0.0.1".into()], "app".into()).unwrap().link;
         let invite = read_invite(link, "app".into()).unwrap();
         assert_eq!(invite.computer_name, "Computer");
         let key = make_device_key().unwrap();

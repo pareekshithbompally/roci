@@ -276,6 +276,11 @@
         public func getHexSync() async -> HexSyncState { HexSyncState() }
         public func syncHex() async throws -> HexSyncState { throw .onlyOnComputer }
         public func noteAppActive() async {}
+        public func listPairedDevices() async throws -> [PairedDevice] { throw .onlyOnComputer }
+        public func connectedDevices() -> AsyncStream<Set<String>> { AsyncStream { $0.finish() } }
+        public func makePairingInvite() async throws -> PairingInvite { throw .onlyOnComputer }
+        public func cancelPairingInvite() async {}
+        public func removePairedDevice(id: String) async throws { throw .onlyOnComputer }
     }
 
     extension Error where Self == ClientError {

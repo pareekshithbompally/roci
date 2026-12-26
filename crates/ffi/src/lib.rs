@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 pub use backend::{Backend, BackendConfig};
 pub use error::{AppleModelError, AppleSpeechError, PlatformError};
-pub use pairing::{PairedDevice, PairingHost};
+pub use pairing::{PairedDevice, PairingHost, PairingInvite};
 pub use platform::{
     AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, AudioListener, CalendarSource, DocumentReader,
     DuplexAudio, Notifier,

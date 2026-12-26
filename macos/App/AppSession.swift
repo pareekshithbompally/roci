@@ -45,7 +45,8 @@ final class AppSession {
             pdfReader: PDFKitTextReader(),
             calendar: EventKitCalendar(eventKit: eventKit),
             notes: NotesAutomation(identity: identity),
-            notices: UserNotificationCenter())
+            notices: UserNotificationCenter(),
+            pairing: ComputerNetwork())
     }
 
     var shell: ShellViewModel? {

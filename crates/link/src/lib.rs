@@ -14,5 +14,5 @@ pub use connection::Subscription;
 pub use error::{Error, Failure, Refusal};
 pub use frame::{PROTOCOL, Payload};
 pub use host::{Devices, Host, HostConfig, PairedDevice, Reply, ReplyStream, Request, Service};
-pub use invite::Invite;
+pub use invite::{CODE_LIFE, Invite};
 pub use key::{DeviceKey, PublicKey};

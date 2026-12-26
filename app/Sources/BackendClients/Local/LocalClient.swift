@@ -7,9 +7,12 @@
     public final class LocalClient: BackendClient {
         private let backend: Backend
         private let caps: Capabilities
+        /// Nil without a network to be found on (a test's backend).
+        private let pairing: PairingDesk?
 
-        private init(backend: Backend) {
+        private init(backend: Backend, pairing: PairingDesk?) {
             self.backend = backend
+            self.pairing = pairing
             self.caps = Capabilities(backend.capabilities())
         }
 
@@ -30,7 +33,11 @@
                     notifier: platform.notices.map { NoticeCenterAdapter($0) }
                 )
             }
-            return LocalClient(backend: backend)
+            let pairing = platform.pairing.map {
+                PairingDesk(backend: backend, network: $0, urlScheme: config.urlScheme)
+            }
+            Task { try? await pairing?.resume() }
+            return LocalClient(backend: backend, pairing: pairing)
         }
 
         /// What the app binary does when a coding agent launches it with `mcp`.
@@ -64,7 +71,10 @@
             }
         }
 
-        @concurrent public func shutdown() async { await backend.shutdown() }
+        @concurrent public func shutdown() async {
+            await pairing?.close()
+            await backend.shutdown()
+        }
 
         // MARK: Chat
 
@@ -1251,6 +1261,33 @@
 
         @concurrent public func noteAppActive() async {
             try? await backend.noteAppActive()
+        }
+
+        // MARK: Paired devices
+
+        @concurrent public func listPairedDevices() async throws -> [PairedDevice] {
+            try await ClientError.mapping { try await backend.listPairedDevices().map(PairedDevice.init) }
+        }
+
+        public func connectedDevices() -> AsyncStream<Set<String>> {
+            pairing?.connectedDevices() ?? AsyncStream { $0.finish() }
+        }
+
+        @concurrent public func makePairingInvite() async throws -> PairingInvite {
+            let desk = try pairingDesk()
+            return try await ClientError.mapping { PairingInvite(try await desk.makeInvite()) }
+        }
+
+        @concurrent public func cancelPairingInvite() async { await pairing?.cancelInvite() }
+
+        @concurrent public func removePairedDevice(id: String) async throws {
+            let desk = try pairingDesk()
+            try await ClientError.mapping { try await desk.remove(id: id) }
+        }
+
+        private func pairingDesk() throws(ClientError) -> PairingDesk {
+            guard let pairing else { throw ClientError(code: .unavailable, detail: "no network for pairing") }
+            return pairing
         }
     }
 #endif

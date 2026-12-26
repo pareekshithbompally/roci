@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, PublicKey};
 
 /// How long a shown code can be used.
-const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
+pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
 
 /// Everything a new device needs to find and trust one host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

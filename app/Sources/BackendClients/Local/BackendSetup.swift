@@ -17,6 +17,8 @@
         public var homeDir: String
         public var hexDataDir: String
         public var mcpCommand: String?
+        /// The app's link scheme, which a pairing code opens it with.
+        public var urlScheme: String
 
         /// `resources`: the folder holding the bundled VAD model.
         public init(identity: AppIdentity, resources: String, llamaServer: String?, mcpCommand: String?) {
@@ -35,6 +37,7 @@
             self.homeDir = home.path
             self.hexDataDir = home.appending(path: "Library/Application Support", directoryHint: .isDirectory).path
             self.mcpCommand = mcpCommand
+            self.urlScheme = identity.urlScheme
         }
     }
 #endif
