@@ -57,6 +57,10 @@ notify.workspace = true
 [build-dependencies]
 cc.workspace = true
 
+[[test]]
+name = "system_voice"
+harness = false
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true

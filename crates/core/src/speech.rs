@@ -543,33 +543,6 @@ mod tests {
         assert!((seconds - 1.0).abs() < 0.01, "one second: {seconds}");
     }
 
-    /// The system voice renders a sentence to sound without playing it.
-    #[test]
-    #[ignore = "needs the app's main run loop"]
-    fn the_system_voice_renders_without_playing() {
-        let spoken = render_system_chunk("The quarterly review is on Friday.", None, Duration::from_secs(10)).unwrap();
-        assert!(
-            spoken.rate > 0 && spoken.samples.len() > spoken.rate as usize / 2,
-            "{} samples at {}",
-            spoken.samples.len(),
-            spoken.rate
-        );
-        let words: Vec<u64> = spoken
-            .marks
-            .iter()
-            .filter(|m| m.unit == marks::MarkUnit::Word)
-            .map(|m| m.at_ms)
-            .collect();
-        assert!(
-            !words.is_empty() && words.windows(2).all(|pair| pair[0] <= pair[1]),
-            "{words:?}"
-        );
-        assert!(
-            words.last().is_some_and(|last| *last < spoken.duration_ms()),
-            "{words:?}"
-        );
-    }
-
     /// A cloud voice whose key is refused, or, without one, that takes the request and never answers; it lists `voices`.
     struct StubVoice {
         refusal: Option<&'static str>,
