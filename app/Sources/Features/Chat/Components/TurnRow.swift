@@ -82,6 +82,7 @@ struct TurnRow: View, Equatable {
 
     private var readAloud: ReplyActionBar.ReadAloudState {
         guard model.readingAloud == turn.id else { return .idle }
+        if model.hasChangedVoice { return .speakingInBackup }
         return model.preparingSpeech ? .preparing : .speaking
     }
 

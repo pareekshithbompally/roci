@@ -80,6 +80,8 @@ public final class ChatViewModel {
     /// The reply being read aloud, and whether its voice is still getting ready.
     public private(set) var readingAloud: String?
     public private(set) var preparingSpeech = false
+    /// The chosen voice failed: a Mac voice reads the rest of that reply.
+    public private(set) var hasChangedVoice = false
     /// What Read Aloud is saying now in the reply being read: its sentence, and its word when the voice times words.
     public private(set) var spoken: SpokenHighlight?
     /// The marks reached since the lit sentence began.
@@ -702,6 +704,12 @@ public final class ChatViewModel {
         return turn
     }
 
+    /// Reply `message` is written: from here it waits on the voice, not on the model.
+    func awaitVoice(of message: String) {
+        guard message == spokenReply, let index = turns.firstIndex(where: { $0.messageId == message }) else { return }
+        turns[index].voiceAwaitedAt = Date()
+    }
+
     /// Reply `message` as far as it has been heard.
     func showHeard(_ text: String, of message: String) {
         guard message == spokenReply, let index = turns.firstIndex(where: { $0.messageId == message }) else { return }
@@ -709,8 +717,9 @@ public final class ChatViewModel {
     }
 
     /// Roci has stopped speaking: the reply rests at what was heard, and takes its saved form once that says no more.
-    func restSpokenReply() async {
-        guard let index = turns.firstIndex(where: { $0.messageId == spokenReply && $0.isStreaming }) else { return }
+    func restSpokenReply(_ message: String) async {
+        guard message == spokenReply, let index = turns.firstIndex(where: { $0.messageId == message && $0.isStreaming })
+        else { return }
         turns[index].isStreaming = false
         if let sessionId { await load(sessionId) }
     }
@@ -902,12 +911,15 @@ public final class ChatViewModel {
         let request = speechRequest
         readingAloud = turn.id
         preparingSpeech = true
+        hasChangedVoice = false
         spoken = nil
         reachedMarks = []
         let text = turn.text
         Task { [weak self] in
             do {
                 try await self?.client.speakReply(requestId: request, text: text)
+                // The page may have been left, its events with it: the reading is over all the same.
+                if let self, self.speechRequest == request { self.endSpeech() }
             } catch let error as ClientError {
                 guard let self, self.speechRequest == request else { return }
                 self.endSpeech()
@@ -924,6 +936,7 @@ public final class ChatViewModel {
     private func endSpeech() {
         readingAloud = nil
         preparingSpeech = false
+        hasChangedVoice = false
         spoken = nil
         reachedMarks = []
     }
@@ -1037,6 +1050,9 @@ public final class ChatViewModel {
             preparingSpeech = false
         case .speechMarkStarted(let request, _, let mark) where request == speechRequest:
             reach(mark)
+        case .speechVoiceChanged(let request) where request == speechRequest:
+            // After Stop, or in a chat that isn't reading, there is nothing to say it of.
+            hasChangedVoice = readingAloud != nil
         case .speechFinished(let request) where request == speechRequest:
             endSpeech()
         case .sourceIndexed(ownerKind: "file", let id, let state):

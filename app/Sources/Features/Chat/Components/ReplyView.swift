@@ -117,10 +117,11 @@ struct ReplyView: View {
         }
     }
 
-    /// A local model loading, with its share when the runtime gives one; else the wait on the provider, counted.
+    /// A local model loading, with its share when the runtime gives one; else the wait on the provider or the voice, counted.
     private var waiting: ReplySegment {
         let wait =
             live?.load.map { ReplyWait(title: ReplyWords.loading($0.stage), since: nil, percent: $0.percent) }
+            ?? ReplyWait(spoken: turn)
             ?? ReplyWait(title: ReplyWords.waiting(for: model.provider), since: turn.createdAt, percent: nil)
         return .activity([IndexedStep(step: .waiting(wait), index: 0, key: "waiting")])
     }

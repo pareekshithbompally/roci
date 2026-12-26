@@ -67,6 +67,18 @@ impl Captured {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)
     }
 
+    /// A form's parts in order, each as its headers and its value.
+    pub fn parts(&self) -> Vec<(String, String)> {
+        let boundary = self
+            .header("content-type")
+            .and_then(|kind| kind.split("boundary=").nth(1));
+        let mark = format!("--{}", boundary.unwrap_or_default());
+        let parts = self.body.split(&mark).filter_map(|part| part.split_once("\r\n\r\n"));
+        parts
+            .map(|(head, value)| (head.trim().replace("\r\n", "; "), value.trim_end().to_owned()))
+            .collect()
+    }
+
     pub fn path(&self) -> &str {
         self.head.split(' ').nth(1).unwrap_or_default()
     }

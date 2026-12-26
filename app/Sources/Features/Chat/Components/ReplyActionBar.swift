@@ -19,6 +19,8 @@ struct ReplyActionBar: View {
 
     enum ReadAloudState {
         case idle, preparing, speaking
+        /// A Mac voice took over from the chosen one, which failed.
+        case speakingInBackup
     }
 
     enum SaveState {
@@ -38,6 +40,9 @@ struct ReplyActionBar: View {
                 more
             }
             .padding(.vertical, Spacing.xSmall)
+            if readAloud == .speakingInBackup {
+                Text(VoiceCopy.voiceChanged).font(Typography.callout).foregroundStyle(Palette.secondaryText)
+            }
             if !suggestions.isEmpty { suggestionList }
         }
     }
@@ -99,7 +104,8 @@ struct ReplyActionBar: View {
         case .preparing:
             .action(
                 ReplyWords.stopReading, detail: ReplyWords.preparingVoice, icon: .symbol("stop"), run: toggleReadAloud)
-        case .speaking: .action(ReplyWords.stopReading, icon: .symbol("stop"), run: toggleReadAloud)
+        case .speaking, .speakingInBackup:
+            .action(ReplyWords.stopReading, icon: .symbol("stop"), run: toggleReadAloud)
         }
     }
 

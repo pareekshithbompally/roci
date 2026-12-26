@@ -2,9 +2,10 @@
 //! The microphone, the chat's reply and the voice run beside it and send it messages; an old turn's are dropped by number.
 
 mod reply;
+mod times;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use roci_ai::mcp::McpApprovalRequest;
@@ -18,7 +19,7 @@ use roci_core::recording::permissions::{PermissionKind, PermissionRow, Permissio
 use roci_core::settings::default_models::ReadAloud;
 use roci_core::speech::duplex::{DuplexAudio, DuplexListener, Playhead};
 use roci_core::speech::sentences::Sentence;
-use roci_core::speech::{SYSTEM_VOICES, SpokenChunk};
+use roci_core::speech::{Backup, ReadingVoice, SpokenChunk};
 use roci_core::transcription::bands::{BandMeter, WINDOW_SAMPLES};
 use roci_core::transcription::dictation_session::DictationLevels;
 use roci_core::transcription::ears::Ears;
@@ -80,6 +81,10 @@ pub enum ConversationEvent {
         reply_id: String,
         text: String,
     },
+    /// Reply `reply_id` has words, and waits for the voice to say its first.
+    VoiceAwaited {
+        reply_id: String,
+    },
     /// Reply `reply_id` as far as it has been heard, as it is written.
     ReplyHeard {
         reply_id: String,
@@ -91,6 +96,10 @@ pub enum ConversationEvent {
     },
     ApprovalWithdrawn {
         call_id: String,
+    },
+    /// Reply `reply_id` is over, heard to its end or stopped: nothing more of it is said.
+    ReplyEnded {
+        reply_id: String,
     },
     /// The chosen voice failed: a system voice speaks from here on.
     VoiceChanged,
@@ -255,6 +264,11 @@ impl Backend {
         // Refused here, before anything opens, when no speech model is chosen.
         self.read_speech_choice().await?;
         let voice = self.read_read_aloud().await?;
+        let speaking = Arc::new(ReadingVoice::new(
+            voice.engine.as_stored(),
+            voice.voice.clone(),
+            Backup::Always,
+        ));
         let hold = hold_for_conversation()?;
         self.inner.speech.stop_speech();
 
@@ -276,7 +290,7 @@ impl Backend {
         let preparing = tokio::spawn(prepare(
             self.clone(),
             input.session_id.clone(),
-            voice.clone(),
+            voice,
             heard,
             inputs.clone(),
         ));
@@ -289,12 +303,14 @@ impl Backend {
                 has_question: false,
             },
             audio,
-            voice,
+            voice: speaking,
+            has_told_change: false,
             rules: Conversation::default(),
             shown_state: ConversationState::Starting,
             shown_words: String::new(),
             reply: None,
             writing: None,
+            quiet_since: None,
             goes_on: false,
             is_paused: false,
             clips: 0,
@@ -401,7 +417,9 @@ struct Owner {
     meeting_id: Option<String>,
     place: Place,
     audio: Arc<dyn DuplexAudio>,
-    voice: ReadAloud,
+    voice: Arc<ReadingVoice>,
+    /// The app knows a system voice took over.
+    has_told_change: bool,
     rules: Conversation,
     shown_state: ConversationState,
     shown_words: String,
@@ -409,6 +427,8 @@ struct Owner {
     reply: Option<SpokenReply>,
     /// The last question's task: done once its reply is saved as it was heard. The next question waits for it.
     writing: Option<JoinHandle<Place>>,
+    /// When the user's voice last went quiet: where a turn's wait begins.
+    quiet_since: Option<Instant>,
     /// The next question takes the place of the last one, which wasn't answered yet.
     goes_on: bool,
     is_paused: bool,
@@ -480,6 +500,11 @@ impl Owner {
 
     /// Passes `message` to the rules, does what they say, and shows what changed.
     fn hear(&mut self, message: Message) {
+        match &message {
+            Message::SpeechStarted => self.quiet_since = None,
+            Message::SpeechEnded { quiet, .. } => self.quiet_since = Instant::now().checked_sub(*quiet),
+            _ => {}
+        }
         for action in self.rules.hear(message) {
             self.act(action);
         }
@@ -536,7 +561,7 @@ impl Owner {
 
     fn ask(&mut self, turn: u64, question: String) {
         let cancel = CancelToken::new();
-        self.reply = Some(SpokenReply::new(turn, cancel.clone()));
+        self.reply = Some(SpokenReply::new(turn, cancel.clone(), self.quiet_since.take()));
         let question = Question {
             backend: self.backend.clone(),
             place: self.place.clone(),
@@ -556,6 +581,7 @@ impl Owner {
 
     fn note_posted(&mut self, turn: u64, place: Place, question: Posted) {
         self.place = place;
+        let reply_id = question.reply_id.clone();
         if let Some(reply) = self.reply.as_mut().filter(|reply| reply.turn == turn) {
             reply.id = Some(question.reply_id.clone());
         }
@@ -565,6 +591,10 @@ impl Owner {
             reply_id: question.reply_id,
             text: question.text,
         });
+        // Stopped before its question was in the chat.
+        if !self.is_current(turn) {
+            self.show(ConversationEvent::ReplyEnded { reply_id });
+        }
     }
 
     fn take_reply(&mut self, event: ChatEvent) {
@@ -635,9 +665,18 @@ impl Owner {
         }));
     }
 
+    /// Nothing more of `reply` is said: the chat is told, and its times are logged.
+    fn close_reply(&self, reply: &SpokenReply) {
+        reply.times.log(reply.turn);
+        if let Some(reply_id) = reply.id.clone() {
+            self.show(ConversationEvent::ReplyEnded { reply_id });
+        }
+    }
+
     /// Stops the reply, its voice and its sound at once.
     fn drop_reply(&mut self) -> Option<SpokenReply> {
         let reply = self.reply.take()?;
+        self.close_reply(&reply);
         reply.cancel.cancel();
         self.audio.clear();
         self.resume();
@@ -658,9 +697,12 @@ impl Owner {
         };
         let turn = reply.turn;
         let (cancel, inputs) = (reply.cancel.clone(), self.inputs.clone());
-        let (speech, voice) = (self.backend.inner.speech.clone(), self.voice.clone());
+        if let Some(reply_id) = reply.take_first_wait(&sentence) {
+            self.show(ConversationEvent::VoiceAwaited { reply_id });
+        }
+        let (speech, voice) = (self.backend.inner.speech.clone(), Arc::clone(&self.voice));
         tokio::spawn(async move {
-            let speaking = speech.speak_sentence(voice.engine.as_stored(), &sentence.spoken, voice.voice.as_deref());
+            let speaking = speech.speak_sentence(&voice, &sentence.spoken);
             // Dropping the request is what stops a voice model.
             let sound = tokio::select! {
                 sound = speaking => sound,
@@ -671,6 +713,9 @@ impl Owner {
     }
 
     fn take_sound(&mut self, sentence: Sentence, sound: roci_core::Result<SpokenChunk>) {
+        if sound.is_ok() && self.voice.has_changed() && !std::mem::replace(&mut self.has_told_change, true) {
+            self.show(ConversationEvent::VoiceChanged);
+        }
         let clip = self.clips + 1;
         let played = sound.and_then(|sound| {
             self.audio.play(clip, sound.samples.clone(), sound.rate)?;
@@ -681,12 +726,6 @@ impl Owner {
             Ok(sound) => {
                 self.clips = clip;
                 reply.add_clip(clip, sentence, &sound);
-            }
-            Err(error) if self.voice.engine.as_stored() != SYSTEM_VOICES => {
-                tracing::error!("a voice failed, a system voice goes on: {error}");
-                self.voice = ReadAloud::default();
-                reply.say_again(sentence);
-                self.show(ConversationEvent::VoiceChanged);
             }
             Err(error) => {
                 tracing::error!("a sentence wasn't spoken, only shown: {error}");
@@ -708,6 +747,7 @@ impl Owner {
     /// The whole reply has been heard, or had nothing to say.
     fn end_reply_if_heard(&mut self) {
         if let Some(reply) = self.reply.take_if(|reply| reply.is_heard()) {
+            self.close_reply(&reply);
             self.hear(Message::ReplyEnded {
                 turn: reply.turn,
                 asks: reply.asks(),
@@ -751,6 +791,7 @@ impl Owner {
     fn note_sounded(&mut self) {
         let Some(reply) = &mut self.reply else { return };
         if reply.is_sounding() && !std::mem::replace(&mut reply.has_sounded, true) {
+            reply.times.sounded.get_or_insert_with(Instant::now);
             let turn = reply.turn;
             self.hear(Message::ReplySounded { turn });
         }

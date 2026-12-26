@@ -56,10 +56,14 @@ public enum ConversationEvent: Sendable, Hashable {
     case wordsHeard(String)
     /// The question is in the chat, and its reply has begun.
     case asked(sessionId: String, questionId: String, replyId: String, text: String)
+    /// A reply has words, and waits for the voice to say its first.
+    case voiceAwaited(replyId: String)
     /// A reply as far as it has been heard.
     case replyHeard(replyId: String, text: String)
     case approvalNeeded(McpApprovalRequest)
     case approvalWithdrawn(callId: String)
+    /// A reply is over, heard to its end or stopped: nothing more of it is said.
+    case replyEnded(replyId: String)
     /// The chosen voice failed: a system voice speaks from here on.
     case voiceChanged
     /// It is over and saved. The error: why, when nobody ended it.

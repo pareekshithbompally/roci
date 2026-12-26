@@ -115,18 +115,20 @@ fn split_line(line: &str) -> Vec<String> {
     chunks
 }
 
-/// A sentence in parts of at most `max` characters, cut between words; a shorter one whole.
-fn cut_at_spaces(sentence: &str, max: usize) -> Vec<String> {
+/// A sentence in parts of at most `max` characters, cut between words; a longer word (a web address) is cut itself.
+pub fn cut_at_spaces(sentence: &str, max: usize) -> Vec<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
-    for word in sentence.split_whitespace() {
+    let words = sentence.split_whitespace().map(|word| word.chars().collect::<Vec<_>>());
+    let words = words.flat_map(|word| word.chunks(max).map(String::from_iter).collect::<Vec<_>>());
+    for word in words {
         if !current.is_empty() && current.chars().count() + 1 + word.chars().count() > max {
             parts.push(std::mem::take(&mut current));
         }
         if !current.is_empty() {
             current.push(' ');
         }
-        current.push_str(word);
+        current.push_str(&word);
     }
     if !current.is_empty() {
         parts.push(current);
@@ -174,6 +176,15 @@ mod tests {
     fn markdown_becomes_plain_speech() {
         let md = "# Title\n\nSee **[the docs](https://x.dev)** now.\n\n```rust\nfn main() {}\n```\n- one\n2. two";
         assert_eq!(to_speakable_text(md), "Title\nSee the docs now.\none\ntwo");
+    }
+
+    // T1: a web address is longer than a voice takes at once, and the provider refuses the whole sentence.
+    #[test]
+    fn no_part_is_longer_than_asked_and_no_letter_is_lost() {
+        let address = "x".repeat(450);
+        let parts = cut_at_spaces(&format!("See {address} now"), 200);
+        assert!(parts.iter().all(|part| part.chars().count() <= 200), "{parts:?}");
+        assert_eq!(parts.concat().replace(' ', ""), format!("See{address}now"));
     }
 
     // T2: sentences run together in one chunk, a fragment is a chunk of its own, or a long one passes a request's size.

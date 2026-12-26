@@ -18,9 +18,9 @@ use roci_core::transcription::types::TranscriptResult;
 use serde_json::{Map, Value, json};
 
 use super::ImageAspectRatio;
-use super::audio::{PART_FILE_NAME, Transcriber, make_upload, send_upload};
 use super::live::{LiveSetup, SESSION_LIMIT};
 use super::speaker::{Speaker, make_voices};
+use super::transcriber::{PART_FILE_NAME, Transcriber, make_upload, send_upload};
 use crate::Result;
 
 /// The voices OpenAI's speech models take, its default first.

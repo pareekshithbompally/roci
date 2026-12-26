@@ -72,6 +72,8 @@ public enum AppEvent: Sendable, Hashable {
     case speechChunkStarted(requestId: UInt64, index: Int, text: String)
     /// Read Aloud reached a mark (a sentence, a word) of chunk `chunk`: what to highlight now.
     case speechMarkStarted(requestId: UInt64, chunk: Int, mark: SpeechMark)
+    /// The chosen voice failed: a system voice reads the rest.
+    case speechVoiceChanged(requestId: UInt64)
     case speechFinished(requestId: UInt64)
     case hexMeetingFinished(hexMeetingId: String)
     case hexWatchChanged(state: HexWatchState)

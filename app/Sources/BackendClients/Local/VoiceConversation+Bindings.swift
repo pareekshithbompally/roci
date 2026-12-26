@@ -77,9 +77,11 @@
             case .wordsHeard(let text): self = .wordsHeard(text)
             case .asked(let sessionId, let questionId, let replyId, let text):
                 self = .asked(sessionId: sessionId, questionId: questionId, replyId: replyId, text: text)
+            case .voiceAwaited(let replyId): self = .voiceAwaited(replyId: replyId)
             case .replyHeard(let replyId, let text): self = .replyHeard(replyId: replyId, text: text)
             case .approvalNeeded(let request): self = .approvalNeeded(McpApprovalRequest(request))
             case .approvalWithdrawn(let callId): self = .approvalWithdrawn(callId: callId)
+            case .replyEnded(let replyId): self = .replyEnded(replyId: replyId)
             case .voiceChanged: self = .voiceChanged
             case .ended(let error): self = .ended(error.map(ClientError.init))
             }

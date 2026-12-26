@@ -1,6 +1,7 @@
 //! One spoken reply: its text as it is written, the sentences waiting for a voice, and how much of it has been heard.
 
 use std::collections::{HashSet, VecDeque};
+use std::time::Instant;
 
 use roci_core::speech::SpokenChunk;
 use roci_core::speech::duplex::Playhead;
@@ -8,6 +9,8 @@ use roci_core::speech::sentences::{Sentence, SentenceCutter, WordCue, estimate_w
 use roci_core::transcription::audio::{SAMPLE_RATE, resample};
 use roci_core::transcription::bands::WINDOW_SAMPLES;
 use roci_core::transcription::pipeline::CancelToken;
+
+use super::times::TurnTimes;
 
 /// From the second on, sentences are spoken together up to this length; the first goes as soon as it ends.
 const SPOKEN_TOGETHER: usize = 60;
@@ -49,13 +52,16 @@ pub(super) struct SpokenReply {
     cutter: SentenceCutter,
     waiting: VecDeque<Sentence>,
     clips: VecDeque<Clip>,
+    /// The app knows its words are written and wait for the voice.
+    has_told_wait: bool,
+    pub(super) times: TurnTimes,
     has_begun: bool,
     is_making: bool,
     is_written: bool,
 }
 
 impl SpokenReply {
-    pub(super) fn new(turn: u64, cancel: CancelToken) -> Self {
+    pub(super) fn new(turn: u64, cancel: CancelToken, quiet_since: Option<Instant>) -> Self {
         Self {
             turn,
             cancel,
@@ -69,6 +75,8 @@ impl SpokenReply {
             cutter: SentenceCutter::default(),
             waiting: VecDeque::new(),
             clips: VecDeque::new(),
+            has_told_wait: false,
+            times: TurnTimes::start(quiet_since),
             has_begun: false,
             is_making: false,
             is_written: false,
@@ -76,6 +84,7 @@ impl SpokenReply {
     }
 
     pub(super) fn add_text(&mut self, text: &str) {
+        self.times.written.get_or_insert_with(Instant::now);
         self.text.push_str(text);
         self.waiting.extend(self.cutter.push_text(text));
     }
@@ -128,13 +137,25 @@ impl SpokenReply {
                 sentence.join(&next);
             }
             self.has_begun = true;
+            self.times.voiced.get_or_insert_with(Instant::now);
             self.is_making = true;
             return Some(sentence);
         }
         None
     }
 
+    /// Its id, the first time its own words go to the voice; None for what Roci says about its work, and after.
+    pub(super) fn take_first_wait(&mut self, sentence: &Sentence) -> Option<String> {
+        let id = self
+            .id
+            .clone()
+            .filter(|_| !sentence.written.is_empty() && !self.has_told_wait)?;
+        self.has_told_wait = true;
+        Some(id)
+    }
+
     pub(super) fn add_clip(&mut self, id: u64, sentence: Sentence, sound: &SpokenChunk) {
+        self.times.made.get_or_insert_with(Instant::now);
         self.is_making = false;
         self.clips.push_back(Clip {
             id: Some(id),
@@ -143,12 +164,6 @@ impl SpokenReply {
             sound: resample(&sound.samples, sound.rate, SAMPLE_RATE).unwrap_or_default(),
             sentence,
         });
-    }
-
-    /// The voice failed: another says `sentence`.
-    pub(super) fn say_again(&mut self, sentence: Sentence) {
-        self.is_making = false;
-        self.waiting.push_front(sentence);
     }
 
     /// `sentence` appears when the voice reaches it.
@@ -251,10 +266,25 @@ mod tests {
         spoken
     }
 
+    // The screen blames the chat model for the voice's wait, or a line about tool work ends the chat model's.
+    #[test]
+    fn the_wait_is_the_voices_once_the_replys_own_words_go_to_it() {
+        let mut reply = SpokenReply::new(1, CancelToken::new(), None);
+        reply.id = Some("r".into());
+        reply.add_line("One moment.");
+        let line = reply.take_next().unwrap();
+        assert_eq!(reply.take_first_wait(&line), None);
+        reply.show_only(line);
+        reply.add_text("It moved to Friday. Maya asked. ");
+        let first = reply.take_next().unwrap();
+        assert_eq!(reply.take_first_wait(&first), Some("r".into()));
+        assert_eq!(reply.take_first_wait(&first), None);
+    }
+
     // T1: Roci waits for the whole answer, gets sentences ahead, or an interruption keeps words nobody heard.
     #[test]
     fn a_reply_is_spoken_as_it_comes_and_knows_what_was_heard() {
-        let mut reply = SpokenReply::new(1, CancelToken::new());
+        let mut reply = SpokenReply::new(1, CancelToken::new(), None);
         reply.add_text("It moved to Friday. Maya");
         assert_eq!(speak(&mut reply, 1), "It moved to Friday.");
         assert!(reply.take_next().is_none(), "the next sentence isn't written yet");

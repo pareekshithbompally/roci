@@ -2,7 +2,7 @@
 
 use std::ptr::NonNull;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 
@@ -59,9 +59,6 @@ fn to_quality_label(quality: AVSpeechSynthesisVoiceQuality) -> Option<&'static s
         _ => None,
     }
 }
-
-/// How long one chunk may take to render before it is given up (the synthesizer answers in well under this).
-const RENDER_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// What rendering one utterance sends back: audio buffers, word markers, then its end (an empty buffer).
 enum Rendered {
@@ -136,8 +133,8 @@ fn read_words(markers: &NSArray<AVSpeechSynthesisMarker>) -> Rendered {
     Rendered::Words(words)
 }
 
-/// One chunk rendered in `voice` with Apple's word marks, unplayed; call off the main thread (buffers come there).
-pub(super) fn render_system_chunk(text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
+/// One chunk rendered in `voice` with Apple's word marks, unplayed, given up once `limit` passes; call off the main thread (buffers come there).
+pub(super) fn render_system_chunk(text: &str, voice: Option<&str>, limit: Duration) -> Result<SpokenChunk> {
     let voice = voice
         .filter(|id| *id != SYSTEM_VOICE)
         .and_then(|id| unsafe { AVSpeechSynthesisVoice::voiceWithIdentifier(&NSString::from_str(id)) });
@@ -157,22 +154,23 @@ pub(super) fn render_system_chunk(text: &str, voice: Option<&str>) -> Result<Spo
             RcBlock::as_ptr(&on_markers),
         )
     };
-    let (audio, words) = collect_rendered(&inbox)?;
+    let (audio, words) = collect_rendered(&inbox, limit)?;
     let mut spoken = SpokenChunk::sentence(text, audio.samples, audio.rate);
     spoken.add_words(to_word_marks(text, &words, audio.rate, audio.bytes_per_frame));
     Ok(spoken)
 }
 
 /// The utterance's audio joined and its word markers, once its end arrives.
-fn collect_rendered(inbox: &mpsc::Receiver<Rendered>) -> Result<(RenderedAudio, Vec<WordMarker>)> {
+fn collect_rendered(inbox: &mpsc::Receiver<Rendered>, limit: Duration) -> Result<(RenderedAudio, Vec<WordMarker>)> {
     let mut audio = RenderedAudio {
         samples: Vec::new(),
         rate: 0,
         bytes_per_frame: 2,
     };
     let mut words = Vec::new();
+    let deadline = Instant::now() + limit;
     loop {
-        match inbox.recv_timeout(RENDER_TIMEOUT) {
+        match inbox.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             Ok(Rendered::Audio(more)) => {
                 audio.samples.extend(more.samples);
                 audio.rate = more.rate;

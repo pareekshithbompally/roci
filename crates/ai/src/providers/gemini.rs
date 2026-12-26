@@ -23,9 +23,10 @@ use roci_core::transcription::language::find_language_hint;
 use roci_core::transcription::types::TranscriptResult;
 use serde_json::{Map, Value, json};
 
-use super::audio::{Transcriber, to_part_error};
+use super::audio::to_audio_error;
 use super::live::LiveSetup;
 use super::speaker::{Speaker, make_voices};
+use super::transcriber::Transcriber;
 use super::{ImageAspectRatio, ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
@@ -269,7 +270,7 @@ async fn transcribe_part(
         .interactions(model_id)
         .call(make_speech_request(model_id, part))
         .await
-        .map_err(to_part_error)?;
+        .map_err(to_audio_error)?;
     Ok(TranscriptResult::from_text(&reply.text()))
 }
 

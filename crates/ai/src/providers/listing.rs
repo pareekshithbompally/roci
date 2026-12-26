@@ -13,7 +13,7 @@ use roci_core::models::registry::sources::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{assemblyai, deepgram, elevenlabs, gemini, llama_server, openai_compatible};
+use super::{assemblyai, deepgram, elevenlabs, gemini, llama_server, openai_compatible, xai};
 use crate::{Error, Result};
 
 /// A model-list format; each is read by one lister shared by every provider that speaks it.
@@ -28,6 +28,7 @@ pub enum ListStyle {
     Deepgram,
     AssemblyAi,
     ElevenLabs,
+    Xai,
 }
 
 /// Providers whose list isn't OpenAI-style; any other provider, and any server not recognised, lists OpenAI-style.
@@ -37,6 +38,7 @@ fn find_named_style(provider: &str) -> Option<ListStyle> {
         "deepgram" => return Some(ListStyle::Deepgram),
         "assemblyai" => return Some(ListStyle::AssemblyAi),
         "elevenlabs" => return Some(ListStyle::ElevenLabs),
+        "xai" => return Some(ListStyle::Xai),
         REMOTE_OLLAMA_PROVIDER => return Some(ListStyle::Ollama),
         _ => {}
     }
@@ -141,6 +143,7 @@ async fn list_in_style(style: ListStyle, connection: &ListConnection) -> Result<
         ListStyle::Deepgram => deepgram::list_models(connection).await,
         ListStyle::AssemblyAi => assemblyai::list_models(connection).await,
         ListStyle::ElevenLabs => elevenlabs::list_models(connection).await,
+        ListStyle::Xai => xai::list_models(connection).await,
     }
 }
 

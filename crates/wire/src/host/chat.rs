@@ -528,6 +528,7 @@ impl From<core_events::Event> for Event {
                 chunk,
                 mark: mark.into(),
             },
+            Core::SpeechVoiceChanged { request_id } => Self::SpeechVoiceChanged { request_id },
             Core::SpeechFinished { request_id } => Self::SpeechFinished { request_id },
             Core::HexMeetingFinished { hex_meeting_id } => Self::HexMeetingFinished { hex_meeting_id },
             Core::HexWatchChanged { state } => Self::HexWatchChanged { state: state.into() },

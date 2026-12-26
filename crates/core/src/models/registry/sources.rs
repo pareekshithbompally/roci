@@ -128,6 +128,13 @@ pub const PROVIDERS: &[ProviderEntry] = &[
         "https://console.groq.com/docs/models",
         "https://console.groq.com/keys",
     ),
+    cloud(
+        "xai",
+        "xAI",
+        "https://api.x.ai/v1",
+        "https://docs.x.ai/docs/models",
+        "https://console.x.ai",
+    ),
     // Speech to text alone: their other APIs aren't used.
     cloud(
         "deepgram",
@@ -873,7 +880,7 @@ pub(crate) mod tests {
         assert_eq!(get_provider_title("ollama", &[]), "Ollama (Remote)");
         assert_eq!(get_provider_title("local:mac-mini", &[named]), "LM Studio");
         assert_eq!(get_provider_title("local:other", &[]), "other");
-        assert_eq!(get_provider_title("xai", &[]), "Xai");
+        assert_eq!(get_provider_title("cohere", &[]), "Cohere");
         assert_eq!(get_provider_title("on-device", &[]), "On this device");
     }
 

@@ -73,6 +73,7 @@ extension AppEvent {
             self = .speechChunkStarted(requestId: requestId, index: Int(index), text: text)
         case .speechMarkStarted(let requestId, let chunk, let mark):
             self = .speechMarkStarted(requestId: requestId, chunk: Int(chunk), mark: SpeechMark(mark))
+        case .speechVoiceChanged(let requestId): self = .speechVoiceChanged(requestId: requestId)
         case .speechFinished(let requestId): self = .speechFinished(requestId: requestId)
         case .hexMeetingFinished(let id): self = .hexMeetingFinished(hexMeetingId: id)
         case .hexWatchChanged(let state): self = .hexWatchChanged(state: HexWatchState(state))

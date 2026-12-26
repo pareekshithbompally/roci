@@ -21,3 +21,12 @@ Talking with Roci needs a model that hears, one that thinks and one that speaks,
 - The GPU can't be ordered between Roci and llama-server, so the voice makes one sentence ahead and no more.
 - A local chat model takes a while to load the first time. What is said meanwhile is kept and asked once it is ready.
 - Read Aloud, dictation and recording are refused during a conversation, and it is refused during them.
+
+## Amendment, 2026-12-26: one limit and one backup for every voice
+- `core::speech::Speech::speak_in` is the one way to a voice, and gives each a time in step with its words (`voices::find_time_limit`). A voice has 30 s for one whole sound, what LiveKit gives its ElevenLabs voice; a downloaded one 60 s, the server's 30 s to start and then the same; a file being saved 60 s, as the Mac voices always had.
+- `ReadingVoice` holds the voice of one conversation or one Read Aloud reply. Its `Backup` says when a system voice takes over that sentence and all after it, and the app is told once that voice speaks (`VoiceChanged`, `Event::SpeechVoiceChanged`): in a conversation always, in Read Aloud when the voice is down or doesn't answer. There, what the user can put right (a key, a deleted voice) comes back as its error. A sample and a saved file have no backup.
+- Stopping Read Aloud drops the sentence being made.
+- `ReplyEnded` says a reply is over. The state alone doesn't: it is `Listening` while a cough is checked.
+- `VoiceAwaited` says a reply is written and waits for its voice, so the screen no longer names the chat model.
+- `api::conversation::times` logs one line a turn: how long hearing, answering and voicing took, never the words.
+- A sound the audio engine can't play is shown, not said again in another voice: the voice wasn't at fault.

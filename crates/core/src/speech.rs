@@ -13,9 +13,11 @@ mod voices;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::Serialize;
+use tokio::sync::Notify;
 
 use crate::events::{Event, Events};
 use crate::models::catalog::{Kind, LocalModel};
@@ -28,8 +30,8 @@ pub use marks::{SpeechMark, SpokenChunk};
 pub use measure::WordTimer;
 use playback::Progress;
 pub use voice_model::samples_of;
-pub use voices::CloudVoice;
-use voices::VoiceEngine;
+pub use voices::{Backup, CloudVoice, ReadingVoice};
+use voices::{SpokenFor, VoiceEngine, find_time_limit};
 
 /// The system voices' engine (its id predates iPhone support).
 pub const SYSTEM_VOICES: &str = "macos";
@@ -94,6 +96,14 @@ impl Halt {
             wakers.push(Box::new(wake));
         }
     }
+
+    /// Returns once the reply is stopped.
+    async fn wait_for_stop(&self) {
+        let stopped = Arc::new(Notify::new());
+        let waker = Arc::clone(&stopped);
+        self.on_stop(move || waker.notify_one());
+        stopped.notified().await;
+    }
 }
 
 /// The media type of what `render_speech` makes.
@@ -118,6 +128,15 @@ fn build_wav(chunks: &[SpokenChunk]) -> Result<Vec<u8>> {
         samples.extend(resample(&chunk.samples, chunk.rate, rate)?);
     }
     encode_wav_at(&samples, rate)
+}
+
+/// Several WAV files as one, played in turn; a single one as it is.
+pub fn join_wavs(mut wavs: Vec<Vec<u8>>) -> Result<Vec<u8>> {
+    if wavs.len() == 1 {
+        return Ok(wavs.remove(0));
+    }
+    let to_chunk = |wav: &Vec<u8>| samples_of(wav).map(|(samples, rate)| SpokenChunk::sentence("", samples, rate));
+    build_wav(&wavs.iter().map(to_chunk).collect::<Result<Vec<_>>>()?)
 }
 
 /// Read-aloud: the reply speaking now, and where voice models run. Cheap to clone; every clone shares the one reply.
@@ -176,13 +195,12 @@ impl Speech {
         self.stop_speech();
     }
 
-    /// Speaks a reply in `engine` and `voice` (`timer` times words a voice doesn't), sending its chunk, mark and finish events.
+    /// Speaks a reply in `voice` (`timer` times words a voice doesn't), sending its chunk, mark and finish events.
     pub async fn speak_reply(
         &self,
         request_id: u64,
         text: &str,
-        engine: &str,
-        voice: Option<String>,
+        voice: ReadingVoice,
         timer: Option<WordTimer>,
     ) -> Result<()> {
         let speakable = text::to_speakable_text(text);
@@ -193,19 +211,22 @@ impl Speech {
         let stop = self.begin_reply();
         let events = self.inner.events.clone();
         let report = move |progress: Progress| events.send_event(make_progress_event(request_id, progress));
-        let engine = engine.to_string();
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();
         let spoken = tokio::task::spawn_blocking(move || {
-            let (chunks, synthesize) = this.prepare_voice(runtime, &engine, &speakable, voice, timer)?;
-            playback::play_chunks(chunks, stop, report, synthesize)
+            let synthesize = this.read_in(voice, request_id, timer, runtime, Arc::clone(&stop));
+            playback::play_chunks(text::split_into_sentences(&speakable), stop, report, synthesize)
         })
         .await
         .map_err(Error::from)
         .and_then(|result| result);
         self.touch_voice_model();
         self.inner.events.send_event(Event::SpeechFinished { request_id });
-        spoken
+        match spoken {
+            // Stopped while a sentence was being made: an end like any other.
+            Err(Error::Cancelled) => Ok(()),
+            spoken => spoken,
+        }
     }
 
     /// A reply rendered in `engine` and `voice` into one WAV file with its marks, unplayed (Save audio, `roci_audio`).
@@ -221,14 +242,19 @@ impl Speech {
             return Err(Error::InvalidInput("There's nothing to read in this reply".into()));
         }
         check_unreserved()?;
-        let engine = engine.to_string();
+        let engine = VoiceEngine::find(engine)?;
         let this = self.clone();
         let runtime = tokio::runtime::Handle::current();
         let file = tokio::task::spawn_blocking(move || {
-            let (chunks, mut synthesize) = this.prepare_voice(runtime, &engine, &speakable, voice, timer)?;
-            let spoken = chunks
+            // No backup: a file in a voice nobody picked isn't what was asked for.
+            let render = |chunk: &String| {
+                let spoken = runtime.block_on(this.speak_in(&engine, chunk, voice.as_deref(), SpokenFor::File))?;
+                let timer = timer.as_ref().filter(|_| !matches!(engine, VoiceEngine::System));
+                Ok(time_words(spoken, chunk, timer, &runtime))
+            };
+            let spoken = text::split_into_sentences(&speakable)
                 .iter()
-                .map(|chunk| synthesize(chunk))
+                .map(render)
                 .collect::<Result<Vec<_>>>()?;
             Ok(SpeechFile {
                 wav: build_wav(&spoken)?,
@@ -289,47 +315,80 @@ impl Speech {
         }
     }
 
-    /// `speakable` in sentence chunks and the engine's synthesizer in `voice`, `timer` timing words it doesn't.
-    fn prepare_voice(
+    /// Read Aloud's maker of each chunk's sound in `voice`; a change of voice is told once it speaks. Runs on a blocking thread.
+    fn read_in(
         &self,
-        runtime: tokio::runtime::Handle,
-        engine: &str,
-        speakable: &str,
-        voice: Option<String>,
+        voice: ReadingVoice,
+        request_id: u64,
         timer: Option<WordTimer>,
-    ) -> Result<(Vec<String>, Synthesize)> {
-        let engine = VoiceEngine::find(engine)?;
-        let times_its_words = matches!(engine, VoiceEngine::System);
-        let synthesize = self.build_synthesizer(runtime.clone(), engine, voice);
-        let synthesize = match timer.filter(|_| !times_its_words) {
-            Some(timer) => with_word_times(synthesize, timer, runtime),
-            None => synthesize,
-        };
-        Ok((text::split_into_sentences(speakable), synthesize))
-    }
-
-    /// The engine as a maker of each chunk's sound and marks in `voice`. Runs on a blocking thread (`runtime` runs it).
-    fn build_synthesizer(
-        &self,
         runtime: tokio::runtime::Handle,
-        engine: VoiceEngine,
-        voice: Option<String>,
+        stop: Arc<Halt>,
     ) -> Synthesize {
         let this = self.clone();
-        Box::new(move |chunk: &str| runtime.block_on(this.speak_in(&engine, chunk, voice.as_deref())))
+        let mut has_told = false;
+        Box::new(move |chunk: &str| {
+            // Dropping the sentence is what stops its request, and keeps a stopped reading from changing voice.
+            let spoken = runtime.block_on(async {
+                tokio::select! {
+                    spoken = this.speak_sentence(&voice, chunk) => spoken,
+                    () = stop.wait_for_stop() => Err(Error::Cancelled),
+                }
+            })?;
+            if voice.has_changed() && !std::mem::replace(&mut has_told, true) {
+                this.inner.events.send_event(Event::SpeechVoiceChanged { request_id });
+            }
+            let timer = timer.as_ref().filter(|_| !voice.is_system());
+            Ok(time_words(spoken, chunk, timer, &runtime))
+        })
     }
 
-    /// One sentence in a conversation's voice, as sound; dropping the future stops the work, the model's too.
-    pub async fn speak_sentence(&self, engine: &str, text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
-        self.speak_in(&VoiceEngine::find(engine)?, text, voice).await
+    /// One sentence for a listener, as sound, in the backup voice once the chosen one fails; dropping it stops the work.
+    pub async fn speak_sentence(&self, voice: &ReadingVoice, text: &str) -> Result<SpokenChunk> {
+        match self.speak_now(voice, text).await {
+            Err(error) if voice.change(&error) => {
+                tracing::error!("a voice failed, a system voice goes on: {error}");
+                // With no system voice either, why the chosen one failed is what helps.
+                self.speak_now(voice, text).await.map_err(|second| {
+                    tracing::error!("the system voice failed too: {second}");
+                    error
+                })
+            }
+            spoken => spoken,
+        }
     }
 
-    /// `text` spoken by `engine` in `voice`: every way Roci speaks comes through here.
-    async fn speak_in(&self, engine: &VoiceEngine, text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
+    async fn speak_now(&self, voice: &ReadingVoice, text: &str) -> Result<SpokenChunk> {
+        let (engine, voice) = voice.choose()?;
+        self.speak_in(&engine, text, voice, SpokenFor::Listener).await
+    }
+
+    /// `text` spoken by `engine` in `voice`, within its time: every way Roci speaks comes through here.
+    async fn speak_in(
+        &self,
+        engine: &VoiceEngine,
+        text: &str,
+        voice: Option<&str>,
+        spoken_for: SpokenFor,
+    ) -> Result<SpokenChunk> {
+        let limit = find_time_limit(engine, text, spoken_for);
+        tokio::time::timeout(limit, self.make_sound(engine, text, voice, limit))
+            .await
+            .map_err(|_| Error::Unavailable(format!("The voice gave no sound in {} seconds", limit.as_secs())))?
+    }
+
+    async fn make_sound(
+        &self,
+        engine: &VoiceEngine,
+        text: &str,
+        voice: Option<&str>,
+        limit: Duration,
+    ) -> Result<SpokenChunk> {
         let wav = match engine {
             VoiceEngine::System => {
                 let (text, voice) = (text.to_string(), voice.map(str::to_string));
-                return tokio::task::spawn_blocking(move || render_system_chunk(&text, voice.as_deref())).await?;
+                // It can't be stopped from outside, so it is told when to give up.
+                let render = move || render_system_chunk(&text, voice.as_deref(), limit);
+                return tokio::task::spawn_blocking(render).await?;
             }
             VoiceEngine::Local(model) => self.speak_on_model(model, text, voice).await?,
             VoiceEngine::Cloud(model) => {
@@ -376,16 +435,19 @@ fn make_progress_event(request_id: u64, progress: Progress) -> Event {
     }
 }
 
-/// `synthesize` with each chunk's words timed by `timer`; a chunk it can't time keeps its sentence mark.
-fn with_word_times(mut synthesize: Synthesize, timer: WordTimer, runtime: tokio::runtime::Handle) -> Synthesize {
-    Box::new(move |chunk: &str| {
-        let mut spoken = synthesize(chunk)?;
-        match timer.time_words(&runtime, chunk, &spoken.samples, spoken.rate) {
-            Ok(words) => spoken.add_words(words),
-            Err(error) => tracing::warn!("words not timed, the chunk keeps its sentence: {error}"),
-        }
-        Ok(spoken)
-    })
+/// `spoken` with its words timed by `timer`; a chunk it can't time keeps its sentence mark.
+fn time_words(
+    mut spoken: SpokenChunk,
+    text: &str,
+    timer: Option<&WordTimer>,
+    runtime: &tokio::runtime::Handle,
+) -> SpokenChunk {
+    let Some(timer) = timer else { return spoken };
+    match timer.time_words(runtime, text, &spoken.samples, spoken.rate) {
+        Ok(words) => spoken.add_words(words),
+        Err(error) => tracing::warn!("words not timed, the chunk keeps its sentence: {error}"),
+    }
+    spoken
 }
 
 #[cfg(target_os = "macos")]
@@ -394,8 +456,8 @@ fn list_system_voices(language: &str) -> Result<Vec<VoiceOption>> {
 }
 
 #[cfg(target_os = "macos")]
-fn render_system_chunk(text: &str, voice: Option<&str>) -> Result<SpokenChunk> {
-    system::render_system_chunk(text, voice)
+fn render_system_chunk(text: &str, voice: Option<&str>, limit: Duration) -> Result<SpokenChunk> {
+    system::render_system_chunk(text, voice, limit)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -404,7 +466,7 @@ fn list_system_voices(_language: &str) -> Result<Vec<VoiceOption>> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn render_system_chunk(_text: &str, _voice: Option<&str>) -> Result<SpokenChunk> {
+fn render_system_chunk(_text: &str, _voice: Option<&str>, _limit: Duration) -> Result<SpokenChunk> {
     Err(Error::Unavailable("system voices need macOS".into()))
 }
 
@@ -425,6 +487,13 @@ mod tests {
             reader.duration()
         );
         assert!(build_wav(&[]).is_err());
+        let one = |rate| build_wav(&[second(rate)]).unwrap();
+        let joined = join_wavs(vec![one(24_000), one(24_000)]).unwrap();
+        assert_eq!(
+            measure_wav_seconds(&joined),
+            Some(2.0),
+            "text sent in parts is one sound"
+        );
         let seconds = measure_wav_seconds(&build_wav(&[second(16_000)]).unwrap()).unwrap();
         assert!((seconds - 1.0).abs() < 0.01, "one second: {seconds}");
     }
@@ -433,7 +502,7 @@ mod tests {
     #[test]
     #[ignore = "needs the app's main run loop"]
     fn the_system_voice_renders_without_playing() {
-        let spoken = render_system_chunk("The quarterly review is on Friday.", None).unwrap();
+        let spoken = render_system_chunk("The quarterly review is on Friday.", None, Duration::from_secs(10)).unwrap();
         assert!(
             spoken.rate > 0 && spoken.samples.len() > spoken.rate as usize / 2,
             "{} samples at {}",
@@ -454,6 +523,78 @@ mod tests {
             words.last().is_some_and(|last| *last < spoken.duration_ms()),
             "{words:?}"
         );
+    }
+
+    /// A cloud voice whose key is refused, or, without one, that takes the request and never answers.
+    struct BrokenVoice {
+        refusal: Option<&'static str>,
+    }
+
+    impl CloudVoice for BrokenVoice {
+        fn speak<'a>(
+            &'a self,
+            _model: &'a crate::models::registry::keys::ModelRef,
+            _text: &'a str,
+            _voice: Option<&'a str>,
+        ) -> futures::future::BoxFuture<'a, Result<Vec<u8>>> {
+            match self.refusal {
+                Some(why) => Box::pin(async move { Err(Error::Refused(why.into())) }),
+                None => Box::pin(std::future::pending()),
+            }
+        }
+
+        fn list_voices(&self, _model: &crate::models::registry::keys::ModelRef) -> Vec<VoiceOption> {
+            Vec::new()
+        }
+    }
+
+    fn speech_with(refusal: Option<&'static str>) -> Speech {
+        let paths = Arc::new(Paths {
+            app_data: "/nowhere".into(),
+            database: "/nowhere/db".into(),
+            resources: "/nowhere/resources".into(),
+            logs: "/nowhere/logs".into(),
+            downloads: "/nowhere/downloads".into(),
+            llama_server: None,
+        });
+        let voice = Arc::new(BrokenVoice { refusal });
+        Speech::new(paths, Events::new(), VoiceRunner::Server, Some(voice))
+    }
+
+    // T1: a voice that never answers holds the conversation, or Read Aloud, for good.
+    #[tokio::test(start_paused = true)]
+    async fn a_voice_that_never_answers_is_given_up() {
+        let sample = ReadingVoice::new("openai::tts-2", None, Backup::Never);
+        let given_up = speech_with(None).speak_sentence(&sample, "Hello there, all.").await;
+        let given_up = given_up.unwrap_err();
+        assert!(
+            matches!(&given_up, Error::Unavailable(why) if why.contains("31 seconds")),
+            "{given_up}"
+        );
+    }
+
+    // T1: a refused key is hidden behind a Mac voice, or a reading that was stopped changes voice after it.
+    #[tokio::test]
+    async fn read_aloud_gives_back_a_refused_key_and_stops_in_the_middle_of_a_sentence() {
+        let read = async |refusal, is_stopped: bool| {
+            let voice = ReadingVoice::new("openai::tts-2", None, Backup::WhenDown);
+            let (speech, stop) = (speech_with(refusal), Arc::new(Halt::default()));
+            let mut events = speech.inner.events.subscribe_events();
+            let stopping = Arc::clone(&stop);
+            let runtime = tokio::runtime::Handle::current();
+            let reading = move || speech.read_in(voice, 1, None, runtime, stop)("Hello there, all.");
+            let sentence = tokio::task::spawn_blocking(reading);
+            if is_stopped {
+                // The voice has been asked by now, and never answers.
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                stopping.stop();
+            }
+            let spoken = sentence.await.unwrap();
+            assert!(events.try_recv().is_err(), "no change of voice is told");
+            spoken.unwrap_err()
+        };
+        assert!(matches!(read(Some("the key"), false).await, Error::Refused(why) if why == "the key"));
+        assert!(matches!(read(None, true).await, Error::Cancelled));
     }
 
     #[test]

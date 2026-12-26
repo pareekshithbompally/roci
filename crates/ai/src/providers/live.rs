@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc};
 
-use super::audio::to_part_error;
+use super::audio::to_audio_error;
 use crate::{Error, Result};
 
 /// How long a stream keeps one session: under the hour the providers allow, except where one says less.
@@ -450,7 +450,7 @@ impl CloudSession for LiveSession {
 }
 
 fn to_session_error(error: rig_core::http_client::Error) -> Error {
-    to_part_error(ProviderError::from_transport_error(error))
+    to_audio_error(ProviderError::from_transport_error(error))
 }
 
 /// Why the server hung up: its own words when it gave any.
@@ -568,7 +568,7 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
-    use crate::providers::audio::get_transcriber;
+    use crate::providers::transcriber::get_transcriber;
 
     fn make_setup(provider: &str, model_id: &str, base_url: &str) -> LiveSetup {
         let resolved = ResolvedModel {

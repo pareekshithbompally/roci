@@ -18,7 +18,7 @@ use roci_core::settings::default_models::{ReadAloud, ReadAloudEngine, read_read_
 use roci_core::settings::patch::Patch;
 use roci_core::settings::personalization::read_personalization;
 use roci_core::settings::{SettingKey, read_settings, update_settings};
-use roci_core::speech::{self, VoiceOption, WAV_MEDIA_TYPE, WordTimer, measure_wav_seconds};
+use roci_core::speech::{self, Backup, ReadingVoice, VoiceOption, WAV_MEDIA_TYPE, WordTimer, measure_wav_seconds};
 use roci_core::transcription::catalog::read_speech_selection;
 use roci_core::transcription::language::choose_on_device_language;
 use serde::Serialize;
@@ -204,7 +204,12 @@ impl Backend {
         Ok(self
             .inner
             .speech
-            .speak_reply(request_id, &text, engine.as_stored(), voice, timer)
+            .speak_reply(
+                request_id,
+                &text,
+                ReadingVoice::new(engine.as_stored(), voice, Backup::WhenDown),
+                timer,
+            )
             .await?)
     }
 
@@ -215,10 +220,12 @@ impl Backend {
             self.inner.app_name
         );
         let (_, timer) = self.read_speaking().await?;
+        // A sample in another voice would be a lie: this one speaks, or says why it can't.
+        let voice = ReadingVoice::new(engine.as_stored(), voice, Backup::Never);
         Ok(self
             .inner
             .speech
-            .speak_reply(SAMPLE_REQUEST_ID, &text, engine.as_stored(), voice, timer)
+            .speak_reply(SAMPLE_REQUEST_ID, &text, voice, timer)
             .await?)
     }
 

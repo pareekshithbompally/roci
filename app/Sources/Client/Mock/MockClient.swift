@@ -838,8 +838,14 @@ public final class MockClient: BackendClient {
             $0.chatMessages[chat, default: []].append(
                 ChatMessage(id: ids.reply, role: "model", text: answer, voice: conversation, createdAt: now))
         }
+        // A cough while Roci thinks: it listens for a moment, and the reply goes on.
+        tell(.stateChanged(.listening))
+        tell(.stateChanged(.thinking))
+        tell(.voiceAwaited(replyId: ids.reply))
+        guard (try? await Task.sleep(for: Self.demoWordGap)) != nil else { return }
         tell(.stateChanged(.speaking))
         guard await say(answer, { .replyHeard(replyId: ids.reply, text: $0) }) else { return }
+        tell(.replyEnded(replyId: ids.reply))
         tell(.stateChanged(.listening))
     }
 
@@ -1601,6 +1607,7 @@ public final class MockClient: BackendClient {
     public func speakReply(requestId: UInt64, text: String) async throws {
         try enter()
         send(.speechChunkStarted(requestId: requestId, index: 0, text: text))
+        try? await Task.sleep(for: Self.demoWordGap)
         send(.speechFinished(requestId: requestId))
     }
 

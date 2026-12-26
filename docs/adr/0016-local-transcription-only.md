@@ -70,3 +70,8 @@ Deleted, not ported: the OpenAI-compatible transcription adapter (`sdkStream.ts`
   `scribe_v3` or `scribe_v2`.
 - AssemblyAI and ElevenLabs have no list of their speech models, so their files name the documented ones.
 - A session that fails isn't reopened: the recording is transcribed at Stop, as for any stream.
+
+## Amendment, 2026-12-26: every upload is a Rig model
+- An upload Rig has no format for is a `transcriber::UploadWire`, Rig's own `Wire`, as a voice's is a `SpeechWire`. A provider's file gives its address, headers, fields and how its reply reads. Rig sends it and reads its errors. Nothing in `ai` sends an upload itself. The `Transcriber` trait and this wire are in `providers::transcriber`, beside `providers::speaker`; `providers::audio` keeps `CloudAudio`.
+- Mistral (Rig names a list `name[]`), Deepgram, AssemblyAI and ElevenLabs (not in Rig) and xAI (Rig has an address xAI doesn't) use it. OpenAI, Groq and Gemini go through Rig's own models.
+- xAI is a provider of the catalog. Its own list leaves out its speech models, so its file adds them: hearing by its documented id, speaking by Rig's (`tts-1`), as xAI's speech takes no model id.

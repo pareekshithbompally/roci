@@ -168,6 +168,8 @@ pub enum Event {
         chunk: u32,
         mark: crate::speech::SpeechMark,
     },
+    /// The chosen voice failed while reading reply `request_id`: a system voice reads the rest.
+    SpeechVoiceChanged { request_id: u64 },
     /// Read-aloud of reply `request_id` finished, was stopped or failed.
     SpeechFinished { request_id: u64 },
 

@@ -96,6 +96,10 @@ pub enum ConversationEvent {
         reply_id: String,
         text: String,
     },
+    /// Reply `reply_id` has words, and waits for the voice to say its first.
+    VoiceAwaited {
+        reply_id: String,
+    },
     /// Reply `reply_id` as far as it has been heard.
     ReplyHeard {
         reply_id: String,
@@ -107,6 +111,10 @@ pub enum ConversationEvent {
     },
     ApprovalWithdrawn {
         call_id: String,
+    },
+    /// Reply `reply_id` is over, heard to its end or stopped: nothing more of it is said.
+    ReplyEnded {
+        reply_id: String,
     },
     /// The chosen voice failed: a system voice speaks from here on.
     VoiceChanged,
@@ -133,11 +141,13 @@ impl From<roci_api::ConversationEvent> for ConversationEvent {
                 reply_id,
                 text,
             },
+            Api::VoiceAwaited { reply_id } => Self::VoiceAwaited { reply_id },
             Api::ReplyHeard { reply_id, text } => Self::ReplyHeard { reply_id, text },
             Api::ApprovalNeeded { request } => Self::ApprovalNeeded {
                 request: request.into(),
             },
             Api::ApprovalWithdrawn { call_id } => Self::ApprovalWithdrawn { call_id },
+            Api::ReplyEnded { reply_id } => Self::ReplyEnded { reply_id },
             Api::VoiceChanged => Self::VoiceChanged,
             Api::Ended { error } => Self::Ended {
                 error: error.map(Into::into),

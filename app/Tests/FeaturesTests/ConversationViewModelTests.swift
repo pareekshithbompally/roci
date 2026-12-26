@@ -19,6 +19,15 @@ import UI
         await voice.converse(in: chat)
         #expect(voice.isShowing(in: chat) && voice.conversation.isFull)
 
+        // The waiting line stands through a cough, and names the voice only once the reply is written.
+        await until { chat.turns.last?.isUser == false }
+        let asked = try #require(chat.turns.last)
+        #expect(asked.isStreaming && ReplyWait(spoken: asked) == nil)
+        await until { chat.turns.last?.voiceAwaitedAt != nil }
+        let waited = try #require(chat.turns.last)
+        #expect(waited.isStreaming && waited.text.isEmpty)
+        #expect(ReplyWait(spoken: waited)?.title == ReplyWords.preparingVoice)
+
         await until { voice.conversation.state == .speaking && !(chat.turns.last?.text.isEmpty ?? true) }
         let id = try #require(chat.sessionId)
         let whole = try #require(client.state.chatMessages[id]?.last?.text)

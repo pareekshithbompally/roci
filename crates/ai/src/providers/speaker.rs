@@ -14,7 +14,7 @@ use roci_core::models::registry::sources::ResolvedModel;
 use roci_core::speech::VoiceOption;
 use serde_json::{Value, json};
 
-use super::{MediaClient, ProviderType, gemini, get_provider_type, mistral, openai};
+use super::{MediaClient, ProviderType, gemini, get_provider_type, groq, mistral, openai, xai};
 use crate::Result;
 
 /// How one provider's voice models are used. Each provider's file says only where its own differ from this.
@@ -22,6 +22,11 @@ pub(crate) trait Speaker: Sync {
     /// The voices `model_id` speaks in, its default first; empty when the provider names none.
     fn list_voices(&self, _model_id: &str) -> Vec<VoiceOption> {
         Vec::new()
+    }
+
+    /// The most characters one request takes, when the provider has a limit: longer text goes in parts.
+    fn max_characters(&self) -> Option<usize> {
+        None
     }
 
     /// The resolved model as Rig's: its own wire for the provider, or a `SpeechWire`.
@@ -47,6 +52,8 @@ pub(crate) fn get_speaker(provider: &str) -> &'static dyn Speaker {
         ProviderType::Openai => &openai::Speech,
         ProviderType::Gemini => &gemini::Speech,
         ProviderType::Mistral => &mistral::Speech,
+        ProviderType::Groq => &groq::Speech,
+        ProviderType::Xai => &xai::Speech,
         _ => &PlainSpeaker,
     }
 }

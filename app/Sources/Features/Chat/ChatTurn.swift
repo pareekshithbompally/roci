@@ -35,6 +35,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     /// The failure a reply ended with; its parts are what it did before.
     public var error: ClientError?
     public var isStreaming = false
+    /// Since when a spoken reply's words are written and wait for the voice; nil before.
+    public var voiceAwaitedAt: Date?
 
     /// The words, without tool calls or reasoning.
     public var text: String {

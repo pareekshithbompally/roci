@@ -89,13 +89,14 @@ public final class ConversationViewModel {
         case .stateChanged(let state):
             guard self.state != .ended else { return }
             self.state = state
-            if state == .listening { await chat?.restSpokenReply() }
         case .wordsHeard(let text): words = text
         case .asked(let sessionId, let question, let reply, let text):
             await chat?.takeSpoken(text, question: question, reply: reply, in: sessionId, voice: id ?? "")
+        case .voiceAwaited(let reply): chat?.awaitVoice(of: reply)
         case .replyHeard(let reply, let text): chat?.showHeard(text, of: reply)
         case .approvalNeeded(let request): chat?.askApproval(request)
         case .approvalWithdrawn(let callId): chat?.withdrawApproval(callId)
+        case .replyEnded(let reply): await chat?.restSpokenReply(reply)
         case .voiceChanged: hasChangedVoice = true
         case .ended(let error): await chat?.endSpoken(error)
         }

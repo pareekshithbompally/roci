@@ -18,7 +18,7 @@ use super::{reservation, storage};
 use crate::{Error, Paths, Result};
 
 /// The longest a start may take before it is given up (the router reads its presets; no model loads yet).
-const START_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const START_TIMEOUT: Duration = Duration::from_secs(30);
 /// What the server prints once it takes requests.
 const READY_LINE: &str = "listening on http://";
 
@@ -205,6 +205,7 @@ fn build_config_text(args: &[String], presets: &str) -> String {
 }
 
 /// One sentence spoken by the voice model `id`, as WAV bytes (decoding them is `speech`'s).
+/// Plain HTTP, not Rig: core starts and owns this server, and can't depend on `ai`, where Rig lives (ADR 0009, 0010).
 pub async fn speak_on_server(paths: &Paths, id: &str, text: &str, voice: Option<&str>) -> Result<Vec<u8>> {
     let mut body = json!({ "model": id, "input": text, "response_format": "wav" });
     if let Some(voice) = voice {

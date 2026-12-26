@@ -265,7 +265,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Under a reply** (`ReplyActionBar`, the same on a page and in the Ask panel): a line, then one row: "Ask next" at the
   leading edge (when it has suggestions), then at the trailing edge Sources ("7 sources", `SourcesButton`: one popover,
   grouped by kind, a document with a row for each place drawn on), Copy and ⋯. ⋯ is the Mac's own menu: Read Aloud (Stop Reading), Save to Knowledge, Save Audio, then
-  Turn Usage ▸ with the reply's figures read-only. The suggestions follow, the latest reply's only: compact rows, a
+  Turn Usage ▸ with the reply's figures read-only. While a Mac voice reads on for a chosen voice that didn't answer, a
+  callout in secondary text says so under the row. The suggestions follow, the latest reply's only: compact rows, a
   hairline between, the send arrow (`arrow.up`) at the trailing edge; a click sends one.
 - **Model capabilities:** wherever a model is listed, its capabilities read takes → gives · can, from one Rust list:
   Settings › Providers' saved models (`CapabilityWords.line`, the grey detail line), Add Model's rows

@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use rig_core::http_client::{MultipartForm, Request};
 use rig_core::ws_client::Frame;
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::ListedModel;
@@ -16,10 +15,10 @@ use roci_core::transcription::types::TranscriptResult;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::audio::{TermLimit, Transcriber, fit_terms, make_timed, make_wav_part, send_form};
 use super::live::{
     LiveProtocol, LiveSetup, SESSION_LIMIT, Transcript, encode_base64, make_live_request, make_message, parse_message,
 };
+use super::transcriber::{TermLimit, Transcriber, UploadShape, UploadWire, fit_terms, make_heard};
 use super::{ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
@@ -34,6 +33,7 @@ const TERM_LIMIT: TermLimit = TermLimit {
     each: 50,
     total: 1_000,
 };
+/// The most words ElevenLabs documents for one term.
 const MAX_TERM_WORDS: usize = 5;
 
 /// The models, once the key is known to work.
@@ -89,7 +89,7 @@ impl Transcriber for Speech {
         resolved: &'a ResolvedModel,
         part: PartRequest,
     ) -> BoxFuture<'a, Result<TranscriptResult>> {
-        Box::pin(transcribe_part(resolved, part))
+        Box::pin(make_upload_wire(resolved, &part.languages, part.terms).transcribe(part.wav))
     }
 
     fn make_live_setup(&self, resolved: &ResolvedModel, request: SessionRequest) -> Result<LiveSetup> {
@@ -106,22 +106,24 @@ impl Transcriber for Speech {
     }
 }
 
-async fn transcribe_part(resolved: &ResolvedModel, part: PartRequest) -> Result<TranscriptResult> {
-    let form = MultipartForm::new()
-        .text("model_id", get_recorded_model(&resolved.model_id))
-        // Else laughter and footsteps are written among the words.
-        .text("tag_audio_events", "false");
-    let form = make_hints(&part.languages, part.terms)
-        .into_iter()
-        .fold(form, |form, (name, value)| form.text(name, value))
-        .part(make_wav_part("file", part.wav)?);
-    let request = Request::post(format!("{}/{UPLOAD_PATH}", trimmed(&resolved.base_url)))
-        .header(KEY_HEADER, &resolved.api_key)
-        .body(form)
-        .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let reply = send_form(request).await?;
-    let words = as_array(reply.get("words")).iter().filter_map(read_word).collect();
-    Ok(make_timed(reply["text"].as_str().unwrap_or_default(), words))
+/// ElevenLabs' upload. Its own wire, as Rig has no ElevenLabs.
+pub(super) fn make_upload_wire(resolved: &ResolvedModel, languages: &[String], terms: Vec<String>) -> UploadWire {
+    let model_id = get_recorded_model(&resolved.model_id);
+    // Else laughter and footsteps are written among the words.
+    let mut fields = vec![("model_id", model_id.to_owned()), ("tag_audio_events", "false".into())];
+    fields.extend(make_hints(languages, terms));
+    let fields = fields.into_iter().map(|(name, value)| (name.to_owned(), value));
+    UploadWire {
+        provider: "elevenlabs",
+        model: model_id.to_owned(),
+        url: format!("{}/{UPLOAD_PATH}", trimmed(&resolved.base_url)),
+        headers: vec![(KEY_HEADER, resolved.api_key.clone().into())],
+        shape: UploadShape::Fields(fields.collect()),
+        read_heard: |reply| {
+            let words = as_array(reply.get("words")).iter().filter_map(read_word).collect();
+            make_heard(reply["text"].as_str(), words)
+        },
+    }
 }
 
 /// A word and its times; the spaces between words are listed too.

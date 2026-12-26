@@ -1,6 +1,6 @@
 //! Transcription: a meeting's transcribe step, dictations, and which speech models can run here.
 
-use roci_ai::providers::audio::get_speech_profile;
+use roci_ai::providers::transcriber::get_speech_profile;
 use roci_core::events::Event;
 use roci_core::integrations::hex::get_hex_status;
 use roci_core::meetings::records::get_names;

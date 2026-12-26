@@ -388,9 +388,28 @@ import UI
         let reply = try! #require(model.turns.last)
         model.toggleReadAloud(reply)
         #expect(model.readingAloud == reply.id)
-        for _ in 0..<1000 where model.readingAloud != nil { await Task.yield() }
+        for _ in 0..<100 where model.readingAloud != nil { try? await Task.sleep(for: .milliseconds(20)) }
         #expect(model.readingAloud == nil)
         #expect(!model.preparingSpeech)
+        model.stop()
+    }
+
+    // A change of voice is said of the reply being read, never after Stop or as the chat's own failure.
+    @Test func aChangeOfVoiceIsSaidOnlyWhileAReplyIsRead() async throws {
+        let client = MockClient()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        await send("hi", on: model)
+        let reply = try #require(model.turns.last)
+        client.send(.speechVoiceChanged(requestId: 0))
+        for _ in 0..<100 { await Task.yield() }
+        #expect(!model.hasChangedVoice && model.failure == nil)
+        model.toggleReadAloud(reply)
+        client.send(.speechVoiceChanged(requestId: 1))
+        for _ in 0..<100 where !model.hasChangedVoice { try? await Task.sleep(for: .milliseconds(2)) }
+        #expect(model.hasChangedVoice && model.failure == nil)
+        model.stopReadingAloud()
+        #expect(!model.hasChangedVoice)
         model.stop()
     }
 

@@ -21,6 +21,8 @@ pub mod openai_compatible;
 mod speaker;
 #[cfg(test)]
 pub(crate) mod test_server;
+pub mod transcriber;
+pub mod xai;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -73,6 +75,7 @@ pub enum ProviderType {
     Deepgram,
     AssemblyAi,
     ElevenLabs,
+    Xai,
     OpenaiCompatible,
     AppleIntelligence,
     OnDevice,
@@ -88,6 +91,7 @@ const MANAGED_SDK_PROVIDERS: &[&str] = &[
     "deepgram",
     "assemblyai",
     "elevenlabs",
+    "xai",
 ];
 
 /// Adapter type: a provider with its own client, openai_compatible for any other, and the two on this device.
@@ -103,6 +107,7 @@ pub fn get_provider_type(provider: &str) -> ProviderType {
         "deepgram" => ProviderType::Deepgram,
         "assemblyai" => ProviderType::AssemblyAi,
         "elevenlabs" => ProviderType::ElevenLabs,
+        "xai" => ProviderType::Xai,
         _ => ProviderType::OpenaiCompatible,
     }
 }
@@ -512,7 +517,7 @@ fn create_wire(resolved: &ResolvedModel, options: &ModelOptions, runtimes: &Runt
             format!("{} has no chat models here.", resolved.provider),
         )),
         ProviderType::OpenaiCompatible if ollama::serves(resolved) => Ok(ollama::create_model(resolved)),
-        ProviderType::OpenaiCompatible => Ok(openai_compatible::create_model(resolved, options)),
+        ProviderType::Xai | ProviderType::OpenaiCompatible => Ok(openai_compatible::create_model(resolved, options)),
     }
 }
 
@@ -901,7 +906,7 @@ mod tests {
         .await;
         let saved = ModelProvider {
             // A service the catalog doesn't list keeps its saved endpoint (a catalog one's is fixed): the stub.
-            provider: "xai".into(),
+            provider: "cohere".into(),
             active: true,
             api_key: Some("sk-1".into()),
             base_url: Some(server.base_url()),
@@ -915,7 +920,7 @@ mod tests {
         assert!(request.header("x-api-key").is_some_and(|v| v == "sk-1"));
         let refused = fetch_provider_models(&saved).await;
         assert!(
-            matches!(&refused, Err(Error::Refused { provider, status: 401, .. }) if provider == "xai"),
+            matches!(&refused, Err(Error::Refused { provider, status: 401, .. }) if provider == "cohere"),
             "{refused:?}"
         );
         let keyless = ModelProvider { api_key: None, ..saved };

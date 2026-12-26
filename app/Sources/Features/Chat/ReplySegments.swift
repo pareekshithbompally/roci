@@ -26,6 +26,14 @@ struct ReplyWait: Hashable {
     let percent: Int?
 }
 
+extension ReplyWait {
+    /// The voice's own wait, once a spoken reply is written; nil while it still waits on the model.
+    init?(spoken turn: ChatTurn) {
+        guard let since = turn.voiceAwaitedAt else { return nil }
+        self.init(title: ReplyWords.preparingVoice, since: since, percent: nil)
+    }
+}
+
 /// A step as shown: what it is, the newest part it covers, and its key, the same live and saved.
 struct IndexedStep: Hashable {
     var step: ActivityStep

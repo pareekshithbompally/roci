@@ -10,7 +10,7 @@ use roci_ai::prompts::personalization::{
     MemoryLine, PromptPersonalization, PromptTemplateId, PromptTemplates, ResponseFormat, ResponseLength,
     ResponsePreferences, ResponseTone,
 };
-use roci_ai::providers::audio::get_speech_profile;
+use roci_ai::providers::transcriber::get_speech_profile;
 use roci_core::events::Event;
 use roci_core::knowledge::EntityProfile;
 use roci_core::models::catalog::{Kind, LocalModel, MODELS, TermsUse, find_model};

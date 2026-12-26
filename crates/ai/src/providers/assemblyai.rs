@@ -3,8 +3,6 @@
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use rig_core::http_client::multipart::Part;
-use rig_core::http_client::{MultipartForm, Request};
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::ResolvedModel;
@@ -17,8 +15,8 @@ use roci_core::transcription::types::TranscriptResult;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::audio::{TermLimit, Transcriber, fit_terms, make_timed, make_wav_part, send_form};
 use super::live::{LiveProtocol, LiveSetup, SESSION_LIMIT, Transcript, make_live_request, parse_message};
+use super::transcriber::{TermLimit, Transcriber, UploadShape, UploadWire, fit_terms, make_heard};
 use super::{ListConnection, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
@@ -33,6 +31,7 @@ const MODELS: &[&str] = &[
     "assemblyai-stt-3-7-realtime-agent",
     "universal-3-6-pro",
 ];
+/// AssemblyAI's documented limits for live sessions, tighter than for uploads: 100 terms of up to 50 characters, so 5,000 in all.
 const TERM_LIMIT: TermLimit = TermLimit {
     count: 100,
     each: 50,
@@ -84,7 +83,7 @@ impl Transcriber for Speech {
         resolved: &'a ResolvedModel,
         part: PartRequest,
     ) -> BoxFuture<'a, Result<TranscriptResult>> {
-        Box::pin(transcribe_part(resolved, part))
+        Box::pin(make_upload_wire(resolved, &part.languages, part.terms).transcribe(part.wav))
     }
 
     fn make_live_setup(&self, resolved: &ResolvedModel, request: SessionRequest) -> Result<LiveSetup> {
@@ -102,23 +101,24 @@ impl Transcriber for Speech {
     }
 }
 
-async fn transcribe_part(resolved: &ResolvedModel, part: PartRequest) -> Result<TranscriptResult> {
-    let mut settings = make_hints(&part.languages, part.terms);
-    settings.insert("timestamps".into(), json!(true));
-    let json_type = "application/json"
-        .parse()
-        .map_err(|_| Error::InvalidInput("application/json isn't a media type".into()))?;
-    let form = MultipartForm::new()
-        .part(Part::text("config", Value::Object(settings).to_string()).content_type(json_type))
-        .part(make_wav_part("audio", part.wav)?);
-    let request = Request::post(UPLOAD_URL)
-        .header("Authorization", &resolved.api_key)
-        .header("X-AAI-Model", RECORDED_MODEL)
-        .body(form)
-        .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let reply = send_form(request).await?;
-    let words = as_array(reply.get("words")).iter().filter_map(read_word).collect();
-    Ok(make_timed(reply["text"].as_str().unwrap_or_default(), words))
+/// AssemblyAI's upload. Its own wire, as Rig has no AssemblyAI: the settings are JSON, and the model is a header.
+pub(super) fn make_upload_wire(resolved: &ResolvedModel, languages: &[String], terms: Vec<String>) -> UploadWire {
+    let mut config = make_hints(languages, terms);
+    config.insert("timestamps".into(), json!(true));
+    UploadWire {
+        provider: "assemblyai",
+        model: RECORDED_MODEL.to_owned(),
+        url: UPLOAD_URL.to_owned(),
+        headers: vec![
+            ("Authorization", resolved.api_key.clone().into()),
+            ("X-AAI-Model", RECORDED_MODEL.to_owned().into()),
+        ],
+        shape: UploadShape::Config(Value::Object(config)),
+        read_heard: |reply| {
+            let words = as_array(reply.get("words")).iter().filter_map(read_word).collect();
+            make_heard(reply["text"].as_str(), words)
+        },
+    }
 }
 
 /// A word and its times, which come in milliseconds.

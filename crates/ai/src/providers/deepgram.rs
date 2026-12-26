@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use rig_core::http_client::{Bytes, Request};
 use roci_core::models::catalog::TermsUse;
 use roci_core::models::registry::report::ListedModel;
 use roci_core::models::registry::sources::ResolvedModel;
@@ -16,13 +15,13 @@ use roci_core::transcription::types::TranscriptResult;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::audio::{TermLimit, Transcriber, fit_terms, make_timed, send_audio};
 use super::live::{LiveProtocol, LiveSetup, SESSION_LIMIT, Transcript, make_live_request, parse_message};
+use super::transcriber::{TermLimit, Transcriber, UploadShape, UploadWire, fit_terms, make_heard};
 use super::{ListConnection, OPENAI_MODELS_PATH, as_array, get_json, trimmed};
 use crate::{Error, Result};
 
 const LISTEN_PATH: &str = "listen";
-/// Deepgram takes 500 tokens of terms, and a character is at most about one.
+/// Deepgram takes 500 tokens of terms (a character is at most about one) and advises 20 to 50; a term's length is Roci's own cap.
 const TERM_LIMIT: TermLimit = TermLimit {
     count: 50,
     each: 50,
@@ -106,7 +105,10 @@ impl Transcriber for Speech {
         resolved: &'a ResolvedModel,
         part: PartRequest,
     ) -> BoxFuture<'a, Result<TranscriptResult>> {
-        Box::pin(transcribe_part(resolved, part))
+        Box::pin(async move {
+            let wire = make_upload_wire(resolved, &part.languages, part.terms)?;
+            wire.transcribe(part.wav).await
+        })
     }
 
     fn make_live_setup(&self, resolved: &ResolvedModel, request: SessionRequest) -> Result<LiveSetup> {
@@ -124,20 +126,28 @@ impl Transcriber for Speech {
     }
 }
 
-async fn transcribe_part(resolved: &ResolvedModel, part: PartRequest) -> Result<TranscriptResult> {
+/// Deepgram's upload. Its own wire, as Rig has no Deepgram: the settings are in the address, and the body is the audio.
+pub(super) fn make_upload_wire(
+    resolved: &ResolvedModel,
+    languages: &[String],
+    terms: Vec<String>,
+) -> Result<UploadWire> {
     let address = format!("{}/{LISTEN_PATH}", trimmed(&resolved.base_url));
-    let params = make_params(&resolved.model_id, &part.languages, part.terms);
+    let params = make_params(&resolved.model_id, languages, terms);
     let address =
         reqwest::Url::parse_with_params(&address, params).map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let request = Request::post(address.as_str())
-        .header("Authorization", format!("Token {}", resolved.api_key))
-        .header("Content-Type", "audio/wav")
-        .body(Bytes::from(part.wav))
-        .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let reply = send_audio(request).await?;
-    let heard = &reply["results"]["channels"][0]["alternatives"][0];
-    let words = as_array(heard.get("words")).iter().filter_map(read_word).collect();
-    Ok(make_timed(heard["transcript"].as_str().unwrap_or_default(), words))
+    Ok(UploadWire {
+        provider: "deepgram",
+        model: resolved.model_id.clone(),
+        url: address.into(),
+        headers: vec![("Authorization", format!("Token {}", resolved.api_key).into())],
+        shape: UploadShape::Audio,
+        read_heard: |reply| {
+            let heard = &reply["results"]["channels"][0]["alternatives"][0];
+            let words = as_array(heard.get("words")).iter().filter_map(read_word).collect();
+            make_heard(heard["transcript"].as_str(), words)
+        },
+    })
 }
 
 fn read_word(word: &Value) -> Option<TimedText> {

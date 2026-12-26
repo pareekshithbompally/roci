@@ -7,7 +7,6 @@ use base64::prelude::BASE64_STANDARD;
 use futures::future::BoxFuture;
 use rig_core::DynModel;
 use rig_core::driver::Model;
-use rig_core::http_client::{MultipartForm, Request};
 use rig_core::operation::AudioGeneration;
 use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::wire::{Chat, MISTRAL};
@@ -19,11 +18,11 @@ use roci_core::transcription::catalog::CLOUD_PART_SECONDS;
 use roci_core::transcription::types::TranscriptResult;
 use serde_json::{Map, Value, json};
 
-use super::audio::{TermLimit, Transcriber, fit_terms, make_wav_part, send_form, send_upload};
 use super::live::{LiveSetup, SESSION_LIMIT};
 use super::speaker::{Speaker, SpeechWire, make_voices};
-use super::{as_array, trimmed};
-use crate::{Error, Result};
+use super::transcriber::{TermLimit, Transcriber, UploadShape, UploadWire, fit_terms, make_heard, send_upload};
+use super::trimmed;
+use crate::Result;
 
 const UPLOAD_PATH: &str = "v1/audio/transcriptions";
 const SPEECH_PATH: &str = "v1/audio/speech";
@@ -82,7 +81,7 @@ const VOXTRAL_3_VOICES: &[(&str, &str)] = &[
 ];
 /// The model that hears recorded audio for a realtime one, which takes no upload.
 const RECORDED_MODEL: &str = "voxtral-mini-transcribe-3-1";
-/// Terms share the model's 65,536 tokens with the audio, of which a session's 50 minutes take over half.
+/// Mistral sets no count: terms share the model's 65,536 tokens with the audio, over half of it a 50-minute session's. The numbers are Roci's own.
 const TERM_LIMIT: TermLimit = TermLimit {
     count: 200,
     each: 100,
@@ -96,6 +95,7 @@ const LANGUAGES: &[&str] = &[
 ];
 /// The ones it takes alone, never in a list.
 const ONLY_ALONE: &[&str] = &["hi", "pa", "mr", "gu"];
+/// Roci's own cap: no documented one was found.
 const MAX_LISTED_LANGUAGES: usize = 5;
 
 /// The key for Mistral's API: chat connects it through `http()`, media through Rig's own client.
@@ -194,7 +194,7 @@ impl Transcriber for Speech {
     ) -> BoxFuture<'a, Result<TranscriptResult>> {
         let model_id = get_recorded_model(&resolved.model_id);
         if reads_hints(model_id) {
-            return Box::pin(transcribe_part(resolved, model_id, part));
+            return Box::pin(make_upload_wire(resolved, model_id, part.languages, part.terms).transcribe(part.wav));
         }
         Box::pin(send_upload(resolved, model_id, self.make_request(model_id, part)))
     }
@@ -204,28 +204,27 @@ impl Transcriber for Speech {
     }
 }
 
-/// Uploads one part with its hints. Rig's own upload names a list's fields `name[]`, and Mistral's are `name`.
-async fn transcribe_part(resolved: &ResolvedModel, model_id: &str, part: PartRequest) -> Result<TranscriptResult> {
-    let form = MultipartForm::new().text("model", model_id);
-    let form = make_hints(part.languages, part.terms)
-        .iter()
-        .fold(form, add_hint)
-        .part(make_wav_part("file", part.wav)?);
-    let request = Request::post(format!("{}/{UPLOAD_PATH}", trimmed(&config(resolved).base_url)))
-        .header("Authorization", format!("Bearer {}", resolved.api_key))
-        .body(form)
-        .map_err(|error| Error::InvalidInput(error.to_string()))?;
-    let reply = send_form(request).await?;
-    Ok(TranscriptResult::from_text(reply["text"].as_str().unwrap_or_default()))
-}
-
-/// A list goes as one field for each item.
-fn add_hint(form: MultipartForm, (name, value): (&String, &Value)) -> MultipartForm {
-    if let Some(only) = value.as_str() {
-        return form.text(name, only);
+/// Mistral's upload. Its own wire, as Rig's form names a list's fields `name[]` and Mistral takes only `name`.
+pub(super) fn make_upload_wire(
+    resolved: &ResolvedModel,
+    model_id: &str,
+    languages: Vec<String>,
+    terms: Vec<String>,
+) -> UploadWire {
+    let mut fields = vec![("model".to_owned(), model_id.to_owned())];
+    for (name, value) in make_hints(languages, terms) {
+        let items = value.as_array().map_or(std::slice::from_ref(&value), Vec::as_slice);
+        let items = items.iter().filter_map(Value::as_str);
+        fields.extend(items.map(|item| (name.clone(), item.to_owned())));
     }
-    let items = as_array(Some(value)).iter().filter_map(Value::as_str);
-    items.fold(form, |form, item| form.text(name, item))
+    UploadWire {
+        provider: MISTRAL.name,
+        model: model_id.to_owned(),
+        url: format!("{}/{UPLOAD_PATH}", trimmed(&config(resolved).base_url)),
+        headers: vec![("Authorization", format!("Bearer {}", resolved.api_key).into())],
+        shape: UploadShape::Fields(fields),
+        read_heard: |reply| make_heard(reply["text"].as_str(), Vec::new()),
+    }
 }
 
 #[cfg(test)]

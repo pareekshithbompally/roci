@@ -9,7 +9,7 @@ use rig_core::providers::openai::OpenAI;
 use roci_core::models::registry::sources::ResolvedModel;
 use serde_json::json;
 
-use super::{ImageRequest, ProviderType, gemini, get_provider_type, groq, mistral, openai, openai_compatible};
+use super::{ImageRequest, ProviderType, gemini, get_provider_type, groq, mistral, openai, openai_compatible, xai};
 use crate::{Error, Result};
 
 /// A provider's Rig client for images and speech, and the OpenAI wire's transcription: Gemini's own, or the OpenAI wire in Rig's dialect.
@@ -26,6 +26,7 @@ impl MediaClient {
             ProviderType::Openai => MediaClient::Wire(Box::new(openai::config(resolved, None).client())),
             ProviderType::Mistral => MediaClient::Wire(Box::new(mistral::config(resolved).client())),
             ProviderType::Groq => MediaClient::Wire(Box::new(groq::config(resolved).client())),
+            ProviderType::Xai => MediaClient::Wire(Box::new(xai::config(resolved).client())),
             ProviderType::OpenaiCompatible => MediaClient::Wire(Box::new(openai_compatible::config(resolved).client())),
             ProviderType::Anthropic
             | ProviderType::Deepgram
