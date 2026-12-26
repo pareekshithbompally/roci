@@ -38,7 +38,8 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
 | `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, the voice conversation's audio engine, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, and typing a dictation into other apps. |
 
-`ios/` is a placeholder for the paired iPhone app (ADR 0030).
+`ios/App` is the paired iPhone app (ADR 0030, 0044): `PhoneSession` keeps the pairing in the Keychain and holds the
+`RemoteClient`; its screens are in `Features/Phone`, over the shared chat and dictations.
 
 ## core
 

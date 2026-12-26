@@ -60,6 +60,7 @@ public struct SandboxedWebView: View {
         configuration.urlSchemeHandlers[scheme] = SandboxedPage(html: html, file: file)
         configuration.deviceSensorAuthorization = WebPage.DeviceSensorAuthorization(decision: .deny)
         configuration.userContentController.addUserScript(SandboxedPage.closesPeers)
+        configuration.userContentController.addUserScript(SandboxedPage.fitsScreen)
         let page = WebPage(configuration: configuration, navigationDecider: SandboxedLinks(ask: { asked = $0 }))
         self.page = page
         do {
@@ -94,6 +95,17 @@ private struct SandboxedPage: URLSchemeHandler {
                 Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });
             }
             """, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+
+    /// A page that names no width is laid out at the screen's: an iPhone takes it for a desktop page otherwise.
+    @MainActor static let fitsScreen = WKUserScript(
+        source: """
+            if (!document.querySelector('meta[name="viewport"]')) {
+                const meta = document.createElement("meta");
+                meta.name = "viewport";
+                meta.content = "width=device-width, initial-scale=1";
+                document.head.append(meta);
+            }
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
 
     let html: String
     let file: @Sendable (String) -> Data?

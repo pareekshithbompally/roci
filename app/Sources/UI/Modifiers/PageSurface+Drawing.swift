@@ -100,8 +100,8 @@ private struct PageSurfaceDrawing<Accessory: View>: ViewModifier {
             ToolbarSpacer(.fixed)
             ToolbarItem { SurfaceActionView(action: create, perform: perform) }
         }
-        // The side pane's toggle, set apart; an open form has it to close by.
-        if surface.hasStandingPane || isPaneShowing {
+        // The side pane's toggle, set apart; an open form has it to close by. An iPhone has no side pane.
+        if let sidePane, surface.hasStandingPane || isPaneShowing {
             ToolbarSpacer(.fixed)
             ToolbarItem { SidePaneToggle(pane: sidePane, isShowing: isPaneShowing) }
         }

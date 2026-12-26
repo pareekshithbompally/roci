@@ -1,0 +1,94 @@
+import BackendClients
+import Client
+import Features
+import Foundation
+import Observation
+import UIKit
+
+/// Which Mac this iPhone is paired with, and the connection to it.
+@Observable @MainActor
+final class PhoneSession {
+    enum State {
+        case starting
+        case unpaired
+        case paired(PhoneViewModel)
+    }
+
+    private(set) var state = State.starting
+    private(set) var isPairing = false
+    private(set) var failure: String?
+    let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
+    private let scheme = Bundle.main.object(forInfoDictionaryKey: "AppURLScheme") as? String ?? ""
+    private let store = PairingStore()
+    private let network = NetworkChanges()
+    private var client: RemoteClient?
+
+    /// The computer's files, copied here to show them; the system may clear them.
+    private static let files = URL.cachesDirectory.appending(path: "computer", directoryHint: .isDirectory)
+
+    func start() async {
+        guard case .starting = state else { return }
+        #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--mock") { return openSample() }
+        #endif
+        network.onChange { [weak self] in self?.wake() }
+        do {
+            guard let pairing = try store.read() else { return state = .unpaired }
+            try await connect(pairing)
+        } catch {
+            show(error)
+        }
+    }
+
+    /// Pairs with the Mac whose code was scanned or opened.
+    func pair(link: String) async {
+        guard !isPairing else { return }
+        isPairing = true
+        failure = nil
+        defer { isPairing = false }
+        do {
+            let key = try DevicePairing.makeDeviceKey()
+            let computer = try await DevicePairing.pair(
+                link: link, scheme: scheme, deviceKey: key, deviceName: UIDevice.current.name)
+            let pairing = PairingStore.Pairing(deviceKey: key, computer: computer)
+            try store.save(pairing)
+            try await connect(pairing)
+        } catch {
+            show(error)
+        }
+    }
+
+    func unpair() {
+        store.remove()
+        client = nil
+        try? FileManager.default.removeItem(at: Self.files)
+        state = .unpaired
+    }
+
+    /// The app came back or the network changed.
+    func wake() { client?.wake() }
+
+    private func connect(_ pairing: PairingStore.Pairing) async throws {
+        let client = try await RemoteClient.connect(
+            to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files)
+        self.client = client
+        state = .paired(
+            PhoneViewModel(client: client, computer: pairing.computer, appName: appName) { client.connectionStates() })
+    }
+
+    /// A pairing already in use stays: a code that failed changes nothing.
+    private func show(_ error: any Error) {
+        failure = (error as? ClientError)?.text ?? error.localizedDescription
+        if client == nil { state = .unpaired }
+    }
+
+    #if DEBUG
+        private func openSample() {
+            let computer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
+            state = .paired(
+                PhoneViewModel(client: MockClient.demo(), computer: computer, appName: appName) {
+                    AsyncStream { $0.yield(.connected) }
+                })
+        }
+    #endif
+}

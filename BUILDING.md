@@ -39,6 +39,9 @@ server.
 - `scripts/build-xcframework.sh` builds the backend as an XCFramework into `app/Sources/FFI` and writes its Swift
   bindings into `app/Sources/Bindings`. `--ios` builds the paired iPhone's side (`crates/remote`) for the phone and its
   simulator. The framework holds both while they were built from the same types; build both after changing `crates/wire`.
+- `scripts/build-ios.sh` builds the iPhone app for the simulator into `target/ios`. Xcode 27 shows simulators in Device Hub.
+  A Debug build takes `--mock` (sample data, no Mac needed). Its UI tests (`ios/UITests`, scheme Phone) tap through every
+  screen on that data and keep a picture of each.
 - `scripts/check-bindings.sh` starts the backend through the Swift bindings and lists meetings: a quick check of the two together.
 - `scripts/audit-design.sh` checks the design rules: `lint`, `previews`, `a11y`, or all three.
 - `scripts/open-gallery.sh` opens every component preview.

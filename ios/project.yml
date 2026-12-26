@@ -1,0 +1,66 @@
+# The iPhone app's Xcode project (XcodeGen).
+name: Phone
+options:
+  deploymentTarget:
+    iOS: "${DEPLOYMENT_TARGET}"
+  createIntermediateGroups: true
+packages:
+  App:
+    path: ../app
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "${DEPLOYMENT_TARGET}"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEAD_CODE_STRIPPING: YES
+    ARCHS: arm64
+targets:
+  Phone:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Resources
+        excludes:
+          - Info.plist
+      # One icon for both apps.
+      - path: ../macos/Resources/AppIcon.icon
+    dependencies:
+      - package: App
+        product: Client
+      - package: App
+        product: BackendClients
+      - package: App
+        product: UI
+      - package: App
+        product: Features
+    settings:
+      base:
+        PRODUCT_NAME: "${DISPLAY_NAME}"
+        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}"
+        DISPLAY_NAME: "${DISPLAY_NAME}"
+        URL_SCHEME: "${URL_SCHEME}"
+        MARKETING_VERSION: "${APP_VERSION}"
+        CURRENT_PROJECT_VERSION: "${APP_VERSION}"
+        INFOPLIST_FILE: Resources/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  PhoneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Phone
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}.uitests"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Phone:
+    build:
+      targets:
+        Phone: all
+        PhoneUITests: [test]
+    test:
+      targets: [PhoneUITests]

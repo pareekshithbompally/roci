@@ -24,6 +24,9 @@ place. Approved before any further UI is written.
 - Where the two differ, the kit has two files: `Name+Mac.swift` and `Name+Phone.swift`. A part only one system has is left
   out of the other's build whole.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
+- The iPhone app (`Features/Phone`): Chats is home, an inset grouped `List` with Dictations on top and New Chat at the bottom
+  right; a chat, an artifact and Dictations push over it; Settings is a sheet. Only a new chat opens with the keyboard up, and
+  sending puts it down. A page only the Mac has says so. While the Mac can't be reached, one quiet line stands under the title.
 - iPhone parts are the system's: `Menu`, sheets where the Mac has popovers, and `UITextView` under the token field. Code
   is shown uncoloured there: the highlighter is Mac only.
 

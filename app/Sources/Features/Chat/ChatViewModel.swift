@@ -108,10 +108,16 @@ public final class ChatViewModel {
         String(localized: "How can I help?"),
     ]
 
-    static let hints = [
-        String(localized: "Ask anything, @ to use something"), String(localized: "Press ⌘L to jump here"),
-        String(localized: "Ask about your meetings…"),
-    ]
+    static let hints: [String] = {
+        let hints = [
+            String(localized: "Ask anything, @ to use something"), String(localized: "Ask about your meetings…"),
+        ]
+        #if os(macOS)
+            return hints + [String(localized: "Press ⌘L to jump here")]
+        #else
+            return hints
+        #endif
+    }()
 
     /// The key of a step of a reply (a work section, a tool call): its turn’s identity on screen and the step.
     public static func stepKey(turn: String, step: String) -> String { "\(turn):\(step)" }

@@ -64,6 +64,15 @@ public struct ChatView: View {
     /// The centred start; a chat about something (`ChatContext`) starts at the bottom, where every chat goes next.
     private var isLanding: Bool { model.context == nil && model.turns.isEmpty && !model.isLoading }
 
+    /// The composer takes the keyboard as the chat opens; an iPhone's covers half a saved chat, so only a new one's does.
+    private var opensReadyToType: Bool {
+        #if os(macOS)
+            true
+        #else
+            isLanding
+        #endif
+    }
+
     public var body: some View {
         page.measuresWidthClass($widthClass)
             .modifier(ChatSurface(model: model, isPage: isPage, actions: actions, widthClass: widthClass))
@@ -122,10 +131,14 @@ public struct ChatView: View {
         )
         .task {
             // Before the load: a slow one never takes the keyboard back from where it has gone since.
-            composerFocused = true
+            composerFocused = opensReadyToType
             await model.start()
         }
         .onChange(of: focusRequest) { composerFocused = true }
+        #if os(iOS)
+            // The reply gets the room the keyboard took.
+            .onChange(of: model.sentQuestion) { _, sent in if sent != nil { composerFocused = false } }
+        #endif
         .onDisappear {
             model.stop()
             voice?.leave(model)

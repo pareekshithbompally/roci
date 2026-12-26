@@ -6,6 +6,13 @@ extension MockClient {
         var state = MockState()
         state.streamsLikeAModel = true
         state.replySuggestions = MockClient.demoSuggestions
+        state.dictations = [
+            "dictation-1": Dictation(
+                id: "dictation-1", text: "Thanks for the quick call. I’ll send the updated numbers by noon.",
+                createdAt: now - 3_600),
+            "dictation-2": Dictation(
+                id: "dictation-2", text: "Pick up the parcel before six.", createdAt: now - 90_000),
+        ]
         let hour: TimeInterval = 3600
         let standup = MeetingDetail(
             id: "meeting-standup", title: "Weekly standup", inputSource: "systemAndMicrophone",
