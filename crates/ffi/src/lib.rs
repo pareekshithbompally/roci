@@ -15,7 +15,7 @@ pub use error::{AppleModelError, AppleSpeechError, PlatformError};
 pub use pairing::{PairedDevice, PairingHost, PairingInvite};
 pub use platform::{
     AppLauncher, AppleOnDeviceModel, AppleSpeech, AppleTextSink, AudioListener, CalendarSource, DocumentReader,
-    DuplexAudio, Notifier,
+    DuplexAudio, Notifier, PairingNetwork,
 };
 pub use streams::{ChatStream, ConversationStream, DictationLevelsStream, EventStream};
 pub use types::*;

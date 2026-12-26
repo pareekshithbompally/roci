@@ -24,8 +24,10 @@
                 remote: try await ClientError.mapping { try await Remote.connect(config: config) }, files: files)
         }
 
-        /// Where the computer was found now.
-        public func setAddresses(_ addresses: [String]) { remote.setAddresses(addresses: addresses) }
+        /// Asks the computer where it can be reached now, and looks there first from the next connection on.
+        @concurrent public func refreshReach() async throws -> ComputerReach {
+            try await ClientError.mapping { ComputerReach(try await remote.refreshReach()) }
+        }
 
         /// The app came back or the network changed: check the connection now.
         public func wake() { remote.wake() }

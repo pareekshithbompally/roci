@@ -31,6 +31,10 @@ that set: they are already plain records, one per thing the apps show. Nothing o
 - **Pairing code:** 128 random bits, used once, gone after 5 minutes.
 - **Finding the host** on the network belongs to each system (Bonjour on Apple). It hands addresses to the client.
 
+- **Staying found (added 2026-12-26):** on every connection the device asks where the host can be reached now, and keeps
+  the answer before the older addresses. An address the host gets after pairing, such as Tailscale's, needs no new pairing.
+- **Heartbeat:** a ping every 15 s, and 45 s of silence ends the connection. No system event says the other end is gone.
+
 ## Consequences
 - Kotlin gets the same client from UniFFI, and a Windows or Linux computer can be a host.
 - An iPhone build needs Rust's iOS targets and a second XCFramework.

@@ -53,7 +53,7 @@ macro_rules! with_calls {
     };
 }
 
-/// The calls that aren't in the table: each has its own shape on both ends.
+/// The calls that aren't in the table: each has its own shape on both ends, or isn't the backend's to answer.
 pub mod stream_calls {
     /// `ChatInput` in; `ReplyStart`, then every `ChatEvent`, out.
     pub const STREAM_CHAT: &str = "stream_chat";
@@ -65,10 +65,21 @@ pub mod stream_calls {
     pub const FETCH_FILE: &str = "fetch_file";
     /// `FilePiece` and its bytes in; where the computer keeps the file out.
     pub const SEND_FILE_PIECE: &str = "send_file_piece";
+    /// Nothing in; `ComputerReach` out.
+    pub const GET_REACH: &str = "get_reach";
 }
 
 /// How much of a file crosses at a time: small enough that a reply's words never wait behind one.
 pub const FILE_PIECE: usize = 256 * 1024;
+
+/// Where a computer can be reached.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct ComputerReach {
+    /// The closest network first.
+    pub addresses: Vec<String>,
+    /// One of them works from any network.
+    pub works_away: bool,
+}
 
 /// The first thing a reply's stream says.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

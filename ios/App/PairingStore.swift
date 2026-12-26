@@ -24,12 +24,15 @@ struct PairingStore {
     }
 
     func save(_ pairing: Pairing) throws {
-        remove()
         let values: [CFString: Any] = [
             kSecValueData: try JSONEncoder().encode(pairing),
             kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
-        let status = SecItemAdd(item.merging(values) { $1 } as CFDictionary, nil)
+        // Changed in place, so a pairing is never gone, even if the app stops here.
+        var status = SecItemUpdate(item as CFDictionary, values as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(item.merging(values) { $1 } as CFDictionary, nil)
+        }
         guard status == errSecSuccess else { throw ClientError(code: .keychain, detail: "\(status)") }
     }
 

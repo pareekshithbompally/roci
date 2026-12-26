@@ -11,9 +11,9 @@ use roci_core::transcription::apple as apple_speech;
 
 use crate::error::{AppleModelError, AppleSpeechError, PlatformError};
 use crate::types::{
-    AppleAvailability, AppleChatRequest, AppleNote, AppleSpeechStatus, CalendarEvent, EventDraft, LiveText,
-    NoteWording, Notice, NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, Playhead, Timed,
-    convert_all,
+    AppleAvailability, AppleChatRequest, AppleNote, AppleSpeechStatus, CalendarEvent, ComputerReach, EventDraft,
+    LiveText, NoteWording, Notice, NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, Playhead,
+    Timed, convert_all,
 };
 
 /// Apple's on-device language model (FoundationModels).
@@ -52,6 +52,15 @@ impl AppleTextSink {
     pub fn send_piece(&self, piece: String) -> bool {
         self.inner.send_piece(piece)
     }
+}
+
+/// How this computer is found by the devices paired with it.
+#[uniffi::export(foreign)]
+pub trait PairingNetwork: Send + Sync {
+    /// The name its user gave it.
+    fn computer_name(&self) -> String;
+    /// Its host names and addresses now, without a port.
+    fn read_reach(&self) -> ComputerReach;
 }
 
 pub(crate) struct AppleOnDeviceModelAdapter(pub(crate) Arc<dyn AppleOnDeviceModel>);

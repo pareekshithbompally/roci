@@ -26,7 +26,7 @@
         }
 
         func makeInvite() async throws -> Bindings.PairingInvite {
-            try await open().makeInvite(hosts: network.addresses(), scheme: urlScheme)
+            try await open().makeInvite(scheme: urlScheme)
         }
 
         func cancelInvite() async {
@@ -63,7 +63,7 @@
         private func open() async throws -> PairingHost {
             if let opening { return try await opening.value }
             let task = Task { [backend, network] in
-                try await backend.startPairingHost(computerName: network.computerName())
+                try await backend.startPairingHost(network: PairingNetworkAdapter(network))
             }
             opening = task
             do {

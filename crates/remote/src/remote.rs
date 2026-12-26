@@ -119,9 +119,13 @@ impl Remote {
         Ok(Arc::new(Self { client }))
     }
 
-    /// Where the computer was found now.
-    pub fn set_addresses(&self, addresses: Vec<String>) {
-        self.client.set_addresses(addresses);
+    /// Asks the computer where it can be reached now; the next connection looks there first. Returns all to keep.
+    pub async fn refresh_reach(&self) -> Result<ComputerReach, ApiError> {
+        let reach: ComputerReach = self.call(stream_calls::GET_REACH, &()).await?;
+        Ok(ComputerReach {
+            addresses: self.client.learn_addresses(reach.addresses),
+            ..reach
+        })
     }
 
     /// The app came back or the network changed: check the connection now.

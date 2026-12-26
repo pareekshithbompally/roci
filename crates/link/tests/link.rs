@@ -226,3 +226,21 @@ async fn a_removed_device_is_put_out() {
     wait_for(&phone, LinkState::Refused(Refusal::Unpaired)).await;
     connected.wait_for(Vec::is_empty).await.unwrap();
 }
+
+// L6: a host that moved is found at the address the device learned while connected, and the old one is kept.
+#[tokio::test]
+async fn a_moved_host_is_found_where_it_said() {
+    let mut pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    wait_for(&phone, LinkState::Connected).await;
+    let moved = start_host(&pair.host_key, "127.0.0.1:0", &pair.devices).await;
+    let (old, new) = (pair.address(), moved.address().to_string());
+    assert_eq!(phone.learn_addresses(vec![new.clone()]), [new, old]);
+    let mut connected = moved.subscribe_connected();
+    drop(std::mem::replace(&mut pair.host, moved));
+    let found = timeout(
+        Duration::from_secs(5),
+        connected.wait_for(|devices| !devices.is_empty()),
+    );
+    found.await.unwrap().unwrap();
+}

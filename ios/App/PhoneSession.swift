@@ -22,6 +22,7 @@ final class PhoneSession {
     private let store = PairingStore()
     private let network = NetworkChanges()
     private var client: RemoteClient?
+    private var pairing: PairingStore.Pairing?
 
     /// The computer's files, copied here to show them; the system may clear them.
     private static let files = URL.cachesDirectory.appending(path: "computer", directoryHint: .isDirectory)
@@ -61,17 +62,45 @@ final class PhoneSession {
     func unpair() {
         store.remove()
         client = nil
+        pairing = nil
         try? FileManager.default.removeItem(at: Self.files)
         state = .unpaired
     }
 
     /// The app came back or the network changed.
-    func wake() { client?.wake() }
+    func wake() {
+        client?.wake()
+        Task { await learnReach() }
+    }
+
+    /// Keeps where the Mac can be reached now, so the iPhone finds it when either has moved.
+    private func learnReach() async {
+        // An older Mac can't say: what is kept stays.
+        guard let client, let reach = try? await client.refreshReach() else { return }
+        // Unpaired or paired again while it answered.
+        guard client === self.client, var pairing else { return }
+        pairing.computer.addresses = reach.addresses
+        pairing.computer.worksAway = reach.worksAway
+        guard pairing.computer != self.pairing?.computer else { return }
+        // One that can't be saved is learned again on the next connection.
+        guard (try? store.save(pairing)) != nil else { return }
+        self.pairing = pairing
+    }
+
+    /// Learns them on every connection, for as long as the client is held.
+    private func followConnection(of client: RemoteClient) {
+        let states = client.connectionStates()
+        Task { [weak self] in
+            for await state in states where state == .connected { await self?.learnReach() }
+        }
+    }
 
     private func connect(_ pairing: PairingStore.Pairing) async throws {
         let client = try await RemoteClient.connect(
             to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files)
         self.client = client
+        self.pairing = pairing
+        followConnection(of: client)
         state = .paired(
             PhoneViewModel(
                 client: client, computer: pairing.computer, appName: appName,

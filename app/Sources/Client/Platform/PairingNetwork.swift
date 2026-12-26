@@ -2,6 +2,6 @@
 public protocol PairingNetwork: Sendable {
     /// The name its user gave it.
     func computerName() -> String
-    /// Its host names and addresses, the closest network first.
-    func addresses() -> [String]
+    /// Its host names and addresses now, without a port.
+    func reach() -> ComputerReach
 }

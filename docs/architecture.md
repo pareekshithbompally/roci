@@ -18,7 +18,7 @@ macos ─┬─► Features ─► Client
 | `crates/core` | `roci-core` | Everything kept and run on-device: the database, search, knowledge, meetings, recording, transcription, read aloud, local models, settings, secrets, integrations. Knows nothing about LLM providers or a UI. |
 | `crates/ai` | `roci-ai` | The LLM layer on Rig 0.47.2 (ADR 0013): providers, the agent loop, tools, MCP, structured output, prompts. |
 | `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
-| `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. `pairing` lets paired devices in: `PairingHost` listens, makes the QR code's link and answers a device's calls with this same `Backend`. In Swift, `LocalClient`'s `PairingDesk` keeps it open while a device is paired or a code is on screen (Settings › iPhone), and the Mac's `ComputerNetwork` says where it is found: its Wi-Fi or Ethernet address, its `.local` name, then Tailscale. |
+| `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. `pairing` lets paired devices in: `PairingHost` listens, makes the QR code's link and answers a device's calls with this same `Backend`. In Swift, `LocalClient`'s `PairingDesk` keeps it open while a device is paired or a code is on screen (Settings › iPhone), and the Mac's `ComputerNetwork` (the `PairingNetwork` trait) says where it is found: its Wi-Fi or Ethernet address, its `.local` name, then Tailscale. Rust asks it for each QR code and each time a device connects (`get_reach`). |
 | `crates/wire` | `roci-wire` | The types that cross to an app, in this process or from a paired computer, and `with_calls!`, the one table of what a paired device may ask: both ends are made from it. The `host` feature adds the conversions from core, ai and api. |
 | `crates/remote` | `roci-remote` | A paired device's side for the phone apps, exported by UniFFI: `pair_device`, and `Remote`, whose calls the computer answers. |
 | `crates/link` | `roci-link` | A paired device's connection (ADR 0044): each side's key, the one-use pairing code, frames over TLS 1.3, `Host` for the computer and `Client` for the device. Knows nothing of chats or settings. |
@@ -38,7 +38,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
 | `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, the voice conversation's audio engine, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, and typing a dictation into other apps. |
 
-`ios/App` is the paired iPhone app (ADR 0030, 0044): `PhoneSession` keeps the pairing in the Keychain and holds the
+`ios/App` is the paired iPhone app (ADR 0030, 0044): `PhoneSession` keeps the pairing in the Keychain, with where the Mac can be reached as of the last connection, and holds the
 `RemoteClient`; its screens are in `Features/Phone`, over the shared chat and dictations.
 
 ## core

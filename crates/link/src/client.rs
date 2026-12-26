@@ -25,6 +25,8 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(6);
 const HEAD_START: Duration = Duration::from_millis(250);
 const FIRST_RETRY: Duration = Duration::from_millis(500);
 const LAST_RETRY: Duration = Duration::from_secs(15);
+/// The most addresses kept for one host.
+const KNOWN_ADDRESSES: usize = 6;
 /// How long a call waits for a connection being made.
 const CALL_WAIT: Duration = Duration::from_secs(8);
 /// TLS wants a name; the key is what is checked.
@@ -177,10 +179,12 @@ impl Client {
         Ok(Self { shared, running })
     }
 
-    /// Where the host was found now; tried at once when not connected.
-    pub fn set_addresses(&self, addresses: Vec<String>) {
-        *self.shared.addresses.lock() = addresses;
-        self.wake();
+    /// Tries `found` first from the next connection on; returns every address kept, the older ones after it.
+    pub fn learn_addresses(&self, found: Vec<String>) -> Vec<String> {
+        let mut known = self.shared.addresses.lock();
+        let older: Vec<String> = known.drain(..).filter(|address| !found.contains(address)).collect();
+        known.extend(found.into_iter().chain(older).take(KNOWN_ADDRESSES));
+        known.clone()
     }
 
     /// The app came back or the network changed: check the connection, or try again now.

@@ -8,15 +8,15 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use tokio::io::{AsyncRead, AsyncWrite, split};
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::time::{interval, timeout};
+use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use crate::frame::{Frame, Head, Payload, read_frame, write_frame};
 use crate::{Error, Failure};
 
 /// How often a device asks whether the host is still there.
-const PING_EVERY: Duration = Duration::from_secs(10);
+const PING_EVERY: Duration = Duration::from_secs(15);
 /// How long either end can be silent before the connection counts as gone.
-pub(crate) const SILENCE: Duration = Duration::from_secs(25);
+pub(crate) const SILENCE: Duration = Duration::from_secs(45);
 /// How long the host has to answer a check made on waking.
 const WAKE_ANSWER: Duration = Duration::from_secs(2);
 /// Frames waiting to be written before their senders wait too.
@@ -94,6 +94,8 @@ impl Connection {
 
     async fn send_pings(&self) {
         let mut ticks = interval(PING_EVERY);
+        // A phone that slept sends one ping on waking, not every one it missed.
+        ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             ticks.tick().await;
             if self.outgoing.send(Head::Ping.into()).await.is_err() {

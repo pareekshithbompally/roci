@@ -9,12 +9,13 @@ struct ComputerNetwork: PairingNetwork {
         SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName
     }
 
-    func addresses() -> [String] {
+    func reach() -> ComputerReach {
         let interfaces = Self.readInterfaces()
         let local = interfaces.filter { $0.name.hasPrefix("en") && !$0.isSelfAssigned }.map(\.address)
         // The name finds the Mac again when its address changes.
         let name = (SCDynamicStoreCopyLocalHostName(nil) as String?).map { ["\($0).local"] } ?? []
-        return local + name + interfaces.filter(\.isTailscale).map(\.address)
+        let away = interfaces.filter(\.isTailscale).map(\.address)
+        return ComputerReach(addresses: local + name + away, worksAway: !away.isEmpty)
     }
 
     private struct Interface {

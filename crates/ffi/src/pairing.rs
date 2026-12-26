@@ -19,7 +19,7 @@ use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio::sync::{Mutex, watch};
 
-use crate::Backend;
+use crate::{Backend, PairingNetwork};
 
 /// Where files sent with a question wait until the chat copies them in, under the app's folder.
 const RECEIVED: &str = "cache/received";
@@ -47,22 +47,16 @@ pub struct PairingInvite {
 pub struct PairingHost {
     host: Host,
     backend: Weak<Backend>,
+    network: Arc<dyn PairingNetwork>,
     connected: Mutex<watch::Receiver<Vec<PublicKey>>>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
 impl PairingHost {
-    /// The port it listens on, for the system to announce.
-    pub fn port(&self) -> u16 {
-        self.host.address().port()
-    }
-
-    /// A new invite: `hosts` is where this computer can be reached, the closest network first. It
-    /// works once, while it lasts; the one before it stops working.
-    pub fn make_invite(&self, hosts: Vec<String>, scheme: String) -> Result<PairingInvite, ApiError> {
-        let port = self.port();
-        let addresses = hosts.iter().map(|host| format!("{host}:{port}")).collect();
-        let invite = self.host.make_invite(addresses).map_err(convert_link_error)?;
+    /// A new invite, for the app's own `scheme`. It works once, while it lasts; the one before it stops working.
+    pub fn make_invite(&self, scheme: String) -> Result<PairingInvite, ApiError> {
+        let reach = read_reach(&*self.network, self.host.address().port());
+        let invite = self.host.make_invite(reach.addresses).map_err(convert_link_error)?;
         Ok(PairingInvite {
             link: invite.write_link(&scheme).map_err(convert_link_error)?,
             expires_at: roci_core::now_ms() + CODE_LIFE.as_millis() as i64,
@@ -116,21 +110,28 @@ impl Backend {
             .collect())
     }
 
-    /// Listens for paired devices, which see this computer as `computer_name`.
-    pub async fn start_pairing_host(self: Arc<Self>, computer_name: String) -> Result<Arc<PairingHost>, ApiError> {
+    /// Listens for paired devices, which find this computer through `network`.
+    pub async fn start_pairing_host(
+        self: Arc<Self>,
+        network: Arc<dyn PairingNetwork>,
+    ) -> Result<Arc<PairingHost>, ApiError> {
         let key = self.load_pairing_key().await?;
-        self.open_host(key, &computer_name).await
+        self.open_host(key, network).await
     }
 }
 
 impl Backend {
     /// Listens on the port paired devices know, or a new one when it is taken.
-    async fn open_host(self: Arc<Self>, key: DeviceKey, name: &str) -> Result<Arc<PairingHost>, ApiError> {
+    async fn open_host(
+        self: Arc<Self>,
+        key: DeviceKey,
+        network: Arc<dyn PairingNetwork>,
+    ) -> Result<Arc<PairingHost>, ApiError> {
         // What a device sent for a question that never came.
         let _ = fs::remove_dir_all(self.inner.resolve_file(RECEIVED.into())).await;
         let port = self.inner.get_pairing().await?.port;
-        let host = match self.listen(&key, name, port.unwrap_or(0)).await {
-            Err(_) if port.is_some() => self.listen(&key, name, 0).await?,
+        let host = match self.listen(&key, &network, port.unwrap_or(0)).await {
+            Err(_) if port.is_some() => self.listen(&key, &network, 0).await?,
             started => started?,
         };
         let listening = host.address().port();
@@ -144,17 +145,24 @@ impl Backend {
         Ok(Arc::new(PairingHost {
             host,
             backend: Arc::downgrade(&self),
+            network,
             connected: Mutex::new(connected),
         }))
     }
 
-    async fn listen(self: &Arc<Self>, key: &DeviceKey, name: &str, port: u16) -> Result<Host, ApiError> {
+    async fn listen(
+        self: &Arc<Self>,
+        key: &DeviceKey,
+        network: &Arc<dyn PairingNetwork>,
+        port: u16,
+    ) -> Result<Host, ApiError> {
         let desk = Arc::new(Desk {
             backend: Arc::downgrade(self),
+            network: network.clone(),
         });
         let config = HostConfig {
             key: DeviceKey::read_bytes(key.bytes()).map_err(convert_link_error)?,
-            name: name.to_owned(),
+            name: network.computer_name(),
             // Every network, IPv4 as well: a dual-stack socket.
             listen: SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)),
             devices: desk.clone(),
@@ -177,6 +185,16 @@ impl Backend {
 /// Answers paired devices from the backend, for as long as the app holds it.
 struct Desk {
     backend: Weak<Backend>,
+    network: Arc<dyn PairingNetwork>,
+}
+
+/// Where this computer can be reached now, listening on `port`.
+fn read_reach(network: &dyn PairingNetwork, port: u16) -> ComputerReach {
+    let reach = network.read_reach();
+    ComputerReach {
+        addresses: reach.addresses.iter().map(|host| format!("{host}:{port}")).collect(),
+        ..reach
+    }
 }
 
 impl Devices for Desk {
@@ -223,11 +241,11 @@ impl Devices for Desk {
 
 impl Service for Desk {
     fn answer(&self, request: Request) -> BoxFuture<'static, Result<Reply, Failure>> {
-        let backend = self.backend.upgrade();
+        let (backend, network) = (self.backend.upgrade(), self.network.clone());
         async move {
             let backend = backend.ok_or_else(|| make_error("internal", "the backend is gone"));
             let answer = match backend {
-                Ok(backend) => backend.answer_request(request).await,
+                Ok(backend) => backend.answer_request(request, &*network).await,
                 Err(error) => Err(error),
             };
             answer.map_err(|error| Failure(serde_json::to_value(error).unwrap_or(Value::Null)))
@@ -278,7 +296,7 @@ macro_rules! make_answers {
 roci_wire::with_calls!(make_answers);
 
 impl Backend {
-    async fn answer_request(&self, request: Request) -> Result<Reply, ApiError> {
+    async fn answer_request(&self, request: Request, network: &dyn PairingNetwork) -> Result<Reply, ApiError> {
         let Payload { value, bytes } = request.arguments;
         match request.method.as_str() {
             stream_calls::STREAM_CHAT => {
@@ -294,8 +312,16 @@ impl Backend {
             stream_calls::SUBSCRIBE_EVENTS => Ok(Reply::Stream(self.send_events())),
             stream_calls::FETCH_FILE => self.send_file(read_value(value)?).await,
             stream_calls::SEND_FILE_PIECE => self.keep_piece(read_value(value)?, &bytes).await.map(Reply::from),
+            stream_calls::GET_REACH => self.get_reach(network).await.map(Reply::from),
             method => self.answer_call(method, value).await.map(Reply::from),
         }
+    }
+
+    /// Where a paired device finds this computer from now on.
+    async fn get_reach(&self, network: &dyn PairingNetwork) -> Result<Value, ApiError> {
+        let port = self.inner.get_pairing().await?.port;
+        let port = port.ok_or_else(|| make_error("internal", "nothing is listening"))?;
+        write_value(&read_reach(network, port))
     }
 
     /// A device's question carries only files that device sent, and never a model file from this computer.
@@ -432,6 +458,22 @@ mod tests {
     use super::*;
     use crate::BackendConfig;
 
+    /// A computer on this machine's own network, and on one that works from anywhere.
+    struct TestNetwork;
+
+    impl PairingNetwork for TestNetwork {
+        fn computer_name(&self) -> String {
+            "Computer".into()
+        }
+
+        fn read_reach(&self) -> ComputerReach {
+            ComputerReach {
+                addresses: vec!["127.0.0.1".into(), "away.test".into()],
+                works_away: true,
+            }
+        }
+    }
+
     async fn start_backend(dir: &Path) -> Arc<Backend> {
         let at = |name: &str| dir.join(name).display().to_string();
         std::fs::create_dir_all(dir.join("app/assets")).unwrap();
@@ -506,10 +548,10 @@ mod tests {
         // The key is given, not kept: keeping one would make an item in this Mac's Keychain.
         let host = backend
             .clone()
-            .open_host(DeviceKey::generate().unwrap(), "Computer")
+            .open_host(DeviceKey::generate().unwrap(), Arc::new(TestNetwork))
             .await
             .unwrap();
-        let link = host.make_invite(vec!["127.0.0.1".into()], "app".into()).unwrap().link;
+        let link = host.make_invite("app".into()).unwrap().link;
         let invite = read_invite(link, "app".into()).unwrap();
         assert_eq!(invite.computer_name, "Computer");
         let key = make_device_key().unwrap();
@@ -521,11 +563,14 @@ mod tests {
         let phone = Remote::connect(RemoteConfig {
             device_key: key,
             computer_key: invite.computer_key,
-            addresses: invite.addresses,
+            // As paired before the computer had its second address.
+            addresses: invite.addresses[..1].to_vec(),
         });
         let phone = phone.await.unwrap();
         let state = phone.subscribe_state();
         while state.next().await != Some(RemoteState::Connected) {}
+        let reach = phone.refresh_reach().await.unwrap();
+        assert_eq!((reach.addresses, reach.works_away), (invite.addresses, true));
         assert_eq!(phone.capabilities().await.unwrap(), backend.capabilities());
         assert_eq!(phone.get_chat("c1".into()).await.unwrap().title, "First");
         let missing = phone.get_chat("none".into()).await.unwrap_err();
