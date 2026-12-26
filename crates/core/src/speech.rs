@@ -20,7 +20,7 @@ use parking_lot::Mutex;
 use tokio::sync::Notify;
 
 use crate::events::{Event, Events};
-use crate::models::catalog::{self, Kind, LocalModel};
+use crate::models::catalog::{Kind, LocalModel};
 use crate::models::registry::keys::ModelRef;
 use crate::models::reservation::check_unreserved;
 use crate::models::{LANGUAGE, LocalEngine, ModelId, llama_server, storage};
@@ -295,7 +295,7 @@ impl Speech {
         }
     }
 
-    /// The voice `engine` speaks in, as a person names it ("Soprano 1.1 · Lily", a macOS voice); None when unknown.
+    /// The voice `engine` speaks in, as a person names it ("Phonon", "gpt-4o-mini-tts · Coral", a macOS voice); None when unknown.
     pub async fn describe_voice(&self, engine: &str, voice: Option<&str>) -> Option<String> {
         let engine = VoiceEngine::find(engine).ok()?;
         let list = self.list_engine_voices(&engine).await.ok()?;
@@ -306,7 +306,11 @@ impl Speech {
         });
         match engine.model_name() {
             None => spoken,
-            Some(model) => Some(spoken.map_or_else(|| model.to_string(), |name| format!("{model} · {name}"))),
+            // A model that is its own voice is named once.
+            Some(model) => Some(match spoken.filter(|name| name != model) {
+                Some(name) => format!("{model} · {name}"),
+                None => model.to_string(),
+            }),
         }
     }
 
@@ -316,14 +320,7 @@ impl Speech {
                 let voices = tokio::task::spawn_blocking(|| list_system_voices(LANGUAGE)).await??;
                 VoiceList::new(voices, VoiceSource::Device)
             }
-            VoiceEngine::Local(model) => {
-                let make_voice = |voice: &catalog::Voice| VoiceOption {
-                    id: voice.id.to_string(),
-                    name: voice.name.to_string(),
-                    ..VoiceOption::default()
-                };
-                VoiceList::new(model.voices.iter().map(make_voice).collect(), VoiceSource::Device)
-            }
+            VoiceEngine::Local(model) => VoiceList::new(list_model_voices(model), VoiceSource::Device),
             VoiceEngine::Cloud(model) => self.list_cloud_voices(model).await,
         })
     }
@@ -449,6 +446,8 @@ impl Speech {
     /// A downloaded voice model's WAV: llama-server's speech endpoint, or llama.cpp in-process.
     async fn speak_on_model(&self, model: &'static LocalModel, text: &str, voice: Option<&str>) -> Result<Vec<u8>> {
         let paths = &self.inner.paths;
+        // Its own id is no voice the model knows: it speaks in the one it has.
+        let voice = voice.filter(|id| *id != model.id);
         let main = storage::get_installed_path(paths, model, model.main_file())?;
         let VoiceRunner::InProcess(local) = &self.inner.runner else {
             return llama_server::speak_on_server(paths, model.id, text, voice).await;
@@ -493,6 +492,23 @@ fn time_words(
         Err(error) => tracing::warn!("words not timed, the chunk keeps its sentence: {error}"),
     }
     spoken
+}
+
+/// The voices a downloaded model names; one that names none is its own voice, so it can be played and chosen.
+fn list_model_voices(model: &LocalModel) -> Vec<VoiceOption> {
+    let make_voice = |id: &str, name: &str| VoiceOption {
+        id: id.to_string(),
+        name: name.to_string(),
+        ..VoiceOption::default()
+    };
+    if model.voices.is_empty() {
+        return vec![make_voice(model.id, model.name)];
+    }
+    model
+        .voices
+        .iter()
+        .map(|voice| make_voice(voice.id, voice.name))
+        .collect()
 }
 
 #[cfg(target_os = "macos")]
@@ -683,6 +699,29 @@ mod tests {
         let mut list = speech_with(None).list_voices("openai::tts-2").await.unwrap();
         list.mark_chosen(Some("nova-2"));
         assert_eq!((list.voices[0].origin, list.gone), (VoiceOrigin::Typed, None));
+    }
+
+    // T1: a downloaded voice model lists no voice, so it disappears from the Voice page and can't be chosen.
+    #[tokio::test]
+    async fn every_voice_model_has_a_voice_to_choose() {
+        let speech = speech_with(None);
+        let models: Vec<_> = crate::models::catalog::MODELS
+            .iter()
+            .filter(|m| m.kind == Kind::Voice)
+            .collect();
+        assert!(!models.is_empty());
+        for model in models {
+            let mut list = speech.list_voices(model.id).await.unwrap();
+            list.mark_chosen(None);
+            assert!(!list.voices.is_empty() && list.gone.is_none(), "{}", model.id);
+            if model.voices.is_empty() {
+                let chosen = list.default.as_deref();
+                assert_eq!(
+                    speech.describe_voice(model.id, chosen).await.as_deref(),
+                    Some(model.name)
+                );
+            }
+        }
     }
 
     // T1: a voice that never answers holds the conversation, or Read Aloud, for good.

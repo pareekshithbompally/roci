@@ -22,7 +22,7 @@ const AUDIO_TIMEOUT: Duration = Duration::from_secs(180);
 
 const DESCRIPTION: &str = "Create an audio file of spoken words, only when the user asks for audio, a recording or a voice version. Write exactly the words to speak, as plain sentences (no markdown). It plays in the chat on its own, so add at most one short line.";
 
-/// Text spoken into a WAV file's bytes, its marks on the file's clock, and the voice that spoke it ("Soprano 1.1 · Lily").
+/// Text spoken into a WAV file's bytes, its marks on the file's clock, and the voice that spoke it ("Phonon").
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderedSpeech {
     pub wav: Vec<u8>,

@@ -35,7 +35,7 @@ public struct GalleryItem: Sendable, Hashable, Identifiable {
     /// The model that made an image, named as Default Models names it.
     public var model: ModelCredit?
     public var text: String?
-    /// The voice audio was spoken in ("Soprano 1.1 · Lily").
+    /// The voice audio was spoken in ("Phonon", "gpt-4o-mini-tts · Coral").
     public var voice: String?
     /// When each sentence and word of `text` is spoken (a saved reply's).
     public var marks: [SpeechMark]

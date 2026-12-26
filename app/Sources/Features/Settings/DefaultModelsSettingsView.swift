@@ -146,7 +146,8 @@
             let name = ((list?.voices ?? []) + [list?.gone].compactMap(\.self)).first { $0.id == id }?.name
             let maker = model.voiceMakers.find(engine)
             // A voice gone from the list may have no known name.
-            let facts = [name, maker?.title].compactMap(\.self).filter { !$0.isEmpty }
+            let facts = [name, maker.flatMap { $0.title == name ? nil : $0.title }]
+                .compactMap(\.self).filter { !$0.isEmpty }
             return SettingsLink(
                 VoiceWords.title, failure: list?.gone.map { VoiceWords.gone($0, from: maker) },
                 value: VoiceRoute()

@@ -53,7 +53,7 @@ pub struct ImageFacts {
 #[serde(default)]
 pub struct AudioFacts {
     pub text: Option<String>,
-    /// The voice it was spoken in ("Soprano 1.1 · Lily"), as `Speech::describe_voice` names it.
+    /// The voice it was spoken in ("Phonon", "gpt-4o-mini-tts · Coral"), as `Speech::describe_voice` names it.
     pub voice: Option<String>,
     /// When each sentence and word is spoken, ms from the file's start (none for audio saved before marks).
     #[serde(skip_serializing_if = "Vec::is_empty")]

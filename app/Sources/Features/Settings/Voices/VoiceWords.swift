@@ -9,10 +9,16 @@ enum VoiceWords {
     /// Under a voice's name: the model that makes it, whose it is, its quality and its language.
     static func detail(_ voice: Voice, model: String? = nil) -> String? {
         let facts = [
-            model.map { String(localized: "\($0), on-device model") }, origin(voice.origin), voice.detail,
+            model.map { onDevice($0, voice: voice) }, origin(voice.origin), voice.detail,
             languages(voice.languages),
         ].compactMap(\.self)
         return facts.isEmpty ? nil : facts.joined(separator: MenuOption.factSeparator)
+    }
+
+    /// The downloaded model that makes a voice, named once when it is its own voice.
+    private static func onDevice(_ model: String, voice: Voice) -> String {
+        model == voice.name
+            ? String(localized: "On-device model") : String(localized: "\(model), on-device model")
     }
 
     private static func origin(_ origin: VoiceOrigin) -> String? {

@@ -53,7 +53,8 @@ extension MockState {
                     Voice(id: "daniel", name: "Daniel", languages: ["en-GB"]),
                     Voice(id: "karen", name: "Karen", languages: ["en-AU"]),
                 ], source: .device),
-            .model(id: "soprano"): VoiceList(voices: voices("Lily", []), source: .device),
+            .model(id: "soprano"): VoiceList(
+                voices: [Voice(id: "soprano", name: "Soprano 1.1")], source: .device),
             .model(id: "gemini::flash-tts"): library,
             .model(id: "gemini::flash-tts-preview"): library,
             Self.demoVoiceEngine: VoiceList(
