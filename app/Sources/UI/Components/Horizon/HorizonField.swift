@@ -10,7 +10,7 @@ final class HorizonField {
         /// Loudness per ribbon band, dBFS.
         var bands: [Float]
         var reduceMotion: Bool
-        /// A voice conversation: thinking rolls the line into the ring.
+        /// A voice conversation: on Roci's turn the line is rolled into the ring.
         var folds = false
     }
 
@@ -77,7 +77,8 @@ final class HorizonField {
     /// The ring is closed and in its own colours (under Reduce Motion it closes before it has them).
     var isRingSettled: Bool {
         let settled = Horizon.Fold.closed
-        return roll.fold > settled && cool.value > settled && fail.value < 1 - settled
+        let ownColours = cool.value > settled || (cool.value < 1 - settled && roll.voice.isOne)
+        return roll.fold > settled && ownColours && fail.value < 1 - settled
     }
 
     /// Half the height a ribbon may use: the row's half height less the rim clearance, pt.
@@ -174,7 +175,7 @@ final class HorizonField {
         glow = follow(
             glow, energy * live + Horizon.Field.workingGlow * gather.value, rise: Horizon.Field.glowRise,
             fall: Horizon.Field.glowFall, h)
-        if folds { roll.step(stage, reduceMotion: input.reduceMotion, h) }
+        if folds { roll.step(stage, loudness: energy, reduceMotion: input.reduceMotion, h) }
         stepSprings(input, h)
         elapsed += h
         time += h

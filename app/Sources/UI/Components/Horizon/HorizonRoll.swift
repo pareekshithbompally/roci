@@ -1,19 +1,24 @@
 import SwiftUI
 
-/// A voice conversation's own motion of the line: it rolls into a turning ring to think, and wears the speaker's colours.
+/// A voice conversation's own motion of the line: it rolls into a turning ring for Roci, and wears the speaker's colours.
 struct HorizonRoll {
     /// Whose colours the line wears, shares that add up to 1.
     struct Voice {
         var user = 1.0
         var roci = 0.0
         var nobody = 0.0
+
+        /// It has finished changing from one's colours to another's.
+        var isOne: Bool { max(user, roci, nobody) > Horizon.Fold.closed }
     }
 
     private(set) var voice = Voice()
     private var rolled = SpringState(0)
     private var spin = 0.0
     private var spinSpeed = 0.0
-    /// Where the ring comes to rest before it opens; nil while it thinks.
+    /// How far Roci's voice swells the ring.
+    private var beat = SpringState(0)
+    /// Where the ring comes to rest before it opens; nil while it turns.
     private var landing: Double? = 0
     /// The threads' weave.
     private(set) var weave = 0.0
@@ -21,21 +26,27 @@ struct HorizonRoll {
     /// 0 the line, 1 the closed ring.
     var fold: Double { clamp(rolled.value, 0, 1) }
 
+    /// The ring's size over its own: it bounces with Roci's voice.
+    var swell: Double { 1 + Horizon.Fold.swell * beat.value * fold }
+
     /// How teal the line is at `share` (0 its centre, 1 its ends): it runs from the top down, and leaves from the ends up.
     static func cool(_ cool: Double, along share: Double) -> Double {
         let front = 0.3
         return 1 - smoothstep(cool * (1 + front) - front, cool * (1 + front), share)
     }
 
-    mutating func step(_ stage: HorizonView.Stage, reduceMotion: Bool, _ h: Double) {
+    /// `loudness`: of whoever speaks, 0–1.
+    mutating func step(_ stage: HorizonView.Stage, loudness: Double, reduceMotion: Bool, _ h: Double) {
         follow(stage, h)
         guard !reduceMotion else {
-            rolled.jump(stage == .thinking ? 1 : 0)
+            rolled.jump(stage.isRing ? 1 : 0)
+            beat.jump(0)
             (spin, spinSpeed, landing) = (0, 0, 0)
             return
         }
         weave += h * (Horizon.Fold.weave + Horizon.Fold.weaveFolded * fold)
-        if stage == .thinking { turn(h) } else { open(h) }
+        beat.step(to: stage == .speaking ? loudness : 0, Horizon.Fold.beat, h)
+        if stage.isRing { turn(h) } else { open(h) }
     }
 
     private mutating func follow(_ stage: HorizonView.Stage, _ h: Double) {

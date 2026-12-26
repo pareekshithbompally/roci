@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// The voice's form: a glowing line that opens into ribbons with a voice, and in a conversation rolls up to think.
+/// The voice's form: a line that opens into ribbons with the user's voice; in a conversation Roci is the ring it rolls into.
 public struct HorizonView: View {
     public enum Stage: Sendable {
         case recording, processing, failed
-        /// A voice conversation's own: Roci's voice, its thinking (the turning ring), and the microphone off.
+        /// A voice conversation's own: Roci's voice (the ring moving with it), its thinking (the ring), and the microphone off.
         case speaking, thinking, muted
 
-        /// Its ribbons follow somebody's voice.
+        /// It follows somebody's voice.
         var isVoice: Bool { self == .recording || self == .speaking }
+        /// Roci has the turn: the line is rolled into the ring.
+        var isRing: Bool { self == .thinking || self == .speaking }
     }
 
     private let stage: Stage
@@ -23,7 +25,7 @@ public struct HorizonView: View {
     @State private var model = Model()
 
     /// `levels`: the newest loudness of each voice band; `label`: what it shows, for VoiceOver; `folds`: a voice
-    /// conversation's, whose thinking is the ring; `scale`: over the row's own size.
+    /// conversation's, where Roci is the ring; `scale`: over the row's own size.
     public init(stage: Stage, levels: HorizonLevels, label: String, folds: Bool = false, scale: CGFloat = 1) {
         self.folds = folds
         self.scale = scale
@@ -114,7 +116,8 @@ struct HorizonPainter {
         colors = Colors(context.environment, voice: field.roll.voice)
         half = max(width / 2 - Horizon.endInset, 0) * pose.reach
         self.context.translateBy(x: width / 2 + pose.shake, y: Horizon.height / 2)
-        self.context.scaleBy(x: pose.scale, y: pose.scale)
+        let scale = pose.scale * field.roll.swell
+        self.context.scaleBy(x: scale, y: scale)
         self.context.opacity = pose.opacity
     }
 

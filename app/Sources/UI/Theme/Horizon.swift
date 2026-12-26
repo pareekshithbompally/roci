@@ -63,7 +63,7 @@ enum Horizon {
     /// Held motion (snapshots, `motionHeld`) draws the line as it stands this long after its stage began, s.
     static let stillFrame = 2.0
 
-    // MARK: Fold (a voice conversation's thinking)
+    // MARK: Fold (Roci's turn in a voice conversation)
 
     /// The line rolls over from the top until its ends meet at the bottom, then turns: a ring of silk in the same band.
     enum Fold {
@@ -79,6 +79,9 @@ enum Horizon {
         /// Opening, its join first comes round to the bottom: this spring's rate, and how near it lets go, rad.
         static let land = 7.5
         static let opensWithin = 1.1
+        /// Roci's voice at its loudest makes the ring this much larger, still inside the row, and how it springs.
+        static let swell = 0.2
+        static let beat = Spring(duration: 0.24, bounce: 0.3)
         /// Whose colours it wears changes over this, s.
         static let voiceEase = 0.16
         /// Muted, the ribbons drift at this share of their speed.
