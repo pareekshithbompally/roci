@@ -237,6 +237,7 @@ public struct ChatView: View {
                     ForEach(model.turns) { turn in
                         if let label = voiceLabels[turn.id] { VoiceRunLabel(label).padding(.top, Layout.turnGap) }
                         row(turn)
+                            .endsContent(turn.id, isLast: turn.id == lastWords)
                             .frame(minHeight: room(after: turn), alignment: .top)
                             // In the row, so a question at the top rests clear of the edge's fade, with nowhere left to go.
                             .padding(.top, turn.isUser ? Layout.sentQuestionTop : Layout.turnGap)
@@ -362,6 +363,11 @@ public struct ChatView: View {
             let composerTop = room - Self.composerGap
         #endif
         return .asymmetric(insertion: .offset(y: max(composerTop, .zero)), removal: .opacity)
+    }
+
+    /// The turn the conversation's words end with; none while a run or a failure stands below it.
+    private var lastWords: String? {
+        model.failure == nil && model.run?.status.isLive != true ? model.turns.last?.id : nil
     }
 
     /// The newest turn's least height: a sent question reaches the top with `endSlack` to spare, never the very end.
