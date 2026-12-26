@@ -28,7 +28,7 @@ struct ConversationStage: View {
         ) {
             ForEach(lines) { line in
                 if line.turn.isUser {
-                    QuestionView(turn: line.turn, given: line.given)
+                    QuestionView(turn: line.turn, given: line.given, share: Layout.voiceBubbleMaxShare)
                 } else {
                     SpokenReplyView(turn: line.turn)
                 }

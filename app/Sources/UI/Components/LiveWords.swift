@@ -11,6 +11,8 @@ struct LiveWords: View {
         let width: CGFloat
         /// Every line shows, under the one before; otherwise one does, and a full one rolls away.
         let showsAllLines: Bool
+        /// As wide as its words; otherwise as wide as its room.
+        var hugsWords = false
 
         /// One line beside the HUD.
         static let hud = Look(
@@ -22,6 +24,13 @@ struct LiveWords: View {
             Look(
                 text: Typography.prose, lineHeight: Typography.proseLineHeight,
                 lineSpacing: Typography.proseLineSpacing, width: width, showsAllLines: true)
+        }
+
+        /// In a bubble as wide as its words, a line at most `room`, set as a sent message is.
+        static func bubble(room: CGFloat) -> Look {
+            var look = composer(width: room)
+            look.hugsWords = true
+            return look
         }
 
         /// From one line's top to the next.
@@ -88,12 +97,17 @@ struct LiveWords: View {
                     hasLeft: !look.showsAllLines && word.line < line.current, isStill: isStill
                 )
                 .offset(y: CGFloat(word.line) * look.pitch)
+                // It fades in by itself.
+                .transition(.identity)
             }
         }
         .animation(isStill ? nil : Motion.Voice.wordRoll) {
             $0.frame(height: height, alignment: .topLeading).offset(y: -rolledAway)
         }
         .frame(width: look.width, alignment: .topLeading)
+        // One piece: a word just come moves with the others.
+        .geometryGroup()
+        .frame(width: look.hugsWords ? line.extent : nil, alignment: .topLeading)
         .accessibilityRepresentation {
             Text(verbatim: committed + tentative)
                 .accessibilityAddTraits(.updatesFrequently)
@@ -114,6 +128,11 @@ struct LiveWords: View {
         }
         withAnimation(isStill ? nil : Motion.Voice.wordChange) { line.hear(committed: committed, tentative: tentative) }
         guard !isStill, !isOver else { return line.showAll() }
+        // A bubble comes with its first word in it.
+        if look.hugsWords, line.words.isEmpty {
+            line.endNewest()
+            showNext()
+        }
         await showWaiting()
         // The newest word may still be going on: it waits for the next one, or for a rest.
         try? await Task.sleep(for: Motion.Voice.wordRest)
@@ -123,9 +142,15 @@ struct LiveWords: View {
         await showWaiting()
     }
 
+    /// A bubble's edge, its height and the words before glide together as one more comes.
+    private func showNext() {
+        guard look.hugsWords else { return line.showNext() }
+        withAnimation(Motion.Voice.wordSlide) { line.showNext() }
+    }
+
     private func showWaiting() async {
         while line.waiting > 0, !Task.isCancelled {
-            if pace.isDue(at: .now, waiting: line.waiting) { line.showNext() }
+            if pace.isDue(at: .now, waiting: line.waiting) { showNext() }
             try? await Task.sleep(for: Motion.Voice.wordFrame)
         }
     }
@@ -140,6 +165,11 @@ private struct LiveWord: View {
     let hasLeft: Bool
     let isStill: Bool
     @State private var hasCome = false
+
+    /// In a bubble, once its edge has made room for it.
+    private var comes: Animation {
+        look.hugsWords ? Motion.Voice.wordIn.delay(Motion.Voice.wordRoom) : Motion.Voice.wordIn
+    }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -157,7 +187,7 @@ private struct LiveWord: View {
         .opacity(hasCome || isStill ? 1 : 0)
         .animation(isStill ? nil : Motion.Voice.wordRoll) { $0.opacity(hasLeft ? 0 : 1) }
         .animation(isStill ? nil : Motion.Voice.wordSlide) { $0.offset(x: word.x) }
-        .onAppear { withAnimation(isStill ? nil : Motion.Voice.wordIn) { hasCome = true } }
+        .onAppear { withAnimation(isStill ? nil : comes) { hasCome = true } }
     }
 }
 
@@ -209,6 +239,8 @@ struct LiveWordsLine {
 
     /// The line showing.
     var current: Int { words.last?.line ?? 0 }
+    /// How wide the widest line on show is.
+    var extent: CGFloat { words.map { $0.x + $0.width }.max()?.rounded(.up) ?? .zero }
     /// The words on show: every line, or the current one and the one rolling away above it.
     var drawn: ArraySlice<Word> {
         guard !showsAllLines else { return words[...] }

@@ -219,6 +219,8 @@ public enum Layout {
     static let launchClimb: CGFloat = 130
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
+    /// In a voice conversation's full view, less.
+    public static let voiceBubbleMaxShare: CGFloat = 0.7
     /// The latest turns whose code is coloured before a chat shows: about a screenful.
     public static let preparedTurns = 4
     /// Lines long text shows before Show more (a sent message).

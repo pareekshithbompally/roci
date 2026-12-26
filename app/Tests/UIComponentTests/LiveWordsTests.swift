@@ -55,6 +55,7 @@ import Testing
         line.hear(committed: "the ship can move now", tentative: "")
         line.showAll()
         #expect(line.words.map(\.line) == [0, 0, 1, 1, 2])
+        #expect(line.extent == 80, "a bubble is as wide as its widest line")
         line.hear(committed: "the shipment can move now", tentative: "")
         #expect(line.words.map(\.line) == [0, 1, 2, 2, 3])
         #expect(line.words.map(\.x) == [0, 0, 0, 40, 0])

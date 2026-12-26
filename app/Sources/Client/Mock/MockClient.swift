@@ -815,7 +815,7 @@ public final class MockClient: BackendClient {
     private static let demoConversation = [
         ("What did we decide about the launch?", "It moved to Friday. Maya asked for one more day of testing."),
         (
-            "What is left to test before then?",
+            "What is left to test before then, who has it, and is there anything in the import of old notes that could still move the launch?",
             "Two things: the import of old notes, and the invite email. Sam has both, and expects to finish on Wednesday."
         ),
     ]

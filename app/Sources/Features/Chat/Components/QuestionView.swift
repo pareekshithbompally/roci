@@ -7,16 +7,25 @@ struct QuestionView: View {
     let turn: ChatTurn
     /// Still being heard, these words of it on show before; nil once it is said.
     var given: String?
+    /// How much of the column the bubble may take.
+    var share = Layout.bubbleMaxShare
     /// Each sent document's index state, and how far one being read has come, by its app path.
     var fileStates: [String: SourceState] = [:]
     var fileProgress = IndexProgress()
+    /// The widest a line being heard may be, measured.
+    @State private var room: CGFloat = .zero
     @Environment(\.openDestination) private var openDestination
     #if os(iOS)
         @State private var isSelecting = false
     #endif
 
     var body: some View {
-        BubbleLayout { bubble }
+        BubbleLayout(share: share) { bubble }
+            .onGeometryChange(for: CGFloat.self) {
+                given == nil ? .zero : $0.size.width * share - 2 * Spacing.large
+            } action: {
+                if given != nil { room = $0 }
+            }
     }
 
     private var bubble: some View {
@@ -44,12 +53,12 @@ struct QuestionView: View {
         }
     }
 
-    /// While it is heard the bubble keeps one width, so no word moves; said, it closes in round its words.
+    /// Heard, the words widen the bubble, then add lines to it; said, they stand where they stood.
     private var words: some View {
         // One bubble round both.
         ZStack(alignment: .topLeading) {
             if let given {
-                HeardWords(turn.text, given: given).transition(.opacity)
+                HeardWords(turn.text, given: given, room: room).transition(.opacity)
             } else {
                 ExpandableText(turn.words) { token in
                     ShownReference(token).flatMap(\.destination).map { page in { openDestination(page) } }

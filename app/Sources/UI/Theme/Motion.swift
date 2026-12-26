@@ -146,6 +146,8 @@ extension Motion {
         public static let morph = Animation.spring(duration: morphDuration, bounce: morphBounce)
         /// The live words, in the HUD and the composer (`LiveWords`): a word fading in where it stands, and a better hearing of it fading over it.
         public static let wordIn = Animation.timingCurve(1.0 / 3, 2.0 / 3, 2.0 / 3, 1, duration: 0.3)
+        /// How long a word waits for a bubble's edge to make room for it.
+        public static let wordRoom = 0.12
         public static let wordChange = Animation.linear(duration: 0.25)
         /// A word turning firm.
         public static let wordSettle = Animation.easeOut(duration: 0.4)
