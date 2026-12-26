@@ -37,7 +37,7 @@
                 }
                 .frame(maxWidth: .infinity)
                 RoundButton(systemImage: "checkmark", role: .primary, help: words.done, action: onDone)
-                    .disabled(phase == .transcribing)
+                    .disabled(phase != .starting && phase != .recording)
             }
             .frame(height: Layout.voiceRow)
             .accessibilityElement(children: .contain)

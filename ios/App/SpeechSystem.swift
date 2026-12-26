@@ -77,7 +77,9 @@ final class SpeechSystem: PhoneSpeechSystem {
     }
 
     private nonisolated static func present(_ state: PhoneSpeechActivity?) async {
-        let running = Activity<DictationAttributes>.activities.filter { $0.activityState == .active }
+        let running = Activity<DictationAttributes>.activities.filter {
+            $0.activityState == .active || $0.activityState == .stale
+        }
         guard let state else {
             for activity in running { await activity.end(nil, dismissalPolicy: .immediate) }
             return

@@ -3,15 +3,15 @@ import AppIntents
 /// What iOS's own buttons ask of the app, which says how at launch.
 @MainActor
 final class DictationActions {
-    private let onToggle: () async -> String
+    private let onToggle: () async throws -> String
     private let onCloseMicrophone: () -> Void
 
-    init(onToggle: @escaping () async -> String, onCloseMicrophone: @escaping () -> Void) {
+    init(onToggle: @escaping () async throws -> String, onCloseMicrophone: @escaping () -> Void) {
         self.onToggle = onToggle
         self.onCloseMicrophone = onCloseMicrophone
     }
 
-    func toggle() async -> String { await onToggle() }
+    func toggle() async throws -> String { try await onToggle() }
     func closeMicrophone() { onCloseMicrophone() }
 }
 
@@ -22,7 +22,7 @@ struct DictateIntent: AudioRecordingIntent, LiveActivityIntent {
     @Dependency private var actions: DictationActions
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        .result(value: await actions.toggle())
+        .result(value: try await actions.toggle())
     }
 }
 

@@ -66,6 +66,8 @@ targets:
         excludes:
           - Info.plist
       - path: Shared/Bundle+Names.swift
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - package: App
         product: Client

@@ -19,9 +19,9 @@ pub(crate) async fn deliver_dictations(
 ) {
     let mut events = speech.subscribe_core_events();
     while state.wait_for(|now| *now == LinkState::Connected).await.is_ok() {
-        {
-            let Some(remote) = remote.upgrade() else { return };
-            let _ = send_waiting(&remote, &speech).await;
+        let _ = send_waiting(&remote, &speech).await;
+        if remote.strong_count() == 0 {
+            return;
         }
         tokio::select! {
             changed = state.changed() => if changed.is_err() { return },
@@ -30,14 +30,15 @@ pub(crate) async fn deliver_dictations(
     }
 }
 
-/// Oldest first, one at a time; each leaves this device only once the computer has it.
-async fn send_waiting(remote: &Remote, speech: &DeviceSpeech) -> Result<(), ApiError> {
+/// Oldest first, one at a time; each leaves this device only once the computer has it. Stops once the computer is let go.
+async fn send_waiting(remote: &Weak<Remote>, speech: &DeviceSpeech) -> Result<(), ApiError> {
     loop {
         let waiting = speech.list_oldest_waiting().await?;
         if waiting.is_empty() {
             return Ok(());
         }
         for dictation in waiting {
+            let Some(remote) = remote.upgrade() else { return Ok(()) };
             let id = dictation.id.clone();
             let () = remote
                 .ask(save_dictation::NAME, &save_dictation::Arguments { dictation })

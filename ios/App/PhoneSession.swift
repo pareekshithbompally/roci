@@ -133,8 +133,11 @@ final class PhoneSession {
     private func use(_ access: NetworkAccess) {
         self.access = access
         phone?.follow(access)
-        if access != .none { wake() }
+        // Off the screen the connection rests; coming back wakes it.
+        if access != .none, !isOffScreen { wake() }
     }
+
+    private var isOffScreen: Bool { UIApplication.shared.applicationState == .background }
 
     /// The app came back or the network changed.
     func wake() {
@@ -171,6 +174,7 @@ final class PhoneSession {
             speech: try? await opening?.value)
         self.client = client
         self.pairing = pairing
+        if isOffScreen { client.rest() }
         followConnection(of: client)
         let phone = PhoneViewModel(
             client: client, computer: pairing.computer, appName: appName, speech: speech,

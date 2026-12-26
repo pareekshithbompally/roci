@@ -167,10 +167,16 @@ struct MicrophoneSlices {
 #[cfg(target_os = "ios")]
 struct AudioSessionHold;
 
+/// How many microphones hold the audio session: one may close just after the next has opened.
+#[cfg(target_os = "ios")]
+static AUDIO_HOLDS: Mutex<usize> = parking_lot::const_mutex(0);
+
 #[cfg(target_os = "ios")]
 impl AudioSessionHold {
     fn take() -> Result<Self> {
+        let mut holds = AUDIO_HOLDS.lock();
         audio_session::activate_session(audio_session::Use::Record)?;
+        *holds += 1;
         Ok(Self)
     }
 }
@@ -178,7 +184,11 @@ impl AudioSessionHold {
 #[cfg(target_os = "ios")]
 impl Drop for AudioSessionHold {
     fn drop(&mut self) {
-        audio_session::deactivate_session(audio_session::Use::Record);
+        let mut holds = AUDIO_HOLDS.lock();
+        *holds -= 1;
+        if *holds == 0 {
+            audio_session::deactivate_session(audio_session::Use::Record);
+        }
     }
 }
 

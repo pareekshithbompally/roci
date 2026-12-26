@@ -39,12 +39,12 @@
         }
 
         private var isShown: Binding<Bool> {
-            Binding(get: { model.take != nil }, set: { if !$0 { model.close() } })
+            Binding(get: { model.showsTake }, set: { if !$0 { model.close() } })
         }
 
         /// Never over a dictation: one sheet at a time.
         private var setup: Binding<Bool> {
-            Binding(get: { model.showsSetup && model.take == nil }, set: { model.showsSetup = $0 })
+            Binding(get: { model.showsSetup && !model.showsTake }, set: { model.showsSetup = $0 })
         }
     }
 

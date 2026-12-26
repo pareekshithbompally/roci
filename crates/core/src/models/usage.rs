@@ -7,6 +7,7 @@ use super::UsageId;
 use super::facts::ModelsDev;
 use super::pricing::{ModelPrice, TokenUsage, calculate_cost, find_model_price};
 use super::registry::ModelProvider;
+use super::registry::sources::ON_DEVICE_PROVIDER;
 use crate::store::Store;
 use crate::{Result, now_ms};
 
@@ -552,7 +553,10 @@ pub async fn log_usage(store: &Store, models_dev: &ModelsDev, call: UsageCall) -
     };
     let category = call.category.clone();
     let logged = async {
-        models_dev.ensure_loaded().await;
+        // A model on this device is free: its words don't wait for a price list.
+        if provider != ON_DEVICE_PROVIDER {
+            models_dev.ensure_loaded().await;
+        }
         let providers: Vec<ModelProvider> = crate::settings::list_providers(store)
             .await?
             .iter()

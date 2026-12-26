@@ -13,8 +13,8 @@ struct PhoneApp: App {
         let session = PhoneSession()
         _session = State(initialValue: session)
         let speech = session.speech
-        AppDependencyManager.shared.add(
-            dependency: DictationActions(onToggle: speech.toggle, onCloseMicrophone: speech.closeMicrophone))
+        let actions = DictationActions(onToggle: speech.toggle, onCloseMicrophone: speech.closeMicrophone)
+        AppDependencyManager.shared.add(dependency: actions)
     }
 
     var body: some Scene {

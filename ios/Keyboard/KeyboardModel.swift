@@ -47,6 +47,7 @@ final class KeyboardModel {
         note = nil
         link.noteFullAccess()
         job = link.lastJob
+        stage = .ready
         follow()
         following = Task { [weak self] in for await _ in link.statusChanges() { self?.follow() } }
     }
@@ -85,7 +86,9 @@ final class KeyboardModel {
         asking?.cancel()
         asking = Task { [weak self] in
             try? await Task.sleep(for: Self.answerLimit)
-            guard !Task.isCancelled, let self, link.status == before else { return }
+            // Nothing said since, or only about another dictation.
+            guard !Task.isCancelled, let self, self.job == job else { return }
+            guard link.status == before || link.status.job != job else { return }
             if act == .start { open(job) } else { stop(String(localized: "The dictation was lost. Try again.")) }
         }
     }

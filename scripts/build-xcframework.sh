@@ -51,8 +51,10 @@ if [[ "$PLATFORM" == "macos" ]]; then
   LIBRARY="$STAGE/macos/macos/libBackendFFI.a"
 else
   MODULE="RemoteFFI" SWIFT="RemoteBindings"
-  build_slice roci-remote aarch64-apple-ios device
-  build_slice roci-remote aarch64-apple-ios-sim simulator
+  # Every iPhone on iOS 26 has these instructions, which clang leaves out for iOS; background dictation runs on the CPU.
+  ARM_ARGS="-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16"
+  TRANSCRIBE_CMAKE_ARGS="$ARM_ARGS" build_slice roci-remote aarch64-apple-ios device
+  TRANSCRIBE_CMAKE_ARGS="$ARM_ARGS" build_slice roci-remote aarch64-apple-ios-sim simulator
   LIBRARY="$STAGE/ios/device/libBackendFFI.a"
 fi
 

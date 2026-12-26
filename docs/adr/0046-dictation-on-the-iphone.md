@@ -27,7 +27,8 @@ must reach it once.
 
 ## Consequences
 - An iPhone build compiles core, llama.cpp and transcribe.cpp, and is larger.
-- Opening the app from a keyboard has no public call. It asks the keyboard's own `UIApplication` by name; an iOS update or App
-  Review can end that. The keyboard then says to open the app by hand.
+- Opening the app from a keyboard has no public call. It asks the keyboard's own `UIApplication` by name; an iOS update can
+  end that, and so can App Review: guideline 4.4.1 says a keyboard must not launch other apps besides Settings. The
+  keyboard then says to open the app by hand.
 - Going back to the app being written in is the user's own swipe.
 - The CPU's speed, memory and battery use have not been measured on an iPhone.

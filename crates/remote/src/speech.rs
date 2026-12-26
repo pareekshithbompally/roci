@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use roci_core::events::Events;
+use roci_core::events::{Event as CoreEvent, Events};
 use roci_core::models::catalog::PHONE_SPEECH_MODELS;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
@@ -105,7 +105,7 @@ pub struct DeviceSpeech {
 }
 
 impl DeviceSpeech {
-    pub(crate) fn subscribe_core_events(&self) -> broadcast::Receiver<roci_core::events::Event> {
+    pub(crate) fn subscribe_core_events(&self) -> broadcast::Receiver<CoreEvent> {
         self.store.events().subscribe_events()
     }
 
@@ -162,16 +162,34 @@ impl DeviceSpeech {
     }
 }
 
-/// Once a microphone session ends, its model goes as soon as nothing uses it.
-async fn free_model_after_session(mut ends_at: watch::Receiver<Option<i64>>, transcription: Transcription) {
-    let mut was_open = false;
-    while ends_at.changed().await.is_ok() {
-        let is_open = ends_at.borrow_and_update().is_some();
-        if was_open && !is_open {
-            set_idle_minutes(IDLE_MINUTES);
-            transcription.release_idle_model();
+/// Frees the model once a microphone session ends, and after a dictation in the background without one: iOS may
+/// suspend the app there before the model's idle time is up.
+async fn free_unneeded_model(
+    mut ends_at: watch::Receiver<Option<i64>>,
+    mut events: broadcast::Receiver<CoreEvent>,
+    transcription: Transcription,
+) {
+    let mut is_open = false;
+    loop {
+        tokio::select! {
+            changed = ends_at.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let was_open = std::mem::replace(&mut is_open, ends_at.borrow_and_update().is_some());
+                if was_open && !is_open {
+                    set_idle_minutes(IDLE_MINUTES);
+                    transcription.release_idle_model();
+                }
+            }
+            event = events.recv() => match event {
+                Ok(CoreEvent::DictationEnded { .. }) if !is_open && gpu::get_place() == gpu::Place::Cpu => {
+                    transcription.release_idle_model();
+                }
+                Err(broadcast::error::RecvError::Closed) => return,
+                _ => {}
+            },
         }
-        was_open = is_open;
     }
 }
 
@@ -222,8 +240,9 @@ impl DeviceSpeech {
         let session = DictationSession::new(store.clone());
         #[cfg(target_os = "ios")]
         session.watch_audio_session();
-        tokio::spawn(free_model_after_session(
+        tokio::spawn(free_unneeded_model(
             session.mic_session().subscribe_end(),
+            store.events().subscribe_events(),
             engines.transcription.clone(),
         ));
         Ok(Arc::new(Self {
@@ -383,24 +402,31 @@ impl DeviceSpeech {
 
     /// The newest first.
     pub async fn list_waiting_dictations(&self) -> Result<Vec<SpokenDictation>, ApiError> {
-        let page = self
-            .store
-            .read_blocking(|conn| list_dictations(conn, None, WAITING_PAGE))
-            .await
-            .map_err(convert_core_error)?;
-        Ok(page.items.into_iter().map(Into::into).collect())
+        let listed = self.store.read_blocking(|conn| {
+            let mut page = list_dictations(conn, None, WAITING_PAGE)?;
+            let mut waiting = std::mem::take(&mut page.items);
+            while let Some(next) = page.next {
+                page = list_dictations(conn, Some(&next), WAITING_PAGE)?;
+                waiting.append(&mut page.items);
+            }
+            Ok(waiting)
+        });
+        let waiting = listed.await.map_err(convert_core_error)?;
+        Ok(waiting.into_iter().map(Into::into).collect())
     }
 
     /// Removes a dictation from this device: the computer has it, or the user deleted it.
     pub async fn delete_waiting_dictation(&self, id: String) -> Result<(), ApiError> {
         let dictation = DictationId(id.clone());
-        self.store
-            .write_blocking(move |conn| delete_dictation(conn, &dictation))
-            .await
-            .map_err(convert_core_error)?;
-        self.store
-            .events()
-            .send_event(roci_core::events::Event::DictationDeleted { id });
+        let deleted = self
+            .store
+            .write_blocking(move |conn| delete_dictation(conn, &dictation));
+        match deleted.await {
+            // Deleted here while it was being sent, or the other way round: it is gone either way.
+            Ok(()) | Err(Error::NotFound(_)) => {}
+            Err(error) => return Err(convert_core_error(error)),
+        }
+        self.store.events().send_event(CoreEvent::DictationDeleted { id });
         Ok(())
     }
 
@@ -481,7 +507,7 @@ impl MicSessionStream {
 /// What happens on this device: its downloads and dictations. `cancel` ends it.
 #[derive(uniffi::Object)]
 pub struct DeviceEventStream {
-    events: Mutex<broadcast::Receiver<roci_core::events::Event>>,
+    events: Mutex<broadcast::Receiver<CoreEvent>>,
     cancelled: watch::Sender<bool>,
 }
 
@@ -514,8 +540,8 @@ impl DeviceEventStream {
 }
 
 /// The events a device's own screens follow.
-fn convert_event(event: roci_core::events::Event) -> Option<Event> {
-    use roci_core::events::Event as Core;
+fn convert_event(event: CoreEvent) -> Option<Event> {
+    use CoreEvent as Core;
     Some(match event {
         Core::ModelDownloadProgressed {
             model_id,

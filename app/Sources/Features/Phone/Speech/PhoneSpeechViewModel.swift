@@ -65,6 +65,10 @@
         private var keyboardStatus = KeyboardLink.Status()
         /// Shortcuts waiting for the words.
         private var asking: [CheckedContinuation<String, Never>] = []
+        /// iOS's own buttons waiting to know that the microphone is open.
+        private var beginning: [CheckedContinuation<Void, any Error>] = []
+        /// The keyboard's job that opened Roci by link.
+        private var linkedJob: String?
         /// Downloads iOS may have cut off while Roci was off the screen: each is taken up again once.
         private var cutOff: Set<String> = []
 
@@ -170,6 +174,13 @@
             }
         }
 
+        /// The dictation's sheet shows. A keyboard's has one only when it opened Roci: in Roci, its words go in under it.
+        var showsTake: Bool {
+            guard let take else { return false }
+            if case .keyboard(let job) = take.origin { return job == linkedJob && !showsSetup }
+            return true
+        }
+
         // MARK: Dictating
 
         public func start(_ origin: Origin) async {
@@ -182,9 +193,14 @@
             system.beginWork()
             if !system.isInFront { onRunInBackground() }
             announce()
-            guard await allowMicrophone(), let speech = await getSpeech() else {
-                return refuse(mine, Self.noMicrophone)
+            guard await allowMicrophone() else { return refuse(mine, Self.noMicrophone) }
+            guard let speech = await getSpeech() else {
+                defer { failure = nil }
+                return refuse(mine, failure ?? "")
             }
+            if models.isEmpty { await reload() }
+            guard chosenModel != nil else { return refuse(mine, Self.noModel) }
+            guard take?.id == mine.id else { return }
             do {
                 if case .keyboard = origin { try await speech.startMicSession() }
                 guard case .started(let id) = try await speech.startDictation() else {
@@ -218,9 +234,13 @@
         }
 
         /// iOS's own buttons: starts a dictation, or ends the one running and returns its words.
-        public func toggle() async -> String {
+        public func toggle() async throws -> String {
             guard take?.isRunning == true else {
-                await start(.system)
+                // iOS keeps the app running for the button only until this returns.
+                try await withCheckedThrowingContinuation { (begun: CheckedContinuation<Void, any Error>) in
+                    beginning.append(begun)
+                    Task { await start(.system) }
+                }
                 return ""
             }
             return await withCheckedContinuation { words in
@@ -232,6 +252,7 @@
         /// The keyboard opened Roci with a link: its job starts here, and the user goes back to it.
         public func open(_ link: URL) async -> Bool {
             guard let job = KeyboardLink.readJob(from: link) else { return false }
+            linkedJob = job
             await answer(.init(.start, job: job))
             return true
         }
@@ -271,6 +292,12 @@
                 }
             }
             announce()
+            if state != .starting { answerButtons(.success(())) }
+        }
+
+        private func answerButtons(_ answer: Result<Void, any Error>) {
+            for begun in beginning { begun.resume(with: answer) }
+            beginning = []
         }
 
         /// A dictation that couldn't start.
@@ -296,12 +323,14 @@
             announce()
             for words in asking { words.resume(returning: take?.text ?? "") }
             asking = []
+            answerButtons(take?.failure.map { .failure(DictationRefusal(reason: $0)) } ?? .success(()))
             system.endWork()
             // Only Roci's own words, and what went wrong in front of the user, stay on screen.
             let staysOpen = ending != .cancelled && (ended.origin == .app || ending == .failed && system.isInFront)
             if !staysOpen { take = nil }
-            // Nothing to hear with yet: setup says what is missing.
-            if ending == .failed, chosenModel == nil, system.isInFront { (take, showsSetup) = (nil, true) }
+            // Nothing to hear with: setup says what is missing.
+            let lacksSetup = speech != nil && (chosenModel == nil || microphone != .allowed)
+            if ending == .failed, lacksSetup, system.isInFront { (take, showsSetup) = (nil, true) }
         }
 
         private func deliver(_ text: String, to origin: Origin) {
@@ -332,7 +361,13 @@
 
         private var activity: PhoneSpeechActivity? {
             if let take, take.isRunning {
-                return .init(stage: take.phase == .transcribing ? .transcribing : .listening, at: take.since)
+                let stage: PhoneSpeechActivity.Stage =
+                    switch take.phase {
+                    case .starting: .starting
+                    case .transcribing: .transcribing
+                    default: .listening
+                    }
+                return .init(stage: stage, at: take.since)
             }
             return micEndsAt.map { .init(stage: .micOpen, at: $0) }
         }
@@ -356,7 +391,12 @@
 
         // MARK: Models
 
-        var chosenModel: PhoneSpeechModel? { models.first { $0.isChosen && $0.state == .ready } }
+        /// The model that can write a dictation now: here, chosen, and told the languages it needs.
+        var chosenModel: PhoneSpeechModel? {
+            models.first {
+                $0.isChosen && $0.state == .ready && (!$0.needsLanguages || $0.languages.contains(where: \.isSpoken))
+            }
+        }
 
         func choose(_ model: PhoneSpeechModel) async { await run { try await $0.chooseModel(id: model.id) } }
 
@@ -379,11 +419,19 @@
 
         private func finishDownload(_ id: String, error: String?) async {
             downloads[id] = nil
-            if let error {
-                if cutOff.remove(id) != nil, system.isInFront { return await download(id) }
+            if error == nil {
+                cutOff.remove(id)
+            } else if cutOff.contains(id) {
+                if system.isInFront { return await resumeDownload(id) }
+            } else {
                 failure = error
             }
             await reload()
+        }
+
+        private func resumeDownload(_ id: String) async {
+            cutOff.remove(id)
+            await download(id)
         }
 
         // MARK: Waiting for the Mac
@@ -417,7 +465,7 @@
         // MARK: The app's place
 
         public func leaveFront() async {
-            cutOff = Set(downloads.keys)
+            cutOff.formUnion(downloads.keys)
             if take?.isRunning == true || micEndsAt != nil { onRunInBackground() }
             guard let speech else { return }
             system.beginWork()
@@ -430,12 +478,20 @@
         public func returnToFront() {
             speech?.returnToFront()
             refreshSetup()
+            for id in cutOff where downloads[id] == nil { Task { await resumeDownload(id) } }
         }
 
         private static let noMicrophone = String(localized: "Allow the microphone in Settings to dictate.")
+        private static let noModel = String(localized: "Finish setting up dictation in Settings › Dictation.")
         private static func describe(_ error: any Error) -> String {
             (error as? ClientError)?.text ?? error.localizedDescription
         }
+    }
+
+    /// Why a dictation asked for by iOS's own buttons didn't start, in words iOS shows.
+    private struct DictationRefusal: Error, CustomLocalizedStringResourceConvertible {
+        let reason: String
+        var localizedStringResource: LocalizedStringResource { "\(reason)" }
     }
 
     extension PhoneSpeechViewModel.Take {

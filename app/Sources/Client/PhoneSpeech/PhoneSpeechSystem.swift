@@ -26,7 +26,7 @@
 
     /// The dictation or open microphone that iOS shows outside the app.
     public struct PhoneSpeechActivity: Codable, Hashable, Sendable {
-        public enum Stage: String, Codable, Sendable { case listening, transcribing, micOpen }
+        public enum Stage: String, Codable, Sendable { case starting, listening, transcribing, micOpen }
         public var stage: Stage
         /// When it began; for `micOpen`, when the microphone closes.
         public var at: Date

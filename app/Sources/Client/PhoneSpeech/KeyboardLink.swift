@@ -150,6 +150,8 @@
         private func write(_ value: some Encodable, _ key: Key) {
             guard let data = try? JSONEncoder().encode(value) else { return }
             shared.set(data, forKey: key.rawValue)
+            // The other side reads as soon as it is woken, so this must have arrived.
+            shared.synchronize()
         }
 
         private func changes(_ key: Key) -> AsyncStream<Void> {

@@ -16,6 +16,7 @@
                 } else {
                     step(PhoneSpeechCopy.model, detail: model.chosenModel?.name, symbol: "waveform") { done }
                 }
+                SpeechLanguagesSection(model: model)
                 step(PhoneSpeechCopy.microphone, symbol: "mic") {
                     PermissionAction(
                         microphone, onAsk: { Task { await model.askForMicrophone() } },

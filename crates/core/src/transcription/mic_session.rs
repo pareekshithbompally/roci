@@ -1,7 +1,7 @@
 //! The microphone kept open for a while, so an iPhone's keyboard can dictate while the app is in the background.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -34,6 +34,8 @@ pub struct MicSession {
 
 struct Inner {
     open: Mutex<Option<OpenMic>>,
+    /// How often it was closed, so a microphone still opening then doesn't stay open.
+    closes: AtomicU64,
     /// When it closes by itself (Unix ms); None while it is closed.
     ends_at: watch::Sender<Option<i64>>,
 }
@@ -59,6 +61,7 @@ impl Default for MicSession {
         Self {
             inner: Arc::new(Inner {
                 open: Mutex::default(),
+                closes: AtomicU64::new(0),
                 ends_at: watch::Sender::new(None),
             }),
         }
@@ -79,6 +82,7 @@ impl MicSession {
         if self.extend() {
             return Ok(());
         }
+        let closes = self.inner.closes.load(Ordering::SeqCst);
         let (listener, closed) = (Listener::default(), Arc::new(AtomicBool::new(false)));
         let (ready, opened) = oneshot::channel();
         {
@@ -93,7 +97,13 @@ impl MicSession {
         opened
             .await
             .map_err(|_| Error::Internal("the microphone did not open".into()))??;
-        *self.inner.open.lock() = Some(mic);
+        {
+            let mut open = self.inner.open.lock();
+            if self.inner.closes.load(Ordering::SeqCst) != closes {
+                return Err(Error::Internal("the microphone was closed as it opened".into()));
+            }
+            *open = Some(mic);
+        }
         self.extend();
         // It stopped before the session knew of it.
         if closed.load(Ordering::SeqCst) {
@@ -106,7 +116,9 @@ impl MicSession {
 
     /// Closes the microphone now; a dictation listening keeps what it heard.
     pub fn close(&self) {
-        drop(self.inner.open.lock().take());
+        let mut open = self.inner.open.lock();
+        self.inner.closes.fetch_add(1, Ordering::SeqCst);
+        drop(open.take());
         self.inner.ends_at.send_replace(None);
     }
 
@@ -265,6 +277,19 @@ mod tests {
         let mut end = session.subscribe_end();
         end.wait_for(Option::is_none).await.unwrap();
         assert!(session.listen().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_session_closed_while_its_microphone_opens_stays_closed() {
+        let (session, closed) = (MicSession::default(), Arc::new(AtomicBool::new(false)));
+        let (closing, fake) = (session.clone(), open_fake(&closed));
+        let open: OpenSource = Box::new(move || {
+            closing.close();
+            fake()
+        });
+        assert!(session.start(5, open).await.is_err());
+        assert!(session.listen().is_none());
+        assert_eq!(*session.subscribe_end().borrow(), None);
     }
 
     #[tokio::test]

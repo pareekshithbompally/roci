@@ -29,14 +29,7 @@
                 } footer: {
                     Text(PhoneSpeechCopy.modelNote)
                 }
-                if let chosen = model.models.first(where: \.isChosen), chosen.needsLanguages {
-                    Section(PhoneSpeechCopy.languages) {
-                        ForEach(chosen.languages) { language in
-                            Toggle(PersonalizationWords.language(language.code), isOn: spoken(language))
-                                .tint(Palette.accent)
-                        }
-                    }
-                }
+                SpeechLanguagesSection(model: model)
                 if let minutes = model.micMinutes {
                     Section {
                         Picker(PhoneSpeechCopy.keepMicOn, selection: micMinutes(minutes)) {
@@ -51,12 +44,28 @@
             }
         }
 
-        private func spoken(_ language: PhoneSpeechModel.Language) -> Binding<Bool> {
-            Binding(get: { language.isSpoken }, set: { on in Task { await model.setSpoken(language, on) } })
-        }
-
         private func micMinutes(_ minutes: MicMinutes) -> Binding<Int> {
             Binding(get: { minutes.chosen }, set: { chosen in Task { await model.setMicMinutes(chosen) } })
+        }
+    }
+
+    /// The languages the chosen model must be told are spoken; nothing where it needs none.
+    struct SpeechLanguagesSection: View {
+        let model: PhoneSpeechViewModel
+
+        var body: some View {
+            if let chosen = model.models.first(where: \.isChosen), chosen.needsLanguages {
+                Section(PhoneSpeechCopy.languages) {
+                    ForEach(chosen.languages) { language in
+                        Toggle(PersonalizationWords.language(language.code), isOn: spoken(language))
+                            .tint(Palette.accent)
+                    }
+                }
+            }
+        }
+
+        private func spoken(_ language: PhoneSpeechModel.Language) -> Binding<Bool> {
+            Binding(get: { language.isSpoken }, set: { on in Task { await model.setSpoken(language, on) } })
         }
     }
 

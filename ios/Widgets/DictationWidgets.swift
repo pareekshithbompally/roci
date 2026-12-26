@@ -55,6 +55,8 @@ private struct StageLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.hairline) {
             switch activity.stage {
+            case .starting:
+                Text("Starting").font(Typography.section)
             case .listening:
                 Text("Listening").font(Typography.section)
                 Text(activity.at, style: .timer).font(Typography.figure).foregroundStyle(Palette.secondaryText)
@@ -86,7 +88,7 @@ private struct StopButton: View {
         switch activity.stage {
         case .listening:
             Button(intent: DictateIntent()) { Label("Done", systemImage: "checkmark") }.tint(Palette.accent)
-        case .transcribing: EmptyView()
+        case .starting, .transcribing: EmptyView()
         case .micOpen: Button("Turn Off", intent: CloseMicrophoneIntent())
         }
     }
