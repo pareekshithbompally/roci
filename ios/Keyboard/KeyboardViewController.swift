@@ -2,7 +2,7 @@ import SwiftUI
 import UI
 import UIKit
 
-/// The dictation keyboard's window onto iOS: its keys act on the text being written; the app does the listening.
+/// The dictation keyboard's window onto iOS: its keys act on the text being written.
 final class KeyboardViewController: UIInputViewController {
     private var model: KeyboardModel?
 
@@ -32,9 +32,16 @@ final class KeyboardViewController: UIInputViewController {
         model?.appear(hasFullAccess: hasFullAccess, needsSwitchKey: needsInputModeSwitchKey)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard model?.canDictate == true else { return }
+        KeyboardMicrophone.shared.attach(to: view, loads: KeyboardDictation.hasRoom)
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         model?.disappear()
+        KeyboardMicrophone.shared.detach(from: view)
     }
 
     /// Types `text`, a space before dictated words that would touch the ones already there.

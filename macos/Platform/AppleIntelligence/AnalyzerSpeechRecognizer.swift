@@ -42,10 +42,10 @@ final class AnalyzerSpeechRecognizer: SpeechRecognizer {
     }
 
     func prepareLanguage(_ language: String) async throws {
-        let transcriber = try await transcriber(for: language)
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            try await request.downloadAndInstall()
+        guard let transcriber = await SpeechTranscriber.find(language: language) else {
+            throw SpeechRecognizerError.unsupportedLanguage
         }
+        try await transcriber.install()
     }
 
     func transcribeFile(path: String, language: String) async throws -> Timed {
@@ -95,22 +95,13 @@ final class AnalyzerSpeechRecognizer: SpeechRecognizer {
         return live
     }
 
-    /// `reporting: [.volatileResults]` also reports the words still being revised (live streams).
-    private func transcriber(
-        for language: String, reporting: Set<SpeechTranscriber.ReportingOption> = []
-    ) async throws -> SpeechTranscriber {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else {
-            throw SpeechRecognizerError.unsupportedLanguage
-        }
-        return SpeechTranscriber(
-            locale: locale, transcriptionOptions: [], reportingOptions: reporting, attributeOptions: [.audioTimeRange])
-    }
-
     private func installedTranscriber(
         _ language: String, reporting: Set<SpeechTranscriber.ReportingOption> = []
     ) async -> SpeechTranscriber? {
-        guard let transcriber = try? await transcriber(for: language, reporting: reporting) else { return nil }
-        return await AssetInventory.status(forModules: [transcriber]) == .installed ? transcriber : nil
+        guard let transcriber = await SpeechTranscriber.find(language: language, reporting: reporting) else {
+            return nil
+        }
+        return await transcriber.isInstalled ? transcriber : nil
     }
 
     /// A transcriber that can run now: Speech Recognition allowed and the language's model downloaded.

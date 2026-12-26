@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<script>
+// The keyboard's microphone (docs/adr/0047): 16 kHz mono to `KeyboardMicrophone`, and nothing anywhere else.
+const RATE = 16000;
+const BLOCK = 1024;
+const WINDOW = 2048;
+// The voice bands, Hz, and what silence reads, as core's band meter has them.
+const BANDS = [[80, 350], [350, 2200], [2200, 7500]];
+const SILENCE = -120;
+// How long another sound may hold the microphone before the dictation ends with what it heard.
+const PATIENCE = 3000;
+const tell = (message) => webkit.messageHandlers.microphone.postMessage(message);
+
+let turn = 0;
+let open = null;
+
+function release({ stream, context }) {
+  stream?.getTracks().forEach((track) => track.stop());
+  return context?.close().catch(() => {});
+}
+
+async function openMicrophone(id) {
+  const mine = ++turn;
+  const now = { id, stream: null, context: null, waiting: null, last: null };
+  try {
+    now.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    now.context = new AudioContext({ sampleRate: RATE });
+    await now.context.resume();
+    // Closed while it was opening.
+    if (mine !== turn) return void release(now);
+    open = now;
+    connect(now);
+  } catch (error) {
+    release(now);
+    if (mine === turn) tell({ id, kind: "refused", reason: error?.name ?? "" });
+  }
+}
+
+function connect(now) {
+  const source = now.context.createMediaStreamSource(now.stream);
+  const meter = new AnalyserNode(now.context, { fftSize: WINDOW, smoothingTimeConstant: 0 });
+  const tap = now.context.createScriptProcessor(BLOCK, 1, 1);
+  const bins = new Float32Array(meter.frequencyBinCount);
+  source.connect(meter);
+  source.connect(tap);
+  tap.connect(now.context.destination);
+  tap.onaudioprocess = ({ inputBuffer }) => {
+    meter.getFloatFrequencyData(bins);
+    tell({ id: now.id, kind: "sound", samples: encode(inputBuffer.getChannelData(0)), bands: BANDS.map((band) => measure(bins, band)) });
+    now.last?.();
+  };
+  const track = now.stream.getAudioTracks()[0];
+  const check = () => watch(now, track);
+  track.onended = () => tell({ id: now.id, kind: "lost" });
+  track.onmute = track.onunmute = now.context.onstatechange = check;
+  check();
+}
+
+// A call, an alarm or Siri takes the microphone away: it mostly comes back by itself.
+function watch(now, track) {
+  if (open !== now) return;
+  const isWell = now.context.state === "running" && !track.muted;
+  clearTimeout(now.waiting);
+  if (isWell) return;
+  if (now.context.state !== "running") now.context.resume().catch(() => {});
+  now.waiting = setTimeout(() => tell({ id: now.id, kind: "lost" }), PATIENCE);
+}
+
+function encode(sound) {
+  const pcm = new Int16Array(sound.length);
+  for (let i = 0; i < sound.length; i++) pcm[i] = Math.max(-1, Math.min(1, sound[i])) * 0x7fff;
+  return btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)));
+}
+
+function measure(bins, [low, high]) {
+  const width = RATE / WINDOW;
+  let power = 0;
+  for (let i = Math.max(1, Math.floor(low / width)); i <= Math.min(bins.length - 1, Math.ceil(high / width)); i++) {
+    power += 10 ** (bins[i] / 10);
+  }
+  return power > 0 ? Math.max(SILENCE, 10 * Math.log10(power)) : SILENCE;
+}
+
+// Waits for the block being filled, so the last word isn't cut, then lets the microphone go.
+async function closeMicrophone(id) {
+  turn++;
+  const now = open;
+  open = null;
+  if (now) {
+    clearTimeout(now.waiting);
+    if (now.context.state === "running") {
+      await new Promise((done) => {
+        now.last = done;
+        setTimeout(done, (2 * BLOCK * 1000) / RATE);
+      });
+    }
+    await release(now);
+  }
+  tell({ id, kind: "closed" });
+}
+</script>

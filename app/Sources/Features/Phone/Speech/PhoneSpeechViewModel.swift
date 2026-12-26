@@ -146,10 +146,19 @@
             guard let speech else { return }
             do {
                 models = try await speech.listModels()
+                tellLanguages()
                 waiting = try await speech.listWaitingDictations()
             } catch {
                 failure = Self.describe(error)
             }
+        }
+
+        /// The keyboard writes with Apple's model only where that knows them all.
+        private func tellLanguages() {
+            let known = chosenModel?.languages ?? []
+            let isTold = chosenModel?.needsLanguages == true
+            let spoken = isTold ? known.filter(\.isSpoken) : known.count == 1 ? known : []
+            link?.tellLanguages(spoken.map(\.code))
         }
 
         private func apply(_ event: AppEvent) async {

@@ -21,7 +21,7 @@ must reach it once.
 - **The microphone kept open.** `transcription::mic_session` holds it for the time the user picked (15 minutes at first,
   0 for never) and drops what it hears while nobody dictates. It is what lets the keyboard start a dictation without
   opening the app. A call or Siri ends it. The connection to the Mac rests while only the microphone keeps the app running.
-- **The keyboard is thin.** iOS gives a keyboard little memory and no microphone. It asks the app through their App Group
+- **The keyboard is thin** (changed by ADR 0047: it listens itself where it can). iOS gives a keyboard little memory and no microphone. It asks the app through their App Group
   (`KeyboardLink`), each write waking the other side, and types the words left for it. When the app doesn't answer, the
   keyboard opens it by link.
 

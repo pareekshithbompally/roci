@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UI
 
-/// What the keyboard shows and does: it asks the app for a dictation, then types the words the app leaves for it.
+/// What the keyboard shows and does: it dictates by itself, or asks the app to when it can't, and types the words.
 @Observable @MainActor
 final class KeyboardModel {
     private(set) var stage = DictationKeyboard.Stage.ready
@@ -22,6 +22,11 @@ final class KeyboardModel {
     private let type: (String) -> Void
     private let deleteBackward: () -> Void
     private let openApp: (URL) -> Bool
+    /// The dictation running in the keyboard itself.
+    private var dictation: KeyboardDictation?
+    /// It couldn't dictate and said why: the next press opens the app.
+    private var isRefused = false
+    private var isShown = false
     /// The dictation this keyboard asked for.
     private var job: String?
     private var following: [Task<Void, Never>] = []
@@ -57,9 +62,13 @@ final class KeyboardModel {
             problem = String(localized: "To dictate, turn on Allow Full Access for this keyboard in Settings.")
             return
         }
+        isShown = true
         link.noteFullAccess()
+        KeyboardDictation.prepare(languages: link.languages)
         job = link.lastJob
         rest(nil)
+        // The last dictation's words are still being written.
+        if dictation != nil { stage = .dictating(.transcribing, since: .now) }
         follow()
         followHeard()
         stopFollowing()
@@ -71,8 +80,11 @@ final class KeyboardModel {
     }
 
     func disappear() {
+        isShown = false
         stopFollowing()
         asking?.cancel()
+        // Its words wait for the next keyboard.
+        dictation?.finish()
     }
 
     private func stopFollowing() {
@@ -83,26 +95,101 @@ final class KeyboardModel {
     func press(_ key: DictationKeyboard.Key) {
         switch key {
         case .dictate: start()
-        case .done: ask(.finish)
-        case .cancel: ask(.cancel)
+        case .done: finish()
+        case .cancel: cancel()
         case .space: type(" ")
         case .newLine: type("\n")
         case .delete: deleteBackward()
         }
     }
 
-    /// Asks the app to listen; when it isn't there to hear, opens it.
+    /// The app listens while its microphone is open, or after the keyboard said that it can't itself.
     private func start() {
-        guard let link else { return }
+        guard let link, dictation == nil else { return }
+        let opensApp = isRefused
         let job = UUID().uuidString
         self.job = job
         rest(nil)
-        guard link.status.isMicOpen else { return open(job) }
+        guard link.status.isMicOpen else { return opensApp ? open(job) : dictate(job) }
         stage = .dictating(.starting, since: .now)
-        ask(.start)
+        // An app that iOS closed doesn't answer.
+        ask(.start) { [weak self] in opensApp ? self?.open(job) : self?.dictate(job) }
     }
 
-    private func ask(_ act: KeyboardLink.Request.Act) {
+    private func finish() {
+        guard let dictation else { return ask(.finish) { [weak self] in self?.lose() } }
+        if case .dictating(_, let since) = stage { stage = .dictating(.transcribing, since: since) }
+        dictation.finish()
+    }
+
+    private func cancel() {
+        guard let dictation else { return ask(.cancel) { [weak self] in self?.lose() } }
+        dictation.cancel()
+        self.dictation = nil
+        stop(nil)
+        follow()
+    }
+
+    // MARK: In the keyboard itself
+
+    private func dictate(_ job: String) {
+        guard let link else { return }
+        let dictation = KeyboardDictation(languages: link.languages)
+        self.dictation = dictation
+        stage = .dictating(.starting, since: .now)
+        // Holds the model until the words are in: the keyboard may go before.
+        Task {
+            do {
+                settle(try await dictation.write { show($0, bands: $1, of: dictation) }, job: job, of: dictation)
+            } catch let refusal as KeyboardDictation.Refusal {
+                refuse(refusal, of: dictation)
+            } catch {}
+        }
+    }
+
+    private func show(_ text: LiveText, bands: [Float], of running: KeyboardDictation) {
+        guard running === dictation else { return }
+        if case .dictating(.starting, _) = stage { stage = .dictating(.recording, since: .now) }
+        heard = (text.committed, text.tentative)
+        levels.bands = bands
+    }
+
+    private func settle(_ text: String, job: String, of ended: KeyboardDictation) {
+        guard ended === dictation else { return }
+        dictation = nil
+        guard isShown else {
+            if !text.isEmpty { link?.holdWords(text, job: job) }
+            return
+        }
+        if !text.isEmpty { type(text) }
+        stop(text.isEmpty ? String(localized: "Didn’t catch anything") : nil)
+        // An earlier keyboard's words may have come in meanwhile.
+        follow()
+    }
+
+    private func refuse(_ refusal: KeyboardDictation.Refusal, of ended: KeyboardDictation) {
+        guard ended === dictation else { return }
+        dictation = nil
+        stop(describe(refusal))
+        isRefused = true
+    }
+
+    private func describe(_ refusal: KeyboardDictation.Refusal) -> String {
+        let reason =
+            switch refusal {
+            case .microphone: String(localized: "The microphone isn’t allowed yet.")
+            case .memory: String(localized: "Not enough memory here.")
+            case .language: String(localized: "Apple’s speech model can’t write your language here.")
+            case .model: String(localized: "Apple’s speech model isn’t ready yet.")
+            case .unavailable: String(localized: "The microphone didn’t open.")
+            }
+        return String(localized: "\(reason) Tap again to use \(Bundle.main.string("AppName")).")
+    }
+
+    // MARK: Through the app
+
+    /// `onSilence`: the app doesn't answer.
+    private func ask(_ act: KeyboardLink.Request.Act, onSilence: @escaping () -> Void) {
         guard let link, let job else { return }
         let before = link.status
         link.send(.init(act, job: job))
@@ -112,9 +199,11 @@ final class KeyboardModel {
             // Nothing said since, or only about another dictation.
             guard !Task.isCancelled, let self, self.job == job else { return }
             guard link.status == before || link.status.job != job else { return }
-            if act == .start { open(job) } else { stop(String(localized: "The dictation was lost. Try again.")) }
+            onSilence()
         }
     }
+
+    private func lose() { stop(String(localized: "The dictation was lost. Try again.")) }
 
     private func open(_ job: String) {
         stage = .ready
@@ -131,12 +220,14 @@ final class KeyboardModel {
         heard = ("", "")
         levels.bands = []
         problem = reason
+        isRefused = false
     }
 
     private func stop(_ reason: String?) {
         rest(reason)
+        // Another job's words may still be on their way.
+        if let job, link?.lastJob == job { link?.forgetJob() }
         job = nil
-        link?.forgetJob()
     }
 
     /// Shows where this keyboard's dictation is, and types its words once they are in.
@@ -144,8 +235,10 @@ final class KeyboardModel {
         guard let link else { return }
         let status = link.status
         micOpenUntil = status.isMicOpen ? status.micOpenUntil : nil
-        guard let job else { return }
+        // An earlier keyboard's words may come in now.
+        guard dictation == nil, let job = job ?? link.lastJob else { return }
         if let words = link.takeWords(job: job) {
+            self.job = job
             type(words)
             return stop(nil)
         }

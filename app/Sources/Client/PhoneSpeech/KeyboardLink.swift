@@ -73,7 +73,7 @@
             let at: Date
         }
 
-        private enum Key: String { case request, status, words, heard, levels, job, fullAccess }
+        private enum Key: String { case request, status, words, heard, levels, job, fullAccess, languages }
 
         /// How long a request is worth answering.
         nonisolated static let handoffLimit: TimeInterval = 10
@@ -105,6 +105,13 @@
         public func makeLink(scheme: String, job: String) -> URL? {
             shared.set(job, forKey: Key.job.rawValue)
             return URL(string: "\(scheme)://\(Self.page)?job=\(job)")
+        }
+
+        /// Holds `job`'s words, which the keyboard heard itself, for the next keyboard: this one went before they were in.
+        public func holdWords(_ text: String, job: String) {
+            shared.set(job, forKey: Key.job.rawValue)
+            leaveWords(text, job: job)
+            notify_post(channel(.status))
         }
 
         /// The job the keyboard asked for last: iOS may have ended the keyboard since.
@@ -147,7 +154,12 @@
             }
         }
 
+        /// The languages the user told the app they speak; none: it finds them out by itself.
+        public var languages: [String] { shared.stringArray(forKey: Key.languages.rawValue) ?? [] }
+
         // MARK: The app's side
+
+        public func tellLanguages(_ codes: [String]) { shared.set(codes, forKey: Key.languages.rawValue) }
 
         public func tell(_ heard: Heard) {
             write(heard, .heard)
