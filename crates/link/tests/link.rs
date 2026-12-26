@@ -225,6 +225,18 @@ async fn a_lost_host_is_found_again() {
     assert_eq!(phone.call("echo", json!(2).into()).await, Ok(json!(2).into()));
 }
 
+// L8: a device kept running for something else holds no connection until it is woken.
+#[tokio::test]
+async fn a_resting_device_is_not_connected_until_woken() {
+    let pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    wait_for(&phone, LinkState::Connected).await;
+    phone.rest();
+    wait_for(&phone, LinkState::Connecting).await;
+    phone.wake();
+    wait_for(&phone, LinkState::Connected).await;
+}
+
 // L5: a removed device is put out at once and told why.
 #[tokio::test]
 async fn a_removed_device_is_put_out() {

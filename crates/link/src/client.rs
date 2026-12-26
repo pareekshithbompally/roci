@@ -103,9 +103,31 @@ struct Shared {
     state: watch::Sender<LinkState>,
     connection: Mutex<Option<Arc<Connection>>>,
     wake: Notify,
+    /// The app is in the background: nothing is connected until it is woken.
+    is_resting: watch::Sender<bool>,
 }
 
 impl Shared {
+    /// Stays connected, except while it rests.
+    async fn run(&self) {
+        let mut is_resting = self.is_resting.subscribe();
+        loop {
+            let _ = is_resting.wait_for(|is_resting| !is_resting).await;
+            tokio::select! {
+                () = self.stay_connected() => {}
+                _ = is_resting.wait_for(|is_resting| *is_resting) => {}
+            }
+            self.disconnect();
+            self.state.send_replace(LinkState::Connecting);
+        }
+    }
+
+    fn disconnect(&self) {
+        if let Some(connection) = self.connection.lock().take() {
+            connection.close();
+        }
+    }
+
     /// Connects, and connects again whenever the connection ends.
     async fn stay_connected(&self) {
         let mut delay = FIRST_RETRY;
@@ -184,9 +206,10 @@ impl Client {
             state: watch::channel(LinkState::Connecting).0,
             connection: Mutex::default(),
             wake: Notify::new(),
+            is_resting: watch::Sender::new(false),
         });
         let run = shared.clone();
-        let running = tokio::spawn(async move { run.stay_connected().await });
+        let running = tokio::spawn(async move { run.run().await });
         Ok(Self { shared, running })
     }
 
@@ -200,7 +223,13 @@ impl Client {
 
     /// The app came back or the network changed: check the connection, or try again now.
     pub fn wake(&self) {
+        self.shared.is_resting.send_replace(false);
         self.shared.wake.notify_one();
+    }
+
+    /// The app stays running in the background for something else: disconnects, with nothing tried until `wake`.
+    pub fn rest(&self) {
+        self.shared.is_resting.send_replace(true);
     }
 
     pub fn subscribe_state(&self) -> watch::Receiver<LinkState> {
@@ -220,8 +249,6 @@ impl Client {
 impl Drop for Client {
     fn drop(&mut self) {
         self.running.abort();
-        if let Some(connection) = self.shared.connection.lock().take() {
-            connection.close();
-        }
+        self.shared.disconnect();
     }
 }

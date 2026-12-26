@@ -102,6 +102,14 @@ impl DeviceSpeech {
         self.store.events().subscribe_events()
     }
 
+    /// Keeps a dictation on this device until the computer has it.
+    pub async fn keep_dictation(&self, dictation: SpokenDictation) -> Result<(), ApiError> {
+        let kept = self
+            .store
+            .write_blocking(move |conn| create_dictation(conn, &dictation.into()));
+        kept.await.map(drop).map_err(convert_core_error)
+    }
+
     /// The oldest dictations the computer hasn't got yet.
     pub(crate) async fn list_oldest_waiting(&self) -> Result<Vec<SpokenDictation>, ApiError> {
         let mut waiting = self.list_waiting_dictations().await?;
@@ -109,9 +117,14 @@ impl DeviceSpeech {
         Ok(waiting)
     }
 
-    async fn warm_model(&self) -> Result<(), ApiError> {
-        let warmed = self.session.warm_chosen_model(&self.engines).await;
-        warmed.map_err(convert_core_error)
+    /// Loads the chosen model beside what goes on; a dictation meanwhile waits for the same load.
+    fn warm_model(&self) {
+        let (session, engines) = (self.session.clone(), self.engines.clone());
+        tokio::spawn(async move {
+            if let Err(error) = session.warm_chosen_model(&engines).await {
+                tracing::warn!(%error, "the speech model isn't ready ahead of the next dictation");
+            }
+        });
     }
 
     fn describe_model(&self, model: &ModelStatus, chosen: Option<&str>, spoken: &[String]) -> DeviceSpeechModel {
@@ -311,7 +324,7 @@ impl DeviceSpeech {
         Ok(())
     }
 
-    /// Opens the microphone for the time chosen, with the model ready; does nothing when the user keeps it closed.
+    /// Opens the microphone for the time chosen, and gets the model ready; does nothing when the user keeps it closed.
     pub async fn start_mic_session(&self) -> Result<(), ApiError> {
         let minutes = self.get_mic_minutes().await?.chosen;
         if minutes == 0 || find_missing_permission(&[Permission::Microphone], get_permission_state).is_some() {
@@ -320,7 +333,8 @@ impl DeviceSpeech {
         let started = self.session.start_mic_session(minutes).await;
         started.map_err(convert_core_error)?;
         set_idle_minutes(minutes.into());
-        self.warm_model().await
+        self.warm_model();
+        Ok(())
     }
 
     pub fn end_mic_session(&self) {
@@ -366,14 +380,6 @@ impl DeviceSpeech {
         Ok(page.items.into_iter().map(Into::into).collect())
     }
 
-    /// Keeps a dictation on this device until the computer has it.
-    pub async fn keep_dictation(&self, dictation: SpokenDictation) -> Result<(), ApiError> {
-        let kept = self
-            .store
-            .write_blocking(move |conn| create_dictation(conn, &dictation.into()));
-        kept.await.map(drop).map_err(convert_core_error)
-    }
-
     /// Removes a dictation from this device: the computer has it, or the user deleted it.
     pub async fn delete_waiting_dictation(&self, id: String) -> Result<(), ApiError> {
         let dictation = DictationId(id.clone());
@@ -395,7 +401,10 @@ impl DeviceSpeech {
         left.map_err(convert_core_error)?;
         // The keyboard's next dictation finds its model ready, now on the CPU.
         let is_open = self.session.mic_session().subscribe_end().borrow().is_some();
-        if is_open { self.warm_model().await } else { Ok(()) }
+        if is_open {
+            self.warm_model();
+        }
+        Ok(())
     }
 
     pub fn return_to_front(&self) {

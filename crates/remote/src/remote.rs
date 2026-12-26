@@ -210,6 +210,11 @@ impl Remote {
         self.client.wake();
     }
 
+    /// The app stays running in the background, for the microphone: no connection is held until `wake`.
+    pub fn rest(&self) {
+        self.client.rest();
+    }
+
     pub fn subscribe_state(&self) -> Arc<RemoteStateStream> {
         let mut state = self.client.subscribe_state();
         state.mark_changed();
