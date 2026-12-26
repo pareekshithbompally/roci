@@ -25,6 +25,8 @@ public enum Glyph {
         case tile
         /// One colour on an accent ground: a symbol, or the mark, in `tint` (a floating button).
         case solid
+        /// A white symbol on a coloured tile (the iPhone's rows).
+        case color(TileColor)
     }
 
     /// Draws the glyph in `style`, a line symbol in `tint`, in a column `size` wide.
@@ -40,6 +42,8 @@ public enum Glyph {
                 .glyphColumn(size)
         case (.symbol(let name), .tile):
             SymbolTile(name, size: size, tint: tint)
+        case (.symbol(let name), .color(let ground)):
+            SymbolTile(name, size: size, ground: ground)
         case (.symbol(let name), .solid):
             Image(systemName: name)
                 .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.control))
@@ -69,7 +73,7 @@ public enum Glyph {
     }
 }
 
-/// A step's number on a quiet circle.
+/// A step's number on a copper circle.
 private struct NumberMark: View {
     private let number: Int
     @ScaledSize private var size: CGFloat
@@ -82,8 +86,8 @@ private struct NumberMark: View {
     var body: some View {
         Text(number, format: .number)
             .font(Typography.callout.weight(Typography.strongWeight))
-            .foregroundStyle(Palette.primaryText)
+            .foregroundStyle(Palette.onAccent)
             .frame(width: size, height: size)
-            .background(Palette.pressed, in: .circle)
+            .background(TileColor.copper.ground.gradient, in: .circle)
     }
 }

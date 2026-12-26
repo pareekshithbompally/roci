@@ -34,7 +34,7 @@
         }
 
         private var microphone: some View {
-            GlyphRow(PhoneSpeechCopy.microphone, glyph: .symbol("mic")) {
+            GlyphRow(PhoneSpeechCopy.microphone, glyph: .symbol("mic"), color: .pink) {
                 PermissionAction(
                     permission, onAsk: { Task { await model.askForMicrophone() } },
                     onOpenSettings: model.system.openSettings)
@@ -45,7 +45,7 @@
         private var keyboard: some View {
             GlyphRow(
                 PhoneSpeechCopy.keyboard, detail: PhoneSpeechCopy.keyboardNote(appName: appName),
-                glyph: .symbol("keyboard")
+                glyph: .symbol("keyboard"), color: .violet
             ) {
                 if model.isKeyboardAdded, model.hasFullAccess {
                     DoneMark(PhoneSpeechCopy.ready)

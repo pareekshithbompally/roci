@@ -6,28 +6,26 @@
         private let title: String
         private let detail: String?
         private let glyph: Glyph
-        private let style: Glyph.Style
-        private let tint: Color
+        private let color: TileColor
         private let accessory: Accessory
         @Environment(\.dynamicTypeSize) private var typeSize
 
-        /// `style` and `tint`: how its glyph is drawn, a tile in the text's colour unless the row is about something live.
+        /// `color`: its symbol's tile; a logo, the mark, a number or a ring has its own.
         public init(
-            _ title: String, detail: String? = nil, glyph: Glyph, style: Glyph.Style = .tile,
-            tint: Color = Palette.primaryText, @ViewBuilder accessory: () -> Accessory
+            _ title: String, detail: String? = nil, glyph: Glyph, color: TileColor = .copper,
+            @ViewBuilder accessory: () -> Accessory
         ) {
             self.title = title
             self.detail = detail
             self.glyph = glyph
-            self.style = style
-            self.tint = tint
+            self.color = color
             self.accessory = accessory()
         }
 
         public var body: some View {
             layout {
                 HStack(spacing: Spacing.medium) {
-                    glyph.view(style: style, tint: tint, size: IconSize.large)
+                    glyph.view(style: .color(color), tint: Palette.accent, size: IconSize.large)
                     words
                 }
                 accessory.foregroundStyle(Palette.secondaryText)
@@ -57,17 +55,16 @@
 
     extension GlyphRow where Accessory == EmptyView {
         public init(
-            _ title: String, detail: String? = nil, glyph: Glyph, style: Glyph.Style = .tile,
-            tint: Color = Palette.primaryText
+            _ title: String, detail: String? = nil, glyph: Glyph, color: TileColor = .copper
         ) {
-            self.init(title, detail: detail, glyph: glyph, style: style, tint: tint) { EmptyView() }
+            self.init(title, detail: detail, glyph: glyph, color: color) { EmptyView() }
         }
     }
 
     #Preview("Glyph rows") {
         Form {
             GlyphRow("Studio Mac", detail: "Connected now", glyph: .connection(isConnected: true))
-            GlyphRow("Home", detail: "Same Wi-Fi", glyph: .symbol("wifi")) { Text("Ready") }
+            GlyphRow("Home", detail: "Same Wi-Fi", glyph: .symbol("wifi"), color: .blue) { Text("Ready") }
             GlyphRow("Away", glyph: .logo("tailscale")) { Button("Set Up") {}.buttonStyle(.pill) }
             GlyphRow("Parakeet", detail: "292 of 731 MB", glyph: .progress(0.4)) {
                 RoundButton(systemImage: "xmark", role: .quiet, help: "Cancel") {}

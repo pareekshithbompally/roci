@@ -53,16 +53,7 @@ struct BannerGround: View {
     let scroll: BannerScroll
 
     var body: some View {
-        MeshGradient(
-            width: Banner.columns, height: Banner.rows, points: Banner.points, colors: Banner.colors,
-            colorSpace: .perceptual
-        )
-        .mask { Banner.fade }
-        .frame(height: Layout.bannerHeight)
-        .opacity(1 - scroll.progress)
-        .ignoresSafeArea(edges: [.top, .horizontal])
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
+        ColorSweep(height: Layout.bannerHeight).opacity(1 - scroll.progress)
     }
 }
 

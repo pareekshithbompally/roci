@@ -1,15 +1,25 @@
 import SwiftUI
 
-/// An SF Symbol on a rounded tile in the panes' art style.
+/// An SF Symbol on a rounded tile: in the panes' art style, or white on a colour.
 public struct SymbolTile: View {
     private let name: String
     @ScaledSize private var size: CGFloat
     private let tint: Color
+    private let color: TileColor?
 
     public init(_ name: String, size: CGFloat = IconSize.rowGlyph, tint: Color = Palette.accent) {
         self.name = name
         _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
         self.tint = tint
+        color = nil
+    }
+
+    /// A white symbol on `ground`, as the iPhone's Settings has them.
+    public init(_ name: String, size: CGFloat = IconSize.rowGlyph, ground: TileColor) {
+        self.name = name
+        _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
+        tint = Palette.onAccent
+        self.color = ground
     }
 
     public var body: some View {
@@ -19,8 +29,10 @@ public struct SymbolTile: View {
             .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.tile))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(Palette.tileGround, in: shape)
-            .overlay(shape.strokeBorder(Palette.logoEdge))
+            .background {
+                if let color { shape.fill(color.ground.gradient) } else { shape.fill(Palette.tileGround) }
+            }
+            .overlay { if color == nil { shape.strokeBorder(Palette.logoEdge) } }
             .accessibilityHidden(true)
     }
 }
@@ -30,6 +42,7 @@ public struct SymbolTile: View {
         ForEach(["text.bubble", "bookmark", "brain", "textformat", "slider.horizontal.3", "server.rack"], id: \.self) {
             SymbolTile($0)
         }
+        ForEach(TileColor.allCases, id: \.self) { SymbolTile("mic.fill", ground: $0) }
     }
     .padding(Spacing.large)
     .background(Palette.page)

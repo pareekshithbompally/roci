@@ -48,7 +48,7 @@
             List {
                 Section {
                     NavigationLink(value: PhoneViewModel.Screen.dictations) {
-                        Label(DictationsCopy.title, systemImage: SessionSymbol.dictation)
+                        GlyphRow(DictationsCopy.title, glyph: .symbol(SessionSymbol.dictation))
                     }
                 }
                 ForEach(model.days) { day in

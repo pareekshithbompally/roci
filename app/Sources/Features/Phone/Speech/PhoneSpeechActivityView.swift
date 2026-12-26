@@ -19,7 +19,7 @@
                 if let end = model.micEndsAt {
                     GlyphRow(
                         PhoneSpeechCopy.micOn, detail: PhoneSpeechCopy.micUntil(end), glyph: .symbol("mic.fill"),
-                        style: .line, tint: Palette.accent
+                        color: .pink
                     ) {
                         Button(PhoneSpeechCopy.turnOff, action: model.closeMicrophone).buttonStyle(.pill)
                     }
@@ -27,7 +27,7 @@
                 if !model.waiting.isEmpty {
                     GlyphRow(
                         PhoneSpeechCopy.waitingCount(model.waiting.count), detail: PhoneSpeechCopy.waitingNote,
-                        glyph: .symbol("tray.and.arrow.up"), style: .line)
+                        glyph: .symbol("tray.and.arrow.up"), color: .teal)
                 }
             }
             .groupedCards()
@@ -49,13 +49,13 @@
     extension PhoneSpeechViewModel {
         /// The one mark for what is under way, the most pressing first; nil when nothing is.
         var activityMark: ActivityMark? {
-            if micEndsAt != nil { return .init("mic.fill", tint: Palette.accent) }
+            if micEndsAt != nil { return .init("mic.fill", tint: TileColor.pink.ground) }
             if !downloads.isEmpty {
                 // Several at once: the one furthest from done.
                 return .init(
                     "arrow.down", tint: Palette.accent, fraction: downloads.values.compactMap(\.self).min() ?? 0)
             }
-            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: Palette.primaryText)
+            return waiting.isEmpty ? nil : .init("tray.and.arrow.up", tint: TileColor.teal.ground)
         }
     }
 

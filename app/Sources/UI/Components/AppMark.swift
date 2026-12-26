@@ -20,7 +20,7 @@ public struct AppMark: View {
     }
 }
 
-/// The mark as the connection's sign: copper while connected; grey with a cross while not, each turning into the other.
+/// The mark as the connection's sign: the copper ship, with a red cross while there is no connection.
 struct ConnectionMark: View {
     @ScaledSize private var size: CGFloat
     private let isConnected: Bool
@@ -33,13 +33,13 @@ struct ConnectionMark: View {
 
     var body: some View {
         ZStack {
-            Wing(spread: -1).fill(isConnected ? Palette.shipLight : Palette.secondaryText)
-            Wing(spread: 1).fill(isConnected ? Palette.shipShade : Palette.tertiaryText)
+            Wing(spread: -1).fill(Palette.shipLight)
+            Wing(spread: 1).fill(Palette.shipShade)
             // The room round the cross, cut out of the ship.
             part(CrossRoom()).blendMode(.destinationOut)
         }
         .compositingGroup()
-        .overlay { part(Cross()).foregroundStyle(Palette.primaryText) }
+        .overlay { part(Cross()).foregroundStyle(Palette.failure) }
         .frame(width: size, height: size)
         .motion(Motion.standard, value: isConnected)
         .accessibilityHidden(true)

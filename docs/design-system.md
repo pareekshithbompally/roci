@@ -27,7 +27,7 @@ place. Approved before any further UI is written.
 - The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings; at the bottom,
   `AskBar`: a field that opens a new chat, and the copper mic. Dictations stands over the chats. A chat, an artifact, Search,
   Dictations and Settings push over it. A page only the Mac has says so.
-- The welcome page is the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
+- The welcome page is the app's colours from the top (`ColorSweep`), then the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
 - Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
   button at a row's end is `.pill`; what is done or chosen is a green `DoneMark`, with no word beside it.
 - An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
@@ -43,10 +43,12 @@ place. Approved before any further UI is written.
 - Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
 - While the Mac can't be used, one `StatusLine` stands under the title (`connectionNotice`), with no box: the crossed mark,
   one line, one copper word. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as
-  the Mac comes back its mark regains its copper before it leaves. Send waits; typing, reading and copying don't. A chat or
+  the Mac comes back its mark loses its cross before it leaves. Send waits; typing, reading and copying don't. A chat or
   artifact that isn't here shows the large mark instead, never both.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
-- iPhone symbols and buttons are the text's own black or white. Copper is for the one main button (the mic, Dictate, Done,
+- An iPhone row's icon is a white symbol on a coloured tile, and one thing has one colour everywhere (`TileColor`): dictation
+  copper, the network blue, the microphone pink, the keyboard violet, what waits to be sent teal. The bars' buttons are the
+  text's own black or white. Copper is for the one main button (the mic, Dictate, Done,
   Send), what is running, a switch that is on, links and the mark.
 - Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
@@ -170,7 +172,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
 | `dotGround()` | The Ask panel's ground: dots 1.5 wide every 12 (`Dots`) in `dotRest`; a glow in `dotLit`, 60 in reach, drifts after the pointer on a soft spring; each dot it passes lights at once, a little larger, and cools by itself, so a quick move leaves a trail. It draws only while something moves or cools. Applied by the shell around an Ask chat, never inside `ChatView`; the page chat has none. With Reduce Motion the glow stays right under the pointer, with no drift or trail |
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
-| `SymbolTile` | An SF Symbol on a rounded tile in the panes' art style (copper on `tileGround`): a Settings row's icon |
+| `SymbolTile` | An SF Symbol on a rounded tile: a Mac Settings row's in the panes' art style (copper on `tileGround`), an iPhone row's white on a `TileColor` |
+| `ColorSweep` | The banner's colours from a page's top edge, fading out: under `PageBanner`, and on the iPhone's welcome page |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |
 | `CopyButton` | Copy in place of a toast: the icon (or titled) button shows ✓ Copied for a moment. Its text is given, or read when clicked (a section Rust writes, as Copy Section); nothing to read copies nothing. Its mark (`CopyButton.symbol`) leads any menu row that copies when picked |
@@ -219,7 +222,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SettingsPopover` | A settings row's value that opens a popover to edit it, for what would grow the sheet or the form: Redo's names, a group of tools in a routine's form (`ToolGrantGroup`) |
 | `FormSheet`, `FormSheetButton` | A sheet that adds or edits one thing. Bottom row: its other action at the start (Delete…, Duplicate, Reset to Default), Cancel and the submit at the end. A `SettingsAction` is a card's row, never loose in a sheet |
 | `QRCode` | A link as a QR code, 220 square, black on white in light and dark so any camera reads it (Settings › iPhone) |
-| `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: copper while connected; grey with a cross while not. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
+| `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: the copper ship; a red cross on it without a connection. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |
 | `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
 | `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |

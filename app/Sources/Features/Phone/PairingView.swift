@@ -42,6 +42,7 @@
             }
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
+            .background(alignment: .top) { ColorSweep(height: Layout.welcomeSweep) }
             .background(Palette.page)
             .tint(Palette.accent)
             .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) { scanning }
