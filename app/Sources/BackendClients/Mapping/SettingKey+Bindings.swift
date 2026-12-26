@@ -42,6 +42,7 @@ extension SettingKey {
             case .routines: .routines
             case .pdfMarkup: .pdfMarkup
             case .pairing: .pairing
+            case .micSessionMinutes: .micSessionMinutes
             }
     }
 }

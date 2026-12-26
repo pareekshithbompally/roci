@@ -445,6 +445,7 @@ pub enum SettingKey {
     Routines,
     PdfMarkup,
     Pairing,
+    MicSessionMinutes,
 }
 
 /// Where a set's models run, in the screen's order: a cloud provider, a server running here, this Mac's own models.

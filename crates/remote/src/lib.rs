@@ -13,8 +13,8 @@ mod streams;
 pub use pairing::{Invite, make_device_key, pair_device, read_invite};
 pub use remote::{Remote, RemoteConfig, RemoteState, RemoteStateStream};
 pub use speech::{
-    DeviceEventStream, DeviceLevelsStream, DeviceSpeech, DeviceSpeechConfig, DeviceSpeechModel, SpeechModelState,
-    SpokenLanguage,
+    DeviceEventStream, DeviceLevelsStream, DeviceSpeech, DeviceSpeechConfig, DeviceSpeechModel, MicMinutes,
+    MicSessionState, MicSessionStream, SpeechModelState, SpokenLanguage,
 };
 pub use streams::{RemoteChatStream, RemoteEventStream};
 

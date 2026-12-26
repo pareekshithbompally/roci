@@ -24,6 +24,7 @@ use roci_core::transcription::catalog::read_speech_selection;
 use roci_core::transcription::dictation_session::DictationSession;
 use roci_core::transcription::dictations::{DictationId, create_dictation, delete_dictation, list_dictations};
 use roci_core::transcription::language::{change_spoken, find_language_hint};
+use roci_core::transcription::mic_session::{MINUTES, read_mic_minutes};
 use roci_core::{Error, KeychainItem, Paths};
 use roci_wire::*;
 use tokio::sync::{Mutex, broadcast, watch};
@@ -74,6 +75,19 @@ pub struct SpokenLanguage {
     pub is_spoken: bool,
 }
 
+/// How long the microphone is kept open between dictations, in minutes.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MicMinutes {
+    pub chosen: u32,
+    pub choices: Vec<u32>,
+}
+
+/// The microphone session: open until `ends_at` (Unix ms), or closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct MicSessionState {
+    pub ends_at: Option<i64>,
+}
+
 /// This device's own speech to text.
 #[derive(uniffi::Object)]
 pub struct DeviceSpeech {
@@ -93,6 +107,11 @@ impl DeviceSpeech {
         let mut waiting = self.list_waiting_dictations().await?;
         waiting.reverse();
         Ok(waiting)
+    }
+
+    async fn warm_model(&self) -> Result<(), ApiError> {
+        let warmed = self.session.warm_chosen_model(&self.engines).await;
+        warmed.map_err(convert_core_error)
     }
 
     fn describe_model(&self, model: &ModelStatus, chosen: Option<&str>, spoken: &[String]) -> DeviceSpeechModel {
@@ -120,6 +139,19 @@ impl DeviceSpeech {
                 .collect(),
             needs_languages: !model.detects_language && model.languages.len() > 1,
         }
+    }
+}
+
+/// Once a microphone session ends, its model goes as soon as nothing uses it.
+async fn free_model_after_session(mut ends_at: watch::Receiver<Option<i64>>, transcription: Transcription) {
+    let mut was_open = false;
+    while ends_at.changed().await.is_ok() {
+        let is_open = ends_at.borrow_and_update().is_some();
+        if was_open && !is_open {
+            set_idle_minutes(IDLE_MINUTES);
+            transcription.release_idle_model();
+        }
+        was_open = is_open;
     }
 }
 
@@ -167,11 +199,18 @@ impl DeviceSpeech {
             models_dev: ModelsDev::new(&paths, events),
             cloud: None,
         };
+        let session = DictationSession::new(store.clone());
+        #[cfg(target_os = "ios")]
+        session.watch_audio_session();
+        tokio::spawn(free_model_after_session(
+            session.mic_session().subscribe_end(),
+            engines.transcription.clone(),
+        ));
         Ok(Arc::new(Self {
-            session: DictationSession::new(store.clone()),
             store,
             models,
             engines,
+            session,
         }))
     }
 
@@ -253,6 +292,50 @@ impl DeviceSpeech {
         self.session.cancel_dictation(&DictationId(id));
     }
 
+    /// How long the microphone is kept open for the keyboard, and the times to pick from; 0: only while dictating.
+    pub async fn get_mic_minutes(&self) -> Result<MicMinutes, ApiError> {
+        let settings = self.store.read_blocking(read_setting_values).await;
+        Ok(MicMinutes {
+            chosen: read_mic_minutes(&settings.map_err(convert_core_error)?),
+            choices: MINUTES.to_vec(),
+        })
+    }
+
+    pub async fn set_mic_minutes(&self, minutes: u32) -> Result<(), ApiError> {
+        let patch = Patch::set(SettingKey::MicSessionMinutes, minutes);
+        let written = update_settings(&self.store, move |_| Ok(vec![patch])).await;
+        written.map_err(convert_core_error)?;
+        if minutes == 0 {
+            self.end_mic_session();
+        }
+        Ok(())
+    }
+
+    /// Opens the microphone for the time chosen, with the model ready; does nothing when the user keeps it closed.
+    pub async fn start_mic_session(&self) -> Result<(), ApiError> {
+        let minutes = self.get_mic_minutes().await?.chosen;
+        if minutes == 0 || find_missing_permission(&[Permission::Microphone], get_permission_state).is_some() {
+            return Ok(());
+        }
+        let started = self.session.start_mic_session(minutes).await;
+        started.map_err(convert_core_error)?;
+        set_idle_minutes(minutes.into());
+        self.warm_model().await
+    }
+
+    pub fn end_mic_session(&self) {
+        self.session.mic_session().close();
+    }
+
+    pub fn subscribe_mic_session(&self) -> Arc<MicSessionStream> {
+        let mut ends_at = self.session.mic_session().subscribe_end();
+        ends_at.mark_changed();
+        Arc::new(MicSessionStream {
+            ends_at: Mutex::new(ends_at),
+            cancelled: watch::channel(false).0,
+        })
+    }
+
     pub fn get_dictation_state(&self) -> Option<DictationSnapshot> {
         self.session.get_dictation_state().map(Into::into)
     }
@@ -267,6 +350,7 @@ impl DeviceSpeech {
     pub fn subscribe_events(&self) -> Arc<DeviceEventStream> {
         Arc::new(DeviceEventStream {
             events: Mutex::new(self.subscribe_core_events()),
+            cancelled: watch::channel(false).0,
         })
     }
 
@@ -307,7 +391,11 @@ impl DeviceSpeech {
 
     /// The app goes to the background: returns once nothing of it runs on the GPU.
     pub async fn leave_front(&self) -> Result<(), ApiError> {
-        self.engines.transcription.leave_gpu().await.map_err(convert_core_error)
+        let left = self.engines.transcription.leave_gpu().await;
+        left.map_err(convert_core_error)?;
+        // The keyboard's next dictation finds its model ready, now on the CPU.
+        let is_open = self.session.mic_session().subscribe_end().borrow().is_some();
+        if is_open { self.warm_model().await } else { Ok(()) }
     }
 
     pub fn return_to_front(&self) {
@@ -344,18 +432,51 @@ impl DeviceLevelsStream {
     }
 }
 
-/// What happens on this device: its downloads and dictations.
+/// The microphone session now, then each change. `cancel` ends it.
+#[derive(uniffi::Object)]
+pub struct MicSessionStream {
+    ends_at: Mutex<watch::Receiver<Option<i64>>>,
+    cancelled: watch::Sender<bool>,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl MicSessionStream {
+    pub async fn next(&self) -> Option<MicSessionState> {
+        let mut cancelled = self.cancelled.subscribe();
+        let mut ends_at = self.ends_at.lock().await;
+        tokio::select! {
+            biased;
+            _ = cancelled.wait_for(|cancelled| *cancelled) => return None,
+            changed = ends_at.changed() => changed.ok()?,
+        }
+        let ends_at = *ends_at.borrow_and_update();
+        Some(MicSessionState { ends_at })
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.send_replace(true);
+    }
+}
+
+/// What happens on this device: its downloads and dictations. `cancel` ends it.
 #[derive(uniffi::Object)]
 pub struct DeviceEventStream {
     events: Mutex<broadcast::Receiver<roci_core::events::Event>>,
+    cancelled: watch::Sender<bool>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
 impl DeviceEventStream {
     pub async fn next(&self) -> Option<ApiEvent> {
+        let mut cancelled = self.cancelled.subscribe();
         let mut events = self.events.lock().await;
         loop {
-            match events.recv().await {
+            let received = tokio::select! {
+                biased;
+                _ = cancelled.wait_for(|cancelled| *cancelled) => return None,
+                received = events.recv() => received,
+            };
+            match received {
                 Ok(event) => {
                     if let Some(event) = convert_event(event) {
                         return Some(ApiEvent::Core { event });
@@ -365,6 +486,10 @@ impl DeviceEventStream {
                 Err(broadcast::error::RecvError::Closed) => return None,
             }
         }
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.send_replace(true);
     }
 }
 

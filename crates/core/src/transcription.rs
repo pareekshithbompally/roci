@@ -19,6 +19,7 @@ mod live;
 pub mod live_streams;
 pub mod meeting;
 pub mod meeting_live;
+pub mod mic_session;
 mod output_check;
 mod parts;
 pub mod pipeline;

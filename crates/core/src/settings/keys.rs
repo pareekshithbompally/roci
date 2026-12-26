@@ -45,6 +45,8 @@ pub enum SettingKey {
     Routines,
     PdfMarkup,
     Pairing,
+    /// How long an iPhone keeps its microphone open for the keyboard; 0: only while dictating.
+    MicSessionMinutes,
 }
 
 /// The JSON a key's readable value has. `null` (a cleared value) is readable for every key.
@@ -58,7 +60,7 @@ pub enum ValueShape {
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 37] = [
+    pub const ALL: [SettingKey; 38] = [
         SettingKey::ChatModel,
         SettingKey::AnalyzeModel,
         SettingKey::TranscriptionProvider,
@@ -96,6 +98,7 @@ impl SettingKey {
         SettingKey::Routines,
         SettingKey::PdfMarkup,
         SettingKey::Pairing,
+        SettingKey::MicSessionMinutes,
     ];
 
     /// The key as the database stores it.
@@ -138,6 +141,7 @@ impl SettingKey {
             SettingKey::Routines => "routines",
             SettingKey::PdfMarkup => "pdfMarkup",
             SettingKey::Pairing => "pairing",
+            SettingKey::MicSessionMinutes => "micSessionMinutes",
         }
     }
 
@@ -168,7 +172,9 @@ impl SettingKey {
             | SettingKey::LiveTranscription
             | SettingKey::AutoTranscribe
             | SettingKey::Haptics => ValueShape::Bool,
-            SettingKey::ModelIdleMinutes | SettingKey::SilenceCheckMinutes => ValueShape::Number,
+            SettingKey::ModelIdleMinutes | SettingKey::SilenceCheckMinutes | SettingKey::MicSessionMinutes => {
+                ValueShape::Number
+            }
             SettingKey::ChatTools
             | SettingKey::JobProcessing
             | SettingKey::OnDeviceEngine

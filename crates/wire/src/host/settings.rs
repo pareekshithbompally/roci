@@ -493,6 +493,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::Routines => Self::Routines,
             K::PdfMarkup => Self::PdfMarkup,
             K::Pairing => Self::Pairing,
+            K::MicSessionMinutes => Self::MicSessionMinutes,
         }
     }
 }

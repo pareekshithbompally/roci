@@ -17,9 +17,14 @@ use super::audio::SAMPLE_RATE;
 use super::bands::{BandMeter, SILENCE_DB, WINDOW_SAMPLES};
 use super::capture::{DictationCapture, TranscribeClip, transcribe_dictation_clip};
 use super::dictations::{DictationId, DictationRow, create_dictation};
+use super::mic_session::MicSession;
 use super::streaming::{LiveStream, open_live_stream, runs_live};
 use crate::events::Event;
 use crate::models::registry::keys::{ModelRef, make_model_key};
+#[cfg(target_os = "ios")]
+use crate::recording::audio_session;
+#[cfg(target_os = "ios")]
+use crate::recording::microphone::note_audio_service_restarted;
 use crate::recording::microphone::{AudioInput, AudioInputEvent, Opened, open_meeting_input};
 use crate::recording::permissions::{PermissionKind, PermissionState};
 use crate::recording::{Mic, MicHold, MicHolder, POLL_INTERVAL, To16k, shared_mic};
@@ -153,10 +158,34 @@ type Load = Box<dyn FnOnce(Arc<AtomicBool>) -> BoxFuture<'static, Result<Prepare
 struct MicrophoneSlices {
     input: AudioInput,
     resample: To16k,
+    /// Last, so the session is let go once the microphone has closed.
+    #[cfg(target_os = "ios")]
+    _audio: AudioSessionHold,
+}
+
+/// iPhone and iPad: the app's audio session, set up for recording until this is dropped.
+#[cfg(target_os = "ios")]
+struct AudioSessionHold;
+
+#[cfg(target_os = "ios")]
+impl AudioSessionHold {
+    fn take() -> Result<Self> {
+        audio_session::activate_session(audio_session::Use::Record)?;
+        Ok(Self)
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl Drop for AudioSessionHold {
+    fn drop(&mut self) {
+        audio_session::deactivate_session(audio_session::Use::Record);
+    }
 }
 
 impl MicrophoneSlices {
     fn open() -> Result<Box<dyn SliceSource>> {
+        #[cfg(target_os = "ios")]
+        let audio = AudioSessionHold::take()?;
         let Opened::Input(input) = open_meeting_input(None)? else {
             return Err(Error::Internal("the microphone did not open".into()));
         };
@@ -164,6 +193,8 @@ impl MicrophoneSlices {
         Ok(Box::new(Self {
             input: *input,
             resample,
+            #[cfg(target_os = "ios")]
+            _audio: audio,
         }))
     }
 }
@@ -215,6 +246,7 @@ pub struct DictationSession {
 struct Inner {
     store: Store,
     mic: Arc<Mic>,
+    mic_session: MicSession,
     current: Mutex<Option<Current>>,
     levels: watch::Sender<Option<DictationLevels>>,
 }
@@ -229,20 +261,62 @@ impl DictationSession {
             inner: Arc::new(Inner {
                 store,
                 mic,
+                mic_session: MicSession::default(),
                 current: Mutex::new(None),
                 levels: watch::Sender::new(None),
             }),
         }
     }
 
-    /// Starts a dictation with the chosen speech model; its caller has checked the microphone permission.
-    pub async fn start_chosen_dictation(&self, engines: &SpeechEngines) -> Result<DictationId> {
+    /// Keeps the microphone open for `minutes`, for dictations to start at once; its caller has checked the permission.
+    pub async fn start_mic_session(&self, minutes: u32) -> Result<()> {
+        // Held only while it opens: a dictation with a microphone of its own is never cut into.
+        let _hold = match self.inner.mic_session.extend() {
+            true => None,
+            false => Some(self.inner.mic.claim(MicHolder::Dictation)?),
+        };
+        let open = Box::new(MicrophoneSlices::open);
+        self.inner.mic_session.start(minutes, open).await
+    }
+
+    /// iPhone and iPad: a call or Siri ends the microphone session, and a dictation keeps what it heard; call once at setup.
+    #[cfg(target_os = "ios")]
+    pub fn watch_audio_session(&self) {
+        use audio_session::SessionEvent;
+        let mic_session = self.inner.mic_session.clone();
+        audio_session::observe_session(move |event| match event {
+            SessionEvent::InterruptionBegan => mic_session.close(),
+            SessionEvent::MediaServicesReset => note_audio_service_restarted(),
+            SessionEvent::InterruptionEnded { .. } | SessionEvent::RouteChanged => {}
+        });
+    }
+
+    /// Loads the chosen speech model ahead of the next dictation.
+    pub async fn warm_chosen_model(&self, engines: &SpeechEngines) -> Result<()> {
+        self.prepare_chosen_job(engines).await?.await?.warm_model().await
+    }
+
+    /// The chosen speech model's job, to be readied when it is awaited; refused now when none is chosen.
+    async fn prepare_chosen_job(
+        &self,
+        engines: &SpeechEngines,
+    ) -> Result<impl Future<Output = Result<SpeechJob>> + Send + use<>> {
         let (selection, saved) = read_speech_choice(&self.inner.store).await?;
         let (engines, paths) = (engines.clone(), self.inner.store.paths().clone());
-        self.start_dictation(async move {
+        Ok(async move {
             let (spoken, script) = (&saved.spoken_languages, saved.read_speech_script());
             prepare_speech_job(&engines, &paths, &selection, spoken, script).await
         })
+    }
+
+    /// The microphone kept open between dictations.
+    pub fn mic_session(&self) -> &MicSession {
+        &self.inner.mic_session
+    }
+
+    /// Starts a dictation with the chosen speech model; its caller has checked the microphone permission.
+    pub async fn start_chosen_dictation(&self, engines: &SpeechEngines) -> Result<DictationId> {
+        self.start_dictation(self.prepare_chosen_job(engines).await?)
     }
 
     /// Starts a dictation with the speech model `load` readies; its caller has checked the microphone permission.
@@ -257,13 +331,15 @@ impl DictationSession {
         let id = DictationId::new_random();
         let load: Load = {
             let (this, id) = (self.clone(), id.clone());
+            let mic_session = self.inner.mic_session.clone();
+            mic_session.extend();
             Box::new(move |cancelled| {
                 Box::pin(async move {
                     let job = load.await?;
                     let model = make_model_key(&ModelRef::new(&job.selection.provider, job.model()));
                     Ok(Prepared {
                         capture: this.open_capture(&id, job, cancelled),
-                        open: Box::new(MicrophoneSlices::open),
+                        open: Box::new(move || mic_session.listen().map_or_else(MicrophoneSlices::open, Ok)),
                         model: Some(model),
                     })
                 })
