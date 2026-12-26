@@ -38,7 +38,8 @@ private struct ScannerScreen: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
+            recognizedDataTypes: [.barcode(symbologies: [.qr])], isGuidanceEnabled: false,
+            isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
         try? scanner.startScanning()
         return scanner
@@ -46,6 +47,10 @@ private struct ScannerScreen: UIViewControllerRepresentable {
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
         if !scanner.isScanning { try? scanner.startScanning() }
+    }
+
+    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
+        scanner.stopScanning()
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(onFound: onFound) }

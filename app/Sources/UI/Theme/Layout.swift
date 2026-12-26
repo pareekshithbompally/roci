@@ -109,6 +109,10 @@ public enum Layout {
     public static let settingsColumn: CGFloat = 560
     /// A QR code's side (`QRCode`): large enough for a phone at arm's length.
     public static let qrCodeSide: CGFloat = 220
+    /// The camera's window in a sheet (`ScanWindow`), room for a code around its corners.
+    public static let scanWindow: CGFloat = 300
+    /// The corners that show where the code goes.
+    static let viewfinderLine: CGFloat = 4
     /// A settings pane's art in its header.
     public static let paneArt: CGFloat = 64
     /// A text field in a settings row.

@@ -222,6 +222,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |
 | `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
 | `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
+| `ScanWindow` | The camera in a `BottomSheet`: a rounded window with corners where the code goes; pairing, or why it failed, then takes the camera's place in it |
 | `NumberedSteps` | What to do in order, each step numbered, a quiet line under it where needed (pairing); in a list, `GlyphRow`s with `Glyph.number` |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |

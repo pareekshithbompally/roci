@@ -223,6 +223,19 @@ final class PhoneTests: XCTestCase {
         picture("26-away-rename")
     }
 
+    /// U13: the code is scanned in a sheet over the welcome page, which stays in sight.
+    func testPairingScansInASheet() {
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        app.buttons["Scan Code"].firstMatch.tap()
+        let bar = app.navigationBars["Scan Code"]
+        XCTAssert(bar.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertGreaterThan(bar.frame.minY, app.frame.height / 5, "the page behind stays in sight")
+        picture("27-scan")
+    }
+
     /// Home's field opens a new chat; it is named after the app.
     private func ask() {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ask '")).firstMatch.tap()

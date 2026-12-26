@@ -13,6 +13,7 @@
         static let searchFailed = String(localized: "Search couldn’t run")
         static let scan = String(localized: "Scan Code")
         static let pairing = String(localized: "Pairing…")
+        static let scanAgain = String(localized: "Scan Again")
         static let privacy = String(localized: "The connection to your Mac is private and encrypted.")
         static let tagline = String(localized: "Your meeting notes and chat, from your Mac.")
         static let noChats = String(localized: "Start one here, or on your Mac.")
@@ -28,6 +29,11 @@
         /// A page only the Mac has.
         static func onTheMac(appName: String, computer: String) -> String {
             String(localized: "Open this in \(appName) on \(computer)")
+        }
+
+        /// Where the code is, under the camera.
+        static func whereTheCodeIs(appName: String) -> String {
+            String(localized: "On your Mac, open \(appName) › Settings › iPhone")
         }
 
         static func steps(appName: String) -> [NumberedSteps.Step] {

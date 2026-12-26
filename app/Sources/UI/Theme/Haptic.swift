@@ -8,7 +8,7 @@ public enum Haptic {
     public static let finished = SensoryFeedback.impact(flexibility: .soft)
     /// A sheet opens from a tap.
     public static let opened = SensoryFeedback.selection
-    /// A list pulled far enough to refresh.
+    /// A list pulled far enough to refresh, or a code read.
     public static let caught = SensoryFeedback.impact(weight: .medium)
 }
 

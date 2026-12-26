@@ -10,6 +10,8 @@
         private let scanner: (@escaping (String) -> Void) -> Scanner
         private let onLink: (String) -> Void
         @State private var isScanning = false
+        /// The camera is on: until it reads a code, and again when asked.
+        @State private var isReading = false
 
         /// `scanner`: the camera, which calls back with the link it read; `onLink` pairs with it.
         public init(
@@ -41,19 +43,49 @@
             .safeAreaInset(edge: .bottom) { actions }
             .background(Palette.page)
             .tint(Palette.accent)
-            .sheet(isPresented: $isScanning) {
+            .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) { scanning }
+        }
+
+        /// The camera, then how pairing goes, in one window; paired, the app itself takes this page's place.
+        private var scanning: some View {
+            ScrollView {
+                VStack(spacing: Spacing.large) {
+                    ScanWindow(isReading: isReading) { window }
+                    Text(PhoneCopy.whereTheCodeIs(appName: appName))
+                        .font(Typography.callout)
+                        .foregroundStyle(Palette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(Spacing.large)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+
+        @ViewBuilder private var window: some View {
+            if isReading {
                 scanner { link in
-                    isScanning = false
+                    isReading = false
                     onLink(link)
                 }
-                .ignoresSafeArea()
+            } else if let failure, !isPairing {
+                VStack(spacing: Spacing.large) {
+                    FailureNote(failure)
+                    Button(PhoneCopy.scanAgain) { isReading = true }.buttonStyle(.pill)
+                }
+                .padding(Spacing.large)
+            } else {
+                VStack(spacing: Spacing.medium) {
+                    AppMark(size: IconSize.xLarge)
+                    ProgressView(PhoneCopy.pairing)
+                }
             }
         }
 
         private var actions: some View {
             VStack(spacing: Spacing.medium) {
-                if let failure { FailureNote(failure) }
+                if let failure, !isScanning { FailureNote(failure) }
                 Button {
+                    isReading = true
                     isScanning = true
                 } label: {
                     Label(isPairing ? PhoneCopy.pairing : PhoneCopy.scan, systemImage: "qrcode.viewfinder")
