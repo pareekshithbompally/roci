@@ -268,8 +268,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   | Not summarized (`transcribed`) | `doc.text` | secondary | none | Not summarized |
   | Ready | the kind's own (`waveform`) | secondary | none | — |
   | Failed | `exclamationmark.triangle` | `Palette.failure` | none | Couldn't record / transcribe / summarize |
-- **Settings:** in the main window. The sidebar swaps to Back to App (Esc) and the panes in their groups (App,
-  AI, Data, then About on its own) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
+- **Settings:** in the main window. The sidebar swaps to Back to App (Esc) as its header, in the mark's place, then 12
+  below it the user's card and the panes in their groups (App, AI, Data, then About on its own) with their art; the pane fills the detail under its header, its name in the toolbar. ⌘, opens it.
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer). A chat about something (Ask: `ChatContext`) has no landing: its composer
   starts at the bottom, where every chat goes next, with the page's item as its chip.

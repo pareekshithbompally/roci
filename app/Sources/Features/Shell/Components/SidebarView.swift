@@ -3,7 +3,7 @@
     import SwiftUI
     import UI
 
-    /// The sidebar, as the old app laid it out: the mark and Search at the top, destinations and Recents scrolling between.
+    /// The sidebar: the mark and Search above the destinations and Recents, or in Settings the way back above its panes.
     struct SidebarView: View {
         @Bindable var model: ShellViewModel
         let onRename: (SessionItem) -> Void
@@ -13,11 +13,11 @@
             Group {
                 if let settings = model.settings {
                     PinnedScrollColumn {
-                        markRow
                         shortcutRow(String(localized: "Back to App"), systemImage: "chevron.left", .leaveSettings) {
                             model.closeSettings()
                         }
                         .keyboardShortcut(AppShortcut.leaveSettings.keyboardShortcut)
+                        .padding(.bottom, Spacing.medium)
                     } content: {
                         SettingsSidebarView(model: settings)
                     }
