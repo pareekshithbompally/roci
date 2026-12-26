@@ -25,21 +25,13 @@
             view.onKey = onKey
             view.tokenMenu = menu
             view.take(text)
-            moveFocus(of: view)
+            view.wantsKeyboard = isFocused
+            view.settleKeyboard()
         }
 
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: TokenTextView, context: Context) -> CGSize? {
             guard let width = proposal.width, width.isFinite else { return nil }
             return CGSize(width: width, height: TokenWords.height(of: uiView.textStorage, fitting: width))
-        }
-
-        private func moveFocus(of view: TokenTextView) {
-            guard view.window != nil else {
-                view.focusesOnAppear = isFocused
-                return
-            }
-            if isFocused, !view.isFirstResponder { view.becomeFirstResponder() }
-            if !isFocused, view.isFirstResponder { view.resignFirstResponder() }
         }
     }
 #endif

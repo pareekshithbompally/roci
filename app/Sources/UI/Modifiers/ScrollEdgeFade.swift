@@ -2,8 +2,9 @@ import SwiftUI
 
 extension View {
     /// On a scroll view: content fades under the top edge once scrolled, and above a page's dock where it has one.
-    public func scrollEdgeFade() -> some View {
-        modifier(ScrollEdgeFade())
+    /// `under`: how far the content runs on below the scroll view, behind what stands there, fading out.
+    public func scrollEdgeFade(under depth: CGFloat = .zero) -> some View {
+        modifier(ScrollEdgeFade(depth: depth))
     }
 }
 
@@ -13,12 +14,14 @@ extension EnvironmentValues {
 }
 
 private struct ScrollEdgeFade: ViewModifier {
+    let depth: CGFloat
     @Environment(\.fadesUnderDock) private var fadesUnderDock
     /// Content lies above the top edge.
     @State private var isScrolled = false
 
     func body(content: Content) -> some View {
         content
+            .scrollClipDisabled(depth > .zero)
             .scrollEdgeEffectHidden(true, for: .vertical)
             .onScrollSettled { isScrolled = $0.contentOffset.y + $0.contentInsets.top > Self.tolerance }
             // Edge to edge, through the safe areas.
@@ -35,7 +38,12 @@ private struct ScrollEdgeFade: ViewModifier {
                             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                                 .frame(height: proxy.safeAreaInsets.bottom)
                         }
+                        if depth > .zero {
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                .frame(height: depth)
+                        }
                     }
+                    .padding(.bottom, -depth)
                     .ignoresSafeArea()
                 }
             }

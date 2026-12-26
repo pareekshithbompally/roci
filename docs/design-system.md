@@ -270,7 +270,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 - **Landing:** the composer centred in the page, horizontally and vertically; mark xl and greeting 24 above it, with the
   glow behind them (they never move the composer). A chat about something (Ask: `ChatContext`) has no landing: its composer
   starts at the bottom, where every chat goes next, with the page's item as its chip.
-- **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; nothing at rest is faded. The system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14).
+- **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; an iPhone chat runs on behind its composer the same way (`scrollEdgeFade(under:)`); nothing at rest is faded. The system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14).
 - **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom. The turns are a lazy

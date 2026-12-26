@@ -13,8 +13,8 @@
         var onClick: () -> Void = {}
         /// What a tapped token's menu offers, given how to take it out.
         var tokenMenu: (TextToken, _ remove: @escaping @MainActor () -> Void) -> [MenuEntry] = { _, _ in [] }
-        /// Asked to take the keys before it was in a window.
-        var focusesOnAppear = false
+        /// Whether the owner wants the keyboard here, or the person last put it here or away.
+        var wantsKeyboard = false
         private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(takeTap))
 
         static func make() -> TokenTextView {
@@ -100,14 +100,29 @@
             onWord(TypedWord.find(in: textStorage.string, caret: selectedRange.location))
         }
 
-        func textViewDidBeginEditing(_ textView: UITextView) { onFocus(true) }
-        func textViewDidEndEditing(_ textView: UITextView) { onFocus(false) }
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            wantsKeyboard = true
+            onFocus(true)
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            wantsKeyboard = false
+            onFocus(false)
+        }
+
+        /// Moves the keyboard as last wanted, once the update under way is over: inside one, UIKit asks SwiftUI's own
+        /// view whether it can take the keys, and that update never ends.
+        func settleKeyboard() {
+            guard wantsKeyboard != isFirstResponder else { return }
+            Task { [weak self] in
+                guard let self, window != nil, wantsKeyboard != isFirstResponder else { return }
+                if wantsKeyboard { becomeFirstResponder() } else { resignFirstResponder() }
+            }
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard focusesOnAppear, window != nil else { return }
-            focusesOnAppear = false
-            becomeFirstResponder()
+            if window != nil { settleKeyboard() }
         }
 
         // MARK: Keys

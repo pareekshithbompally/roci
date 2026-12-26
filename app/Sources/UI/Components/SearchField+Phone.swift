@@ -70,7 +70,12 @@
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if focusesOnAppear, window != nil { becomeFirstResponder() }
+            guard focusesOnAppear, window != nil else { return }
+            // Once the update under way is over, as `TokenTextView.settleKeyboard`.
+            Task { [weak self] in
+                guard let self, window != nil else { return }
+                becomeFirstResponder()
+            }
         }
 
         /// Esc, on a keyboard joined to the iPhone.

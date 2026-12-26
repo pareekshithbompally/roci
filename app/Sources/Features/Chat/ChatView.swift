@@ -107,8 +107,8 @@ public struct ChatView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .motion(Motion.standard, value: model.isLoading)
-            // The conversation comes out from the composer's top edge, wherever the composer is: never seen under it.
-            .clipShape(ComposerPage.Band(bottomInset: belowComposerTop, topOverflow: pageHeight))
+            // The conversation comes out from the composer's top edge, wherever the composer is; an iPhone's from behind it.
+            .clipShape(ComposerPage.Band(bottomInset: belowComposerTop - behindComposer, topOverflow: pageHeight))
             composerColumn
                 .background(alignment: .top) {
                     if isLanding {
@@ -166,6 +166,15 @@ public struct ChatView: View {
     private var belowComposerTop: CGFloat {
         ComposerPage.roomUnderComposer(
             pageHeight: pageHeight, composerHeight: composerHeight, bottomGap: Self.composerGap, isDocked: !isLanding)
+    }
+
+    /// How far the conversation runs on behind the composer: to the page's bottom on an iPhone, not at all on the Mac.
+    private var behindComposer: CGFloat {
+        #if os(macOS)
+            .zero
+        #else
+            composerHeight + Self.composerGap
+        #endif
     }
 
     private var composerColumn: some View {
@@ -277,7 +286,7 @@ public struct ChatView: View {
             Task { if raisedQuestion != question { bringIn(question) } }
         }
         .loadsMore(model.olderPaging, edge: .top)
-        .scrollEdgeFade()
+        .scrollEdgeFade(under: behindComposer)
         .onScrollGeometryChange(for: CGFloat.self) {
             $0.containerSize.height
         } action: { _, height in

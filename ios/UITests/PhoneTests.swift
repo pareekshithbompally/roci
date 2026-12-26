@@ -110,6 +110,24 @@ final class PhoneTests: XCTestCase {
         pull()
     }
 
+    /// U6: a saved chat is written in, sent and written in again; the keyboard comes and goes and the app stays live.
+    func testASavedChatIsWrittenInAgainAndAgain() {
+        openSavedChat()
+        for question in ["Who owns the docs?", "And the beta?"] {
+            let composer = app.textViews.firstMatch
+            composer.tap()
+            XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            composer.typeText(question)
+            let send = app.buttons["Send"].firstMatch
+            XCTAssert(send.isEnabled, "words typed can be sent")
+            picture("17-typed")
+            send.tap()
+            XCTAssert(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "sending puts the keyboard down")
+            XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40), "the reply ends")
+        }
+    }
+
     private func openSavedChat() {
         app.staticTexts["Launch checklist"].tap()
         XCTAssert(app.textViews.firstMatch.waitForExistence(timeout: 5))
