@@ -8,10 +8,8 @@ enum OnboardingCopy {
     static let setUpModels = String(localized: "Set Up Models…")
 
     static func welcomeTitle(_ appName: String) -> String { String(localized: "Welcome to \(appName)") }
-    static let welcome = String(
-        localized:
-            "Record meetings and get their notes, dictate into any app, and chat with your meetings and files. Speech is turned into text on this Mac."
-    )
+    static let welcome = String(localized: "Record meetings, dictate anywhere, and chat with it all.")
+    static let start = String(localized: "Get Started")
 
     static let permissionsTitle = String(localized: "Permissions")
     static let required = String(localized: "Needed to record")

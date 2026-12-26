@@ -29,4 +29,9 @@
         /// The mark on the welcome page.
         public static let hero: CGFloat = 120
     }
+
+    extension Layout {
+        /// How far down the welcome page its colours reach, faded out before the words.
+        public static let welcomeSweep: CGFloat = 420
+    }
 #endif

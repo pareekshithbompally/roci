@@ -20,5 +20,12 @@
         /// A menu's logos.
         public static let menu = small
         public static let xLarge: CGFloat = 40
+        /// The mark on the welcome page.
+        public static let hero: CGFloat = 96
+    }
+
+    extension Layout {
+        /// How far down the welcome page its colours reach, faded out before the words.
+        public static let welcomeSweep: CGFloat = 280
     }
 #endif

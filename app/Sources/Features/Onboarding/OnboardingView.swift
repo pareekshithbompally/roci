@@ -14,9 +14,9 @@
         }
 
         public var body: some View {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                // The welcome stands in the middle; a step with a list starts at the top. The buttons never move.
-                step.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.isFirst ? .center : .topLeading)
+            VStack(spacing: Spacing.large) {
+                // Every step stands in the middle; the buttons never move.
+                step.frame(maxWidth: .infinity, maxHeight: .infinity)
                 HStack(spacing: Spacing.small) {
                     Button(OnboardingCopy.later) { Task { await model.finish() } }
                         .keyboardShortcut(.cancelAction)
@@ -26,14 +26,17 @@
                         Button(OnboardingCopy.setUpModels) { Task { await model.finish(opening: .providers) } }
                             .keyboardShortcut(.defaultAction)
                     } else {
-                        Button(OnboardingCopy.continue) { Task { await model.next() } }
-                            .keyboardShortcut(.defaultAction)
+                        Button(model.isFirst ? OnboardingCopy.start : OnboardingCopy.continue) {
+                            Task { await model.next() }
+                        }
+                        .keyboardShortcut(.defaultAction)
                     }
                 }
             }
             .padding(Spacing.xLarge)
             .frame(width: Layout.onboardingWidth, height: Layout.onboardingHeight)
-            .background(Palette.page)
+            .welcomeGround(isWelcoming: model.isFirst)
+            .motion(Motion.standard, value: model.step)
             // A sheet is its own window: it takes the app's accent itself.
             .tint(Palette.accent)
             .interactiveDismissDisabled()
@@ -42,12 +45,9 @@
         @ViewBuilder private var step: some View {
             switch model.step {
             case .welcome:
-                PaneHeader(
-                    art: Art.pane("welcome-talk"), title: OnboardingCopy.welcomeTitle(appName),
-                    description: OnboardingCopy.welcome)
+                WelcomeHeader(OnboardingCopy.welcomeTitle(appName), detail: OnboardingCopy.welcome)
             case .permissions:
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    Text(OnboardingCopy.permissionsTitle).font(Typography.title2)
+                page(OnboardingCopy.permissionsTitle) {
                     SettingsSection(OnboardingCopy.required) {
                         permissionRow(OnboardingCopy.microphone, OnboardingCopy.microphoneDetail, model.microphone) {
                             await model.ask(.microphone)
@@ -76,9 +76,7 @@
                     }
                 }
             case .models:
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    Text(OnboardingCopy.modelsTitle).font(Typography.title2)
-                    Text(OnboardingCopy.models).font(Typography.body).foregroundStyle(Palette.secondaryText)
+                page(OnboardingCopy.modelsTitle, detail: OnboardingCopy.models) {
                     SettingsSection {
                         ForEach(OnboardingCopy.sources, id: \.title) { source in
                             SettingsRow(source.title, detail: source.detail, glyph: .symbol(source.symbol)) {
@@ -87,6 +85,21 @@
                         }
                     }
                 }
+            }
+        }
+
+        /// A step with a list: its title and what it is for, centred over its sections.
+        private func page(
+            _ title: String, detail: String? = nil, @ViewBuilder sections: () -> some View
+        ) -> some View {
+            VStack(spacing: Spacing.large) {
+                VStack(spacing: Spacing.small) {
+                    Text(title).font(Typography.title2).foregroundStyle(Palette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    if let detail { Text(detail).font(Typography.body).foregroundStyle(Palette.secondaryText) }
+                }
+                .multilineTextAlignment(.center)
+                sections()
             }
         }
 

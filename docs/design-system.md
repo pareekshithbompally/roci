@@ -173,7 +173,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `dotGround()` | The Ask panel's ground: dots 1.5 wide every 12 (`Dots`) in `dotRest`; a glow in `dotLit`, 60 in reach, drifts after the pointer on a soft spring; each dot it passes lights at once, a little larger, and cools by itself, so a quick move leaves a trail. It draws only while something moves or cools. Applied by the shell around an Ask chat, never inside `ChatView`; the page chat has none. With Reduce Motion the glow stays right under the pointer, with no drift or trail |
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
 | `SymbolTile` | An SF Symbol on a rounded tile: a Mac Settings row's in the panes' art style (copper on `tileGround`), an iPhone row's white on a `TileGround` |
-| `ColorSweep` | The banner's colours from a page's top edge, fading out: under `PageBanner`, and on the iPhone's welcome page |
+| `ColorSweep` | The banner's colours from a page's top edge, fading out: under `PageBanner`, and on a welcome page |
+| `WelcomeHeader`, `welcomeGround()` | The first page on the Mac and the iPhone: the mark (`IconSize.hero`), one headline and one quiet line, on the page with `ColorSweep` from its top edge |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
 | `IconButton` tones | neutral (info, more: secondary until hovered), accent (copper: Download), destructive (red: Delete, in a confirmation). A list row carries no action icons: its actions are its right-click menu, its keys and its details popover |
 | `CopyButton` | Copy in place of a toast: the icon (or titled) button shows ✓ Copied for a moment. Its text is given, or read when clicked (a section Rust writes, as Copy Section); nothing to read copies nothing. Its mark (`CopyButton.symbol`) leads any menu row that copies when picked |
@@ -278,7 +279,8 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
 ## 7. Screens
 
 - **First-run setup** (`OnboardingView`): a sheet of one size for every step, 640 × 560 (`Layout.onboardingWidth`,
-  `onboardingHeight`). The welcome stands in the middle, the lists start at the top, and the buttons stay at the foot.
+  `onboardingHeight`). The welcome is the iPhone's (`WelcomeHeader`): the mark, a headline and one line in the middle, the app's
+  colours from the top, and Get Started. Every step stands in the middle, and the buttons stay at the foot.
 - **Sidebar:** header row (mark sm, name in body semibold, new-chat icon button); Search row with ⌘K caps; destinations
   as `Row`s; "Recents" label; recents as `Row`s, each with its kind's symbol from `SessionSymbol` (chat `bubble.left`,
   meeting `waveform`; the one source for every list), a meeting its phase's mark (the state-mark table below). Settings

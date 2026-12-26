@@ -26,11 +26,7 @@
         public var body: some View {
             ScrollView {
                 VStack(spacing: Spacing.xLarge) {
-                    AppMark(size: IconSize.hero)
-                    VStack(spacing: Spacing.medium) {
-                        Text(PhoneCopy.headline).font(Typography.title1).foregroundStyle(Palette.primaryText)
-                        Text(PhoneCopy.connect(appName: appName)).foregroundStyle(Palette.secondaryText)
-                    }
+                    WelcomeHeader(PhoneCopy.headline, detail: PhoneCopy.connect(appName: appName))
                     start
                     if let failure, !isScanning { FailureNote(failure) }
                 }
@@ -40,8 +36,7 @@
             }
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
-            .background(alignment: .top) { ColorSweep(height: Layout.welcomeSweep) }
-            .background(Palette.page)
+            .welcomeGround()
             .tint(Palette.accent)
             .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) {
                 PairingSheet(
