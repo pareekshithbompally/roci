@@ -50,6 +50,8 @@ private struct RecordingWords: View {
     @State private var isUnfolded = false
     @State private var textHeight: CGFloat = 0
     @State private var shownHeight: CGFloat = 0
+    /// How far the words are scrolled.
+    @State private var offset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -61,6 +63,7 @@ private struct RecordingWords: View {
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting { isFollowing = false }
                 }
+                .onScrollSettled { offset = $0.contentOffset.y + $0.contentInsets.top }
                 .scrollEdgeFade()
                 .frame(maxHeight: isUnfolded ? nil : maxHeight)
                 .fixedSize(horizontal: false, vertical: maxHeight != nil)
@@ -107,6 +110,8 @@ private struct RecordingWords: View {
     private func keepInView(_ line: CGRect?) {
         guard isFollowing, textHeight > shownHeight else { return }
         let top = line.map { min(max($0.minY - $0.height, 0), textHeight - shownHeight) } ?? 0
+        // Already there: a scroll with nowhere to go could move the chat around it instead.
+        guard top.rounded() != offset.rounded() else { return }
         withAnimation(Motion.animation(Motion.standard, reduceMotion: reduceMotion)) { position.scrollTo(y: top) }
     }
 }
