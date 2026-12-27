@@ -7,16 +7,19 @@
         @Binding private var text: String
         private let prompt: String
         private let focusesOnAppear: Bool
+        private let hasGround: Bool
         private let onSubmit: (() -> Void)?
         private let onCancel: (() -> Void)?
 
+        /// `hasGround`: false where it stands on a ground already, as in a `SearchBar`.
         public init(
-            _ prompt: String, text: Binding<String>, focusesOnAppear: Bool = false, onSubmit: (() -> Void)? = nil,
-            onCancel: (() -> Void)? = nil
+            _ prompt: String, text: Binding<String>, focusesOnAppear: Bool = false, hasGround: Bool = true,
+            onSubmit: (() -> Void)? = nil, onCancel: (() -> Void)? = nil
         ) {
             self.prompt = prompt
             _text = text
             self.focusesOnAppear = focusesOnAppear
+            self.hasGround = hasGround
             self.onSubmit = onSubmit
             self.onCancel = onCancel
         }
@@ -25,6 +28,7 @@
             let field = FocusingSearchField()
             field.focusesOnAppear = focusesOnAppear
             field.placeholder = prompt
+            if !hasGround { field.borderStyle = .none }
             field.font = .preferredFont(forTextStyle: .body)
             field.adjustsFontForContentSizeCategory = true
             field.returnKeyType = .search

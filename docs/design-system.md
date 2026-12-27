@@ -26,7 +26,8 @@ place. Approved before any further UI is written.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
 - The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings, and with two Macs or more
   the menu of Macs before them and the open one's name under the title. A switch stays where it was made; at the bottom,
-  `AskBar`: a field that opens a new chat, and the mic on glass. Dictations and Gallery stand over the chats. A chat, an artifact, Search,
+  `AskBar`: a field that opens a new chat, and the mic on glass. Dictations has the same bar in the same place, its field for
+  searching (`SearchBar`). Dictations and Gallery stand over the chats. A chat, an artifact, Search,
   Dictations, Gallery and Settings push over it. Gallery is `PhoneGalleryView`: a switch for Images, Audio and Artifacts, images
   three in a row, the others as `DatedRow`s on cards, all by day. A page only the Mac has says so.
 - The welcome page is the app's colours from the top (`ColorSweep`), then the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
@@ -260,7 +261,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `QRCode` | A link as a QR code, 220 square, black on white in light and dark so any camera reads it (Settings › iPhone) |
 | `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: the copper ship; a red cross on it without a connection. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a word to press that helps |
-| `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 round button on glass |
+| `AskBar`, `SearchBar` | The iPhone's bottom bar (`FieldBar`): a 48 glass field and a 48 round button on glass, in one place on every page. Home's field opens a new chat; Dictations' searches |
 | `StateDot` | How a thing stands, by colour alone: green for a connected device in Settings, red while a meeting records, grey while paused |
 | `.pill`, `DoneMark`, `OpensMark` | What ends an iPhone row: a grey capsule 34 high, a green tick once it is done (the Mac's rows have it too), a chevron where a tap opens a sheet |
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |

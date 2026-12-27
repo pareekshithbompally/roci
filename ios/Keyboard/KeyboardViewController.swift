@@ -12,7 +12,14 @@ final class KeyboardViewController: UIInputViewController {
 
     override func loadView() {
         super.loadView()
-        view = KeyboardInputView(frame: view.frame, inputViewStyle: .keyboard)
+        let given = inputView
+        let keys = KeyboardInputView(frame: view.frame, inputViewStyle: .keyboard)
+        // Sized the way iOS set up the view it gave.
+        keys.allowsSelfSizing = given?.allowsSelfSizing ?? true
+        keys.autoresizingMask = given?.autoresizingMask ?? []
+        keys.translatesAutoresizingMaskIntoConstraints = given?.translatesAutoresizingMaskIntoConstraints ?? true
+        inputView = keys
+        if view !== keys { view = keys }
     }
 
     override func viewDidLoad() {
@@ -39,11 +46,17 @@ final class KeyboardViewController: UIInputViewController {
 
     /// As tall as its keys before it shows, so what is written in moves once.
     private func fitHeight() {
+        // iOS may only know once the keyboard is up; the keys and their height go by the same answer.
+        if model?.needsSwitchKey != needsInputModeSwitchKey { model?.needsSwitchKey = needsInputModeSwitchKey }
         let tall = DictationKeyboard.height(
             width: view.bounds.width, isTurned: traitCollection.verticalSizeClass == .compact,
             hasSwitchKey: needsInputModeSwitchKey)
-        if height.constant != tall { height.constant = tall }
-        if !height.isActive { height.isActive = true }
+        guard height.constant != tall || !height.isActive else { return }
+        UIView.performWithoutAnimation {
+            height.constant = tall
+            height.isActive = true
+            preferredContentSize.height = tall
+        }
     }
 
     override func viewWillLayoutSubviews() {
@@ -59,7 +72,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        model?.appear(hasFullAccess: hasFullAccess, needsSwitchKey: needsInputModeSwitchKey)
+        model?.appear(hasFullAccess: hasFullAccess)
         model?.writer.begin()
         fitHeight()
     }

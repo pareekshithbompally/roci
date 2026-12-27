@@ -25,13 +25,8 @@
 
         var body: some View {
             Page(title: DictationsCopy.title) { list }
-                .searchable(text: $model.query, prompt: SharedCopy.search)
-                .toolbar {
-                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                    ToolbarSpacer(.fixed, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) { DictateButton(model: speech) }
-                        // It has a ground of its own.
-                        .sharedBackgroundVisibility(.hidden)
+                .safeAreaBar(edge: .bottom) {
+                    SearchBar(SharedCopy.search, query: $model.query) { DictateButton(model: speech) }
                 }
                 .task { await model.load() }
                 .task(id: copied) {
@@ -69,6 +64,7 @@
                 }
             }
             .groupedCards()
+            .scrollDismissesKeyboard(.interactively)
             .glyphRefresh { await model.reload() }
             .overlay { note }
         }

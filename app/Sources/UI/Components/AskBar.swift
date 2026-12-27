@@ -6,7 +6,6 @@
         private let prompt: String
         private let onAsk: () -> Void
         private let action: Action
-        @ScaledSize(limit: Layout.controlGrowth) private var height = Control.bar
 
         public init(_ prompt: String, onAsk: @escaping () -> Void, @ViewBuilder action: () -> Action) {
             self.prompt = prompt
@@ -15,22 +14,18 @@
         }
 
         public var body: some View {
-            HStack(spacing: Spacing.medium) {
+            FieldBar {
                 Button(action: onAsk) {
                     Text(prompt)
                         .font(Typography.body)
                         .foregroundStyle(Palette.secondaryText)
                         .lineLimit(1)
-                        .padding(.horizontal, Spacing.roomy)
-                        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .contentShape(.capsule)
+                        .modifier(BarField())
                 }
                 .buttonStyle(.plain)
+            } action: {
                 action
             }
-            .padding(.horizontal, Spacing.xLarge)
-            .padding(.vertical, Spacing.small)
         }
     }
 

@@ -15,7 +15,8 @@ final class KeyboardModel {
     /// Why it can't dictate, or how the last dictation went wrong, until something is typed.
     private(set) var problem: String?
     private var canDictate = false
-    private(set) var needsSwitchKey = false
+    /// iOS asks for a key to the next keyboard.
+    var needsSwitchKey = false
     /// The voice's newest loudness, for the line to read as it draws: never observed.
     @ObservationIgnored let levels = HorizonLevels()
 
@@ -47,8 +48,7 @@ final class KeyboardModel {
         }
     }
 
-    func appear(hasFullAccess: Bool, needsSwitchKey: Bool) {
-        self.needsSwitchKey = needsSwitchKey
+    func appear(hasFullAccess: Bool) {
         canDictate = hasFullAccess && link != nil
         guard canDictate, let link else { return }
         isShown = true
