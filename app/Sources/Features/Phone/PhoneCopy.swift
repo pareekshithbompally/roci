@@ -53,10 +53,12 @@
             guard let names else { return String(localized: "Your Mac may use AI companies") }
             return String(localized: "Your Mac uses \(names.formatted(.list(type: .and)))")
         }
-        static let companiesNote = String(
-            localized:
-                "What you ask or say in Roci may go to them to be answered or written down. Without this you can still read your chats and dictate on this iPhone."
-        )
+        static func companiesNote(appName: String) -> String {
+            String(
+                localized:
+                    "What you ask or say in \(appName) may go to them to be answered or written down. Without this you can still read your chats and dictate on this iPhone."
+            )
+        }
         static let allow = String(localized: "Continue")
         static let notNow = String(localized: "Not Now")
 

@@ -34,18 +34,29 @@ import Testing
         #expect(!AIConsent(computer: "other", store: store).isGiven)
     }
 
-    /// No is kept and not asked again by itself, but sending asks; a question put away is a no.
+    /// Not answered is no, after a restart too: it isn't asked again by itself, but sending asks.
     @Test func noHoldsUntilSomethingIsSent() async {
         let consent = AIConsent(computer: "mac", store: store)
         let mac = client([group("openai", kind: .cloud)])
         await consent.refresh(from: mac)
+        #expect(!AIConsent(computer: "mac", store: store).isGiven)
         consent.isAsking = false
-        consent.dismiss()
         await consent.refresh(from: mac)
         #expect(!consent.isAsking)
         #expect(!consent.maySend() && consent.isAsking)
         AIConsent.forget(computer: "mac", in: store)
         #expect(!AIConsent(computer: "mac", store: store).isGiven)
+    }
+
+    /// Asked before the Mac has said which it uses, no stays no, and a yes still names a company once it is known.
+    @Test func anEarlyAnswerAllowsNothingUnnamed() async {
+        let consent = AIConsent(computer: "mac", store: store)
+        #expect(!consent.maySend() && consent.names == nil)
+        consent.answer(false)
+        #expect(!consent.isGiven)
+        consent.answer(true)
+        await consent.refresh(from: client([group("openai", kind: .cloud)]))
+        #expect(consent.isAsking && consent.names == ["Openai"] && !consent.isGiven)
     }
 
     /// A Mac with only its own models never asks; an older one, which can't say, asks without names.

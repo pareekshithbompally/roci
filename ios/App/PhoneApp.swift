@@ -20,7 +20,7 @@ struct PhoneApp: App {
     var body: some Scene {
         WindowGroup {
             content
-                .dictates(with: session.speech, appName: session.appName)
+                .dictates(with: session.shownSpeech, appName: session.appName)
                 .task { await session.start() }
                 .onOpenURL { url in Task { await session.open(url) } }
                 .onChange(of: scenePhase) { _, phase in

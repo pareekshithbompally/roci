@@ -15,9 +15,11 @@ public final class AIConsent {
 
     /// The question shows.
     var isAsking = false
+    /// The companies it names; nil when they can't be named. Set as it opens, so it reads the same until it is gone.
+    private(set) var names: [String]?
     /// The Mac's companies; nil until it has said.
     private var companies: [Company]?
-    /// Yes or no for each company asked about; nil before a Mac has said which it uses.
+    /// Yes or no for each company found, no until it is allowed; nil before a Mac has said which it uses.
     private var answers: [String: Bool]?
     private let store: UserDefaults
     private let key: String
@@ -38,12 +40,6 @@ public final class AIConsent {
 
     private static func key(_ computer: String) -> String { "aiConsent.\(computer)" }
 
-    /// The companies the question names; nil when they can't be named.
-    var names: [String]? {
-        let open = (companies ?? []).filter { answers?[$0.id] != true }
-        return open.isEmpty || !open.allSatisfy(\.isCertain) ? nil : open.map(\.name)
-    }
-
     /// Reads which companies the Mac uses, and asks about one that was never asked about.
     func refresh(from client: any BackendClient) async {
         var found: [Company] = []
@@ -56,33 +52,40 @@ public final class AIConsent {
             }
         }
         companies = found
-        if answers == nil { save([:]) }
-        if found.contains(where: { answers?[$0.id] == nil }) { isAsking = true }
+        let new = found.filter { answers?[$0.id] == nil }
+        if answers == nil || !new.isEmpty {
+            save((answers ?? [:]).merging(new.map { ($0.id, false) }) { $1 })
+        }
+        // Asked too early, of a Mac that turns out to use none.
+        if new.isEmpty, isGiven { isAsking = false } else if !new.isEmpty { ask() }
     }
 
     /// Whether something may be sent now; when not, the question shows.
     func maySend() -> Bool {
-        if isGiven { return true }
-        isAsking = true
-        return false
+        if !isGiven { ask() }
+        return isGiven
     }
 
-    var isGiven: Bool {
+    /// Every company the Mac uses is allowed; until it has said which, all that were found before.
+    public var isGiven: Bool {
         guard let answers else { return false }
         guard let companies else { return !answers.values.contains(false) }
         return companies.allSatisfy { answers[$0.id] == true }
     }
 
+    /// Not allowing them changes nothing: they weren't.
     func answer(_ isAllowed: Bool) {
-        var given = answers ?? [:]
-        for company in companies ?? [] where given[company.id] != true { given[company.id] = isAllowed }
-        save(given)
         isAsking = false
+        guard isAllowed else { return }
+        let asked = companies.map { Set($0.map(\.id)) }
+        let given = answers ?? [:]
+        save(given.merging(given.keys.filter { asked?.contains($0) ?? true }.map { ($0, true) }) { $1 })
     }
 
-    /// The question was put away: unanswered is no.
-    func dismiss() {
-        if companies?.contains(where: { answers?[$0.id] == nil }) == true { answer(false) }
+    private func ask() {
+        let open = (companies ?? []).filter { answers?[$0.id] != true }
+        names = open.isEmpty || !open.allSatisfy(\.isCertain) ? nil : open.map(\.name)
+        isAsking = true
     }
 
     private func save(_ given: [String: Bool]) {

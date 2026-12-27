@@ -21,6 +21,10 @@ final class PhoneSession {
     private let scheme = Bundle.main.string("AppURLScheme")
     /// Dictating on this iPhone, paired or not.
     let speech: PhoneSpeechViewModel
+    /// The sample's own dictating while it is open, made up as the rest of it.
+    private var sampleSpeech: (model: PhoneSpeechViewModel, following: Task<Void, Never>)?
+    /// The dictating on the screen.
+    var shownSpeech: PhoneSpeechViewModel { sampleSpeech?.model ?? speech }
     private let system: SpeechSystem
     /// The microphone and speaker of a conversation with the Mac.
     private let audio = VoiceProcessingAudio()
@@ -88,6 +92,7 @@ final class PhoneSession {
 
     /// A link opened Roci: its keyboard's, or a Mac's pairing code.
     func open(_ link: URL) async {
+        if sampleSpeech != nil { leaveSample() }
         if await speech.open(link) { return }
         await pair(link: link.absoluteString)
     }
@@ -216,15 +221,22 @@ final class PhoneSession {
 
     /// The app on made-up data, for someone without a Mac at hand: nothing is sent or kept.
     func openSample() {
-        let leave: () -> Void = { [weak self] in
-            self?.phone?.voice.stopListening()
-            self?.state = .unpaired
-        }
+        let speech = PhoneSpeechViewModel(system: system, link: nil) { MockPhoneSpeech() }
+        sampleSpeech = (speech, Task { await speech.follow() })
+        let leave: () -> Void = { [weak self] in self?.leaveSample() }
         state = .paired(
             PhoneViewModel(
                 client: MockClient.demo(), computer: Self.sampleComputer, appName: appName, speech: speech,
                 permissions: system, connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {},
                 unpair: leave, leaveSample: leave))
+    }
+
+    private func leaveSample() {
+        phone?.voice.stopListening()
+        sampleSpeech?.model.close()
+        sampleSpeech?.following.cancel()
+        sampleSpeech = nil
+        state = .unpaired
     }
 
     private static let sampleComputer = PairedComputer(name: "Studio Mac", key: "", addresses: [])

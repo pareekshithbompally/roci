@@ -43,8 +43,8 @@ use roci_core::models::llama_server::ModelOptions as ModelTuning;
 use roci_core::models::registry::keys::{ModelRef, make_model_key, parse_model_key};
 use roci_core::models::registry::records::ModelChoice;
 use roci_core::models::registry::sources::{
-    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, ResolvedModel, find_server_app, list_model_sources,
-    read_provider_credentials, resolve_model, resolve_provider_model,
+    APPLE_INTELLIGENCE_PROVIDER, ON_DEVICE_PROVIDER, ProviderKind, ResolvedModel, find_server_app, get_provider_kind,
+    list_model_sources, read_provider_credentials, resolve_model, resolve_provider_model,
 };
 use roci_core::models::registry::{ModelProvider, SettingValues, get_setting_text};
 use roci_core::models::status::ModelStatus;

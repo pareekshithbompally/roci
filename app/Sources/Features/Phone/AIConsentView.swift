@@ -4,18 +4,18 @@
 
     extension View {
         /// Asks, once, whether what is said and asked may go to the AI companies the Mac uses.
-        func asksAIConsent(_ consent: AIConsent?) -> some View {
+        func asksAIConsent(_ consent: AIConsent?, appName: String) -> some View {
             bottomSheet(
                 PhoneCopy.aiCompanies,
-                isPresented: Binding(get: { consent?.isAsking == true }, set: { consent?.isAsking = $0 }),
-                onDismiss: { consent?.dismiss() }
+                isPresented: Binding(get: { consent?.isAsking == true }, set: { consent?.isAsking = $0 })
             ) {
-                if let consent { AIConsentView(names: consent.names, onAnswer: consent.answer) }
+                if let consent { AIConsentView(appName: appName, names: consent.names, onAnswer: consent.answer) }
             }
         }
     }
 
     private struct AIConsentView: View {
+        let appName: String
         /// nil when the Mac can't say which they are.
         let names: [String]?
         let onAnswer: (Bool) -> Void
@@ -25,7 +25,7 @@
                 Text(PhoneCopy.companiesUsed(names))
                     .font(Typography.title2)
                     .accessibilityAddTraits(.isHeader)
-                Text(PhoneCopy.companiesNote)
+                Text(PhoneCopy.companiesNote(appName: appName))
                     .font(Typography.body)
                     .foregroundStyle(Palette.secondaryText)
                 VStack(spacing: Spacing.medium) {
@@ -53,6 +53,6 @@
     }
 
     #Preview("AI companies") {
-        BottomSheet(PhoneCopy.aiCompanies) { AIConsentView(names: ["OpenAI", "Groq"]) { _ in } }
+        BottomSheet(PhoneCopy.aiCompanies) { AIConsentView(appName: "App", names: ["OpenAI", "Groq"]) { _ in } }
     }
 #endif

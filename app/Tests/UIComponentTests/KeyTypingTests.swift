@@ -22,8 +22,8 @@ struct KeyTypingTests {
         #expect(shift("Hi there ", .words) == .once)
         #expect(shift("", .never) == .off)
         keys.follow("", capitals: .sentences)
-        #expect(keys.type("h") == "H")
-        #expect(keys.type("i") == "i")
+        let typed = keys.type("h") + keys.type("i")
+        #expect(typed == "Hi")
     }
 
     /// Shift pressed off at a sentence's start stays off until the text changes; twice in a row it holds.
@@ -36,7 +36,8 @@ struct KeyTypingTests {
         keys.pressShift(at: now + 0.2)
         keys.follow("A", capitals: .sentences)
         #expect(keys.shift == .locked)
-        #expect(keys.type("b") + keys.type("c") == "BC")
+        let typed = keys.type("b") + keys.type("c")
+        #expect(typed == "BC")
         keys.pressShift(at: now + 5)
         #expect(keys.shift == .off)
     }

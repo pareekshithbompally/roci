@@ -266,7 +266,7 @@
         }
 
         /// The dictation's sheet was closed.
-        func close() {
+        public func close() {
             cancel()
             take = nil
         }
