@@ -314,7 +314,8 @@ import UI
         #expect(model.modelChanges.isEmpty, "nothing has run on it yet")
         model.draft = TokenText("three")
         model.send()
-        let question = try #require(model.turns.last(where: \.isUser)).id
+        let asked = model.turns.last { $0.isUser }
+        let question = try #require(asked).id
         #expect(model.isStreaming && Array(model.modelChanges.keys) == [question])
         while model.isStreaming { await Task.yield() }
         await send("four", on: model)
