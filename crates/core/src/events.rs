@@ -151,6 +151,9 @@ pub enum Event {
     },
     /// A dictation's live text stopped; its recording will be transcribed whole at Stop.
     DictationLiveLost { id: String },
+    /// The other device asked to write dictation `id` can't: this one writes it.
+    /// `is_midway`: after some of it was written there.
+    DictationTakenOver { id: String, is_midway: bool },
     /// A dictation ended: how, why when it `Failed` (only then), and its text (empty unless it ended `Box` or `Send`).
     DictationEnded {
         id: String,

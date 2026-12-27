@@ -7,6 +7,7 @@
         func listModels() async throws -> [PhoneSpeechModel]
         func chooseModel(id: String) async throws
         func setLanguageSpoken(code: String, isSpoken: Bool) async throws
+        func setScript(_ script: SpeechScript) async throws
         /// Starts or continues a download; `modelDownloadProgressed` and `modelDownloadFinished` follow it.
         func startModelDownload(id: String) async throws
         /// Stops a download; what arrived is kept.
@@ -74,10 +75,13 @@
         public var needsLanguages: Bool
         /// Apple's model, which iOS keeps: the one language it writes. Nil for a model of Roci's own.
         public var builtInLanguage: String?
+        /// How it writes English words among others, for a model that can do both.
+        public var script: SpeechScript?
 
         public init(
             id: String, name: String, maker: String, bytes: Int, state: State, isChosen: Bool,
-            languages: [Language] = [], needsLanguages: Bool = false, builtInLanguage: String? = nil
+            languages: [Language] = [], needsLanguages: Bool = false, builtInLanguage: String? = nil,
+            script: SpeechScript? = nil
         ) {
             self.id = id
             self.name = name
@@ -88,6 +92,7 @@
             self.languages = languages
             self.needsLanguages = needsLanguages
             self.builtInLanguage = builtInLanguage
+            self.script = script
         }
 
         public var isBuiltIn: Bool { builtInLanguage != nil }

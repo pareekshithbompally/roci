@@ -24,7 +24,7 @@ use super::vocabulary::{Hints, cut_cloud_terms, list_terms, respell_result};
 use super::{LiveText, Transcription};
 use crate::integrations::hex::transcribe_with_hex;
 use crate::models::catalog::{Kind, TermsUse, find_model, find_model_of_kind};
-use crate::models::registry::keys::ModelRef;
+use crate::models::registry::keys::{ModelRef, make_model_key};
 use crate::models::usage::{UsageCall, log_usage};
 use crate::models::{LANGUAGE, ModelId, ModelsDev, storage};
 use crate::settings::personalization::{Personalization, SpeechScript, read_personalization};
@@ -237,6 +237,11 @@ impl SpeechJob {
 
     pub fn model(&self) -> &str {
         &self.model
+    }
+
+    /// Its model's key, as settings and kept rows name it.
+    pub fn make_key(&self) -> String {
+        make_model_key(&self.cloud_model())
     }
 
     /// Whether it transcribes a recording while it runs.

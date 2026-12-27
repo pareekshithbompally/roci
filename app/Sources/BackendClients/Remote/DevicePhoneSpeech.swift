@@ -45,23 +45,27 @@
             try await ClientError.mapping { try await device.deleteModel(id: id) }
         }
 
+        @concurrent public func setScript(_ script: SpeechScript) async throws {
+            try await ClientError.mapping { try await device.setSpeechScript(script: script.bindings) }
+        }
+
         // MARK: Dictating
 
         @concurrent public func startDictation() async throws -> DictationStart {
             DictationStart(try await ClientError.mapping { try await device.startDictation() })
         }
-        public func stopDictation(id: String) { device.stopDictation(id: id) }
+        public func stopDictation(id: String) { stopDictation(id: id, intent: .box) }
+        func stopDictation(id: String, intent: DictationIntent) {
+            device.stopDictation(id: id, intent: intent.bindings)
+        }
         public func cancelDictation(id: String) { device.cancelDictation(id: id) }
         public func getDictationState() -> DictationSnapshot? { device.getDictationState().map(DictationSnapshot.init) }
 
-        public func dictationLevels() -> AsyncStream<DictationLevels> {
-            let levels = device.subscribeLevels()
-            return Self.stream(cancel: levels.cancel) { await levels.next().map(DictationLevels.init) }
-        }
+        public func dictationLevels() -> AsyncStream<DictationLevels> { .reading(device.subscribeLevels()) }
 
         public func events() -> AsyncStream<AppEvent> {
             let events = device.subscribeEvents()
-            return Self.stream(cancel: events.cancel) { await events.next().map(AppEvent.init) }
+            return .reading(cancel: { events.cancel() }) { await events.next().map(AppEvent.init) }
         }
 
         // MARK: The microphone
@@ -80,7 +84,7 @@
 
         public func micSessionEnds() -> AsyncStream<Date?> {
             let session = device.subscribeMicSession()
-            return Self.stream(cancel: session.cancel) {
+            return .reading(cancel: { session.cancel() }) {
                 await session.next().map { state in state.endsAt.map(Date.init(unixMs:)) }
             }
         }
@@ -99,22 +103,6 @@
         /// It always leaves: an error here is only a model that couldn't be readied again.
         @concurrent public func leaveFront() async { try? await device.leaveFront() }
         public func returnToFront() { device.returnToFront() }
-
-        /// A Rust stream as a Swift one. Cancelling its task alone doesn't end a wait for the next value: `cancel` does.
-        private static func stream<Value: Sendable>(
-            cancel: @escaping @Sendable () -> Void, next: @escaping @Sendable () async -> Value?
-        ) -> AsyncStream<Value> {
-            AsyncStream { continuation in
-                let task = Task {
-                    while let value = await next() { continuation.yield(value) }
-                    continuation.finish()
-                }
-                continuation.onTermination = { _ in
-                    cancel()
-                    task.cancel()
-                }
-            }
-        }
     }
 
     extension PhoneSpeechModel {
@@ -123,7 +111,8 @@
                 id: value.id, name: value.name, maker: value.maker, bytes: Int(value.bytes), state: State(value.state),
                 isChosen: value.isChosen,
                 languages: value.languages.map { Language(code: $0.code, isSpoken: $0.isSpoken) },
-                needsLanguages: value.needsLanguages, builtInLanguage: value.builtInLanguage)
+                needsLanguages: value.needsLanguages, builtInLanguage: value.builtInLanguage,
+                script: value.script.map(SpeechScript.init))
         }
     }
 

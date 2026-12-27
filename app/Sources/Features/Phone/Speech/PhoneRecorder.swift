@@ -11,8 +11,7 @@
             RoundButton(
                 systemImage: SessionSymbol.dictation, role: .copper, size: .bar, help: PhoneSpeechCopy.dictate
             ) {
-                // Without a model there is nothing to hear with: setup comes first.
-                if model.chosenModel == nil { model.showsSetup = true } else { Task { await model.start(.app) } }
+                if model.isReadyToDictate() { Task { await model.start(.app) } }
             }
         }
     }
@@ -94,7 +93,7 @@
 
         private func notice(_ take: PhoneSpeechViewModel.Take) -> SpokenWords.Notice? {
             if let failure = take.failure { return .failed(failure) }
-            return VoiceCopy.notice(take.phase, liveLost: false, failure: nil)
+            return VoiceCopy.notice(take.phase, live: take.liveNotice, failure: nil)
         }
     }
 #endif

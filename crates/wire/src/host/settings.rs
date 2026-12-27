@@ -439,6 +439,7 @@ impl From<roci_api::Capabilities> for Capabilities {
             apple_on_device_model: capabilities.apple_on_device_model,
             apple_speech: capabilities.apple_speech,
             voice_conversation: capabilities.voice_conversation,
+            device_sound: capabilities.device_sound,
             document_reader: capabilities.document_reader,
             calendar: capabilities.calendar,
             notifications: capabilities.notifications,

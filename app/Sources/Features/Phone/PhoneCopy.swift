@@ -15,7 +15,7 @@
         static let scan = String(localized: "Pair with QR Code")
         static let pairing = String(localized: "Pairing…")
         static let scanAgain = String(localized: "Scan Again")
-        static let headline = String(localized: "Your chats and dictation, in your pocket.")
+        static func headline(appName: String) -> String { String(localized: "\(appName) in your pocket") }
         static let getStarted = String(localized: "Get Started")
         static let noChats = String(localized: "Start one here, or on your Mac.")
         static let unpair = String(localized: "Unpair This iPhone")
@@ -45,12 +45,12 @@
 
         /// Under the headline: what it needs.
         static func connect(appName: String) -> String {
-            String(localized: "Connect to \(appName) on your Mac to get started.")
+            String(localized: "Connect to \(appName) on your Mac")
         }
 
         /// Where the code is, under the camera.
         static func whereTheCodeIs(appName: String) -> String {
-            String(localized: "On your Mac, open \(appName) › Settings › iPhone")
+            String(localized: "On your Mac: \(appName) › Settings › iPhone")
         }
 
         /// How the Mac stands, in Settings: as now, or when it last answered; nil until it has.

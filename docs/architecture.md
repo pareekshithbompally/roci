@@ -20,7 +20,7 @@ macos ─┬─► Features ─► Client
 | `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
 | `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. `pairing` lets paired devices in: `PairingHost` listens, makes the QR code's link and answers a device's calls with this same `Backend`. In Swift, `LocalClient`'s `PairingDesk` keeps it open while a device is paired or a code is on screen (Settings › iPhone), and the Mac's `ComputerNetwork` (the `PairingNetwork` trait) says where it is found: its Wi-Fi or Ethernet address, its `.local` name, then Tailscale. Rust asks it for each QR code and each time a device connects (`get_reach`). `PhoneWakeHold` (`macos/Platform/Power`) keeps the Mac from sleeping on its own while Keep this Mac awake is on, an iPhone is paired and the Mac is plugged in. |
 | `crates/wire` | `roci-wire` | The types that cross to an app, in this process or from a paired computer, and `with_calls!`, the one table of what a paired device may ask: both ends are made from it. The `host` feature adds the conversions from core, ai and api. |
-| `crates/remote` | `roci-remote` | A paired device's side for the phone apps, exported by UniFFI: `pair_device`, and `Remote`, whose calls the computer answers. `saved` keeps a copy of the 50 latest chats' rows, the latest messages of 20 of them and 100 dictations, one file each in the folder the app gives; it answers those calls while the computer can't, and is erased once the device is unpaired. `DeviceSpeech` is the device's own dictating, over core (ADR 0046), and `delivery` sends its dictations to the computer once. |
+| `crates/remote` | `roci-remote` | A paired device's side for the phone apps, exported by UniFFI: `pair_device`, and `Remote`, whose calls the computer answers. `saved` keeps a copy of the 50 latest chats' rows, the latest messages of 20 of them and 100 dictations, one file each in the folder the app gives; it answers those calls while the computer can't, and is erased once the device is unpaired. `DeviceSpeech` is the device's own dictating, over core (ADR 0046), and `delivery` sends its dictations to the computer once. `conversation` and `computer_speech` are the device's end of talking and dictating through the computer (ADR 0048). |
 | `crates/link` | `roci-link` | A paired device's connection (ADR 0044): each side's key, the one-use pairing code, frames over TLS 1.3, `Host` for the computer and `Client` for the device. Knows nothing of chats or settings. |
 | `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`, `dictate`, `eval`, `retrieval`. |
 
@@ -32,7 +32,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 |---|---|
 | `app/Sources/UI` | Theme tokens and shared components. Imports nothing else from this repo. |
 | `app/Sources/Client` | The `BackendClient` protocol views use, the domain models, and the platform protocols; `Mock/` is sample data. Builds for macOS and iOS. |
-| `app/Sources/BackendClients` | `BackendClient` over the bindings. `Local/` is `LocalClient`, the backend in this process, and what starts it (Mac only); `Remote/` is `RemoteClient`, the paired computer's backend (iPhone only); `Callbacks/` is Apple's speech model as the backend calls it, for both; `Mapping/` turns the wire's types into `Client`'s. `ClientNames` makes a bare name `Client`'s where Bindings has the same one. |
+| `app/Sources/BackendClients` | `BackendClient` over the bindings. `Local/` is `LocalClient`, the backend in this process, and what starts it (Mac only); `Remote/` is `RemoteClient`, the paired computer's backend (iPhone only); `Callbacks/` is Apple's speech model and the conversation's audio engine as the backend calls them, for both; `Mapping/` turns the wire's types into `Client`'s. `ClientNames` makes a bare name `Client`'s where Bindings has the same one. |
 | `app/Sources/Features` | One folder per screen or feature: views and their view models. `Artifacts/` holds `ArtifactViewModel`, the one holder of a chat's artifacts (the reply's cards, the side pane and the full page read from it), and `ArtifactPane`, the one view of an artifact, which the pane and `ArtifactPage` both show. |
 | `app/Sources/Bindings`, `FFI` | Generated from `crates/ffi` (Mac) and `crates/remote` (iPhone), with `WireBindings` shared. Never edited; only `BackendClients` imports them. |
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
@@ -40,6 +40,11 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 
 `ios/App` is the paired iPhone app (ADR 0030, 0044): `PhoneSession` keeps the pairing in the Keychain, with where the Mac can be reached as of the last connection, and holds the
 `RemoteClient`, whose saved copies it erases on leaving a Mac; its screens are in `Features/Phone`, over the shared chat and dictations.
+
+Talking and dictating in the iPhone app go through the Mac (ADR 0048). The chat's `VoiceViewModel`, `ConversationStage` and
+composer are the Mac's own; `RemoteClient` starts both, with `VoiceProcessingAudio` as the conversation's ears and voice.
+On the Mac, `DeviceAudio` and `device_dictation` (`crates/api`) take the sound that `ffi::pairing` hands them from the call.
+Whenever the Mac can't write, the iPhone's own model does, and `DictationTakenOver` says so.
 
 Dictating on the iPhone (ADR 0046) works paired or not. `PhoneSpeechViewModel` (`Features/Phone/Speech`) is the one owner of a
 dictation there, whoever asked for it: the app, the keyboard or iOS's own buttons. It uses three protocols and types of
@@ -213,7 +218,7 @@ words what comes back.
 
 ## What the Mac app supplies (ADR 0002)
 
-Traits the backend calls and the Mac app implements through UniFFI callback interfaces (the iPhone app too for `AppleSpeech`, which `crates/wire` exports): `AppleOnDeviceModel`,
+Traits the backend calls and the Mac app implements through UniFFI callback interfaces (the iPhone app too for `AppleSpeech` and `DuplexAudio`, which `crates/wire` exports): `AppleOnDeviceModel`,
 `AppleSpeech`, `DocumentReader`, `CalendarSource`, `NotesStore`, `Notifier`, `AppLauncher`. Without one, the feature reports itself unavailable in
 `capabilities()`; the CLI runs with none. Spotlight, the menu bar, shortcuts and `roci://`
 links are the Mac app's own, on events and `api` calls (ADR 0011). So are its actions in Spotlight and Shortcuts (`Platform/AppIntents`): each runs a link's `UrlAction` through

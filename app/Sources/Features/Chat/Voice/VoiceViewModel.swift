@@ -26,18 +26,28 @@ public final class VoiceViewModel {
     }
 
     public let client: any BackendClient
-    /// The speech models the mic's right click offers: the one setting, and the downloads it can start.
-    public let speech: DefaultModelsViewModel
-    public let onDevice: OnDeviceViewModel
+    #if os(macOS)
+        /// The speech models the mic's right click offers: the one setting, and the downloads it can start.
+        public let speech: DefaultModelsViewModel
+        public let onDevice: OnDeviceViewModel
+    #endif
     /// The voice conversation, one at a time: it shares the microphone, and what must be asked for it.
     public let conversation = ConversationViewModel()
-    private let system: any SystemServices
+    private let system: any PermissionServices
     /// Pastes into other apps; nil where there are none (previews, tests of the composer).
     private let inserter: (any TextInserter)?
     /// Brings the app's window forward, for what a dictation started elsewhere must ask there (`micSwitch`, `failure`).
     public var showWindow: @MainActor () -> Void = {}
     /// Stops the meeting recording the way the window does, when a dictation takes the microphone from it.
     var stopRecording: @MainActor () async -> Void = {}
+
+    /// What dictating needs is here; when it isn't, this shows its setup and says no.
+    var isReadyToDictate: @MainActor () -> Bool = { true }
+    /// Told true as a dictation stops and false once its words are in: iOS lets the app finish them off the screen.
+    var keepRunning: @MainActor (Bool) -> Void = { _ in }
+    private var isFinishing = false {
+        didSet { if isFinishing != oldValue { keepRunning(isFinishing) } }
+    }
 
     /// The row owns the composer's slot: from the mic press until its ending's hold is over.
     public private(set) var isActive = false
@@ -50,7 +60,8 @@ public final class VoiceViewModel {
     /// The live words, firm and still settling; kept while the row leaves.
     public private(set) var committed = ""
     public private(set) var tentative = ""
-    public private(set) var liveLost = false
+    /// What has happened to the live words, when they are lost or another device's; nil while all is well.
+    public private(set) var liveNotice: String?
     /// How the last dictation ended; nil while it runs.
     public private(set) var ending: DictationEnding?
     /// Where the last dictation into another app went, once its paste is settled; the HUD shows it before it leaves.
@@ -83,24 +94,47 @@ public final class VoiceViewModel {
     private var destination: Destination?
     /// The chat the last dictation was started from: only its composer shows the row, through the ending's hold.
     private weak var owner: ChatViewModel?
+    /// This app can hold a voice conversation, on this computer or with the paired one.
+    public private(set) var canConverse: Bool
     private var listening: Task<Void, Never>?
     private var reading: Task<Void, Never>?
     private var holding: Task<Void, Never>?
 
-    public init(client: any BackendClient, system: any SystemServices, inserter: (any TextInserter)? = nil) {
-        self.client = client
-        self.system = system
-        speech = DefaultModelsViewModel(client: client, system: system)
-        onDevice = OnDeviceViewModel(client: client, system: system)
-        self.inserter = inserter
+    #if os(macOS)
+        public init(client: any BackendClient, system: any SystemServices, inserter: (any TextInserter)? = nil) {
+            self.client = client
+            self.system = system
+            speech = DefaultModelsViewModel(client: client, system: system)
+            onDevice = OnDeviceViewModel(client: client, system: system)
+            self.inserter = inserter
+            canConverse = client.capabilities().voiceConversation
+        }
+
+        /// Reads what the mic's right click offers, as it stands now.
+        public func loadSpeechModels() async {
+            async let speech: Void = speech.loadSpeech()
+            async let onDevice: Void = onDevice.load()
+            _ = await (speech, onDevice)
+        }
+    #else
+        public init(client: any BackendClient, system: any PermissionServices) {
+            self.client = client
+            self.system = system
+            inserter = nil
+            canConverse = client.capabilities().voiceConversation
+        }
+    #endif
+
+    isolated deinit {
+        listening?.cancel()
+        reading?.cancel()
     }
 
-    /// Reads what the mic's right click offers, as it stands now.
-    public func loadSpeechModels() async {
-        async let speech: Void = speech.loadSpeech()
-        async let onDevice: Void = onDevice.load()
-        _ = await (speech, onDevice)
-    }
+    /// The paired computer said what it can do.
+    public func refreshCapabilities() { canConverse = client.capabilities().voiceConversation }
+
+    /// The microphone is in use for a dictation or a conversation of this model's.
+    public var isListening: Bool { isCapturing || conversation.isOn }
 
     /// Capture is under way (the row isn't just holding its ending).
     private var isCapturing: Bool { isActive && ending == nil }
@@ -159,7 +193,7 @@ public final class VoiceViewModel {
 
     /// What must be said over the row.
     public var notice: SpokenWords.Notice? {
-        VoiceCopy.notice(phase, liveLost: liveLost, failure: failureReason)
+        VoiceCopy.notice(phase, live: liveNotice, failure: failureReason)
     }
 
     /// What the row is doing, for VoiceOver.
@@ -169,11 +203,9 @@ public final class VoiceViewModel {
 
     /// Starts dictating into `chat`. The row comes up at once; the microphone warms up under it.
     public func start(into chat: ChatViewModel) async {
+        guard isReadyToDictate() else { return }
         await start(.chat(chat))
     }
-
-    /// This Mac can hold a voice conversation.
-    var canConverse: Bool { client.capabilities().voiceConversation }
 
     /// Opens a voice conversation in `chat`, with its full view; refused, it asks for what is missing as dictation does.
     public func converse(in chat: ChatViewModel) async {
@@ -230,7 +262,7 @@ public final class VoiceViewModel {
         levels.bands = []
         committed = ""
         tentative = ""
-        liveLost = false
+        liveNotice = nil
         isActive = true
         awaitingStart = true
         early = []
@@ -276,6 +308,7 @@ public final class VoiceViewModel {
     /// Stop: the words are finished, then go into the box (`.box`) or are sent (`.send`).
     public func stop(_ intent: DictationIntent) {
         guard isCapturing else { return }
+        isFinishing = true
         self.intent = intent
         if let id {
             client.stopDictation(id: id, intent: intent)
@@ -315,7 +348,10 @@ public final class VoiceViewModel {
         micSwitch = nil
         switch request.holder {
         case .meeting: await stopRecording()
-        case .conversation: await conversation.close()
+        case .conversation:
+            await conversation.close()
+            // A paired iPhone's has no view here.
+            await client.endConversation()
         case .dictation:
             listen()
             var holder = id
@@ -360,6 +396,12 @@ public final class VoiceViewModel {
         permissionOffer = nil
     }
 
+    /// Ends what listens, whichever chat it is in: the computer it speaks with is let go of.
+    public func stopListening() {
+        cancel()
+        conversation.end()
+    }
+
     // MARK: Endings
 
     /// A start refused: the switch question for a taken microphone; otherwise the failure with its way out.
@@ -371,6 +413,7 @@ public final class VoiceViewModel {
     }
 
     private func finish(_ ending: DictationEnding, failure: DictationFailure? = nil, text: String) {
+        defer { isFinishing = false }
         let finished = id
         lastId = id ?? lastId
         id = nil
@@ -499,7 +542,9 @@ public final class VoiceViewModel {
             self.committed = committed
             self.tentative = tentative
         case .dictationLiveLost:
-            liveLost = true
+            liveNotice = liveNotice ?? VoiceCopy.liveLost
+        case .dictationTakenOver(_, let isMidway):
+            liveNotice = VoiceCopy.takenOver(isMidway: isMidway)
         case .dictationEnded(_, let ending, let failure, let text):
             finish(ending, failure: failure, text: text)
         default:
@@ -558,7 +603,7 @@ extension AppEvent {
     fileprivate var dictationId: String? {
         switch self {
         case .dictationStateChanged(let id, _, _), .dictationTextChanged(let id, _, _), .dictationLiveLost(let id),
-            .dictationEnded(let id, _, _, _):
+            .dictationTakenOver(let id, _), .dictationEnded(let id, _, _, _):
             id
         default: nil
         }

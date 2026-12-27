@@ -67,6 +67,8 @@ public enum AppEvent: Sendable, Hashable {
     case dictationTextChanged(id: String, committed: String, tentative: String)
     /// A dictation's live text stopped; its recording is transcribed whole at Stop.
     case dictationLiveLost(id: String)
+    /// The paired computer was asked to write a dictation and can't: this device does. `isMidway`: some was written there.
+    case dictationTakenOver(id: String, isMidway: Bool)
     /// A dictation ended: how, why when it `failed` (only then), and its text (empty unless it ended `box` or `send`).
     case dictationEnded(id: String, ending: DictationEnding, failure: DictationFailure?, text: String)
     case speechChunkStarted(requestId: UInt64, index: Int, text: String)

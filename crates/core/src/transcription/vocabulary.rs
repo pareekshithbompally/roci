@@ -3,10 +3,16 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use parking_lot::Mutex;
+use tokio::sync::broadcast::error::RecvError;
 use transcribe_cpp::{Feature, Model, RunOptions};
 
 use super::types::TranscriptResult;
 use crate::collapse_spaces;
+use crate::events::Event;
+use crate::settings::keys::SettingKey;
+use crate::settings::personalization::read_personalization;
+use crate::settings::read_settings;
+use crate::store::Store;
 
 /// Most terms one run is biased toward, first in list order.
 const MAX_BIASED_TERMS: usize = 64;
@@ -49,6 +55,31 @@ static BOOST: AtomicU8 = AtomicU8::new(2);
 pub fn apply_vocabulary(entries: Vec<VocabularyEntry>, boost: RecognitionBoost) {
     *SAVED.lock() = entries;
     BOOST.store(to_index(boost), Ordering::Relaxed);
+}
+
+/// Gives recognition the vocabulary saved in Personalization, now and on each change.
+pub fn follow_vocabulary(store: &Store) {
+    let mut events = store.events().subscribe_events();
+    let store = store.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Ok(settings) = read_settings(&store).await {
+                let saved = read_personalization(&settings);
+                let boost = saved.recognition_boost.unwrap_or(RecognitionBoost::Normal);
+                apply_vocabulary(saved.vocabulary, boost);
+            }
+            loop {
+                match events.recv().await {
+                    Ok(Event::SettingChanged {
+                        key: SettingKey::Personalization,
+                    })
+                    | Err(RecvError::Lagged(_)) => break,
+                    Ok(_) => {}
+                    Err(RecvError::Closed) => return,
+                }
+            }
+        }
+    });
 }
 
 /// Most characters of terms a provider's transcription prompt carries (Whisper's holds 223 tokens).

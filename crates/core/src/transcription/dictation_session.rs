@@ -15,12 +15,11 @@ use super::LiveText;
 use super::adapters::{SpeechEngines, SpeechJob, prepare_speech_job, read_speech_choice};
 use super::audio::SAMPLE_RATE;
 use super::bands::{BandMeter, SILENCE_DB, WINDOW_SAMPLES};
-use super::capture::{DictationCapture, TranscribeClip, transcribe_dictation_clip};
+use super::capture::{DictationCapture, OnLost, OnText, TranscribeClip, make_clip_transcriber, open_capture};
 use super::dictations::{DictationId, DictationRow, create_dictation};
 use super::mic_session::MicSession;
 use super::streaming::{LiveStream, open_live_stream, runs_live};
 use crate::events::Event;
-use crate::models::registry::keys::{ModelRef, make_model_key};
 #[cfg(target_os = "ios")]
 use crate::recording::audio_session;
 #[cfg(target_os = "ios")]
@@ -44,6 +43,9 @@ const SPEECH_ABOVE_FLOOR_DB: f32 = 12.0;
 /// The microphone is live at its first audio above near-digital silence.
 const FIRST_AUDIO_DBFS: f32 = -70.0;
 const FIRST_AUDIO_CAP: Duration = Duration::from_millis(2_500);
+
+/// How long another device has to take a dictation before this one writes it.
+const OUTSIDE_LIMIT: Duration = Duration::from_secs(2);
 
 /// Where a dictation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -147,9 +149,49 @@ pub(crate) type OpenSource = Box<dyn FnOnce() -> Result<Box<dyn SliceSource>> + 
 struct Prepared {
     capture: DictationCapture,
     open: OpenSource,
-    /// The model's key, kept with the row.
-    model: Option<String>,
+    writer: Writer,
 }
+
+/// The key of the model that writes a dictation, kept with its row.
+#[derive(Clone, Default)]
+struct Writer(Arc<Mutex<Option<String>>>);
+
+impl Writer {
+    fn set(&self, model: &str) {
+        *self.0.lock() = Some(model.to_string());
+    }
+
+    fn take(&self) -> Option<String> {
+        self.0.lock().take()
+    }
+}
+
+/// This device's own model, behind one that another device runs.
+struct OwnModel {
+    key: String,
+    transcribe: TranscribeClip,
+    /// Opens its stream; None when it doesn't stream.
+    live: Option<BoxFuture<'static, Result<Arc<dyn LiveStream>>>>,
+}
+
+impl OwnModel {
+    fn new(key: String, job: SpeechJob, store: &Store, id: &DictationId) -> Self {
+        let transcribe = make_clip_transcriber(&job, store, &id.0);
+        let store = store.clone();
+        let live: Option<BoxFuture<'static, _>> = runs_live(&job, 1)
+            .then(|| Box::pin(async move { open_live_stream(&job, &store, None).await }) as BoxFuture<'static, _>);
+        Self { key, transcribe, live }
+    }
+}
+
+/// A stream that another device writes, and its model's key.
+pub struct OutsideStream {
+    pub live: Arc<dyn LiveStream>,
+    pub model: String,
+}
+
+/// Asks the other device; an error, or no answer in `OUTSIDE_LIMIT`, and this one writes.
+pub type OpenOutside = BoxFuture<'static, Result<OutsideStream>>;
 
 /// Readies a dictation's model and its capture, whose queued audio is dropped once the flag it's given is set.
 type Load = Box<dyn FnOnce(Arc<AtomicBool>) -> BoxFuture<'static, Result<Prepared>> + Send>;
@@ -165,7 +207,7 @@ struct MicrophoneSlices {
 
 /// iPhone and iPad: the app's audio session, set up for recording until this is dropped.
 #[cfg(target_os = "ios")]
-struct AudioSessionHold;
+pub(crate) struct AudioSessionHold;
 
 /// How many microphones hold the audio session: one may close just after the next has opened.
 #[cfg(target_os = "ios")]
@@ -173,7 +215,7 @@ static AUDIO_HOLDS: Mutex<usize> = parking_lot::const_mutex(0);
 
 #[cfg(target_os = "ios")]
 impl AudioSessionHold {
-    fn take() -> Result<Self> {
+    pub(crate) fn take() -> Result<Self> {
         let mut holds = AUDIO_HOLDS.lock();
         audio_session::activate_session(audio_session::Use::Record)?;
         *holds += 1;
@@ -326,13 +368,19 @@ impl DictationSession {
 
     /// Starts a dictation with the chosen speech model; its caller has checked the microphone permission.
     pub async fn start_chosen_dictation(&self, engines: &SpeechEngines) -> Result<DictationId> {
-        self.start_dictation(self.prepare_chosen_job(engines).await?)
+        self.start_dictation(self.prepare_chosen_job(engines).await?, None)
+    }
+
+    /// The same, written by another device while it can; the chosen model is ready to take over, so no word is lost.
+    pub async fn start_outside_dictation(&self, engines: &SpeechEngines, outside: OpenOutside) -> Result<DictationId> {
+        self.start_dictation(self.prepare_chosen_job(engines).await?, Some(outside))
     }
 
     /// Starts a dictation with the speech model `load` readies; its caller has checked the microphone permission.
     pub fn start_dictation(
         &self,
         load: impl Future<Output = Result<SpeechJob>> + Send + 'static,
+        outside: Option<OpenOutside>,
     ) -> Result<DictationId> {
         if self.inner.current.lock().is_some() {
             return Err(Error::MicBusy(MicHolder::Dictation));
@@ -346,11 +394,20 @@ impl DictationSession {
             Box::new(move |cancelled| {
                 Box::pin(async move {
                     let job = load.await?;
-                    let model = make_model_key(&ModelRef::new(&job.selection.provider, job.model()));
+                    let writer = Writer::default();
+                    let key = job.make_key();
+                    writer.set(&key);
+                    let capture = match outside {
+                        Some(outside) => {
+                            let own = OwnModel::new(key, job, &this.inner.store, &id);
+                            this.open_outside_capture(&id, own, outside, writer.clone(), cancelled)
+                        }
+                        None => this.open_own_capture(&id, job, cancelled),
+                    };
                     Ok(Prepared {
-                        capture: this.open_capture(&id, job, cancelled),
+                        capture,
                         open: Box::new(move || mic_session.listen().map_or_else(MicrophoneSlices::open, Ok)),
-                        model: Some(model),
+                        writer,
                     })
                 })
             })
@@ -407,56 +464,107 @@ impl DictationSession {
         self.inner.levels.subscribe()
     }
 
-    /// The capture for `job`: live text while its model streams here, else the clip transcribed at Stop.
-    fn open_capture(&self, id: &DictationId, job: SpeechJob, cancelled: Arc<AtomicBool>) -> DictationCapture {
-        let store = self.inner.store.clone();
-        let transcribe: TranscribeClip = {
-            let (job, store, id) = (job.clone(), store.clone(), id.to_string());
-            Arc::new(move |clip| {
-                let (job, store, id) = (job.clone(), store.clone(), id.clone());
-                Box::pin(async move { transcribe_dictation_clip(&job, &store, &clip, &id).await })
-            })
-        };
-        if !runs_live(&job, 1) {
-            return DictationCapture::record(transcribe, cancelled);
-        }
-        self.stream_capture(
-            id,
-            async move { open_live_stream(&job, &store, None).await },
-            transcribe,
-            cancelled,
-        )
+    /// The capture with this device's own model.
+    fn open_own_capture(&self, id: &DictationId, job: SpeechJob, cancelled: Arc<AtomicBool>) -> DictationCapture {
+        let (on_text, on_lost) = (self.tell_text(id), self.tell_lost(id));
+        open_capture(job, self.inner.store.clone(), &id.0, on_text, on_lost, cancelled)
     }
 
-    /// A capture streaming through `open`, its text and its loss sent as this dictation's events.
+    /// The capture another device writes; this one's model does when it can't, from the first word said.
+    fn open_outside_capture(
+        &self,
+        id: &DictationId,
+        own: OwnModel,
+        outside: OpenOutside,
+        writer: Writer,
+        cancelled: Arc<AtomicBool>,
+    ) -> DictationCapture {
+        let transcribe: TranscribeClip = {
+            let (own_model, writer) = (own.key, writer.clone());
+            Arc::new(move |clip| {
+                writer.set(&own_model);
+                (own.transcribe)(clip)
+            })
+        };
+        let is_theirs = Arc::new(AtomicBool::new(false));
+        let on_lost: OnLost = {
+            let (this, dictation, is_theirs) = (self.clone(), id.clone(), is_theirs.clone());
+            let tell_lost = self.tell_lost(id);
+            Arc::new(move || {
+                if is_theirs.load(Ordering::Relaxed) {
+                    this.tell_taken_over(&dictation, true);
+                }
+                tell_lost();
+            })
+        };
+        let (this, dictation, is_cancelled) = (self.clone(), id.clone(), cancelled.clone());
+        let open = async move {
+            let refusal = match tokio::time::timeout(OUTSIDE_LIMIT, outside).await {
+                Ok(Ok(OutsideStream { live, model })) => {
+                    writer.set(&model);
+                    is_theirs.store(true, Ordering::Relaxed);
+                    return Ok(live);
+                }
+                Ok(Err(error)) => error,
+                Err(_) => Error::Unavailable("the other device didn't answer in time".into()),
+            };
+            // Nothing is left to write: this device's model isn't loaded for it.
+            if is_cancelled.load(Ordering::SeqCst) {
+                return Err(refusal);
+            }
+            tracing::info!(%refusal, "this device writes the dictation");
+            this.tell_taken_over(&dictation, false);
+            match own.live {
+                Some(live) => live.await,
+                None => Err(refusal),
+            }
+        };
+        self.stream_capture(id, open, transcribe, on_lost, cancelled)
+    }
+
+    /// A capture streaming through `open`, its text sent as this dictation's events.
     fn stream_capture<F>(
         &self,
         id: &DictationId,
         open: F,
         transcribe: TranscribeClip,
+        on_lost: OnLost,
         cancelled: Arc<AtomicBool>,
     ) -> DictationCapture
     where
         F: Future<Output = Result<Arc<dyn LiveStream>>> + Send + 'static,
     {
-        let on_text = {
-            let (this, id) = (self.clone(), id.clone());
-            Arc::new(move |text: LiveText| {
-                this.send_if_current(
-                    &id,
-                    Event::DictationTextChanged {
-                        id: id.to_string(),
-                        committed: text.committed,
-                        tentative: text.tentative,
-                    },
-                )
-            })
+        DictationCapture::stream(open, self.tell_text(id), transcribe, on_lost, cancelled)
+    }
+
+    /// Sends a capture's text as dictation `id`'s events.
+    fn tell_text(&self, id: &DictationId) -> OnText {
+        let (this, id) = (self.clone(), id.clone());
+        Arc::new(move |text: LiveText| {
+            this.send_if_current(
+                &id,
+                Event::DictationTextChanged {
+                    id: id.to_string(),
+                    committed: text.committed,
+                    tentative: text.tentative,
+                },
+            )
+        })
+    }
+
+    /// Says that this device writes dictation `id`, which another was asked to.
+    fn tell_taken_over(&self, id: &DictationId, is_midway: bool) {
+        let event = Event::DictationTakenOver {
+            id: id.to_string(),
+            is_midway,
         };
-        let on_lost = {
-            let (this, id) = (self.clone(), id.clone());
-            Arc::new(move || this.send_if_current(&id, Event::DictationLiveLost { id: id.to_string() }))
-        };
-        DictationCapture::stream(open, on_text, transcribe, on_lost, cancelled)
+        self.send_if_current(id, event);
+    }
+
+    /// Says that dictation `id`'s live text was lost.
+    fn tell_lost(&self, id: &DictationId) -> OnLost {
+        let (this, id) = (self.clone(), id.clone());
+        Arc::new(move || this.send_if_current(&id, Event::DictationLiveLost { id: id.to_string() }))
     }
 
     /// Makes `id` the current dictation, `Starting`, and runs it: its model loads in its driver.
@@ -494,7 +602,7 @@ impl DictationSession {
             () = signals.told.notified() => return self.end_if_current(&id, Ok(DictationEnding::Cancelled)),
             prepared = loading => prepared,
         };
-        let Prepared { capture, open, model } = match prepared {
+        let Prepared { capture, open, writer } = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
                 tracing::warn!(%error, "the dictation's speech model didn't load");
@@ -505,7 +613,7 @@ impl DictationSession {
             let (this, id) = (self.clone(), id.clone());
             tokio::task::spawn_blocking(move || this.pump_audio(&id, capture, open, &signals)).await
         };
-        self.end_dictation(id, pumped, model).await;
+        self.end_dictation(id, pumped, writer).await;
     }
 
     /// Feeds the capture until it's cancelled, its tail after Stop is in, or the source stops.
@@ -569,7 +677,7 @@ impl DictationSession {
         self,
         id: DictationId,
         pumped: std::result::Result<Pumped, tokio::task::JoinError>,
-        model: Option<String>,
+        writer: Writer,
     ) {
         let Pumped {
             capture,
@@ -602,7 +710,7 @@ impl DictationSession {
         let (outcome, text) = match finished {
             Ok(text) if text.trim().is_empty() => (Ok(DictationEnding::Empty), String::new()),
             Ok(text) => {
-                self.keep_dictation(&id, &text, heard_samples, model).await;
+                self.keep_dictation(&id, &text, heard_samples, writer.take()).await;
                 (Ok(intent.into()), text)
             }
             Err(error) => {
@@ -874,8 +982,14 @@ mod tests {
         move |_, cancelled| Prepared {
             capture: DictationCapture::record(says(text), cancelled),
             open,
-            model: None,
+            writer: Writer::default(),
         }
+    }
+
+    fn written_by(model: &str) -> Writer {
+        let writer = Writer::default();
+        writer.set(model);
+        writer
     }
 
     /// The next dictation event that `wanted` accepts, skipping the rest.
@@ -948,7 +1062,7 @@ mod tests {
         let (id, driver) = start(&session, &mic, move |_, cancelled| Prepared {
             capture: DictationCapture::record(late, cancelled),
             open: hears(3),
-            model: None,
+            writer: Writer::default(),
         });
 
         wait_for(&mut events, is_state(DictationState::Recording)).await;
@@ -981,9 +1095,15 @@ mod tests {
         ));
         let streams = session.clone();
         let (id, driver) = start(&session, &mic, move |id, cancelled| Prepared {
-            capture: streams.stream_capture(id, async move { Ok(broken) }, says("Ship it Friday."), cancelled),
+            capture: streams.stream_capture(
+                id,
+                async move { Ok(broken) },
+                says("Ship it Friday."),
+                streams.tell_lost(id),
+                cancelled,
+            ),
             open: hears(3),
-            model: Some("on-device::parakeet".into()),
+            writer: written_by("on-device::parakeet"),
         });
 
         wait_for(&mut events, |event| matches!(event, Event::DictationLiveLost { .. })).await;
@@ -1000,6 +1120,59 @@ mod tests {
         assert_eq!(kept.items.len(), 1);
         assert_eq!(kept.items[0].text, "Ship it Friday.");
         assert_eq!(kept.items[0].model.as_deref(), Some("on-device::parakeet"));
+    }
+
+    /// Dictates through another device whose stream `outside` opens; what was kept.
+    async fn dictate_outside(outside: OpenOutside) -> DictationRow {
+        let store = open_test_store();
+        let (session, mic) = open_session(&store);
+        let mut events = store.events().subscribe_events();
+        let streams = session.clone();
+        let (id, driver) = start(&session, &mic, move |id, cancelled| {
+            let own = OwnModel {
+                key: "own::model".into(),
+                transcribe: says("from the clip"),
+                live: None,
+            };
+            let writer = Writer::default();
+            Prepared {
+                capture: streams.open_outside_capture(id, own, outside, writer.clone(), cancelled),
+                open: hears(3),
+                writer,
+            }
+        });
+        wait_for(&mut events, is_state(DictationState::Recording)).await;
+        session.stop_dictation(&id, DictationIntent::Box);
+        driver.await.unwrap();
+        let kept = store.write_blocking(|conn| list_dictations(conn, None, u32::MAX));
+        let mut kept = kept.await.unwrap().items;
+        assert_eq!(kept.len(), 1);
+        kept.remove(0)
+    }
+
+    fn opened_outside(stream: FakeStream) -> OpenOutside {
+        let model = "outside::model".into();
+        let live = Arc::new(stream);
+        Box::pin(async move { Ok(OutsideStream { live, model }) })
+    }
+
+    // T2b: another device's words are kept under its model; lost halfway or never there, this one writes it all, once.
+    #[tokio::test]
+    async fn this_device_writes_what_another_could_not() {
+        let hears_all = FakeStream::new(|_| Ok(LiveText::default()), || Ok("from outside".into()));
+        let lost_at_the_end = FakeStream::new(
+            |_| Ok(LiveText::default()),
+            || Err(Error::Network("connection lost".into())),
+        );
+        let refused: OpenOutside = Box::pin(async { Err(Error::Unavailable("busy".into())) });
+        for (outside, text, model) in [
+            (opened_outside(hears_all), "from outside", "outside::model"),
+            (opened_outside(lost_at_the_end), "from the clip", "own::model"),
+            (refused, "from the clip", "own::model"),
+        ] {
+            let kept = dictate_outside(outside).await;
+            assert_eq!((kept.text.as_str(), kept.model.as_deref()), (text, Some(model)));
+        }
     }
 
     // T3: Stop keeps the tail of a word still being said: at least the base tail, longer while the voice goes on.
@@ -1068,7 +1241,7 @@ mod tests {
                     Ok(Prepared {
                         capture: DictationCapture::record(says("never said"), cancelled),
                         open,
-                        model: None,
+                        writer: Writer::default(),
                     })
                 })
             })
@@ -1105,9 +1278,9 @@ mod tests {
         };
         let streams = session.clone();
         let (id, driver) = start(&session, &mic, move |id, cancelled| Prepared {
-            capture: streams.stream_capture(id, opening, says("never said"), cancelled),
+            capture: streams.stream_capture(id, opening, says("never said"), streams.tell_lost(id), cancelled),
             open: hears(usize::MAX),
-            model: None,
+            writer: Writer::default(),
         });
 
         wait_for(&mut events, is_state(DictationState::Recording)).await;
@@ -1244,7 +1417,7 @@ mod tests {
         let (id, driver) = start(&session, &mic, move |_, cancelled| Prepared {
             capture: DictationCapture::record(unheard, cancelled),
             open: hears(3),
-            model: None,
+            writer: Writer::default(),
         });
         wait_for(&mut events, is_state(DictationState::Recording)).await;
         session.stop_dictation(&id, DictationIntent::Box);

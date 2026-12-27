@@ -3,18 +3,23 @@ import Foundation
 import SwiftUI
 import UI
 
+/// Asking for a permission, and the place it is turned on: what listening needs from either system.
+@MainActor
+public protocol PermissionServices: AnyObject {
+    func access(_ permission: SystemPermission) async -> PermissionAction.State
+    /// Raises the system's prompt while undecided; returns where the permission then stands.
+    func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State
+    func openSettings(_ pane: SystemSettingsPane)
+}
+
 /// What Settings needs from macOS beyond the backend: privacy permissions, System Settings panes, Finder, other apps.
 @MainActor
-public protocol SystemServices: AnyObject {
+public protocol SystemServices: PermissionServices {
     /// The folder Roci keeps its data in.
     var dataFolder: URL { get }
     /// The app's name, version, copyright and source, as its bundle has them.
     var identity: AppIdentity { get }
 
-    func access(_ permission: SystemPermission) async -> PermissionAction.State
-    /// Raises macOS's prompt while undecided; returns where the permission then stands.
-    func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State
-    func openSettings(_ pane: SystemSettingsPane)
     func reveal(_ url: URL)
     /// Asks for a folder with the system's open panel; nil when cancelled.
     func chooseFolder(prompt: String) async -> URL?

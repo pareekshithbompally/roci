@@ -238,7 +238,7 @@ import UI
         guard let id = client.state.dictationId else { return #expect(Bool(false), "a dictation runs") }
         nonisolated(unsafe) var changed = false
         withObservationTracking {
-            _ = (voice.isActive, voice.surface, voice.phase, voice.committed, voice.tentative, voice.liveLost)
+            _ = (voice.isActive, voice.surface, voice.phase, voice.committed, voice.tentative, voice.liveNotice)
             _ = (voice.ending, voice.delivered, voice.micSwitch == nil, voice.failure)
         } onChange: {
             changed = true
@@ -312,5 +312,41 @@ import UI
         shell.voice.openPermissionSettings()
         #expect(system.opened == [.microphone])
         #expect(shell.voice.permissionOffer == nil)
+    }
+
+    // T14: the iPhone writes what the Mac was asked to: each reason has its own line, and a later one stands over the first.
+    @Test func aDictationTakenOverSaysSo() async {
+        let client = MockClient()
+        let (voice, _) = await recording(client)
+        guard let id = client.state.dictationId else { return #expect(Bool(false), "a dictation runs") }
+        #expect(voice.notice == nil)
+        for isMidway in [false, true] {
+            client.send(.dictationTakenOver(id: id, isMidway: isMidway))
+            client.send(.dictationLiveLost(id: id))
+            let line = VoiceCopy.takenOver(isMidway: isMidway)
+            await until { voice.liveNotice == line }
+            #expect(voice.notice == .liveLost(line))
+        }
+    }
+
+    // T15: a paired iPhone's conversation has no view here; Switch must end it all the same, before what was refused.
+    @Test func switchEndsAConversationHeldByAPairedDevice() async {
+        let client = MockClient()
+        let voice = VoiceViewModel(client: client, system: PreviewSystemServices())
+        var hasStarted = false
+        let asked = voice.askToSwitch(ClientError(code: .micBusyConversation, detail: "")) {
+            hasStarted = client.state.calls.contains("endConversation")
+        }
+        #expect(asked)
+        await voice.confirmSwitch()
+        #expect(hasStarted)
+    }
+
+    // T16: the one round button: never Send on an empty box that can talk, never anything but Stop while a reply comes.
+    @Test func theRoundButtonTalksSendsOrStops() {
+        #expect(ComposerAction(isStreaming: true, isEmpty: true, canTalk: true) == .stop)
+        #expect(ComposerAction(isStreaming: false, isEmpty: true, canTalk: true) == .talk)
+        #expect(ComposerAction(isStreaming: false, isEmpty: false, canTalk: true) == .send)
+        #expect(ComposerAction(isStreaming: false, isEmpty: true, canTalk: false) == .send)
     }
 }

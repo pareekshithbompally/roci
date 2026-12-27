@@ -47,15 +47,9 @@
         public func recoverMeetings() async throws -> [String] { throw .onlyOnComputer }
         public func getPermissionState(_ kind: PermissionKind) async -> PermissionState { .needsSettings }
         public func requestPermission(_ kind: PermissionKind) async -> PermissionState { .needsSettings }
-        public func startDictation() async throws -> DictationStart { throw .onlyOnComputer }
-        public func stopDictation(id: String, intent: DictationIntent) {}
-        public func cancelDictation(id: String) {}
-        public func getDictationState() async -> DictationSnapshot? { nil }
-        public func dictationLevels() -> AsyncStream<DictationLevels> { AsyncStream { $0.finish() } }
-        public func startConversation(_ input: ConversationInput) async throws -> ConversationStart {
-            throw .onlyOnComputer
-        }
         public func noteDictationUnpasted(id: String, text: String) async {}
+        /// A conversation here is ended by whoever holds it.
+        public func endConversation() async {}
         public func listSpeechModels() async throws -> [SpeechModelOption] { throw .onlyOnComputer }
         public func getAppleSpeechStatus() async throws -> AppleSpeechStatus { throw .onlyOnComputer }
         public func requestAppleSpeechAccess() async throws -> Bool { throw .onlyOnComputer }
@@ -207,10 +201,6 @@
         public func getEngineSettings() async throws -> EngineSettings { throw .onlyOnComputer }
         public func updateEngine(_ change: EngineChange) async throws { throw .onlyOnComputer }
         public func getAppleIntelligenceStatus() async -> OnDeviceAvailability { .unsupportedSystem }
-        public func getPersonalization() async throws -> Personalization { throw .onlyOnComputer }
-        public func updatePersonalization(_ change: PersonalizationChange) async throws -> PersonalizationProblem? {
-            throw .onlyOnComputer
-        }
         public func getModelTuning() async throws -> ModelTuningSettings { throw .onlyOnComputer }
         public func getSystemPromptPreview() async throws -> String { throw .onlyOnComputer }
         public func getMcpSettings() async throws -> McpSettings { throw .onlyOnComputer }

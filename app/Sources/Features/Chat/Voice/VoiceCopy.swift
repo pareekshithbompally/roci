@@ -8,8 +8,14 @@ enum VoiceCopy {
     static let startFailed = String(localized: "Couldn’t start listening")
     static let switchMic = String(localized: "Switch")
     static let openSettings = String(localized: "Open Settings")
-    static let openSystemSettings = String(localized: "Open System Settings")
-    static let permissionTitle = String(localized: "Allow Access in System Settings")
+    static let macBusy = String(localized: "Your Mac is busy")
+    #if os(macOS)
+        static let openSystemSettings = String(localized: "Open System Settings")
+        static let permissionTitle = String(localized: "Allow Access in System Settings")
+    #else
+        static let openSystemSettings = openSettings
+        static let permissionTitle = String(localized: "Allow the Microphone")
+    #endif
     /// The HUD's note when words dictated into another app couldn't be pasted.
     static let kept = String(localized: "Copied · in Dictations")
 
@@ -49,15 +55,22 @@ enum VoiceCopy {
         cancel: String(localized: "Cancel voice input"), stop: String(localized: "Stop and put the words in the box"),
         send: String(localized: "Send"))
 
-    /// What is said over the row; a failure says its reason.
+    /// The words stopped coming live.
+    static let liveLost = String(localized: "Live text stopped — the recording will be transcribed")
+    /// The Mac doesn't write it, or no longer.
+    static func takenOver(isMidway: Bool) -> String {
+        isMidway ? String(localized: "Mac lost. This iPhone will finish.") : String(localized: "On this iPhone")
+    }
+
+    /// What is said over the row; a failure says its reason. `live`: what has happened to the live words.
     static func notice(
-        _ phase: VoicePill.Phase, liveLost: Bool, failure: DictationFailure?
+        _ phase: VoicePill.Phase, live: String?, failure: DictationFailure?
     ) -> SpokenWords.Notice? {
         switch phase {
         case .empty: .empty(String(localized: "Didn’t catch anything"))
         case .failed: .failed(failed(failure))
         case .recording, .transcribing:
-            liveLost ? .liveLost(String(localized: "Live text stopped — the recording will be transcribed")) : nil
+            live.map(SpokenWords.Notice.liveLost)
         case .starting, .done: nil
         }
     }
@@ -74,7 +87,12 @@ enum VoiceCopy {
     /// Why a dictation or recording can't start, and where to turn it on.
     static func permissionMessage(_ kind: PermissionKind) -> String {
         switch kind {
-        case .microphone: String(localized: "Turn on Microphone access for this app in Privacy & Security.")
+        case .microphone:
+            #if os(macOS)
+                String(localized: "Turn on Microphone access for this app in Privacy & Security.")
+            #else
+                String(localized: "Turn on Microphone for this app in Settings.")
+            #endif
         case .systemAudio:
             String(localized: "Turn on System Audio Recording access for this app in Privacy & Security.")
         }

@@ -18,12 +18,16 @@ final class PhoneTests: XCTestCase {
         XCTAssert(composer.waitForExistence(timeout: 5))
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a new chat is ready to type in")
         picture("01-new-chat")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        XCTAssert(
+            app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a tap outside the box puts the keyboard down")
+        composer.tap()
         composer.typeText("What is still open?")
         app.buttons["Send"].firstMatch.tap()
         XCTAssert(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard covers the reply")
         picture("02-reply-arriving")
-        XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40), "the reply ends")
+        XCTAssert(app.buttons["Stop"].firstMatch.waitForNonExistence(timeout: 40), "the reply ends")
         app.swipeUp()
         app.swipeUp()
         picture("03-reply-done")
@@ -124,7 +128,7 @@ final class PhoneTests: XCTestCase {
             send.tap()
             XCTAssert(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5))
             XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "sending puts the keyboard down")
-            XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40), "the reply ends")
+            XCTAssert(app.buttons["Stop"].firstMatch.waitForNonExistence(timeout: 40), "the reply ends")
         }
     }
 
@@ -149,7 +153,7 @@ final class PhoneTests: XCTestCase {
             XCTAssertLessThan(sent.frame.minY - bar, 80, "“\(question)” stayed down the page")
             let stop = app.buttons["Stop"].firstMatch
             if stop.exists { stop.tap() }
-            XCTAssert(app.buttons["Send"].firstMatch.waitForExistence(timeout: 40))
+            XCTAssert(stop.waitForNonExistence(timeout: 40))
         }
     }
 
@@ -239,6 +243,7 @@ final class PhoneTests: XCTestCase {
         app.launchArguments = []
         app.launch()
         XCTAssert(app.buttons["Get Started"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["Roci in your pocket"].exists)
         picture("27-welcome")
         app.buttons["Get Started"].tap()
         let bar = app.navigationBars["Pair with QR Code"]
@@ -282,6 +287,70 @@ final class PhoneTests: XCTestCase {
         search("Launch")
         XCTAssert(needsMac.waitForExistence(timeout: 5))
         picture("34-chat-search-away")
+    }
+
+    /// U16: an empty box offers the wave, a typed one Send; talking fills the page, goes on in the row, and ends.
+    func testTalkingInAChat() {
+        openSavedChat()
+        let talk = app.buttons["chat.converse"].firstMatch
+        XCTAssert(talk.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["chat.send"].firstMatch.exists, "one round button")
+        picture("35-wave")
+        talk.tap()
+        let showChat = app.buttons["Show the chat"].firstMatch
+        XCTAssert(showChat.waitForExistence(timeout: 5))
+        sleep(3)
+        picture("36-talking")
+        showChat.tap()
+        let end = app.buttons["End the voice conversation"].firstMatch
+        XCTAssert(end.waitForExistence(timeout: 5))
+        sleep(1)
+        picture("37-talking-in-chat")
+        end.tap()
+        XCTAssert(talk.waitForExistence(timeout: 10), "the box is back")
+        sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard came up over the chat")
+        picture("38-after-talking")
+    }
+
+    /// U17: the mic dictates into the box, and its words can then be sent.
+    func testDictatingInAChat() {
+        openSavedChat()
+        app.buttons["chat.voice"].firstMatch.tap()
+        let stop = app.buttons["Stop and put the words in the box"].firstMatch
+        XCTAssert(stop.waitForExistence(timeout: 5))
+        sleep(2)
+        picture("39-dictating-in-chat")
+        stop.tap()
+        XCTAssert(app.buttons["chat.send"].firstMatch.waitForExistence(timeout: 10), "words can be sent")
+        sleep(1)
+        picture("40-dictated")
+    }
+
+    /// U18: the Mac's vocabulary is read and changed from the iPhone.
+    func testTheVocabularyIsTheMacs() {
+        app.buttons["Settings"].tap()
+        app.staticTexts["Dictation"].tap()
+        XCTAssert(app.staticTexts["Uses your Mac"].waitForExistence(timeout: 5))
+        let row = app.staticTexts["Custom Vocabulary"].firstMatch
+        if !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssert(app.navigationBars["Custom Vocabulary"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Add Term"].tap()
+        let field = app.textFields["term-field"]
+        XCTAssert(field.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Add"].firstMatch.isEnabled, "an empty term can't be added")
+        sleep(1)
+        picture("41-add-term")
+        field.typeText("Kubernetes")
+        picture("41-term")
+        app.buttons["Add"].firstMatch.tap()
+        XCTAssert(app.staticTexts["Kubernetes"].waitForExistence(timeout: 5))
+        sleep(1)
+        picture("42-vocabulary")
+        app.staticTexts["Kubernetes"].tap()
+        XCTAssert(app.buttons["Delete Term"].waitForExistence(timeout: 5))
+        picture("43-edit-term")
     }
 
     private func openAway() {

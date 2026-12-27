@@ -72,7 +72,7 @@ public struct ActionCard<Rows: View, Choices: View>: View {
             glyph.view(style: .tile, tint: Palette.primaryText, size: IconSize.large)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.hairline) {
-                Text(title).font(Typography.heading)
+                Text(title).font(Typography.proseStrong)
                 line.font(Typography.callout).foregroundStyle(Palette.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -37,8 +37,12 @@ public final class PersonalizationViewModel {
         await skills.load()
     }
 
-    private func refresh() async {
-        if let settings = try? await client.getPersonalization() { self.settings = settings }
+    /// Reads the settings again; false when they couldn't be, and what is shown stays.
+    @discardableResult
+    func refresh() async -> Bool {
+        guard let settings = try? await client.getPersonalization() else { return false }
+        self.settings = settings
+        return true
     }
 
     /// Re-reads what the speech model does with these settings when another one is chosen.
@@ -216,6 +220,14 @@ enum PersonalizationWords {
         guard !refused.isEmpty else { return rule }
         return rule + " " + String(localized: "It can’t do \(names(refused)).")
     }
+
+    static let addTerm = String(localized: "Add Term")
+    static func deleteTerm(_ term: VocabularyTerm) -> String { String(localized: "Delete “\(term.term)”?") }
+    static let deleteTermNote = String(localized: "Its spellings go too.")
+    static let script = String(localized: "Script")
+    static let scriptNote = String(
+        localized:
+            "Mixed writes English words in English letters. Native writes every word in the language’s own script.")
 
     static func script(_ v: SpeechScript) -> String {
         switch v {

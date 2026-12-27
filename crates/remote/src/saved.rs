@@ -6,7 +6,7 @@ use std::sync::Weak;
 use roci_link::{LinkState, Refusal};
 use roci_wire::{
     ApiError, ApiEvent, ChatIndexRow, ChatMessagePage, ChatThread, DictationPage, Event, ItemFilter, ItemKind,
-    SessionItem,
+    Personalization, SessionItem, SettingKey,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ use serde_json::Value;
 use tokio::fs;
 use tokio::sync::{Mutex, watch};
 
-use crate::calls::{get_chat, get_chat_messages, list_dictations, list_items};
+use crate::calls::{get_chat, get_chat_messages, get_personalization, list_dictations, list_items};
 use crate::remote::Remote;
 
 /// How much is kept: the chats listed, those of them that open, the messages of each, and the dictations.
@@ -25,6 +25,7 @@ const KEPT_DICTATIONS: u32 = 100;
 
 const CHATS_FILE: &str = "chats.json";
 const DICTATIONS_FILE: &str = "dictations.json";
+const PERSONALIZATION_FILE: &str = "personalization.json";
 const CHAT_PREFIX: &str = "chat-";
 
 /// A chat that opens without the computer.
@@ -86,6 +87,9 @@ impl Saved {
                     return None;
                 }
                 serde_json::to_value(self.read::<DictationPage>(DICTATIONS_FILE).await?)
+            }
+            get_personalization::NAME => {
+                serde_json::to_value(self.read::<Personalization>(PERSONALIZATION_FILE).await?)
             }
             _ => return None,
         };
@@ -187,9 +191,27 @@ impl Saved {
         Ok(())
     }
 
+    /// Saves the computer's personalization, whose vocabulary this device's own dictations use too.
+    async fn save_personalization(&self, remote: &Remote) -> Result<(), ApiError> {
+        let personalization: Personalization = remote
+            .ask(get_personalization::NAME, &get_personalization::Arguments {})
+            .await?;
+        self.write(PERSONALIZATION_FILE, &personalization).await;
+        if let Some(speech) = remote.speech() {
+            let Personalization {
+                vocabulary,
+                recognition_boost,
+                ..
+            } = personalization;
+            speech.keep_vocabulary(vocabulary, recognition_boost).await;
+        }
+        Ok(())
+    }
+
     async fn save_all(&self, remote: &Remote) -> Result<(), ApiError> {
         self.save_chats(remote, None).await?;
-        self.save_dictations(remote).await
+        self.save_dictations(remote).await?;
+        self.save_personalization(remote).await
     }
 
     /// Saves again what `event` says has changed.
@@ -201,6 +223,9 @@ impl Saved {
                     self.save_chats(remote, Some(&session_id)).await
                 }
                 Event::DictationSaved { .. } | Event::DictationDeleted { .. } => self.save_dictations(remote).await,
+                Event::SettingChanged {
+                    key: SettingKey::Personalization,
+                } => self.save_personalization(remote).await,
                 _ => Ok(()),
             },
             _ => Ok(()),
@@ -223,7 +248,7 @@ pub(crate) async fn follow_computer(remote: Weak<Remote>, mut state: watch::Rece
             LinkState::Connected => copy_changes(&remote).await,
             LinkState::Refused(Refusal::Unpaired) => {
                 let Some(remote) = remote.upgrade() else { return };
-                remote.saved().erase().await;
+                remote.erase_saved().await;
             }
             _ => {}
         }

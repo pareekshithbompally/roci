@@ -79,6 +79,8 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
         case .interrupted: String(localized: "It was cut off twice before it could finish.")
         case .computerUnreachable:
             String(localized: "Can't reach your Mac. Check that it's awake, online and has the app open.")
+        case .computerBusy: String(localized: "It’s recording, dictating or in a conversation.")
+        case .voiceEnded: String(localized: "Voice ended")
         case .unpaired: String(localized: "Your Mac no longer knows this device. Pair it again.")
         case .pairingCodeSpent: String(localized: "This code was used or has expired. Show a new one on your Mac.")
         case .deviceOutdated: String(localized: "Update the app on this device to keep using it with your Mac.")
@@ -117,7 +119,8 @@ public struct ClientError: Error, Sendable, Hashable, LocalizedError {
             .artifactChanged, .constraint, .invalidInput, .database, .newerData,
             .io, .internal, .unknown, .cancelled, .micBusyMeeting, .micBusyDictation, .micBusyConversation,
             .inUse, .missing, .tooLate, .timeLimit, .dailyLimit, .noTools, .noWebSearch, .interrupted,
-            .unpaired, .pairingCodeSpent, .deviceOutdated, .computerOutdated, .pairingFailed, .badInvite, .badDeviceKey,
+            .computerBusy, .voiceEnded, .unpaired, .pairingCodeSpent, .deviceOutdated, .computerOutdated,
+            .pairingFailed, .badInvite, .badDeviceKey,
             .unreadableAnswer:
             return .none
         }

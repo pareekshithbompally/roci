@@ -10,7 +10,7 @@ use futures::{FutureExt, StreamExt, stream};
 use parking_lot::Mutex;
 use roci_link::*;
 use serde_json::{Value, json};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
 
 #[derive(Default)]
@@ -40,7 +40,7 @@ impl Devices for UnreadableDevices {
     }
 }
 
-/// `echo` answers with what it got; `count` counts until it is stopped, then says so; anything else fails.
+/// `echo` answers with what it got; `count` counts until it is stopped, then says so; `repeat` gives each piece back.
 struct Counting;
 
 impl Service for Counting {
@@ -48,6 +48,7 @@ impl Service for Counting {
         let reply = match request.method.as_str() {
             "echo" => Ok(Reply::Answer(request.arguments)),
             "count" => Ok(Reply::Stream(count_until_stopped())),
+            "repeat" => Ok(Reply::Stream(repeat_inputs(request.inputs))),
             _ => Err(Failure(json!({ "code": "not_found" }))),
         };
         async { reply }.boxed()
@@ -69,6 +70,14 @@ fn count_until_stopped() -> ReplyStream {
     ReplyStream {
         events: events.boxed(),
         cancel: Some(Box::new(move || stop.send_modify(|stop| *stop = true))),
+    }
+}
+
+fn repeat_inputs(inputs: mpsc::UnboundedReceiver<Payload>) -> ReplyStream {
+    let events = stream::unfold(inputs, |mut inputs| async move { Some((inputs.recv().await?, inputs)) });
+    ReplyStream {
+        events: events.boxed(),
+        cancel: None,
     }
 }
 
@@ -194,6 +203,34 @@ async fn events_arrive_in_order_and_stop_when_asked() {
         last = Some(event);
     }
     assert_eq!(last, Some(json!("stopped").into()));
+}
+
+// L9: what a device sends into a running call arrives in order, to that call alone, and stops with it.
+#[tokio::test]
+async fn pieces_reach_their_own_call_in_order() {
+    let pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    let first = phone.subscribe("repeat", Value::Null.into()).await.unwrap();
+    let second = phone.subscribe("repeat", Value::Null.into()).await.unwrap();
+    let make_piece = |number: u8| Payload {
+        value: json!(number),
+        bytes: vec![number; 640],
+    };
+    for number in 0..20 {
+        first.send_input(make_piece(number)).await.unwrap();
+        second.send_input(make_piece(100 + number)).await.unwrap();
+    }
+    for number in 0..20 {
+        assert_eq!(first.next_event().await, Ok(Some(make_piece(number))));
+        assert_eq!(second.next_event().await, Ok(Some(make_piece(100 + number))));
+    }
+    first.cancel();
+    let ended = timeout(Duration::from_secs(5), first.next_event()).await.unwrap();
+    assert_eq!(ended, Ok(None));
+    // One sent after the end is dropped, and the connection stays.
+    first.send_input(make_piece(1)).await.unwrap();
+    second.send_input(make_piece(2)).await.unwrap();
+    assert_eq!(second.next_event().await, Ok(Some(make_piece(2))));
 }
 
 // L4: when the computer goes away calls fail at once, and the device finds it again by itself.

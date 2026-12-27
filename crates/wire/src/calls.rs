@@ -31,6 +31,10 @@ macro_rules! with_calls {
             asks get_default_models() -> DefaultModels;
             asks update_default_models(change: DefaultModelsChange) -> ();
 
+            // Custom Vocabulary
+            asks get_personalization() -> Personalization;
+            asks update_personalization(change: PersonalizationChange) -> Option<PersonalizationProblem>;
+
             // What a reply asks
             asks answer_proposal(message_id: String, call_id: String, approved: bool, edits: ProposalEdits) -> ProposedWrite;
             asks undo_proposal(message_id: String, call_id: String) -> ProposedWrite;
@@ -69,6 +73,10 @@ pub mod stream_calls {
     pub const SEND_FILE_PIECE: &str = "send_file_piece";
     /// Nothing in; `ComputerReach` out.
     pub const GET_REACH: &str = "get_reach";
+    /// `ConversationInput` in, then a `DeviceMessage` for each piece of sound; every `ConversationMessage` out.
+    pub const CONVERSE: &str = "converse";
+    /// Nothing in, then `DeviceMessage`s up to `Finished`; every `WritingMessage` out.
+    pub const TRANSCRIBE_SPEECH: &str = "transcribe_speech";
 }
 
 /// How much of a file crosses at a time: small enough that a reply's words never wait behind one.

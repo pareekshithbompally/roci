@@ -39,6 +39,12 @@
         let search: ChatSearchViewModel
         let speech: PhoneSpeechViewModel
         let artifact: ArtifactViewModel
+        /// Dictating into a chat and talking in one, as on the Mac.
+        public let voice: VoiceViewModel
+        /// The Mac's settings this iPhone shows: its vocabulary.
+        let personalization: PersonalizationViewModel
+        /// The speech model the Mac dictates with; nil until it has said, or while none is chosen.
+        private(set) var computerSpeechModel: String?
 
         private let client: any BackendClient
         private let connectionStates: () -> AsyncStream<ConnectionState>
@@ -55,8 +61,8 @@
 
         public init(
             client: any BackendClient, computer: PairedComputer, appName: String, speech: PhoneSpeechViewModel,
-            connectionStates: @escaping () -> AsyncStream<ConnectionState>, reconnect: @escaping () -> Void,
-            unpair: @escaping () -> Void
+            permissions: any PermissionServices, connectionStates: @escaping () -> AsyncStream<ConnectionState>,
+            reconnect: @escaping () -> Void, unpair: @escaping () -> Void
         ) {
             self.client = client
             self.computer = computer
@@ -68,10 +74,14 @@
             dictations = DictationsViewModel(client: client)
             search = ChatSearchViewModel(client: client)
             artifact = ArtifactViewModel(client: client)
+            voice = VoiceViewModel(client: client, system: permissions)
+            personalization = PersonalizationViewModel(client: client)
             chats = PagedList(failure: String(localized: "Chats couldn’t load")) { after, limit in
                 let items = try await client.listItems(before: after, limit: limit, filter: ItemFilter(kind: .chat))
                 return .resuming(items, limit: limit, cursor: \.cursor)
             }
+            voice.isReadyToDictate = speech.isReadyToDictate
+            voice.keepRunning = { [system = speech.system] in $0 ? system.beginWork() : system.endWork() }
         }
 
         var days: [DayGroup<SessionItem>] { DayGroup.group(chats.items, by: \.at) }
@@ -90,13 +100,34 @@
                 default: false
                 }
             }
+            let speechChanges = client.changes { event in
+                switch event {
+                case .lagged, .settingChanged(.personalization), .settingChanged(.transcriptionModel),
+                    .settingChanged(.transcriptionProvider):
+                    true
+                default: false
+                }
+            }
             await withDiscardingTaskGroup { group in
                 group.addTask { await self.followConnection() }
+                group.addTask {
+                    await self.readComputerSpeech()
+                    for await _ in speechChanges { await self.readComputerSpeech() }
+                }
                 group.addTask {
                     await self.chats.refresh()
                     for await _ in changes { await self.refreshShown() }
                 }
             }
+        }
+
+        /// The Mac's vocabulary, which the keyboard spells by too, and its speech model.
+        private func readComputerSpeech() async {
+            if await personalization.refresh() { speech.tellKeyboard(personalization.settings.vocabulary) }
+            guard let chosen = try? await client.getDefaultModels().transcription else { return }
+            let offered = try? await client.listModelChoices(.transcribe).groups.flatMap(\.choices)
+            let choice = offered?.first { $0.provider == chosen.provider && $0.modelId == chosen.model }
+            computerSpeechModel = choice?.label ?? chosen.model
         }
 
         private func refreshShown() async {

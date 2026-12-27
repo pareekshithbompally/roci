@@ -1,6 +1,8 @@
 //! Core's dictation types as the wire's, and back: a computer and a phone both dictate through core.
 
 use roci_core::recording::permissions;
+use roci_core::settings::personalization;
+use roci_core::transcription as core_transcription;
 use roci_core::transcription::{dictation_session, dictations};
 
 use crate::*;
@@ -50,6 +52,52 @@ impl From<dictation_session::DictationLevels> for DictationLevels {
             low: levels.low,
             middle: levels.middle,
             high: levels.high,
+        }
+    }
+}
+
+impl From<DictationLevels> for dictation_session::DictationLevels {
+    fn from(levels: DictationLevels) -> Self {
+        Self {
+            id: levels.id,
+            low: levels.low,
+            middle: levels.middle,
+            high: levels.high,
+        }
+    }
+}
+
+impl From<core_transcription::LiveText> for LiveText {
+    fn from(text: core_transcription::LiveText) -> Self {
+        Self {
+            committed: text.committed,
+            tentative: text.tentative,
+        }
+    }
+}
+
+convert_enum!(
+    RecognitionBoost,
+    personalization::RecognitionBoost,
+    [Off, Light, Normal, Strong]
+);
+
+convert_enum!(SpeechScript, personalization::SpeechScript, [Native, Mixed]);
+
+impl From<personalization::VocabularyEntry> for VocabularyTerm {
+    fn from(entry: personalization::VocabularyEntry) -> Self {
+        Self {
+            term: entry.term,
+            sounds_like: entry.sounds_like,
+        }
+    }
+}
+
+impl From<VocabularyTerm> for personalization::VocabularyEntry {
+    fn from(term: VocabularyTerm) -> Self {
+        Self {
+            term: term.term,
+            sounds_like: term.sounds_like,
         }
     }
 }

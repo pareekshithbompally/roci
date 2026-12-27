@@ -7,6 +7,7 @@ mod chat;
 mod chat_attachments;
 mod chat_tools;
 mod chat_usage;
+mod conversation;
 mod error;
 mod knowledge;
 mod library;
@@ -25,6 +26,8 @@ mod sessions;
 mod settings;
 mod skills;
 mod usage;
+
+pub use conversation::{read_piece, write_told};
 
 /// A JSON value as its text.
 fn write_json(value: &serde_json::Value) -> String {

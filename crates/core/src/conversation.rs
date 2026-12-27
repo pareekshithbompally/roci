@@ -7,6 +7,8 @@ use serde::Serialize;
 use crate::Result;
 use crate::models::reservation::{Reservation, reserve_models};
 use crate::recording::{MicHold, MicHolder, shared_mic};
+#[cfg(target_os = "ios")]
+use crate::transcription::dictation_session::AudioSessionHold;
 
 /// Quiet that ends a turn whose words read as a finished sentence, and one whose words don't.
 const FINISHED_QUIET: Duration = Duration::from_millis(600);
@@ -24,10 +26,12 @@ const LISTENING_SOUNDS: &[&str] = &[
     "huh", "uhhuh", "yeah", "yep", "yes",
 ];
 
-/// What a conversation holds while it is open: the microphone, and this Mac's models.
+/// What a conversation holds while it is open: the microphone, and this device's models.
 pub struct ConversationHold {
     _mic: MicHold,
     _models: Reservation,
+    #[cfg(target_os = "ios")]
+    _audio: AudioSessionHold,
 }
 
 /// Takes the microphone and the models for a conversation; refused while anything has either.
@@ -35,6 +39,8 @@ pub fn hold_for_conversation() -> Result<ConversationHold> {
     Ok(ConversationHold {
         _mic: shared_mic().claim(MicHolder::Conversation)?,
         _models: reserve_models()?,
+        #[cfg(target_os = "ios")]
+        _audio: AudioSessionHold::take()?,
     })
 }
 

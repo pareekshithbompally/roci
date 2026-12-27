@@ -1,42 +1,35 @@
 #if os(iOS)
     import SwiftUI
 
-    /// An iOS sheet: Cancel and the action in its bar, the fields in one scroll under them.
+    /// An iPhone form in the bottom sheet: its fields' sections, its other action last, ✕ and ✓ in the bar.
     extension FormSheet: View {
         public var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Spacing.large) {
-                        content
-                        if let failure { FailureNote(failure) }
-                        if let leading {
-                            Button(leading.title, role: leading.role, action: leading.action)
-                                .disabled(isBusy || !leading.isEnabled)
-                                .frame(minHeight: Control.touch)
-                        }
+            BottomSheet(title, showsClose: false) {
+                Form {
+                    content
+                    if let failure { FailureNote(failure) }
+                    if let leading {
+                        Button(leading.title, role: leading.role, action: leading.action)
+                            .disabled(isBusy || !leading.isEnabled)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Spacing.large)
                 }
-                .background(Palette.page)
+                .groupedCards()
                 .toolbar {
-                    ToolbarItem(placement: .principal) { Text(title).font(Typography.section) }
                     if showsCancel {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(String(localized: "Cancel"), role: .cancel, action: cancel)
-                        }
+                        ToolbarItem(placement: .cancellationAction) { Button(role: .close, action: cancel) }
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         if isBusy {
                             ProgressView().accessibilityLabel(busyAction ?? action)
                         } else {
-                            Button(action, action: onSubmit).disabled(!canSubmit)
+                            Button(role: .confirm, action: onSubmit)
+                                .tint(Palette.glowCore)
+                                .disabled(!canSubmit)
+                                .accessibilityLabel(action)
                         }
                     }
                 }
-                .toolbarTitleDisplayMode(.inline)
             }
-            .tint(Palette.accent)
             .interactiveDismissDisabled(isDirty)
             .confirmationDialog(
                 String(localized: "Discard changes?"), isPresented: $confirmingDiscard, titleVisibility: .visible

@@ -398,6 +398,8 @@
             }
         }
 
+        @concurrent public func endConversation() async { await backend.endConversation() }
+
         @concurrent public func noteDictationUnpasted(id: String, text: String) async {
             await backend.noteDictationUnpasted(id: id, text: text)
         }

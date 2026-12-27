@@ -53,6 +53,10 @@ public enum ErrorCode: String, Sendable, Hashable, CaseIterable {
     case interrupted
     /// The paired computer doesn't answer.
     case computerUnreachable = "computer_unreachable"
+    /// The paired computer is recording, dictating or in a conversation already.
+    case computerBusy = "computer_busy"
+    /// A conversation with the paired computer was cut off.
+    case voiceEnded = "voice_ended"
     /// The computer removed this device.
     case unpaired
     /// The pairing code was used or ran out.

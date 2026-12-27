@@ -31,13 +31,16 @@ place. Approved before any further UI is written.
 - Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
   button at a row's end is `.pill`; what is done or chosen is a green `DoneMark`, with no word beside it.
 - An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
-  composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending puts the keyboard down.
+  composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending, or a tap outside it, puts the keyboard down.
+  Last stand the mic and one round button (`ComposerAction`): the wave talks while the box is empty, Send once it isn't, Stop
+  while a reply comes. Dictating and talking then look as on the Mac (`VoicePill`, `VoiceStage`).
+- Where the work runs is said only when it isn't the Mac: one quiet line over the words, "On this iPhone" or "Mac lost. This iPhone will finish."
 - A `BottomSheet` is as tall as what it holds. One whose rows open pages, or that grows as it goes, opens at half the screen.
 - On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
   and usage. Each row that has more is a page inside the sheet; nothing unfolds in the conversation.
 - An iPhone list row is `DatedRow`: one line cut with …, its time quiet at the end. A search's row has its excerpt under it. A dictation's
   whole text opens in `BottomSheet` as `WholeText`, with Copy.
-- Behind an iPhone row are `SwipeButton`s: Delete red, the others teal. A chat's page has the same Rename and Delete under ⋯.
+- Behind an iPhone row are `SwipeButton`s: Delete red, the others grey. A chat's page has the same Rename and Delete under ⋯.
   What needs the Mac while it is away says why when it is tapped; it is never just grey. A copy is felt, and its row says Copied.
 - Delete and Rename ask in an alert on the iPhone: a confirmation dialog there points at the view it is on.
 - Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
@@ -46,10 +49,9 @@ place. Approved before any further UI is written.
   the Mac comes back its mark loses its cross before it leaves. Send waits; typing, reading and copying don't. A chat or
   artifact that isn't here shows the large mark instead, never both.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
-- An iPhone row's icon is a white symbol on a coloured tile, and one thing has one colour everywhere (`TileGround`): dictation
-  copper, the network blue, the microphone pink, the keyboard violet, what waits to be sent teal. The bars' buttons are the
-  text's own black or white; only the mark of what is under way has a colour. Copper is for the one main button (the mic, Dictate, Done,
-  Send), what is running, a switch that is on, links and the mark.
+- An iPhone icon is the text's own black or white; in a row it stands on a grey tile, and a step's number on a grey circle.
+  Colour always says something: copper is for what is pressed (the mic, Dictate, Done, Send), what is running, a switch that
+  is on, links and the mark; green is connected or done; red deletes. A brand's logo keeps its own colours.
 - Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
   Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
@@ -57,7 +59,9 @@ place. Approved before any further UI is written.
   flies off the top and the key flattens into the voice's line; with Reduce Motion it fades) and until when the microphone is on; or the last two lines of
   what is heard (how long it has listened, for a model that can't write live) over `DictationBar`.
 - Setting up is one sheet: the models, then the microphone and the keyboard, each with its button until it is done. Once a
-  model is here the others leave. Settings › Dictation has the same rows. Apple Speech is first, with the waveform tile.
+  model is here the others leave. Apple Speech is first, with the waveform tile.
+- Settings › Dictation, in order: In Roci (a fact: it uses the Mac, and its model), On This iPhone (the same model rows), Words
+  (Custom Vocabulary: the Mac's list, read any time, changed only with the Mac), Keyboard.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
   is pulled, and is thrown off the top, turning about its length, the moment the finger lets go. With Reduce Motion it fades.
   Taps are felt through `Haptic`.
@@ -99,7 +103,7 @@ light ×1.6). Dot ground: `dotRest` black 12% / white 10%, `dotLit` copper-500 /
 | `callout` | 12 / 16 | regular | Secondary lines, thinking, tool rows |
 | `body` | 13 / 16 | regular | Controls, sidebar rows, menus |
 | `section` | 13 / 16 | semibold | Group headings |
-| `prose` | 14 / 22 | regular | Replies, the composer, user bubbles |
+| `prose` | 14 / 22 | regular | Replies, the composer, user bubbles; semibold (`proseStrong`) for a chat card's title |
 | `title3` | 15 / 20 | semibold | Markdown h1–h2, card titles |
 | `title2` | 17 / 22 | semibold | Screen titles |
 | `title1` | 22 / 26 | semibold | |
@@ -173,7 +177,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `AppMark`, `LandingGlow` | Mark xl 40 on the landing, sm 16 in the sidebar header |
 | `dotGround()` | The Ask panel's ground: dots 1.5 wide every 12 (`Dots`) in `dotRest`; a glow in `dotLit`, 60 in reach, drifts after the pointer on a soft spring; each dot it passes lights at once, a little larger, and cools by itself, so a quick move leaves a trail. It draws only while something moves or cools. Applied by the shell around an Ask chat, never inside `ChatView`; the page chat has none. With Reduce Motion the glow stays right under the pointer, with no drift or trail |
 | `Glyph` | What leads a row or menu item: an SF Symbol, a logo, art or the mark, drawn in the list's style (line or tile) in the row-glyph column |
-| `SymbolTile` | An SF Symbol on a rounded tile: a Mac Settings row's in the panes' art style (copper on `tileGround`), an iPhone row's white on a `TileGround` |
+| `SymbolTile` | An SF Symbol on a rounded tile: a Mac Settings row's in the panes' art style (copper on `tileGround`), an iPhone row's in the text's colour |
 | `ColorSweep` | The banner's colours from a page's top edge, fading out: under `PageBanner`, and on a welcome page |
 | `WelcomeHeader`, `welcomeGround()` | The first page on the Mac and the iPhone: the mark (`IconSize.hero`), one headline and one quiet line, on the page with `ColorSweep` from its top edge |
 | `LogoTile`, `Art` | The old app's pictures in `UI/Resources/Art.xcassets`: brand logo tiles (`BrandLogo` picks one), pane art in light and dark, coding agents' marks |
@@ -222,7 +226,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SettingsMenuRow` | A setting picked from a few values, as a pop-up menu that saves each choice; one that is none of them reads Custom |
 | `listKeys(_:move:open:space:delete:)` | Every list's keys: arrows, Return, Space and Delete on the selected row |
 | `SettingsPopover` | A settings row's value that opens a popover to edit it, for what would grow the sheet or the form: Redo's names, a group of tools in a routine's form (`ToolGrantGroup`) |
-| `FormSheet`, `FormSheetButton` | A sheet that adds or edits one thing. Bottom row: its other action at the start (Delete…, Duplicate, Reset to Default), Cancel and the submit at the end. A `SettingsAction` is a card's row, never loose in a sheet |
+| `FormSheet`, `FormSheetButton` | A sheet that adds or edits one thing. Bottom row: its other action at the start (Delete…, Duplicate, Reset to Default), Cancel and the submit at the end; on the iPhone a `Form` in the `BottomSheet`, ✕ and ✓ in its bar. A `SettingsAction` is a card's row, never loose in a sheet |
 | `QRCode` | A link as a QR code, 220 square, black on white in light and dark so any camera reads it (Settings › iPhone) |
 | `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: the copper ship; a red cross on it without a connection. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |

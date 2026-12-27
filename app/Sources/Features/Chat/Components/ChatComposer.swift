@@ -34,9 +34,11 @@ struct ChatComposer: View {
 
     var body: some View {
         box
-            .onChange(of: voice?.speech.saving.failure) { _, failure in
-                if let failure { model.show(failure: failure) }
-            }
+            #if os(macOS)
+                .onChange(of: voice?.speech.saving.failure) { _, failure in
+                    if let failure { model.show(failure: failure) }
+                }
+            #endif
             .onChange(of: focused) { _, now in
                 if now, voiceUp { focused = false }
                 if !now { model.picker.close() }
@@ -53,10 +55,14 @@ struct ChatComposer: View {
             isVoice: voiceUp, isDocked: isDocked, isHighlighted: isDropTarget,
             landsWords: !isTalking && voice?.landsInBox == true, opensAtOnce: !isTalking && voice?.hasSent == true,
             row: voice.map(row), words: voice.flatMap(spokenWords),
-            onClose: { focused = false }, onOpen: { focused = true }, contents: contents
+            onClose: { focused = false }, onOpen: takeFocus, contents: contents
         )
         .clickArea(clickArea)
         .onClick(outside: clickArea, isActive: model.picker.isShown, perform: model.picker.close)
+        #if os(iOS)
+            // A tap outside the box puts the keyboard down.
+            .onClick(outside: clickArea, isActive: focused) { focused = false }
+        #endif
         .onAppear { model.picker.onOutcome = finish }
         .contentShape(.rect)
         // The arrow everywhere but the words.
@@ -94,6 +100,15 @@ struct ChatComposer: View {
         .overlay(alignment: isDocked ? .top : .bottom) { picker }
     }
 
+    /// Voice has left the box. An iPhone's keyboard comes up only for words to go on with.
+    private func takeFocus() {
+        #if os(macOS)
+            focused = true
+        #else
+            focused = !model.draft.isEmpty
+        #endif
+    }
+
     private func contents(showsText: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !model.attachments.isEmpty || !model.attached.isEmpty {
@@ -110,7 +125,10 @@ struct ChatComposer: View {
                         .opacity(isResting ? 0 : 1)
                         .allowsHitTesting(!isResting)
                         .accessibilityHidden(isResting)
-                    trailing
+                    HStack(spacing: Spacing.hairline) {
+                        mic
+                        trailing
+                    }
                 }
                 .motion(Motion.standard, value: isResting)
             #else
@@ -133,10 +151,10 @@ struct ChatComposer: View {
 
     #if os(iOS)
         /// Nothing typed or added and no keyboard: the box is one line until it is tapped.
-        private var isResting: Bool {
-            !focused && model.draft.isEmpty && model.attachments.isEmpty && model.attached.isEmpty
-        }
+        private var isResting: Bool { !focused && isEmpty }
     #endif
+
+    private var isEmpty: Bool { model.draft.isEmpty && model.attachments.isEmpty && model.attached.isEmpty }
 
     private func field(showsText: Bool) -> some View {
         TokenField(
@@ -156,18 +174,27 @@ struct ChatComposer: View {
         if let usage = model.composer.usage, usage.level != .normal {
             ContextRing(usage: usage, toolTokens: model.composer.tools?.tokensEachMessage)
         }
+        #if os(macOS)
+            mic
+            if let voice, voice.canConverse, !model.isStreaming {
+                Button(VoiceCopy.converse, systemImage: "waveform", action: converse)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.chip)
+                    .help(VoiceCopy.converse)
+                    .accessibilityIdentifier("chat.converse")
+            }
+        #endif
+    }
+
+    @ViewBuilder private var mic: some View {
         if let voice, !model.isStreaming {
             MicButton(voice: voice, openSettings: openSettings) { Task { await voice.start(into: model) } }
-            if voice.canConverse {
-                Button(VoiceCopy.converse, systemImage: "waveform") {
-                    Task { await voice.converse(in: model) }
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.chip)
-                .help(VoiceCopy.converse)
-                .accessibilityIdentifier("chat.converse")
-            }
         }
+    }
+
+    private func converse() {
+        guard let voice else { return }
+        Task { await voice.converse(in: model) }
     }
 
     private var isTalking: Bool { voice?.conversation.isOn(in: model) == true }
@@ -270,17 +297,68 @@ struct ChatComposer: View {
             importMeeting: { openPicker(.importMeeting(transcript: $0)) }, record: onRecord, openSettings: openSettings)
     }
 
-    /// One round button: Stop while a reply streams, else Send, greyed until there is something to send.
+    /// One round button: Stop while a reply streams, else Send, greyed until there is something to send; an iPhone's
+    /// talks while the box is empty.
     private var trailing: some View {
-        let streaming = model.isStreaming
+        let action = action
         return RoundButton(
-            systemImage: streaming ? "stop.fill" : "arrow.up", role: streaming ? .secondary : .primary,
-            help: streaming ? String(localized: "Stop") : String(localized: "Send"),
-            action: streaming ? model.stopReply : model.send
+            systemImage: action.symbol, role: action == .stop ? .secondary : .primary, help: action.help,
+            action: perform(action)
         )
-        .keyboardShortcut(streaming ? KeyboardShortcut(".", modifiers: .command) : nil)
-        .disabled(!streaming && !model.canSend)
-        .accessibilityIdentifier(streaming ? "chat.stop" : "chat.send")
+        .keyboardShortcut(action == .stop ? KeyboardShortcut(".", modifiers: .command) : nil)
+        .disabled(!isEnabled(action))
+        .accessibilityIdentifier(action.identifier)
+    }
+
+    private var action: ComposerAction {
+        #if os(macOS)
+            let canTalk = false
+        #else
+            let canTalk = voice?.canConverse == true
+        #endif
+        return ComposerAction(isStreaming: model.isStreaming, isEmpty: isEmpty, canTalk: canTalk)
+    }
+
+    private func perform(_ action: ComposerAction) -> () -> Void {
+        switch action {
+        case .stop: model.stopReply
+        case .talk: converse
+        case .send: model.send
+        }
+    }
+
+    private func isEnabled(_ action: ComposerAction) -> Bool {
+        switch action {
+        case .stop: true
+        case .talk: model.canAskNow
+        case .send: model.canSend
+        }
+    }
+}
+
+extension ComposerAction {
+    fileprivate var symbol: String {
+        switch self {
+        case .stop: "stop.fill"
+        case .talk: "waveform"
+        case .send: "arrow.up"
+        }
+    }
+
+    fileprivate var help: String {
+        switch self {
+        case .stop: String(localized: "Stop")
+        case .talk: VoiceCopy.converse
+        case .send: String(localized: "Send")
+        }
+    }
+
+    fileprivate var identifier: String {
+        switch self {
+        case .stop: "chat.stop"
+        case .talk: "chat.converse"
+        case .send: "chat.send"
+        }
     }
 }
 

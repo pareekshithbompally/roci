@@ -24,7 +24,7 @@
                         if isConnected { StateDot(Palette.success, label: SharedCopy.connected) }
                     }
                     ForEach(ConnectionRoute.allCases, id: \.self) { route in
-                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph, color: .blue) {
+                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph) {
                             standing(of: route)
                         }
                     }

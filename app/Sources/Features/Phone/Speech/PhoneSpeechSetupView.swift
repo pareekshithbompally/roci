@@ -11,7 +11,7 @@
 
         var body: some View {
             Form {
-                SpeechModelSection(PhoneSpeechCopy.chooseModel, model: model, appName: appName)
+                SpeechModelSection(PhoneSpeechCopy.chooseModel, model: model, note: modelNote)
                 Section(PhoneSpeechCopy.turnOn) {
                     microphone
                     keyboard
@@ -24,8 +24,13 @@
             .groupedCards()
         }
 
+        /// Which models the keyboard can run by itself.
+        private var modelNote: String? {
+            model.models.first(where: \.isBuiltIn).map { PhoneSpeechCopy.modelNote($0.name, appName: appName) }
+        }
+
         private var microphone: some View {
-            GlyphRow(PhoneSpeechCopy.microphone, glyph: .symbol("mic"), color: .pink) {
+            GlyphRow(PhoneSpeechCopy.microphone, glyph: .symbol("mic")) {
                 PermissionAction(
                     permission, onAsk: { Task { await model.askForMicrophone() } },
                     onOpenSettings: model.system.openSettings)
@@ -36,7 +41,7 @@
         private var keyboard: some View {
             GlyphRow(
                 PhoneSpeechCopy.keyboard, detail: PhoneSpeechCopy.keyboardNote(appName: appName),
-                glyph: .symbol("keyboard"), color: .violet
+                glyph: .symbol("keyboard")
             ) {
                 if model.isKeyboardAdded, model.hasFullAccess {
                     DoneMark(PhoneSpeechCopy.ready)

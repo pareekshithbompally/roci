@@ -9,7 +9,7 @@ struct ResultViewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.medium) {
-            Text(view.title).font(Typography.heading)
+            Text(view.title).font(Typography.proseStrong)
             switch view {
             case .chart(_, let source, let chartType, let labels, let series, let unit):
                 chart(type: chartType, labels: labels, series: series, unit: unit)
@@ -32,7 +32,7 @@ struct ResultViewCard: View {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: Spacing.large, verticalSpacing: Spacing.small) {
                         GridRow {
-                            ForEach(columns, id: \.self) { Text($0).font(Typography.heading) }
+                            ForEach(columns, id: \.self) { Text($0).font(Typography.proseStrong) }
                         }
                         Divider()
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in

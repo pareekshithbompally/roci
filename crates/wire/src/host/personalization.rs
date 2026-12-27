@@ -3,7 +3,6 @@
 use roci_ai::prompts::personalization as prompts;
 use roci_core::models::catalog as core_catalog;
 use roci_core::models::tuning as core_tuning;
-use roci_core::settings::personalization as core_p;
 
 use crate::*;
 
@@ -25,14 +24,7 @@ impl From<roci_api::PersonalizationView> for Personalization {
                 })
                 .collect(),
             memory_enabled: view.memory_enabled,
-            vocabulary: view
-                .vocabulary
-                .into_iter()
-                .map(|v| VocabularyTerm {
-                    term: v.term,
-                    sounds_like: v.sounds_like,
-                })
-                .collect(),
+            vocabulary: convert_all(view.vocabulary),
             recognition_boost: view.recognition_boost.into(),
             languages: view
                 .languages
@@ -52,24 +44,6 @@ impl From<roci_api::PersonalizationView> for Personalization {
     }
 }
 
-/// The conversions both ways between a core enum and its twin here.
-macro_rules! convert_enum {
-    ($name:ident, $core:path, [$($case:ident),+]) => {
-        impl From<$core> for $name {
-            fn from(value: $core) -> Self {
-                use $core as C;
-                match value { $(C::$case => Self::$case),+ }
-            }
-        }
-
-        impl From<$name> for $core {
-            fn from(value: $name) -> Self {
-                match value { $($name::$case => Self::$case),+ }
-            }
-        }
-    };
-}
-
 convert_enum!(ResponseLength, prompts::ResponseLength, [Brief, Balanced, Detailed]);
 
 convert_enum!(ResponseTone, prompts::ResponseTone, [Default, Direct, Friendly, Formal]);
@@ -81,10 +55,6 @@ convert_enum!(
     prompts::PromptTemplateId,
     [ChatStyle, ChatTitles, SummaryRules]
 );
-
-convert_enum!(RecognitionBoost, core_p::RecognitionBoost, [Off, Light, Normal, Strong]);
-
-convert_enum!(SpeechScript, core_p::SpeechScript, [Native, Mixed]);
 
 convert_enum!(TermsUse, core_catalog::TermsUse, [Boosted, Prompted, Corrected]);
 

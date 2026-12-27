@@ -113,7 +113,7 @@ final class KeyboardModel {
         let job = UUID().uuidString
         self.job = job
         rest(nil)
-        let begin = { [weak self] in
+        let begin: () -> Void = { [weak self] in
             if let ownLanguage { self?.dictate(job, in: ownLanguage) } else { self?.open(job) }
         }
         guard link.status.isMicOpen else { return begin() }
@@ -162,6 +162,7 @@ final class KeyboardModel {
     private func settle(_ text: String, job: String, of ended: KeyboardDictation) {
         guard ended === dictation else { return }
         dictation = nil
+        let text = link?.respelling.apply(to: text) ?? text
         guard isShown else {
             if !text.isEmpty { link?.holdWords(text, job: job) }
             return

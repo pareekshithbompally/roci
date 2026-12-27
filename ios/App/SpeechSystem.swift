@@ -1,6 +1,8 @@
 import AVFAudio
 import ActivityKit
 import Client
+import Features
+import UI
 import UIKit
 
 /// iOS's part of dictating: the microphone's permission, the keyboard's setting, time to finish, the Live Activity.
@@ -92,4 +94,24 @@ final class SpeechSystem: PhoneSpeechSystem {
             _ = try? Activity.request(attributes: DictationAttributes(), content: content)
         }
     }
+}
+
+extension SpeechSystem: PermissionServices {
+    /// Listening needs only the microphone.
+    func access(_ permission: SystemPermission) async -> PermissionAction.State {
+        guard permission == .microphone else { return .unknown }
+        return switch microphone {
+        case .notAsked: .askable
+        case .allowed: .allowed
+        case .refused: .deniedInSettings
+        }
+    }
+
+    func requestAccess(_ permission: SystemPermission) async -> PermissionAction.State {
+        if permission == .microphone { _ = await askForMicrophone() }
+        return await access(permission)
+    }
+
+    /// iOS has one page for the app.
+    func openSettings(_ pane: SystemSettingsPane) { openSettings() }
 }

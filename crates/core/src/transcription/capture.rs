@@ -13,7 +13,7 @@ use super::LiveText;
 use super::adapters::SpeechJob;
 use super::format::strip_non_speech;
 use super::pipeline::{Silence, TranscribeOptions, run_sample_transcription};
-use super::streaming::LiveStream;
+use super::streaming::{LiveStream, open_live_stream, runs_live};
 use crate::Result;
 use crate::store::Store;
 
@@ -41,6 +41,32 @@ pub(crate) async fn transcribe_dictation_clip(
     )
     .await?;
     Ok(result.text)
+}
+
+/// `job` for the clips of dictation `id`.
+pub(crate) fn make_clip_transcriber(job: &SpeechJob, store: &Store, id: &str) -> TranscribeClip {
+    let (job, store, id) = (job.clone(), store.clone(), id.to_string());
+    Arc::new(move |clip| {
+        let (job, store, id) = (job.clone(), store.clone(), id.clone());
+        Box::pin(async move { transcribe_dictation_clip(&job, &store, &clip, &id).await })
+    })
+}
+
+/// The capture of dictation `id` with `job`: live text while its model streams here, else the clip transcribed at the end.
+pub fn open_capture(
+    job: SpeechJob,
+    store: Store,
+    id: &str,
+    on_text: OnText,
+    on_lost: OnLost,
+    cancelled: Arc<AtomicBool>,
+) -> DictationCapture {
+    let transcribe = make_clip_transcriber(&job, &store, id);
+    if !runs_live(&job, 1) {
+        return DictationCapture::record(transcribe, cancelled);
+    }
+    let open = async move { open_live_stream(&job, &store, None).await };
+    DictationCapture::stream(open, on_text, transcribe, on_lost, cancelled)
 }
 
 struct Shared {

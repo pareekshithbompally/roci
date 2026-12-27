@@ -106,44 +106,9 @@
             .deleteConfirmation($deleting, title: deleteTitle, message: deleteMessage) { item in
                 Task { await model.delete(item) }
             }
-            .confirmationDialog(
-                model.voice.micSwitch.map { VoiceCopy.switchQuestion($0.holder) } ?? "",
-                isPresented: Binding(
-                    get: { model.voice.micSwitch != nil }, set: { if !$0 { model.voice.dismissSwitch() } }),
-                presenting: model.voice.micSwitch
-            ) { _ in
-                Button(VoiceCopy.switchMic) { Task { await model.voice.confirmSwitch() } }
-                Button("Cancel", role: .cancel) { model.voice.dismissSwitch() }
-            } message: { request in
-                Text(request.reason)
-            }
+            .asksAboutVoice(model.voice) { model.openSettings($0) }
             .sheet(item: Binding(get: { model.onboarding }, set: { _ in })) { onboarding in
                 OnboardingView(model: onboarding, appName: model.appName)
-            }
-            .alert(
-                VoiceCopy.permissionTitle,
-                isPresented: Binding(
-                    get: { model.voice.permissionOffer != nil },
-                    set: { if !$0 { model.voice.dismissPermissionOffer() } }),
-                presenting: model.voice.permissionOffer
-            ) { _ in
-                Button(VoiceCopy.openSystemSettings) { model.voice.openPermissionSettings() }
-                Button("Cancel", role: .cancel) { model.voice.dismissPermissionOffer() }
-            } message: { kind in
-                Text(VoiceCopy.permissionMessage(kind))
-            }
-            .alert(
-                VoiceCopy.startFailed,
-                isPresented: Binding(
-                    get: { model.voice.failure != nil }, set: { if !$0 { model.voice.failure = nil } }),
-                presenting: model.voice.failure
-            ) { failure in
-                if case .openSettings(let pane) = failure.recovery {
-                    Button(VoiceCopy.openSettings) { model.openSettings(pane) }
-                }
-                Button("OK", role: .cancel) {}
-            } message: { failure in
-                Text(failure.text)
             }
         }
 

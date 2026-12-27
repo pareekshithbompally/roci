@@ -89,6 +89,19 @@
             try await ClientError.mapping { try await remote.updateDefaultModels(change: change.bindings) }
         }
 
+        /// What was saved of it while the computer can't be reached.
+        @concurrent public func getPersonalization() async throws -> Personalization {
+            try await ClientError.mapping { Personalization(try await remote.getPersonalization()) }
+        }
+
+        @concurrent public func updatePersonalization(_ change: PersonalizationChange) async throws
+            -> PersonalizationProblem?
+        {
+            try await ClientError.mapping {
+                try await remote.updatePersonalization(change: change.bindings).map(PersonalizationProblem.init)
+            }
+        }
+
         @concurrent public func answerProposal(
             messageId: String, callId: String, approved: Bool, edits: ProposalEdits
         ) async throws -> Proposal {

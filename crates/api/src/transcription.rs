@@ -94,6 +94,7 @@ impl Backend {
         {
             return Ok(DictationStart::MissingPermission { kind, state });
         }
+        self.inner.device_writing.give_way().await;
         let id = self.inner.dictation.start_chosen_dictation(&self.inner.engines).await?;
         Ok(DictationStart::Started { id: id.0 })
     }

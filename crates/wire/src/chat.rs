@@ -514,6 +514,12 @@ pub enum Event {
     DictationLiveLost {
         id: String,
     },
+    /// The other device asked to write dictation `id` can't: this one writes it.
+    DictationTakenOver {
+        id: String,
+        /// After some of it was written there.
+        is_midway: bool,
+    },
     /// A dictation ended: how, why when it `Failed` (only then), and its text (empty unless it ended `Box` or `Send`).
     DictationEnded {
         id: String,

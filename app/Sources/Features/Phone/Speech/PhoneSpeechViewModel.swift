@@ -29,6 +29,8 @@
             /// All of its words, once they are in.
             var text: String?
             var failure: String?
+            /// What has happened to the live words; nil while all is well.
+            var liveNotice: String?
             /// Done was pressed before the dictation had its id.
             var endsAtOnce = false
 
@@ -54,6 +56,8 @@
 
         /// The app will go on running off the screen, for the microphone.
         public var onRunInBackground: () -> Void = {}
+        /// Starts a dictation of Roci's own that the paired Mac writes, or this iPhone when the Mac can't; nil while unpaired.
+        public var startThroughComputer: (@Sendable () async throws -> DictationStart)?
 
         private let opening: Task<any PhoneSpeech, any Error>
         let system: any PhoneSpeechSystem
@@ -167,7 +171,11 @@
                 change(id) { ($0.committed, $0.tentative) = (committed, tentative) }
                 if let take { tellHeard(take.committed, take.tentative) }
             // No more come live. What the keyboard shows would stand still; Roci's own sheet keeps it.
-            case .dictationLiveLost(let id): if take?.dictation == id { tellHeard("", "") }
+            case .dictationLiveLost(let id):
+                change(id) { $0.liveNotice = $0.liveNotice ?? VoiceCopy.liveLost }
+                if take?.dictation == id { tellHeard("", "") }
+            case .dictationTakenOver(let id, let isMidway):
+                change(id) { $0.liveNotice = VoiceCopy.takenOver(isMidway: isMidway) }
             case .dictationEnded(let id, let ending, let failure, let text):
                 if take?.dictation == id { settle(ending, failure: failure, text: text) }
             case .modelDownloadProgressed(let id, let done, let total):
@@ -221,7 +229,7 @@
             guard take?.id == mine.id else { return }
             do {
                 if case .keyboard = origin { try await speech.startMicSession() }
-                guard case .started(let id) = try await speech.startDictation() else {
+                guard case .started(let id) = try await begin(origin, with: speech) else {
                     return refuse(mine, Self.noMicrophone)
                 }
                 // Cancelled meanwhile, or another began.
@@ -231,6 +239,12 @@
             } catch {
                 refuse(mine, Self.describe(error))
             }
+        }
+
+        /// In Roci the Mac writes; the keyboard's and iOS's own buttons' are this iPhone's.
+        private func begin(_ origin: Origin, with speech: any PhoneSpeech) async throws -> DictationStart {
+            if origin == .app, let startThroughComputer { return try await startThroughComputer() }
+            return try await speech.startDictation()
         }
 
         /// Done: the words are finished, then go where the dictation came from.
@@ -458,6 +472,17 @@
             if let apple, apple.state == .missing { await download(apple.id) }
         }
 
+        /// Without a model there is nothing to hear with: setup comes first.
+        func isReadyToDictate() -> Bool {
+            if chosenModel == nil { showsSetup = true }
+            return chosenModel != nil
+        }
+
+        func setScript(_ script: SpeechScript) async { await run { try await $0.setScript(script) } }
+
+        /// The keyboard spells the user's own words as the Mac does.
+        public func tellKeyboard(_ vocabulary: [VocabularyTerm]) { link?.tell(Respelling(vocabulary)) }
+
         func download(_ id: String) async {
             downloads[id] = .some(nil)
             await run { try await $0.startModelDownload(id: id) }
@@ -520,7 +545,9 @@
 
         public func leaveFront() async {
             cutOff.formUnion(downloads.keys)
-            if take?.isRunning == true || micEndsAt != nil { onRunInBackground() }
+            // The Mac may be writing Roci's own: that one keeps its connection.
+            let isOwn = take?.isRunning == true && take?.origin == .app
+            if !isOwn, take?.isRunning == true || micEndsAt != nil { onRunInBackground() }
             guard let speech else { return }
             system.beginWork()
             await speech.leaveFront()

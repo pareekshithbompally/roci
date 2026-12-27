@@ -21,12 +21,10 @@ public enum Glyph {
     public enum Style {
         /// A symbol in the row's own font and weight, so it balances with its title (sidebar, palette, menus).
         case line
-        /// A symbol on a tile in the panes' art style (Settings rows, as System Settings does).
+        /// A symbol in `tint` on a tile in the panes' art style (Settings rows, the iPhone's rows).
         case tile
         /// One colour on an accent ground: a symbol, or the mark, in `tint` (a floating button).
         case solid
-        /// A white symbol on a coloured tile (the iPhone's rows).
-        case color(TileGround)
     }
 
     /// Draws the glyph in `style`, a line symbol in `tint`, in a column `size` wide.
@@ -42,8 +40,6 @@ public enum Glyph {
                 .glyphColumn(size)
         case (.symbol(let name), .tile):
             SymbolTile(name, size: size, tint: tint)
-        case (.symbol(let name), .color(let ground)):
-            SymbolTile(name, size: size, ground: ground)
         case (.symbol(let name), .solid):
             Image(systemName: name)
                 .font(.system(size: size * IconSize.tileSymbol, weight: SymbolWeight.control))
@@ -73,7 +69,7 @@ public enum Glyph {
     }
 }
 
-/// A step's number on a copper circle.
+/// A step's number on a circle, as a symbol stands on its tile.
 private struct NumberMark: View {
     private let number: Int
     @ScaledSize private var size: CGFloat
@@ -86,8 +82,9 @@ private struct NumberMark: View {
     var body: some View {
         Text(number, format: .number)
             .font(Typography.callout.weight(Typography.strongWeight))
-            .foregroundStyle(Palette.onAccent)
+            .foregroundStyle(Palette.primaryText)
             .frame(width: size, height: size)
-            .background(TileGround.copper.color.gradient, in: .circle)
+            .background(Palette.tileGround, in: .circle)
+            .overlay { Circle().strokeBorder(Palette.logoEdge) }
     }
 }

@@ -46,6 +46,7 @@ impl AppleModel {
             languages: mark_spoken(&list_base_languages(&status.languages), spoken),
             needs_languages: true,
             built_in_language: Some(language),
+            script: None,
         })
     }
 

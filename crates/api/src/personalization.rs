@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use tokio::sync::broadcast::error::RecvError;
 
 use roci_ai::prompts::get_prompt_template_default;
 use roci_ai::prompts::personalization::{
@@ -11,7 +10,6 @@ use roci_ai::prompts::personalization::{
     ResponsePreferences, ResponseTone,
 };
 use roci_ai::providers::transcriber::get_speech_profile;
-use roci_core::events::Event;
 use roci_core::knowledge::EntityProfile;
 use roci_core::models::catalog::{Kind, LocalModel, MODELS, TermsUse, find_model};
 use roci_core::models::registry::SavedModel;
@@ -29,7 +27,6 @@ use roci_core::settings::personalization::{
     Personalization, RecognitionBoost, SpeechScript, VocabularyEntry, read_personalization,
 };
 use roci_core::settings::{SettingKey, read_settings, update_settings};
-use roci_core::store::Store;
 use roci_core::transcription::catalog::HEX_PROVIDER;
 use roci_core::transcription::language::{change_spoken, find_language_hint};
 
@@ -626,33 +623,6 @@ pub(crate) fn make_engine_tuning(saved: &Personalization) -> HashMap<String, Has
         .filter(|m| m.kind == Kind::Chat)
         .map(|m| (m.id.to_string(), resolve_saved_tuning(saved, m.id).to_options()))
         .collect()
-}
-
-/// Sends the vocabulary and its boost to speech recognition now and whenever Personalization changes.
-pub(crate) fn follow_vocabulary(store: &Store) {
-    let mut events = store.events().subscribe_events();
-    let store = store.clone();
-    tokio::spawn(async move {
-        loop {
-            if let Ok(settings) = read_settings(&store).await {
-                let saved = read_personalization(&settings);
-                roci_core::transcription::set_vocabulary(
-                    saved.vocabulary,
-                    saved.recognition_boost.unwrap_or(RecognitionBoost::Normal),
-                );
-            }
-            loop {
-                match events.recv().await {
-                    Ok(Event::SettingChanged {
-                        key: SettingKey::Personalization,
-                    })
-                    | Err(RecvError::Lagged(_)) => break,
-                    Ok(_) => {}
-                    Err(RecvError::Closed) => return,
-                }
-            }
-        }
-    });
 }
 
 #[cfg(test)]

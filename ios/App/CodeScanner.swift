@@ -5,7 +5,9 @@ import VisionKit
 
 /// The system's camera scanner, reading QR codes; it says so where the camera can't be used.
 struct CodeScanner: View {
+    @Binding var isOff: Bool
     let onFound: (String) -> Void
+    @Environment(\.openURL) private var openURL
     @State private var access = AVAccess.unknown
 
     private enum AVAccess { case unknown, allowed, denied }
@@ -16,20 +18,18 @@ struct CodeScanner: View {
             case .unknown: Color.clear
             case .allowed: ScannerScreen(onFound: onFound).viewfinder()
             case .denied:
-                ContentUnavailableView {
-                    Label("Camera is off", systemImage: "camera")
-                } description: {
-                    Text("Allow the camera in Settings, or scan the code with the Camera app.")
-                } actions: {
-                    if let settings = URL(string: UIApplication.openSettingsURLString) {
-                        Link("Open Settings", destination: settings)
-                    }
-                }
+                EmptyState(
+                    String(localized: "Camera is off"), systemImage: "camera",
+                    message: String(localized: "Allow it to scan the code."),
+                    action: PageAction(String(localized: "Open Settings")) {
+                        if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+                    })
             }
         }
         .task {
             let isAllowed = await AVCaptureDevice.requestAccess(for: .video)
             access = isAllowed && DataScannerViewController.isSupported ? .allowed : .denied
+            isOff = access == .denied
         }
     }
 }

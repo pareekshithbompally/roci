@@ -41,7 +41,7 @@ struct PhoneApp: App {
             PairingView(
                 appName: session.appName, isPairing: session.isPairing, failure: session.failure,
                 onLink: { link in Task { await session.pair(link: link) } },
-                scanner: { onFound in CodeScanner(onFound: onFound) })
+                scanner: { onFound, isOff in CodeScanner(isOff: isOff, onFound: onFound) })
         }
     }
 }

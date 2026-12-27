@@ -72,6 +72,7 @@ impl Backend {
         {
             return Ok(RecordingStart::MissingPermission { kind, state });
         }
+        self.inner.device_writing.give_way().await;
         let live = &self.inner.meeting_live;
         let calendar = input.calendar_event.as_ref().map(make_calendar_meta);
         let job = self

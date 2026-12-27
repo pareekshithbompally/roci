@@ -21,6 +21,9 @@ final class PhoneSession {
     private let scheme = Bundle.main.string("AppURLScheme")
     /// Dictating on this iPhone, paired or not.
     let speech: PhoneSpeechViewModel
+    private let system: SpeechSystem
+    /// The microphone and speaker of a conversation with the Mac.
+    private let audio = VoiceProcessingAudio()
     private let opening: Task<DevicePhoneSpeech, any Error>?
     private let store = PairingStore()
     private let network = NetworkChanges()
@@ -40,6 +43,7 @@ final class PhoneSession {
 
     init() {
         let system = SpeechSystem(keyboard: Bundle.main.string("KeyboardIdentifier"))
+        self.system = system
         let link = KeyboardLink(group: Bundle.main.string("AppGroup"))
         if Self.isSample {
             opening = nil
@@ -53,7 +57,10 @@ final class PhoneSession {
             self.opening = opening
             speech = PhoneSpeechViewModel(system: system, link: link) { try await opening.value }
         }
-        speech.onRunInBackground = { [weak self] in self?.client?.rest() }
+        speech.onRunInBackground = { [weak self] in
+            // What the Mac hears of a conversation or a dictation needs the connection.
+            if self?.phone?.voice.isListening != true { self?.client?.rest() }
+        }
         Task { [speech] in await speech.follow() }
     }
 
@@ -124,6 +131,9 @@ final class PhoneSession {
     private func leaveComputer() async {
         let left = client
         client = nil
+        phone?.voice.stopListening()
+        speech.startThroughComputer = nil
+        speech.tellKeyboard([])
         pairing = nil
         await left?.eraseSaved()
         // Without a client too: a pairing that couldn't be read leaves its copies behind.
@@ -151,6 +161,8 @@ final class PhoneSession {
 
     /// Keeps where the Mac can be reached now, so the iPhone finds it when either has moved.
     private func learnReach() async {
+        await client?.learnCapabilities()
+        phone?.voice.refreshCapabilities()
         // An older Mac can't say: what is kept stays.
         guard let client, let reach = try? await client.refreshReach() else { return }
         // Unpaired or paired again while it answered.
@@ -175,14 +187,15 @@ final class PhoneSession {
     private func connect(_ pairing: PairingStore.Pairing) async throws {
         let client = try await RemoteClient.connect(
             to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files, saved: Self.saved,
-            speech: try? await opening?.value)
+            speech: try? await opening?.value, audio: audio)
         self.client = client
         self.pairing = pairing
         if isOffScreen { client.rest() }
+        speech.startThroughComputer = { try await client.startDictation() }
         followConnection(of: client)
         let phone = PhoneViewModel(
             client: client, computer: pairing.computer, appName: appName, speech: speech,
-            connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
+            permissions: system, connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
             unpair: { [weak self] in Task { await self?.unpair() } })
         phone.follow(access)
         state = .paired(phone)
@@ -205,7 +218,9 @@ final class PhoneSession {
             state = .paired(
                 PhoneViewModel(
                     client: client, computer: computer, appName: appName, speech: speech,
-                    connectionStates: { AsyncStream { $0.yield(isAway ? .unreachable : .connected) } }, reconnect: {}, unpair: {}))
+                    permissions: system,
+                    connectionStates: { AsyncStream { $0.yield(isAway ? .unreachable : .connected) } },
+                    reconnect: {}, unpair: {}))
         }
     #endif
 }

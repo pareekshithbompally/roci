@@ -498,6 +498,7 @@ impl From<core_events::Event> for Event {
                 tentative,
             },
             Core::DictationLiveLost { id } => Self::DictationLiveLost { id },
+            Core::DictationTakenOver { id, is_midway } => Self::DictationTakenOver { id, is_midway },
             Core::DictationEnded {
                 id,
                 ending,

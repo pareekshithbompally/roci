@@ -1,31 +1,6 @@
-//! The errors a platform implementation answers with.
+//! The error Apple's on-device model answers with.
 
 use uniffi::UnexpectedUniFFICallbackError;
-
-/// A failure a platform implementation (PDFs, the calendar, notifications, launching the app) reports.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
-pub enum PlatformError {
-    /// The feature can't run here.
-    #[error("unavailable: {message}")]
-    Unavailable { message: String },
-    #[error("{message}")]
-    Failed { message: String },
-}
-
-impl From<UnexpectedUniFFICallbackError> for PlatformError {
-    fn from(error: UnexpectedUniFFICallbackError) -> Self {
-        Self::Failed { message: error.reason }
-    }
-}
-
-impl From<PlatformError> for roci_core::Error {
-    fn from(error: PlatformError) -> Self {
-        match error {
-            PlatformError::Unavailable { message } => roci_core::Error::Unavailable(message),
-            PlatformError::Failed { message } => roci_core::Error::Internal(message),
-        }
-    }
-}
 
 /// A failure of Apple's on-device model, as FoundationModels reports it (`ai::providers::apple_on_device::AppleFailure`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]

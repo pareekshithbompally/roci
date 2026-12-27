@@ -112,16 +112,15 @@ public final class ChatViewModel {
         String(localized: "How can I help?"),
     ]
 
-    static let hints: [String] = {
-        let hints = [
+    #if os(macOS)
+        static let hints = [
             String(localized: "Ask anything, @ to use something"), String(localized: "Ask about your meetings…"),
+            String(localized: "Press ⌘L to jump here"),
         ]
-        #if os(macOS)
-            return hints + [String(localized: "Press ⌘L to jump here")]
-        #else
-            return hints
-        #endif
-    }()
+    #else
+        /// Short: two buttons stand beside it.
+        static let hints = [String(localized: "Ask anything")]
+    #endif
 
     /// The key of a step of a reply (a work section, a tool call): its turn’s identity on screen and the step.
     public static func stepKey(turn: String, step: String) -> String { "\(turn):\(step)" }
@@ -738,7 +737,8 @@ public final class ChatViewModel {
     func endSpoken(_ error: ClientError?) async {
         endSpokenReply()
         mcpApprovals.removeAll()
-        if let sessionId { await load(sessionId) }
+        // The computer may be gone with it: what is read then is older than what was said.
+        if let sessionId { await load(sessionId, keepsSpoken: error?.code == .voiceEnded) }
         if let error, !error.isCancellation { failure = error }
     }
 
@@ -756,7 +756,8 @@ public final class ChatViewModel {
     // MARK: Loading
 
     /// Loads the chat and its latest messages, as many as show (at least a page); shown turns keep their identity.
-    func load(_ id: String) async {
+    /// `keepsSpoken`: what was said and isn't among them stays.
+    func load(_ id: String, keepsSpoken: Bool = false) async {
         // The turns and the end of loading land in one update, so they fade in together.
         defer { isLoading = false }
         let wasUnread = turns.isEmpty
@@ -774,7 +775,8 @@ public final class ChatViewModel {
             // A question just sent and its reply under way aren't saved yet: they stay, after the saved ones.
             let pending = turns.dropFirst(older.count).filter { turn in
                 !(turn.messageId.map(saved.contains) ?? false)
-                    && (turn.messageId == nil || turn.isStreaming || turn.messageId == spokenReply)
+                    && (turn.messageId == nil || turn.isStreaming || turn.messageId == spokenReply
+                        || keepsSpoken && turn.voice != nil)
             }
             turns = older + loaded + pending
             await follow(loaded.flatMap(\.files))

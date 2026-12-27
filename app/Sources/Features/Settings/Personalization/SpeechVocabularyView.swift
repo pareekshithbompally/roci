@@ -31,7 +31,7 @@
                 EditableList(
                     String(localized: "Custom Vocabulary"), footer: PersonalizationWords.terms(s.speech?.terms),
                     items: s.vocabulary, searchPrompt: String(localized: "Search Terms"),
-                    addHelp: String(localized: "Add Term"), removeHelp: String(localized: "Remove Term"),
+                    addHelp: PersonalizationWords.addTerm, removeHelp: String(localized: "Remove Term"),
                     matches: { t, q in t.term.localizedCaseInsensitiveContains(q) },
                     onAdd: { editing = .new },
                     onRemove: { deleting = $0 },
@@ -44,10 +44,9 @@
                     }
                 }
             }
-            .sheet(item: $editing) { target in TermSheet(model: model, target: target) { editing = nil } }
+            .sheet(item: $editing) { target in TermSheet(change: model.change, target: target) { editing = nil } }
             .deleteConfirmation(
-                $deleting, title: { String(localized: "Delete “\($0.term)”?") },
-                message: { _ in String(localized: "Its spellings go too.") }
+                $deleting, title: PersonalizationWords.deleteTerm, message: { _ in PersonalizationWords.deleteTermNote }
             ) { term in Task { await model.change(.deleteTerm(term.term)) } }
         }
 
@@ -70,14 +69,11 @@
 
         private func scriptSection(_ script: SpeechScript) -> some View {
             SettingsSection(
-                footer: String(
-                    localized:
-                        "Mixed writes English words in English letters. Native writes every word in the language’s own script."
-                )
+                footer: PersonalizationWords.scriptNote
             ) {
-                SettingsRow(String(localized: "Script")) {
+                SettingsRow(PersonalizationWords.script) {
                     SegmentedChoice(
-                        String(localized: "Script"),
+                        PersonalizationWords.script,
                         selection: .saving(script) { await model.change(.setSpeechScript($0)) },
                         options: SpeechScript.allCases.map { ($0, PersonalizationWords.script($0)) })
                 }

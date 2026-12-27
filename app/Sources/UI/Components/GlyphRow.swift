@@ -6,26 +6,23 @@
         private let title: String
         private let detail: String?
         private let glyph: Glyph
-        private let color: TileGround
         private let accessory: Accessory
         @Environment(\.dynamicTypeSize) private var typeSize
 
-        /// `color`: its symbol's tile; a logo, the mark, a number or a ring has its own.
         public init(
-            _ title: String, detail: String? = nil, glyph: Glyph, color: TileGround = .copper,
+            _ title: String, detail: String? = nil, glyph: Glyph,
             @ViewBuilder accessory: () -> Accessory
         ) {
             self.title = title
             self.detail = detail
             self.glyph = glyph
-            self.color = color
             self.accessory = accessory()
         }
 
         public var body: some View {
             layout {
                 HStack(spacing: Spacing.medium) {
-                    glyph.view(style: .color(color), tint: Palette.accent, size: IconSize.large)
+                    glyph.view(style: .tile, tint: Palette.primaryText, size: IconSize.large)
                     words
                 }
                 accessory.foregroundStyle(Palette.secondaryText)
@@ -55,16 +52,16 @@
 
     extension GlyphRow where Accessory == EmptyView {
         public init(
-            _ title: String, detail: String? = nil, glyph: Glyph, color: TileGround = .copper
+            _ title: String, detail: String? = nil, glyph: Glyph
         ) {
-            self.init(title, detail: detail, glyph: glyph, color: color) { EmptyView() }
+            self.init(title, detail: detail, glyph: glyph) { EmptyView() }
         }
     }
 
     #Preview("Glyph rows") {
         Form {
             GlyphRow("Studio Mac", detail: "Connected now", glyph: .connection(isConnected: true))
-            GlyphRow("Home", detail: "Same Wi-Fi", glyph: .symbol("wifi"), color: .blue) { Text("Ready") }
+            GlyphRow("Home", detail: "Same Wi-Fi", glyph: .symbol("wifi")) { Text("Ready") }
             GlyphRow("Away", glyph: .logo("tailscale")) { Button("Set Up") {}.buttonStyle(.pill) }
             GlyphRow("Parakeet", detail: "292 of 731 MB", glyph: .progress(0.4)) {
                 RoundButton(systemImage: "xmark", role: .quiet, help: "Cancel") {}

@@ -4,8 +4,10 @@ use std::net::{Ipv6Addr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Weak};
 
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, ready};
+use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt, stream};
+use roci_api::{DeviceConversation, DevicePiece};
 use roci_core::settings::pairing::{PairedDevice as SavedDevice, PairingChange};
 use roci_link::{
     CODE_LIFE, DeviceKey, Devices, Failure, Host, HostConfig, PairedDevice as NewDevice, Payload, PublicKey, Refusal,
@@ -17,6 +19,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Mutex, watch};
 
 use crate::{Backend, PairingNetwork};
@@ -302,8 +305,13 @@ roci_wire::with_calls!(make_answers);
 
 impl Backend {
     async fn answer_request(&self, request: Request, network: &dyn PairingNetwork) -> Result<Reply, ApiError> {
-        let Payload { value, bytes } = request.arguments;
-        match request.method.as_str() {
+        let Request {
+            method,
+            arguments: Payload { value, bytes },
+            inputs,
+            ..
+        } = request;
+        match method.as_str() {
             stream_calls::STREAM_CHAT => {
                 let input: ChatInput = read_value(value)?;
                 self.check_question(&input)?;
@@ -313,6 +321,20 @@ impl Backend {
                 let input: RetryInput = read_value(value)?;
                 let reply = self.inner.retry_reply(input.session_id, input.reasoning_effort.into());
                 Ok(Reply::Stream(send_reply(reply.await?)))
+            }
+            stream_calls::CONVERSE => {
+                let input: ConversationInput = read_value(value)?;
+                let opened = self.inner.start_device_conversation(input.into(), read_pieces(inputs));
+                let conversation = opened.await.map_err(|error| tell_busy(error.into()))?;
+                Ok(Reply::Stream(send_conversation(conversation)))
+            }
+            stream_calls::TRANSCRIBE_SPEECH => {
+                let words = self.inner.transcribe_device_speech(read_sound(inputs)).await;
+                let words = words.map_err(|error| tell_busy(error.into()))?;
+                Ok(Reply::Stream(ReplyStream {
+                    events: words.map(|words| make_payload(&WritingMessage::from(words))).boxed(),
+                    cancel: None,
+                }))
             }
             stream_calls::SUBSCRIBE_EVENTS => Ok(Reply::Stream(self.send_events())),
             stream_calls::FETCH_FILE => self.send_file(read_value(value)?).await,
@@ -426,6 +448,52 @@ fn send_reply(reply: roci_api::ChatStream) -> ReplyStream {
         events: stream::iter([start]).chain(events).boxed(),
         cancel: Some(Box::new(move || cancel.cancel())),
     }
+}
+
+/// What a device sends into its call, until it has finished or gone.
+fn read_pieces(inputs: UnboundedReceiver<Payload>) -> BoxStream<'static, DevicePiece> {
+    let pieces = stream::unfold(inputs, |mut inputs| async move {
+        let Payload { value, bytes } = inputs.recv().await?;
+        let message: DeviceMessage = serde_json::from_value(value).ok()?;
+        Some((read_piece(message, &bytes)?, inputs))
+    });
+    pieces.boxed()
+}
+
+/// A dictating device's sound alone.
+fn read_sound(inputs: UnboundedReceiver<Payload>) -> BoxStream<'static, Vec<f32>> {
+    let heard = |piece| match piece {
+        DevicePiece::Heard { pcm, .. } => Some(pcm),
+        _ => None,
+    };
+    read_pieces(inputs).filter_map(move |piece| ready(heard(piece))).boxed()
+}
+
+/// A conversation's id, then all the device is told. Dropped with the connection, the conversation ends and is saved.
+fn send_conversation(conversation: DeviceConversation) -> ReplyStream {
+    let control = conversation.get_control();
+    let start = make_payload(&ConversationMessage::Started { id: conversation.id() });
+    let told = stream::unfold(conversation, |mut conversation| async move {
+        let messages = write_told(conversation.next_told().await?);
+        let payloads = messages.into_iter().map(|(message, bytes)| Payload {
+            bytes,
+            ..make_payload(&message)
+        });
+        Some((stream::iter(payloads.collect::<Vec<_>>()), conversation))
+    });
+    ReplyStream {
+        events: stream::iter([start]).chain(told.flatten()).boxed(),
+        cancel: Some(Box::new(move || control.end())),
+    }
+}
+
+/// A device can't take the computer's microphone back: whatever holds it, the computer is busy.
+fn tell_busy(error: ApiError) -> ApiError {
+    let ApiError::Failed { code, message, .. } = &error;
+    if code.starts_with("mic_busy") {
+        return make_error("computer_busy", message);
+    }
+    error
 }
 
 fn make_payload(value: &impl Serialize) -> Payload {
@@ -756,6 +824,46 @@ mod tests {
         let kept = backend.list_dictations(None, 60).await.unwrap().items;
         let ids: Vec<&str> = kept.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, ["b", "a"]);
+        backend.shutdown().await;
+    }
+
+    // P5: a computer that can't hear yet says why to a device that wants to talk or dictate, and the connection goes on.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_devices_sound_is_refused_with_its_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = start_backend(dir.path()).await;
+        let host = backend
+            .clone()
+            .open_host(DeviceKey::generate().unwrap(), Arc::new(TestNetwork));
+        let host = host.await.unwrap();
+        let link = host.make_invite("app".into()).unwrap().link;
+        let invite = read_invite(link, "app".into()).unwrap();
+        let key = make_device_key().unwrap();
+        pair_device(key.clone(), invite.clone(), "Phone".into()).await.unwrap();
+        let client = roci_link::Client::start(roci_link::ClientConfig {
+            key: DeviceKey::read_bytes(&key).unwrap(),
+            host_key: roci_link::PublicKey::read_text(&invite.computer_key).unwrap(),
+            addresses: invite.addresses[..1].to_vec(),
+        });
+        let client = client.unwrap();
+        let mut state = client.subscribe_state();
+        state
+            .wait_for(|state| *state == roci_link::LinkState::Connected)
+            .await
+            .unwrap();
+        let input = serde_json::json!({ "session_id": null, "meeting_id": null });
+        for (method, arguments) in [
+            (stream_calls::CONVERSE, input),
+            (stream_calls::TRANSCRIBE_SPEECH, Value::Null),
+        ] {
+            let call = client.subscribe(method, arguments.into()).await.unwrap();
+            let Err(roci_link::Error::Failed(failure)) = call.next_event().await else {
+                panic!("{method} was taken");
+            };
+            let error: ApiError = serde_json::from_value(failure.0).unwrap();
+            assert_eq!(get_code(error), "setup_required", "{method}");
+        }
+        assert_eq!(*client.subscribe_state().borrow(), roci_link::LinkState::Connected);
         backend.shutdown().await;
     }
 }

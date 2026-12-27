@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use roci_core::events::{Event as CoreEvent, Events};
-use roci_core::models::catalog::PHONE_SPEECH_MODELS;
+use roci_core::models::catalog::{PHONE_SPEECH_MODELS, find_model};
 use roci_core::models::registry::SettingValues;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
@@ -15,18 +15,20 @@ use roci_core::secrets::Secrets;
 use roci_core::settings::default_models::DefaultModelsChange;
 use roci_core::settings::keys::SettingKey;
 use roci_core::settings::patch::Patch;
-use roci_core::settings::personalization::read_personalization;
+use roci_core::settings::personalization::{
+    Personalization, RecognitionBoost as CoreBoost, SpeechScript as CoreScript, VocabularyEntry, read_personalization,
+};
 use roci_core::settings::values::read_setting_values;
 use roci_core::settings::{update_default_models, update_settings};
 use roci_core::store::Store;
-use roci_core::transcription::Transcription;
 use roci_core::transcription::adapters::SpeechEngines;
 use roci_core::transcription::apple;
 use roci_core::transcription::catalog::{APPLE_SPEECH_MODEL, APPLE_SPEECH_PROVIDER, read_speech_selection};
-use roci_core::transcription::dictation_session::DictationSession;
+use roci_core::transcription::dictation_session::{DictationSession, OpenOutside};
 use roci_core::transcription::dictations::{DictationId, create_dictation, delete_dictation, list_dictations};
 use roci_core::transcription::language::{change_spoken, find_language_hint};
 use roci_core::transcription::mic_session::{MINUTES, read_mic_minutes};
+use roci_core::transcription::{Transcription, follow_vocabulary};
 use roci_core::{Error, KeychainItem, Paths};
 use roci_wire::*;
 use tokio::sync::{Mutex, broadcast, watch};
@@ -72,6 +74,8 @@ pub struct DeviceSpeechModel {
     pub needs_languages: bool,
     /// Apple's model, which iOS keeps: the one language it writes. None for a model of this app's own.
     pub built_in_language: Option<String>,
+    /// How it writes English words among others, for a model that can do both.
+    pub script: Option<SpeechScript>,
 }
 
 impl DeviceSpeechModel {
@@ -130,6 +134,41 @@ impl DeviceSpeech {
         Ok(waiting)
     }
 
+    /// Starts a dictation, once the microphone may be used: written by `outside` while it can, else by the chosen model.
+    pub(crate) async fn start_written(&self, outside: Option<OpenOutside>) -> Result<DictationStart, ApiError> {
+        if let Some((kind, state)) = find_missing_microphone() {
+            return Ok(DictationStart::MissingPermission { kind, state });
+        }
+        let started = match outside {
+            Some(outside) => self.session.start_outside_dictation(&self.engines, outside).await,
+            None => self.session.start_chosen_dictation(&self.engines).await,
+        };
+        let id = started.map_err(convert_core_error)?.0;
+        Ok(DictationStart::Started { id })
+    }
+
+    /// Leaves the microphone and the memory to a conversation.
+    pub(crate) fn make_way(&self) {
+        self.end_mic_session();
+        self.engines.transcription.release_idle_model();
+    }
+
+    /// Keeps the computer's vocabulary, for the dictations this device writes itself.
+    pub(crate) async fn keep_vocabulary(&self, terms: Vec<VocabularyTerm>, boost: RecognitionBoost) {
+        let entries: Vec<VocabularyEntry> = convert_all(terms);
+        let boost = CoreBoost::from(boost);
+        let kept = update_settings(&self.store, move |_| {
+            let key = SettingKey::Personalization;
+            Ok(vec![
+                Patch::set_at(key, &["vocabulary"], entries),
+                Patch::set_at(key, &["recognitionBoost"], boost),
+            ])
+        });
+        if let Err(error) = kept.await {
+            tracing::warn!(%error, "the computer's vocabulary wasn't kept");
+        }
+    }
+
     /// Loads the chosen model beside what goes on; a dictation meanwhile waits for the same load.
     fn warm_model(&self) {
         let (session, engines) = (self.session.clone(), self.engines.clone());
@@ -140,7 +179,7 @@ impl DeviceSpeech {
         });
     }
 
-    fn describe_model(&self, model: &ModelStatus, chosen: Option<&str>, spoken: &[String]) -> DeviceSpeechModel {
+    fn describe_model(&self, model: &ModelStatus, chosen: Option<&str>, saved: &Personalization) -> DeviceSpeechModel {
         let state = match (model.installed, model.downloading, model.partial) {
             (true, ..) => SpeechModelState::Ready,
             (_, true, _) => SpeechModelState::Downloading,
@@ -154,9 +193,12 @@ impl DeviceSpeech {
             bytes: model.bytes,
             state,
             is_chosen: chosen == Some(model.id),
-            languages: mark_spoken(model.languages, spoken),
+            languages: mark_spoken(model.languages, &saved.spoken_languages),
             needs_languages: !model.detects_language && model.languages.len() > 1,
             built_in_language: None,
+            script: find_model(model.id)
+                .is_ok_and(|model| model.speech.mixes_scripts)
+                .then(|| saved.read_speech_script().into()),
         }
     }
 
@@ -226,6 +268,12 @@ async fn free_unneeded_model(
     }
 }
 
+/// The microphone's permission, while it isn't given.
+pub(crate) fn find_missing_microphone() -> Option<(PermissionKind, PermissionState)> {
+    let missing = find_missing_permission(&[Permission::Microphone], get_permission_state)?;
+    Some((missing.kind.into(), missing.state.into()))
+}
+
 /// `id` as one of the models a phone offers.
 fn check_offered(id: String) -> Result<ModelId, ApiError> {
     if PHONE_SPEECH_MODELS.contains(&id.as_str()) {
@@ -260,6 +308,7 @@ impl DeviceSpeech {
             .await
             .map_err(convert_core_error)?;
         set_idle_minutes(IDLE_MINUTES);
+        follow_vocabulary(&store);
         let models = Models::new(paths.clone(), events.clone());
         let transcription = Transcription::default();
         models.watch_memory_pressure({
@@ -299,13 +348,13 @@ impl DeviceSpeech {
         let listed = self.models.list_models().await.map_err(convert_core_error)?;
         let settings = self.read_settings().await?;
         let chosen = read_speech_selection(&settings).map(|selection| selection.model);
-        let spoken = read_personalization(&settings).spoken_languages;
+        let saved = read_personalization(&settings);
         let is_apple_chosen = chosen.as_deref() == Some(APPLE_SPEECH_MODEL);
         let own = PHONE_SPEECH_MODELS
             .iter()
             .filter_map(|id| listed.iter().find(|model| model.id == *id))
-            .map(|model| self.describe_model(model, chosen.as_deref(), &spoken));
-        let apple = self.apple.describe(is_apple_chosen, &spoken).await;
+            .map(|model| self.describe_model(model, chosen.as_deref(), &saved));
+        let apple = self.apple.describe(is_apple_chosen, &saved.spoken_languages).await;
         Ok(apple.into_iter().chain(own).collect())
     }
 
@@ -324,6 +373,19 @@ impl DeviceSpeech {
                 SettingKey::Personalization,
                 &["spokenLanguage"],
                 spoken,
+            )])
+        });
+        written.await.map(drop).map_err(convert_core_error)
+    }
+
+    /// How this device's own model writes English words among others.
+    pub async fn set_speech_script(&self, script: SpeechScript) -> Result<(), ApiError> {
+        let script = CoreScript::from(script);
+        let written = update_settings(&self.store, move |_| {
+            Ok(vec![Patch::set_at(
+                SettingKey::Personalization,
+                &["speechScript"],
+                script,
             )])
         });
         written.await.map(drop).map_err(convert_core_error)
@@ -364,21 +426,12 @@ impl DeviceSpeech {
 
     /// Starts a dictation with the chosen model, once the microphone may be used.
     pub async fn start_dictation(&self) -> Result<DictationStart, ApiError> {
-        if let Some(missing) = find_missing_permission(&[Permission::Microphone], get_permission_state) {
-            return Ok(DictationStart::MissingPermission {
-                kind: missing.kind.into(),
-                state: missing.state.into(),
-            });
-        }
-        let started = self.session.start_chosen_dictation(&self.engines).await;
-        let id = started.map_err(convert_core_error)?.0;
-        Ok(DictationStart::Started { id })
+        self.start_written(None).await
     }
 
     /// Finishes the words of dictation `id`, which is kept, and sent to the computer when it can be reached.
-    pub fn stop_dictation(&self, id: String) {
-        self.session
-            .stop_dictation(&DictationId(id), DictationIntent::Box.into());
+    pub fn stop_dictation(&self, id: String, intent: DictationIntent) {
+        self.session.stop_dictation(&DictationId(id), intent.into());
     }
 
     pub fn cancel_dictation(&self, id: String) {
@@ -406,7 +459,7 @@ impl DeviceSpeech {
     /// Opens the microphone for the time chosen, and gets the model ready; does nothing when the user keeps it closed.
     pub async fn start_mic_session(&self) -> Result<(), ApiError> {
         let minutes = self.get_mic_minutes().await?.chosen;
-        if minutes == 0 || find_missing_permission(&[Permission::Microphone], get_permission_state).is_some() {
+        if minutes == 0 || find_missing_microphone().is_some() {
             return Ok(());
         }
         let started = self.session.start_mic_session(minutes).await;
@@ -434,10 +487,7 @@ impl DeviceSpeech {
     }
 
     pub fn subscribe_levels(&self) -> Arc<DeviceLevelsStream> {
-        Arc::new(DeviceLevelsStream {
-            levels: Mutex::new(self.session.subscribe_dictation_levels()),
-            cancelled: watch::channel(false).0,
-        })
+        Arc::new(DeviceLevelsStream::new(self.session.subscribe_dictation_levels()))
     }
 
     pub fn subscribe_events(&self) -> Arc<DeviceEventStream> {
@@ -503,6 +553,17 @@ impl DeviceSpeech {
 pub struct DeviceLevelsStream {
     levels: Mutex<watch::Receiver<Option<roci_core::transcription::dictation_session::DictationLevels>>>,
     cancelled: watch::Sender<bool>,
+}
+
+impl DeviceLevelsStream {
+    pub(crate) fn new(
+        levels: watch::Receiver<Option<roci_core::transcription::dictation_session::DictationLevels>>,
+    ) -> Self {
+        Self {
+            levels: Mutex::new(levels),
+            cancelled: watch::channel(false).0,
+        }
+    }
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -627,6 +688,7 @@ fn convert_event(event: CoreEvent) -> Option<Event> {
             tentative,
         },
         Core::DictationLiveLost { id } => Event::DictationLiveLost { id },
+        Core::DictationTakenOver { id, is_midway } => Event::DictationTakenOver { id, is_midway },
         Core::DictationEnded {
             id,
             ending,

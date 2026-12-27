@@ -812,6 +812,8 @@ public final class MockClient: BackendClient {
                 }))
     }
 
+    public func endConversation() async { log() }
+
     private static let demoConversation = [
         ("What did we decide about the launch?", "It moved to Friday. Maya asked for one more day of testing."),
         (

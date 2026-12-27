@@ -7,7 +7,7 @@ use tokio::runtime::Handle;
 
 use crate::platform::{
     AppleOnDeviceModel, AppleOnDeviceModelAdapter, CalendarSource, CalendarSourceAdapter, DocumentReader,
-    DocumentReaderAdapter, DuplexAudio, DuplexAudioAdapter, NotesStore, NotesStoreAdapter, Notifier, NotifierAdapter,
+    DocumentReaderAdapter, NotesStore, NotesStoreAdapter, Notifier, NotifierAdapter,
 };
 use crate::streams::{ChatStream, DictationLevelsStream, EventStream};
 use crate::types::*;
@@ -1478,6 +1478,11 @@ impl Backend {
     /// Opens a voice conversation: it listens at once, and answers once its models are loaded.
     pub async fn start_conversation(&self, input: ConversationInput) -> Result<ConversationStart, ApiError> {
         Ok(self.inner.start_conversation(input.into()).await?.into())
+    }
+
+    /// Ends the open conversation, a paired device's too, and returns once the microphone is free.
+    pub async fn end_conversation(&self) {
+        self.inner.end_conversation().await;
     }
 
     // ── Transcription ──

@@ -29,7 +29,7 @@ final class VoiceProcessingAudio: DuplexAudio, @unchecked Sendable {
     private let heard = AVAudioFormat(standardFormatWithSampleRate: heardRate, channels: 1)
     private var microphone: AVAudioConverter?
     private var listener: DuplexListener?
-    private var configuration: (any NSObjectProtocol)?
+    private var observers: [any NSObjectProtocol] = []
     private var clips: [Clip] = []
     /// Counts the player's fresh starts.
     private var run = 0
@@ -58,11 +58,14 @@ final class VoiceProcessingAudio: DuplexAudio, @unchecked Sendable {
                 shut()
                 throw PlatformFailure.unavailable("the microphone didn't open: \(error.localizedDescription)")
             }
-            configuration = NotificationCenter.default.addObserver(
-                forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-            ) { [weak self] _ in
-                self?.queue.async { [weak self] in self?.restart() }
-            }
+            observe(.AVAudioEngineConfigurationChange, of: engine) { $0.restart() }
+            #if os(iOS)
+                // A call, Siri or an alarm takes the sound: the conversation doesn't come back by itself.
+                observe(AVAudioSession.interruptionNotification, when: Self.hasBegun) {
+                    $0.giveUp("another app took the sound")
+                }
+                observe(AVAudioSession.mediaServicesWereResetNotification) { $0.giveUp("iOS restarted its sound") }
+            #endif
         }
     }
 
@@ -148,15 +151,40 @@ final class VoiceProcessingAudio: DuplexAudio, @unchecked Sendable {
             waiting.forEach(schedule)
             if !isPaused, !clips.isEmpty { player.play() }
         } catch {
-            let listener = listener
-            shut()
-            listener?.fail("the audio devices changed: \(error.localizedDescription)")
+            giveUp("the audio devices changed: \(error.localizedDescription)")
         }
     }
 
+    private func giveUp(_ reason: String) {
+        let listener = listener
+        shut()
+        listener?.fail(reason)
+    }
+
+    #if os(iOS)
+        /// The end of an interruption comes too, maybe once another conversation is open.
+        @Sendable private static func hasBegun(_ interruption: Notification) -> Bool {
+            let type = interruption.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            return type == AVAudioSession.InterruptionType.began.rawValue
+        }
+    #endif
+
+    private func observe(
+        _ name: Notification.Name, of object: AVAudioEngine? = nil,
+        when matters: @escaping @Sendable (Notification) -> Bool = { _ in true },
+        _ react: @escaping @Sendable (VoiceProcessingAudio) -> Void
+    ) {
+        let observer = NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) {
+            [weak self] notification in
+            guard matters(notification) else { return }
+            self?.queue.async { [weak self] in if let self { react(self) } }
+        }
+        observers.append(observer)
+    }
+
     private func shut() {
-        if let configuration { NotificationCenter.default.removeObserver(configuration) }
-        configuration = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
             stopPlayer()

@@ -11,6 +11,7 @@ mod chat_tools;
 mod chat_usage;
 mod chat_wait;
 mod conversation;
+mod device_dictation;
 mod engine;
 mod error;
 pub mod events;
@@ -92,7 +93,9 @@ pub use chat_tools::{BuiltInTool, ChatToolsMenu, McpServerTools, McpToolSwitch};
 pub use chat_usage::{ChatUsage, ContextLevel};
 pub use conversation::{
     ConversationControl, ConversationEvent, ConversationInput, ConversationStart, ConversationStream,
+    DeviceConversation, DevicePiece, DeviceTold, SoundOrder,
 };
+pub use device_dictation::DeviceWords;
 pub use error::{ApiError, ApiResult};
 pub use events::{ApiEvent, EventStream};
 pub use hex::HexSyncState;
@@ -200,6 +203,8 @@ pub struct Capabilities {
     pub apple_speech: bool,
     /// Voice conversations: sound both ways, with Roci taken out of the microphone.
     pub voice_conversation: bool,
+    /// A paired device's microphone and speaker work through this backend: talking and dictating (docs/adr/0048).
+    pub device_sound: bool,
     /// PDFs are read for search.
     pub document_reader: bool,
     /// Calendar events (reminders, call detection's calendar match).
@@ -243,6 +248,7 @@ pub(crate) struct Inner {
     pub(crate) apple_speech: Option<Arc<dyn AppleSpeech>>,
     pub(crate) duplex_audio: Option<Arc<dyn DuplexAudio>>,
     pub(crate) conversation: conversation::OpenConversation,
+    pub(crate) device_writing: device_dictation::DeviceWriting,
     pub(crate) document_reader: bool,
     pub(crate) calendar: Option<Arc<dyn CalendarSource>>,
     /// Apple Notes, while the app can use it.
@@ -361,7 +367,7 @@ impl Backend {
         follow_notification_setting(&store, &notifications);
         notices::follow_notices(&store, &notifications);
         storage::follow_retention(&store);
-        personalization::follow_vocabulary(&store);
+        roci_core::transcription::follow_vocabulary(&store);
         engine::follow_engine_settings(&store);
         let imports = ImportQueue::new(1);
         imports.follow_settings(&store);
@@ -425,6 +431,7 @@ impl Backend {
                 apple_speech,
                 duplex_audio,
                 conversation: conversation::OpenConversation::default(),
+                device_writing: device_dictation::DeviceWriting::default(),
                 document_reader: document_reader.is_some(),
                 calendar,
                 notes,
@@ -519,6 +526,7 @@ impl Backend {
             apple_on_device_model: inner.apple_on_device.is_some(),
             apple_speech: inner.apple_speech.is_some(),
             voice_conversation: inner.duplex_audio.is_some(),
+            device_sound: true,
             document_reader: inner.document_reader,
             calendar: inner.calendar.is_some(),
             notifications: inner.notifier,

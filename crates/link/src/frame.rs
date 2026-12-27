@@ -55,6 +55,11 @@ pub(crate) enum Head {
         method: String,
         value: Value,
     },
+    /// The device's next piece for call `id`, in the order sent. An older host would hang up on it.
+    Input {
+        id: u64,
+        value: Value,
+    },
     /// Stops call `id`'s stream.
     Cancel {
         id: u64,

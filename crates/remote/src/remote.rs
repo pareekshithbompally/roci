@@ -6,6 +6,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use roci_core::transcription::dictation_session::OutsideStream;
 use roci_link::{Client, ClientConfig, DeviceKey, Error, LinkState, Payload, PublicKey, Refusal, Subscription};
 use roci_wire::*;
 use serde::Serialize;
@@ -14,11 +15,13 @@ use tokio::sync::{Mutex, watch};
 use tokio::time::sleep;
 
 use crate::calls;
+use crate::computer_speech::open_computer_speech;
+use crate::conversation::{RemoteConversation, RemoteConversationStart};
 use crate::delivery::deliver_dictations;
 use crate::error::{convert_error, make_error};
 use crate::files::{receive_file, send_file};
 use crate::saved::{Saved, follow_computer};
-use crate::speech::DeviceSpeech;
+use crate::speech::{DeviceSpeech, find_missing_microphone};
 use crate::streams::{RemoteChatStream, RemoteEventStream};
 
 /// How long the computer has to answer before a saved item does, while there is no connection.
@@ -88,6 +91,7 @@ impl RemoteStateStream {
 pub struct Remote {
     client: Client,
     saved: Saved,
+    speech: Option<Arc<DeviceSpeech>>,
 }
 
 impl Remote {
@@ -122,8 +126,22 @@ impl Remote {
         read_value(answer.map_err(convert_error)?)
     }
 
+    pub(crate) fn speech(&self) -> Option<&DeviceSpeech> {
+        self.speech.as_deref()
+    }
+
     pub(crate) fn saved(&self) -> &Saved {
         &self.saved
+    }
+
+    /// Asks the computer to write a dictation; refused at once while there is no connection.
+    async fn open_writing(&self) -> roci_core::Result<OutsideStream> {
+        if *self.client.subscribe_state().borrow() != LinkState::Connected {
+            return Err(roci_core::Error::Unavailable("the computer can't be reached".into()));
+        }
+        let computer = self.subscribe(stream_calls::TRANSCRIBE_SPEECH, &()).await;
+        let computer = computer.map_err(|error| roci_core::Error::Unavailable(error.to_string()))?;
+        open_computer_speech(computer).await
     }
 
     /// Ends when a call has waited long enough and there is still no connection.
@@ -158,7 +176,7 @@ fn is_out_of_reach(answer: &Result<Payload, Error>) -> bool {
     }
 }
 
-fn write_value(value: &impl Serialize) -> Result<Payload, ApiError> {
+pub(crate) fn write_value(value: &impl Serialize) -> Result<Payload, ApiError> {
     let value = serde_json::to_value(value).map_err(|error| make_error("internal", error))?;
     Ok(value.into())
 }
@@ -183,6 +201,7 @@ impl Remote {
         let remote = Arc::new(Self {
             client,
             saved: Saved::new(config.saved_folder.into()),
+            speech: config.speech.clone(),
         });
         if let Some(speech) = config.speech {
             tokio::spawn(deliver_dictations(Arc::downgrade(&remote), speech, state.clone()));
@@ -194,6 +213,9 @@ impl Remote {
     /// Removes what was saved, for a computer this device leaves.
     pub async fn erase_saved(&self) {
         self.saved.erase().await;
+        if let Some(speech) = &self.speech {
+            speech.keep_vocabulary(Vec::new(), RecognitionBoost::Normal).await;
+        }
     }
 
     /// Asks the computer where it can be reached now; the next connection looks there first. Returns all to keep.
@@ -250,6 +272,28 @@ impl Remote {
             reasoning_effort,
         };
         RemoteChatStream::open(self.subscribe(stream_calls::RETRY_REPLY, &input).await?).await
+    }
+
+    /// Opens a voice conversation the computer runs, once the microphone may be used: `audio` is its ears and voice.
+    pub async fn start_conversation(
+        &self,
+        input: ConversationInput,
+        audio: Arc<dyn DuplexAudio>,
+    ) -> Result<RemoteConversationStart, ApiError> {
+        if let Some((kind, state)) = find_missing_microphone() {
+            return Ok(RemoteConversationStart::MissingPermission { kind, state });
+        }
+        let computer = self.subscribe(stream_calls::CONVERSE, &input).await?;
+        let conversation = RemoteConversation::open(computer, audio, self.speech.as_deref()).await?;
+        Ok(RemoteConversationStart::Started { conversation })
+    }
+
+    /// Starts a dictation the computer writes; this device's own model does whenever the computer can't.
+    pub async fn start_dictation(self: Arc<Self>) -> Result<DictationStart, ApiError> {
+        let speech = self.speech.clone();
+        let speech = speech.ok_or_else(|| make_error("unavailable", "this device doesn't dictate"))?;
+        let writing = async move { self.open_writing().await };
+        speech.start_written(Some(Box::pin(writing))).await
     }
 
     /// Copies the kept file at app path `path` to `destination` on this device.

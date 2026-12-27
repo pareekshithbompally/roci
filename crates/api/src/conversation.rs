@@ -1,6 +1,7 @@
 //! Voice conversations: one task owns each, and is the only one that changes it (docs/adr/0043).
 //! The microphone, the chat's reply and the voice run beside it and send it messages; an old turn's are dropped by number.
 
+mod device_audio;
 mod reply;
 mod times;
 
@@ -36,6 +37,9 @@ use crate::recording::read_permission;
 use crate::transcription::DictationLevelsStream;
 use crate::{ApiError, ApiResult, Backend, ChatEvent};
 use reply::{SpokenReply, choose_work_line};
+
+pub(crate) use device_audio::DEVICE_SILENCE;
+pub use device_audio::{DeviceConversation, DevicePiece, DeviceTold, SoundOrder};
 
 /// Tools at work this long with nothing said: Roci says what it is doing.
 const QUIET_WORK: Duration = Duration::from_millis(1_500);
@@ -167,7 +171,7 @@ impl Drop for ConversationStream {
     }
 }
 
-/// The open conversation, as quitting ends it.
+/// The open conversation, as quitting or a switch of the microphone ends it.
 #[derive(Default)]
 pub(crate) struct OpenConversation(Mutex<Option<(ConversationControl, JoinHandle<()>)>>);
 
@@ -262,6 +266,20 @@ impl Backend {
         let Some(audio) = self.inner.duplex_audio.clone() else {
             return Err(ApiError::unavailable("Voice conversations need the app's audio engine"));
         };
+        Ok(ConversationStart::Started(self.open_conversation(input, audio).await?))
+    }
+
+    /// Ends the open conversation, a paired device's too, and waits until it is saved and the microphone is free.
+    pub async fn end_conversation(&self) {
+        self.inner.conversation.close().await;
+    }
+
+    /// Opens a conversation that is heard and spoken through `audio`.
+    async fn open_conversation(
+        &self,
+        input: ConversationInput,
+        audio: Arc<dyn DuplexAudio>,
+    ) -> ApiResult<ConversationStream> {
         // Refused here, before anything opens, when no speech model is chosen or it isn't downloaded.
         read_speech_choice(self.store()).await?;
         let voice = self.read_read_aloud().await?;
@@ -270,6 +288,7 @@ impl Backend {
             voice.voice.clone(),
             Backup::Always,
         ));
+        self.inner.device_writing.give_way().await;
         let hold = hold_for_conversation()?;
         self.inner.speech.stop_speech();
 
@@ -324,12 +343,12 @@ impl Backend {
         };
         let task = tokio::spawn(owner.run(inbox, preparing, hold));
         *self.inner.conversation.0.lock() = Some((control.clone(), task));
-        Ok(ConversationStart::Started(ConversationStream {
+        Ok(ConversationStream {
             id,
             events: received,
             levels: shown,
             control,
-        }))
+        })
     }
 
     /// The chat and voice models a conversation runs on this Mac's server, in the order they are needed.

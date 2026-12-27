@@ -1,5 +1,24 @@
 //! The types that cross to an app: in the same process through ffi, or to a paired device through link (docs/adr/0044).
 
+#[cfg(feature = "speech")]
+/// The conversions both ways between a core enum and its twin here.
+macro_rules! convert_enum {
+    ($name:ident, $core:path, [$($case:ident),+]) => {
+        impl From<$core> for $name {
+            fn from(value: $core) -> Self {
+                use $core as C;
+                match value { $(C::$case => Self::$case),+ }
+            }
+        }
+
+        impl From<$name> for $core {
+            fn from(value: $name) -> Self {
+                match value { $($name::$case => Self::$case),+ }
+            }
+        }
+    };
+}
+
 mod activity;
 #[cfg(feature = "speech")]
 mod apple_speech;
@@ -10,6 +29,9 @@ mod chat;
 mod chat_attachments;
 mod chat_tools;
 mod chat_usage;
+mod conversation;
+#[cfg(feature = "speech")]
+mod duplex_audio;
 mod error;
 #[cfg(feature = "host")]
 mod host;
@@ -29,6 +51,7 @@ mod routines;
 mod sessions;
 mod settings;
 mod skills;
+mod sound;
 #[cfg(feature = "speech")]
 mod speech;
 mod usage;
@@ -43,7 +66,12 @@ pub use chat::*;
 pub use chat_attachments::*;
 pub use chat_tools::*;
 pub use chat_usage::*;
+pub use conversation::*;
+#[cfg(feature = "speech")]
+pub use duplex_audio::*;
 pub use error::*;
+#[cfg(feature = "host")]
+pub use host::*;
 pub use knowledge::*;
 pub use library::*;
 pub use markup::*;
@@ -60,6 +88,7 @@ pub use routines::*;
 pub use sessions::*;
 pub use settings::*;
 pub use skills::*;
+pub use sound::*;
 pub use usage::*;
 
 uniffi::setup_scaffolding!("wire");

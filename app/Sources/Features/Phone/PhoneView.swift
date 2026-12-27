@@ -19,6 +19,7 @@
             .environment(\.openDestination) { model.open($0) }
             .task { await model.follow() }
             .asksAboutChats(model)
+            .asksAboutVoice(model.voice) { _ in model.pointToComputer() }
             .alert(
                 model.notice ?? "",
                 isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })
@@ -44,7 +45,7 @@
                     )
                     .connectionNotice(model)
                 case .settings: PhoneAppSettingsView(model: model)
-                case .dictationSettings: PhoneSpeechSettingsView(model: model.speech, appName: model.appName)
+                case .dictationSettings: PhoneSpeechSettingsView(phone: model)
                 case .artifact(let path): PhoneArtifactPage(model: model, path: path)
                 }
             }
@@ -60,7 +61,7 @@
                         .task(id: model.connection) { await model.reopen(chat) }
                 } else {
                     ChatView(
-                        model: chat, appName: model.appName, isPage: true,
+                        model: chat, appName: model.appName, voice: model.voice, isPage: true,
                         actions: model.item(ofChat: chat.sessionId).map(model.actions(for:))
                     ) { _ in model.pointToComputer() }
                 }

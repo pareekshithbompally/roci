@@ -6,12 +6,11 @@ use std::sync::Arc;
 use roci_ai::providers::apple_on_device as apple_model;
 use roci_core::integrations::{apple_notes, calendar, notifications};
 use roci_core::library;
-use roci_core::speech::duplex;
 
-use crate::error::{AppleModelError, PlatformError};
+use crate::error::AppleModelError;
 use crate::types::{
     AppleAvailability, AppleChatRequest, AppleNote, CalendarEvent, ComputerReach, EventDraft, NoteWording, Notice,
-    NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, Playhead, convert_all,
+    NotificationCategory, NotificationStatus, PageWord, PermissionAnswer, PlatformError, convert_all,
 };
 
 /// Apple's on-device language model (FoundationModels).
@@ -94,84 +93,6 @@ impl apple_model::AppleOnDeviceModel for AppleOnDeviceModelAdapter {
 
     fn cancel(&self, request_id: u64) {
         self.0.cancel(request_id);
-    }
-}
-
-/// Sound both ways in one engine, the speakers taken out of the microphone (AVAudioEngine's voice processing).
-#[uniffi::export(foreign)]
-pub trait DuplexAudio: Send + Sync {
-    /// Opens the speakers and the microphone; `listener` hears from them until `close`.
-    fn open_engine(&self, listener: Arc<AudioListener>) -> Result<(), PlatformError>;
-    /// Plays mono `samples` after what is already queued, as `clip`.
-    fn play(&self, clip: u64, samples: Vec<f32>, rate: u32) -> Result<(), PlatformError>;
-    fn pause(&self);
-    fn resume(&self);
-    /// Drops what is playing and queued; the engine stays open.
-    fn clear(&self);
-    /// Where playback is; none while nothing plays.
-    fn get_playhead(&self) -> Option<Playhead>;
-    /// While muted, the microphone gives silence, still in time.
-    fn set_muted(&self, muted: bool);
-    fn close(&self);
-}
-
-/// What the audio engine tells, from its own threads: each call returns at once.
-#[derive(uniffi::Object)]
-pub struct AudioListener {
-    inner: Arc<dyn duplex::DuplexListener>,
-}
-
-#[uniffi::export]
-impl AudioListener {
-    /// 16 kHz mono samples from the microphone, echo removed, from open to close.
-    pub fn hear(&self, pcm: Vec<f32>) {
-        self.inner.hear(pcm);
-    }
-
-    /// `clip` has been played to its end.
-    pub fn end_clip(&self, clip: u64) {
-        self.inner.end_clip(clip);
-    }
-
-    /// The engine stopped and can't go on.
-    pub fn fail(&self, message: String) {
-        self.inner.fail(message);
-    }
-}
-
-pub(crate) struct DuplexAudioAdapter(pub(crate) Arc<dyn DuplexAudio>);
-
-impl duplex::DuplexAudio for DuplexAudioAdapter {
-    fn open(&self, listener: Arc<dyn duplex::DuplexListener>) -> roci_core::Result<()> {
-        Ok(self.0.open_engine(Arc::new(AudioListener { inner: listener }))?)
-    }
-
-    fn play(&self, clip: u64, samples: Vec<f32>, rate: u32) -> roci_core::Result<()> {
-        Ok(self.0.play(clip, samples, rate)?)
-    }
-
-    fn pause(&self) {
-        self.0.pause();
-    }
-
-    fn resume(&self) {
-        self.0.resume();
-    }
-
-    fn clear(&self) {
-        self.0.clear();
-    }
-
-    fn get_playhead(&self) -> Option<duplex::Playhead> {
-        self.0.get_playhead().map(Into::into)
-    }
-
-    fn set_muted(&self, muted: bool) {
-        self.0.set_muted(muted);
-    }
-
-    fn close(&self) {
-        self.0.close();
     }
 }
 

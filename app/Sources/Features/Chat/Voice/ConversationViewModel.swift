@@ -22,6 +22,9 @@ public final class ConversationViewModel {
     private var conversation: VoiceConversation?
     private var reading: Task<Void, Never>?
 
+    /// One is on, whichever chat it is in.
+    var isOn: Bool { chat != nil }
+
     /// It is `chat`'s, from the press of its button until it is over and saved.
     func isOn(in chat: ChatViewModel) -> Bool { self.chat === chat }
 
@@ -43,6 +46,8 @@ public final class ConversationViewModel {
     func follow(_ conversation: VoiceConversation) {
         self.conversation = conversation
         id = conversation.id
+        // Muted before it had started.
+        if isMuted { conversation.setMuted(true) }
         // Ended before it had started.
         if state == .ended { conversation.end() }
         let hearing = Task { [weak self] in

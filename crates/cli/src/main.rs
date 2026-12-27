@@ -281,7 +281,8 @@ async fn run_dictate(backend: &Backend, seconds: u64) -> Result<(), ApiError> {
                     event:
                         event @ (Event::DictationStateChanged { .. }
                         | Event::DictationTextChanged { .. }
-                        | Event::DictationLiveLost { .. }),
+                        | Event::DictationLiveLost { .. }
+                        | Event::DictationTakenOver { .. }),
                 }) => eprintln!("{event:?}"),
                 Some(_) => {}
                 None => return Err(ApiError::new("internal", "the event stream closed")),

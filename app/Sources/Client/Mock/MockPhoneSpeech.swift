@@ -27,7 +27,7 @@
                 id: "indic", name: "Indic Transcribe Flex", maker: "ai4bharat", bytes: 1_410_000_000, state: .ready,
                 isChosen: false,
                 languages: [.init(code: "hi", isSpoken: true), .init(code: "te", isSpoken: false)],
-                needsLanguages: true),
+                needsLanguages: true, script: .mixed),
         ]
         public static let sampleWaiting = [
             Dictation(id: "d1", text: "Move the design review to Thursday and tell Priya.", createdAt: .now)
@@ -36,6 +36,7 @@
         public func listModels() async throws -> [PhoneSpeechModel] { models }
         public func chooseModel(id: String) async throws {}
         public func setLanguageSpoken(code: String, isSpoken: Bool) async throws {}
+        public func setScript(_ script: SpeechScript) async throws {}
         public func startModelDownload(id: String) async throws {}
         public func cancelModelDownload(id: String) throws {}
         public func deleteModel(id: String) async throws {}

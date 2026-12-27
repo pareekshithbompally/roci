@@ -43,11 +43,13 @@ pub trait Devices: Send + Sync + 'static {
 }
 
 /// One call from a paired device.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub struct Request {
     pub device: PublicKey,
     pub method: String,
     pub arguments: Payload,
+    /// What the device sends while the call runs, in order; it ends with the call or the connection.
+    pub inputs: mpsc::UnboundedReceiver<Payload>,
 }
 
 /// A call's events, and how to stop them.
@@ -285,8 +287,14 @@ fn check_protocol(theirs: u32) -> Result<(), Refusal> {
     }
 }
 
-/// Stops one call: sent once when the device cancels it.
-type Stops = Arc<Mutex<HashMap<u64, watch::Sender<bool>>>>;
+/// How a call under way is reached.
+struct RunningCall {
+    /// Sent once, when the device cancels it.
+    stop: watch::Sender<bool>,
+    inputs: mpsc::UnboundedSender<Payload>,
+}
+
+type RunningCalls = Arc<Mutex<HashMap<u64, RunningCall>>>;
 
 async fn answer_calls(stream: TlsStream<TcpStream>, device: PublicKey, service: Arc<dyn Service>) {
     let (reader, writer) = split(stream);
@@ -303,7 +311,7 @@ async fn read_calls(
     service: Arc<dyn Service>,
     outgoing: mpsc::Sender<Frame>,
 ) {
-    let stops = Stops::default();
+    let running = RunningCalls::default();
     while let Ok(Ok(Frame { head, bytes })) = timeout(SILENCE, read_frame(&mut reader)).await {
         match head {
             Head::Ping => {
@@ -312,24 +320,32 @@ async fn read_calls(
                 }
             }
             Head::Cancel { id } => {
-                if let Some(stop) = stops.lock().get(&id) {
-                    stop.send_replace(true);
+                if let Some(call) = running.lock().get(&id) {
+                    call.stop.send_replace(true);
+                }
+            }
+            Head::Input { id, value } => {
+                // One for a call that has just ended is dropped.
+                if let Some(call) = running.lock().get(&id) {
+                    let _ = call.inputs.send(Payload { value, bytes });
                 }
             }
             Head::Call { id, method, value } => {
                 let (stop, stopped) = watch::channel(false);
-                stops.lock().insert(id, stop);
+                let (inputs, received) = mpsc::unbounded_channel();
+                running.lock().insert(id, RunningCall { stop, inputs });
                 let request = Request {
                     device: device.clone(),
                     method,
                     arguments: Payload { value, bytes },
+                    inputs: received,
                 };
-                let (reply, outgoing, stops) = (service.answer(request), outgoing.clone(), stops.clone());
+                let (reply, outgoing, running) = (service.answer(request), outgoing.clone(), running.clone());
                 // On its own, so a save finishes even when the device drops off.
                 tokio::spawn(async move {
                     let last = send_reply(id, reply, stopped, &outgoing).await;
                     let _ = outgoing.send(last).await;
-                    stops.lock().remove(&id);
+                    running.lock().remove(&id);
                 });
             }
             _ => return,

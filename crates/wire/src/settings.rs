@@ -387,6 +387,9 @@ pub struct Capabilities {
     pub apple_speech: bool,
     /// Voice conversations: sound both ways, with Roci taken out of the microphone.
     pub voice_conversation: bool,
+    /// A paired device can talk and dictate through it. False from a computer too old to say, which must not be asked.
+    #[serde(default)]
+    pub device_sound: bool,
     /// PDFs are read for search.
     pub document_reader: bool,
     /// Calendar events.

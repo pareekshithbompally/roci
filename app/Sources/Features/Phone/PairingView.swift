@@ -7,14 +7,14 @@
         private let appName: String
         private let isPairing: Bool
         private let failure: String?
-        private let scanner: (@escaping (String) -> Void) -> Scanner
+        private let scanner: (@escaping (String) -> Void, Binding<Bool>) -> Scanner
         private let onLink: (String) -> Void
         @State private var isScanning = false
 
-        /// `scanner`: the camera, which calls back with the link it read; `onLink` pairs with it.
+        /// `scanner`: the camera, which calls back with the link it read and says whether it is off; `onLink` pairs with it.
         public init(
             appName: String, isPairing: Bool, failure: String?, onLink: @escaping (String) -> Void,
-            @ViewBuilder scanner: @escaping (@escaping (String) -> Void) -> Scanner
+            @ViewBuilder scanner: @escaping (@escaping (String) -> Void, Binding<Bool>) -> Scanner
         ) {
             self.appName = appName
             self.isPairing = isPairing
@@ -26,7 +26,7 @@
         public var body: some View {
             ScrollView {
                 VStack(spacing: Spacing.xLarge) {
-                    WelcomeHeader(PhoneCopy.headline, detail: PhoneCopy.connect(appName: appName))
+                    WelcomeHeader(PhoneCopy.headline(appName: appName), detail: PhoneCopy.connect(appName: appName))
                     start
                     if let failure, !isScanning { FailureNote(failure) }
                 }
@@ -50,7 +50,7 @@
             }
             .buttonStyle(.glassProminent)
             .controlSize(.extraLarge)
-            .tint(TileGround.copper.color)
+            .tint(Palette.glowCore)
             .disabled(isPairing)
         }
     }
@@ -61,18 +61,21 @@
         let isPairing: Bool
         let failure: String?
         let onLink: (String) -> Void
-        let scanner: (@escaping (String) -> Void) -> Scanner
+        let scanner: (@escaping (String) -> Void, Binding<Bool>) -> Scanner
         /// The camera is on: until it reads a code, and again when asked.
         @State private var isReading = true
+        @State private var isCameraOff = false
 
         var body: some View {
             ScrollView {
                 VStack(spacing: Spacing.large) {
                     ScanWindow(isReading: isReading) { window }
-                    Text(PhoneCopy.whereTheCodeIs(appName: appName))
-                        .font(Typography.callout)
-                        .foregroundStyle(Palette.secondaryText)
-                        .multilineTextAlignment(.center)
+                    if !isCameraOff {
+                        Text(PhoneCopy.whereTheCodeIs(appName: appName))
+                            .font(Typography.callout)
+                            .foregroundStyle(Palette.secondaryText)
+                            .multilineTextAlignment(.center)
+                    }
                 }
                 .padding(Spacing.large)
             }
@@ -83,10 +86,11 @@
 
         @ViewBuilder private var window: some View {
             if isReading {
-                scanner { link in
-                    isReading = false
-                    onLink(link)
-                }
+                scanner(
+                    { link in
+                        isReading = false
+                        onLink(link)
+                    }, $isCameraOff)
             } else if let failure, !isPairing {
                 VStack(spacing: Spacing.large) {
                     FailureNote(failure)
@@ -103,6 +107,6 @@
     }
 
     #Preview("Welcome") {
-        PairingView(appName: "App", isPairing: false, failure: nil, onLink: { _ in }, scanner: { _ in Rectangle() })
+        PairingView(appName: "App", isPairing: false, failure: nil, onLink: { _ in }, scanner: { _, _ in Rectangle() })
     }
 #endif

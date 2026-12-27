@@ -4,7 +4,7 @@ pub mod adapters;
 pub mod apple;
 pub mod audio;
 pub mod bands;
-pub(crate) mod capture;
+pub mod capture;
 pub mod catalog;
 mod cloud_live;
 pub mod dictation_session;
@@ -43,7 +43,7 @@ pub use apple::AppleSpeech;
 pub use engine::{Timed, TimedText, decode_wav};
 pub use live::LiveText;
 pub use vad::SpeechSpan;
-pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry, list_terms, respell_name};
+pub use vocabulary::{Hints, RecognitionBoost, VocabularyEntry, follow_vocabulary, list_terms, respell_name};
 
 use engine::Engine;
 use language::SpeechLanguage;
@@ -223,11 +223,6 @@ impl Transcription {
         tokio::task::spawn_blocking(move || engine.forget(id.as_str())).await?;
         Ok(())
     }
-}
-
-/// Sets the custom vocabulary and recognition boost runs read from now on (Settings › Personalization › Speech & Vocabulary).
-pub fn set_vocabulary(entries: Vec<VocabularyEntry>, boost: RecognitionBoost) {
-    vocabulary::apply_vocabulary(entries, boost);
 }
 
 /// 16 kHz mono f32 samples from their little-endian bytes (how the old webview sent them).

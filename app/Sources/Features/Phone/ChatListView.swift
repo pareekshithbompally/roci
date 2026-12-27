@@ -23,16 +23,16 @@
                     PhoneSpeechActivityView(model: model.speech)
                 }
                 // Nothing is left to show.
-                .onChange(of: model.speech.activityMark == nil) { _, isOver in if isOver { showsActivity = false } }
+                .onChange(of: model.speech.hasActivity) { _, isOn in if !isOn { showsActivity = false } }
         }
 
         @ToolbarContentBuilder private var buttons: some ToolbarContent {
-            if let mark = model.speech.activityMark {
+            if model.speech.hasActivity {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showsActivity = true
                     } label: {
-                        mark
+                        PhoneActivityMark(model: model.speech)
                     }
                     .accessibilityLabel(PhoneSpeechCopy.activity)
                 }

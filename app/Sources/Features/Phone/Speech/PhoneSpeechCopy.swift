@@ -11,7 +11,14 @@
         static let goBack = String(localized: "Swipe right along the bottom edge to go back. Your words go in there.")
 
         // Settings
-        static let model = String(localized: "Speech Model")
+        static let inRoci = String(localized: "In Roci")
+        static let usesMac = String(localized: "Uses your Mac")
+        static let onThisPhone = String(localized: "On This iPhone")
+        static let onThisPhoneNote = String(localized: "For the keyboard, and when your Mac is away.")
+        static let words = String(localized: "Words")
+        static let vocabulary = String(localized: "Custom Vocabulary")
+        static let vocabularyNote = String(localized: "Shared with your Mac.")
+        static let noTerms = String(localized: "Add names and words to spell your way.")
         static let resume = String(localized: "Resume")
         static let chosen = String(localized: "Chosen")
         /// What a model knows, and its size until it is here: "English · 731 MB".

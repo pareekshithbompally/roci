@@ -2,6 +2,8 @@
 
 mod apple_model;
 mod calls;
+mod computer_speech;
+mod conversation;
 mod delivery;
 mod error;
 mod files;
@@ -11,6 +13,7 @@ mod saved;
 mod speech;
 mod streams;
 
+pub use conversation::{RemoteConversation, RemoteConversationStart};
 pub use pairing::{Invite, make_device_key, pair_device, read_invite};
 pub use remote::{Remote, RemoteConfig, RemoteState, RemoteStateStream};
 pub use speech::{

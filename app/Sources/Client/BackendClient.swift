@@ -114,6 +114,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func dictationLevels() -> AsyncStream<DictationLevels>
     /// Opens a voice conversation, or says the microphone permission is missing.
     func startConversation(_ input: ConversationInput) async throws -> ConversationStart
+    /// Ends the conversation that has this computer's microphone, a paired device's too, and waits until it is free.
+    func endConversation() async
     /// A dictation made outside the app couldn't be pasted where it was spoken.
     func noteDictationUnpasted(id: String, text: String) async
     /// A page of `limit` dictations after `cursor` (a page's `next`), newest first.

@@ -3,11 +3,13 @@
     import SwiftUI
     import UI
 
-    /// Settings › Dictation: what is left to set up, the speech model, and the keyboard's microphone.
+    /// Settings › Dictation: what the Mac does in Roci, this iPhone's own speech model, the vocabulary, and the keyboard.
     struct PhoneSpeechSettingsView: View {
-        @Bindable var model: PhoneSpeechViewModel
-        let appName: String
+        let phone: PhoneViewModel
         @State private var deleting: PhoneSpeechModel?
+
+        private var model: PhoneSpeechViewModel { phone.speech }
+        private var appName: String { phone.appName }
 
         var body: some View {
             Page(title: PhoneSpeechCopy.title) { form }
@@ -22,7 +24,23 @@
                 if !model.isSetUp {
                     Section { Button(PhoneSpeechCopy.setUp) { model.showsSetup = true } }
                 }
-                SpeechModelSection(PhoneSpeechCopy.model, model: model, appName: appName) { deleting = $0 }
+                Section(PhoneSpeechCopy.inRoci) {
+                    GlyphRow(
+                        PhoneSpeechCopy.usesMac, detail: phone.computerSpeechModel,
+                        glyph: .symbol("desktopcomputer"))
+                }
+                SpeechModelSection(PhoneSpeechCopy.onThisPhone, model: model, note: PhoneSpeechCopy.onThisPhoneNote) {
+                    deleting = $0
+                }
+                Section(PhoneSpeechCopy.words) {
+                    NavigationLink {
+                        PhoneVocabularyView(phone: phone)
+                    } label: {
+                        LabeledContent(
+                            PhoneSpeechCopy.vocabulary,
+                            value: phone.personalization.settings.vocabulary.count.formatted())
+                    }
+                }
                 if let minutes = model.micMinutes {
                     Section {
                         Picker(PhoneSpeechCopy.keepMicOn, selection: micMinutes(minutes)) {
@@ -64,12 +82,27 @@
                         } footer: {
                             if let language = speech.builtInLanguage { Text(PhoneSpeechCopy.oneLanguage(language)) }
                         }
+                        if let script = speech.script { scriptSection(script) }
                     }
                     .tint(Palette.accent)
                     .groupedCards()
                 }
                 .navigationBarTitleDisplayMode(.inline)
             }
+        }
+
+        private func scriptSection(_ script: SpeechScript) -> some View {
+            Section {
+                Picker(PersonalizationWords.script, selection: chosen(script)) {
+                    ForEach(SpeechScript.allCases, id: \.self) { Text(PersonalizationWords.script($0)).tag($0) }
+                }
+            } footer: {
+                Text(PersonalizationWords.scriptNote)
+            }
+        }
+
+        private func chosen(_ script: SpeechScript) -> Binding<SpeechScript> {
+            Binding(get: { script }, set: { new in Task { await model.setScript(new) } })
         }
 
         /// Another model takes its place; it is never just turned off.
@@ -86,17 +119,17 @@
     struct SpeechModelSection: View {
         private let title: String
         private let model: PhoneSpeechViewModel
-        private let appName: String
+        private let note: String?
         private let onDelete: ((PhoneSpeechModel) -> Void)?
 
         /// `onDelete` asks before deleting; nil where a model can't be deleted.
         init(
-            _ title: String, model: PhoneSpeechViewModel, appName: String,
+            _ title: String, model: PhoneSpeechViewModel, note: String? = nil,
             onDelete: ((PhoneSpeechModel) -> Void)? = nil
         ) {
             self.title = title
             self.model = model
-            self.appName = appName
+            self.note = note
             self.onDelete = onDelete
         }
 
@@ -113,9 +146,7 @@
             } header: {
                 Text(title)
             } footer: {
-                if let builtIn = model.models.first(where: \.isBuiltIn) {
-                    Text(PhoneSpeechCopy.modelNote(builtIn.name, appName: appName))
-                }
+                if let note { Text(note) }
             }
         }
 
@@ -176,6 +207,6 @@
     }
 
     #Preview("Dictation settings") {
-        NavigationStack { PhoneSpeechSettingsView(model: .sample(), appName: "App") }
+        NavigationStack { Form { SpeechModelSection("On This iPhone", model: .sample()) } }
     }
 #endif

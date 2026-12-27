@@ -22,6 +22,7 @@ roci-core.workspace = true
 uniffi = { workspace = true, features = ["tokio"] }
 # Not called: its `multi-thread` feature makes the runtime behind `async_runtime = "tokio"` multi-threaded.
 async-compat.workspace = true
+futures.workspace = true
 parking_lot.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -19,6 +19,8 @@ const PING_EVERY: Duration = Duration::from_secs(15);
 pub(crate) const SILENCE: Duration = Duration::from_secs(45);
 /// How long the host has to answer a check made on waking.
 const WAKE_ANSWER: Duration = Duration::from_secs(2);
+/// How long a call's next piece waits for a slow line.
+const INPUT_WAIT: Duration = Duration::from_secs(2);
 /// Frames waiting to be written before their senders wait too.
 pub(crate) const OUTGOING: usize = 64;
 
@@ -186,6 +188,13 @@ impl Subscription {
             None if *self.connection.open.borrow() => Ok(None),
             None => Err(Error::Unreachable),
         }
+    }
+
+    /// Gives the running call its next piece. A line that takes none for `INPUT_WAIT` counts as lost.
+    pub async fn send_input(&self, Payload { value, bytes }: Payload) -> Result<(), Error> {
+        let head = Head::Input { id: self.id, value };
+        let sent = self.connection.outgoing.send_timeout(Frame { head, bytes }, INPUT_WAIT);
+        sent.await.map_err(|_| Error::Unreachable)
     }
 
     /// Asks the host to stop; the events it still sends arrive.
