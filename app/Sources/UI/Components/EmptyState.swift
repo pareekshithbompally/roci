@@ -31,16 +31,15 @@ public struct EmptyState: View {
     public var body: some View {
         ContentUnavailableView {
             Label {
-                Text(title).font(Typography.title3)
+                Text(title).font(Typography.title3).foregroundStyle(Palette.secondaryText)
             } icon: {
                 icon
             }
         } description: {
-            if let message { Text(message).font(Typography.body) }
+            if let message { Text(message).font(Typography.body).foregroundStyle(Palette.secondaryText) }
         } actions: {
             if let action { Button(action.title, action: action.action).action(.primary) }
         }
-        .foregroundStyle(Palette.secondaryText)
         .frame(maxWidth: .infinity)
     }
 

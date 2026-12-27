@@ -10,13 +10,35 @@ extension EnvironmentValues {
     @Entry public var pageLoadDelay = Motion.placeholderDelay
 }
 
+/// When a first load's placeholders come and go. One timer: a change of the load ends the one before it.
+@Observable @MainActor
+private final class LoadingTimer {
+    /// The placeholders show since then; they stay `Motion.placeholderMinimum`, however soon the load ends.
+    private(set) var shownSince: ContinuousClock.Instant?
+    @ObservationIgnored private var isLoading: Bool?
+    @ObservationIgnored private var running: Task<Void, Never>?
+
+    func follow(_ isLoading: Bool, delay: Duration) {
+        guard isLoading != self.isLoading else { return }
+        self.isLoading = isLoading
+        running?.cancel()
+        // Loading with its placeholders up, or loaded with none: it already shows what it should.
+        guard isLoading == (shownSince == nil) else { return }
+        let end = isLoading ? .now + delay : (shownSince ?? .now) + Motion.placeholderMinimum
+        running = Task {
+            try? await Task.sleep(until: end)
+            guard !Task.isCancelled else { return }
+            shownSince = isLoading ? .now : nil
+        }
+    }
+}
+
 /// The one owner of a first load's timing: it hands `content` the placeholder or the content, crossfading once.
 public struct LoadingGate<Content: View>: View {
     private let isLoading: Bool
     private let delay: Duration
     private let content: (LoadingShow) -> Content
-    /// The placeholders are showing (the delay passed); they stay until the minimum has passed too.
-    @State private var shownSince: ContinuousClock.Instant?
+    @State private var timer = LoadingTimer()
 
     /// `delay`: how long it shows nothing; a page passes its `pageLoadDelay`.
     public init(
@@ -29,31 +51,19 @@ public struct LoadingGate<Content: View>: View {
     }
 
     private var show: LoadingShow {
-        if shownSince != nil { return .placeholder }
+        if timer.shownSince != nil { return .placeholder }
         return isLoading ? .nothing : .content
     }
 
     public var body: some View {
         Group {
-            // Nothing yet: a host with no size, so the timing below runs before there is anything to show.
+            // Nothing yet: a host with no size, so the load is followed before there is anything to show.
             if show == .nothing { Color.clear.frame(width: .zero, height: .zero) } else { content(show) }
         }
         .transition(.opacity)
         .motion(Motion.standard, value: show)
-        // On each child of the group, all with the same id; each is idempotent, so they agree.
-        .task(id: isLoading) {
-            do {
-                if isLoading {
-                    try await Task.sleep(for: delay)
-                    if shownSince == nil { shownSince = .now }
-                } else if let since = shownSince {
-                    try await Task.sleep(until: since + Motion.placeholderMinimum)
-                    shownSince = nil
-                }
-            } catch {
-                // Cancelled by the next change of `isLoading`, whose own run decides.
-            }
-        }
+        // On each child of the group; they all tell the one timer.
+        .onChange(of: isLoading, initial: true) { timer.follow(isLoading, delay: delay) }
     }
 }
 
