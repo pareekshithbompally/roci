@@ -23,7 +23,7 @@ public struct SpokenHighlight: Hashable, Sendable {
         guard let word, word.upperBound <= sentence.count,
             let said = Self.stretch(start + word.lowerBound..<start + word.upperBound, of: places, in: text)
         else { return }
-        text[said].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.accent)
+        text.markSaid(said)
     }
 
     /// The stretch of `text` from the first to the last of the characters `range` picks from `places`.
@@ -46,26 +46,6 @@ extension MarkdownBlock {
     }
 }
 
-/// Plain text with Read Aloud's highlight (a saved reply's words in Gallery).
-public struct SpokenText: View {
-    private let text: String
-    private let highlight: SpokenHighlight?
-
-    public init(_ text: String, highlight: SpokenHighlight?) {
-        self.text = text
-        self.highlight = highlight
-    }
-
-    public var body: some View {
-        var attributed = AttributedString(text)
-        highlight?.apply(to: &attributed)
-        return attributed.runs.reduce(Text(verbatim: "")) { line, run in
-            Text("\(line)\(Text(marking: AttributedString(attributed[run.range])))")
-        }
-        .textRenderer(HeardWash())
-    }
-}
-
 /// Words being heard (Read Aloud's sentence, a playing transcript's line), set on text and drawn by `HeardWash`.
 enum HeardKey: AttributedStringKey {
     typealias Value = Bool
@@ -77,6 +57,11 @@ extension AttributedString {
     mutating func markHeard(_ range: Range<AttributedString.Index>) {
         self[range][HeardKey.self] = true
         self[range].foregroundColor = Palette.heardText
+    }
+
+    /// Underlines the word being said.
+    mutating func markSaid(_ range: Range<AttributedString.Index>) {
+        self[range].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.accent)
     }
 }
 
@@ -105,7 +90,7 @@ struct HeardWash: TextRenderer {
 }
 
 #Preview("Spoken highlight") {
-    SpokenText(
+    MarkdownView(
         "The review moved to Friday. Priya owns the budget numbers and will share them by Thursday noon.",
         highlight: SpokenHighlight(
             sentence: "Priya owns the budget numbers and will share them by Thursday noon.", word: 15..<21)

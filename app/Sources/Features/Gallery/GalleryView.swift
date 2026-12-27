@@ -177,14 +177,14 @@ public struct GalleryView: View {
         .onCopy { model.selected?.text.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
     }
 
-    /// A recording's details, as a click or its ⓘ shows them: its words, player and where it came from.
+    /// A recording's details, as a click or its ⓘ shows them: its player, words and where it came from.
     private func details(_ item: GalleryItem) -> RowDetails {
         RowDetails(
             isPresented: model.selection.details(of: item.id, close: model.closeDetails),
             toggle: { model.toggleDetails(item.id) }
         ) {
-            DetailsPopover(text: item.text, highlight: model.spoken(in: item), facts: GalleryCopy.facts(item)) {
-                AudioPlayerControls(model.playback)
+            DetailsPopover(facts: GalleryCopy.facts(item)) {
+                RecordingPlayer(model.playback, track: item.track, in: .details)
             } actions: {
                 GalleryActions(
                     item: item, url: model.fileURL(item), quickLook: $quickLook,
@@ -194,7 +194,7 @@ public struct GalleryView: View {
         }
     }
 
-    /// A recording: play on the row; a click, ⓘ or Return shows its words, player and where it came from.
+    /// A recording: play on the row; a click, ⓘ or Return shows its player, words and where it came from.
     private func row(_ item: GalleryItem) -> some View {
         ItemRow(
             item.text ?? GalleryCopy.kind(.audio), context: item.voice, fact: .text(GalleryCopy.length(item)),

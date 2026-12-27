@@ -1,21 +1,28 @@
 import SwiftUI
 
-/// A player's full controls, as Voice Memos has them: ±15 s, play or pause, elapsed, scrubber, remaining, speed.
+/// A player's controls, as Voice Memos has them: ±15 s, play or pause, elapsed, scrubber, remaining, speed.
 public struct AudioPlayerControls: View {
     @Bindable private var playback: AudioPlayback
+    private let skips: Bool
 
-    public init(_ playback: AudioPlayback) {
+    /// `skips`: false leaves out ±15 s, where a word pressed does it better (a reply's recording).
+    public init(_ playback: AudioPlayback, skips: Bool = true) {
         self.playback = playback
+        self.skips = skips
     }
 
     public var body: some View {
         HStack(spacing: Spacing.medium) {
-            PlayerButton("gobackward.15", String(localized: "Back 15 Seconds")) {
-                playback.skip(by: -AudioPlayback.skip)
+            if skips {
+                PlayerButton("gobackward.15", String(localized: "Back 15 Seconds")) {
+                    playback.skip(by: -AudioPlayback.skip)
+                }
             }
             PlayerButton.playPause(playback)
-            PlayerButton("goforward.15", String(localized: "Forward 15 Seconds")) {
-                playback.skip(by: AudioPlayback.skip)
+            if skips {
+                PlayerButton("goforward.15", String(localized: "Forward 15 Seconds")) {
+                    playback.skip(by: AudioPlayback.skip)
+                }
             }
             Text(ClockText.format(playback.position)).modifier(TimeLabel())
             PlayerScrubber(playback: playback)
@@ -68,7 +75,7 @@ struct PlayerButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage).font(Typography.prose).frame(width: IconSize.rowGlyph)
+            Image(systemName: systemImage).font(Typography.prose).frame(width: IconSize.rowGlyph).touchTarget()
         }
         .buttonStyle(.borderless)
         .help(label)

@@ -16,6 +16,8 @@ struct ReplyView: View {
     let showToolActivity: Bool
     /// An app path (a file a tool made) as the file on disk.
     let fileURL: (String) -> URL
+    /// Reads the recording at an app path, with its words.
+    let readRecording: (String) async -> GalleryItem?
     /// The artifact at an app path, once read.
     let artifact: (String) -> Artifact?
     /// Reads the artifact at an app path.
@@ -67,7 +69,8 @@ struct ReplyView: View {
                 case .media(let files, _):
                     ForEach(files, id: \.path) { file in
                         ReplyMedia(
-                            media: file, url: fileURL(file.path), artifact: artifact(file.path),
+                            media: file, url: fileURL(file.path),
+                            readRecording: { await readRecording(file.path) }, artifact: artifact(file.path),
                             loadArtifact: { await loadArtifact(file.path) },
                             selectArtifact: { await selectArtifact(file.path) })
                     }

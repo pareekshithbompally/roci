@@ -24,7 +24,7 @@ public struct ExpandableText: View {
             words(lines: isExpanded ? nil : lines)
             // The whole text, unseen, to learn whether the clamp hides any of it.
             words(lines: nil).hidden()
-            toggle
+            FoldToggle(isExpanded: $isExpanded)
                 .frame(minHeight: .zero, maxHeight: .infinity, alignment: .top)
                 .clipped()
                 .onGeometryChange(for: Bool.self) {
@@ -45,19 +45,6 @@ public struct ExpandableText: View {
         } else {
             TokenProse(text: text, lines: lines, open: open)
         }
-    }
-
-    private var toggle: some View {
-        Button {
-            isExpanded.toggle()
-        } label: {
-            HStack(spacing: Spacing.compact) {
-                Text(isExpanded ? String(localized: "Show less") : String(localized: "Show more"))
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-            }
-            .font(Typography.callout)
-        }
-        .buttonStyle(.textLink)
     }
 }
 

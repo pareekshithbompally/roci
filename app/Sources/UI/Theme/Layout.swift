@@ -35,6 +35,9 @@ public enum Layout {
     public static let tileCompactColumns = 3
     /// An image a reply shows (`ImageTile`, natural shape): at most this wide, as the old app's.
     public static let replyImageWidth: CGFloat = 320
+    /// A recording in a reply (`RecordingPlayer`): its card at most this wide, and the height its words scroll in past.
+    public static let recordingCardWidth: CGFloat = 520
+    static let recordingWordsHeight: CGFloat = 110
     /// The side, in points, an image page draws its picture at (`Thumbnails`); the view then fits it to the window.
     public static let imagePageSide: CGFloat = 1600
     /// The lines an image page's prompt shows under the picture; the rest is in its tooltip.

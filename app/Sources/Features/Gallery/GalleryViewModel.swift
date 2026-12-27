@@ -173,13 +173,6 @@ public final class GalleryViewModel {
     public func toggleSelectedDetails() { selection.toggleSelectedDetails() }
     public func closeDetails(_ id: String) { selection.closeDetails(id) }
 
-    /// What a saved reply is saying at the player's position, while it is the one loaded.
-    public func spoken(in item: GalleryItem) -> SpokenHighlight? {
-        guard loadedId == item.id else { return nil }
-        let now = UInt64(max(playback.position, 0) * 1000)
-        return .reached(item.marks.filter { $0.atMs <= now })
-    }
-
     /// A click, ⓘ or Return on a recording: its details, with it loaded so their player works.
     public func toggleDetails(_ id: String) {
         selection.toggleDetails(id)
@@ -203,15 +196,18 @@ public final class GalleryViewModel {
     /// Puts `id`'s recording in the player (nil empties it).
     private func load(_ id: String?) async {
         loadedId = id
-        let url = id.flatMap(item(id:)).map(fileURL)
+        // The one before stops now, not once this one's file has come.
+        await playback.load(nil)
+        let recording = id.flatMap(item(id:))
+        let url = recording.map(fileURL)
         if let url { await client.bringFile(url) }
         // Another was asked for while this one was on its way.
         guard loadedId == id else { return }
         if let url, !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             (loadedId, failure) = (nil, GalleryCopy.playFailed)
-            return await playback.load(nil)
+            return
         }
-        await playback.load(url)
+        await playback.load(url, beats: recording?.track?.beats ?? [])
     }
 
     /// ↑↓ (←→ on the grid) over the items shown.

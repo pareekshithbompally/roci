@@ -6,20 +6,22 @@ public struct HighlightedText: View {
     private let text: String
     private let ranges: [Range<Int>]
     private let current: Range<Int>?
+    private let word: Range<Int>?
     private let style: TextStyle?
     private let color: Color
     @Environment(\.textAction) private var action
 
-    /// `ranges`: the matches, and `current`: the stretch in hand (a transcript's line being heard), as UTF-8 byte
-    /// offsets into `text`; one out of bounds or splitting a character is ignored. Given its `style` and `color`, not the
-    /// caller's font, its words take a page's `textAction`.
+    /// `ranges`: the matches, `current`: the stretch in hand (a transcript's line being heard), and `word`: its word being
+    /// said, as UTF-8 byte offsets into `text`; one out of bounds or splitting a character is ignored. Given its `style`
+    /// and `color`, not the caller's font, its words take a page's `textAction`, and no word is underlined.
     public init(
-        text: String, ranges: [Range<Int>] = [], current: Range<Int>? = nil, style: TextStyle? = nil,
-        color: Color = Palette.primaryText
+        text: String, ranges: [Range<Int>] = [], current: Range<Int>? = nil, word: Range<Int>? = nil,
+        style: TextStyle? = nil, color: Color = Palette.primaryText
     ) {
         self.text = text
         self.ranges = ranges
         self.current = current
+        self.word = word
         self.style = style
         self.color = color
     }
@@ -54,24 +56,26 @@ public struct HighlightedText: View {
         let matches = Self.matches(in: text, ranges)
         let current = current.flatMap { Self.matches(in: text, [$0]).first }
         // Cut where any mark starts or ends; each piece is wholly in or out of each.
-        let marks = matches + (current.map { [$0] } ?? [])
+        let word = word.flatMap { Self.matches(in: text, [$0]).first }
+        let marks = matches + [current, word].compactMap(\.self)
         let cuts = Set(marks.flatMap { [$0.lowerBound, $0.upperBound] } + [text.startIndex, text.endIndex]).sorted()
         return zip(cuts, cuts.dropFirst()).reduce(Text(verbatim: "")) { line, cut in
             let words = piece(
                 cut.0..<cut.1, isMatch: matches.contains { $0.contains(cut.0) },
-                inHand: current.map { $0.contains(cut.0) })
+                inHand: current.map { $0.contains(cut.0) }, isSaid: word?.contains(cut.0) == true)
             return Text("\(line)\(words)")
         }
     }
 
-    /// A piece of the text: a match strong on the soft accent; else, given a stretch in hand, heard in it (`inHand`)
-    /// or in secondary text outside it; else plain.
-    private func piece(_ range: Range<String.Index>, isMatch: Bool, inHand: Bool?) -> Text {
+    /// A piece of the text: a match strong on the soft accent; else, given a stretch in hand, heard in it (`inHand`),
+    /// its word being said underlined, or in secondary text outside it; else plain.
+    private func piece(_ range: Range<String.Index>, isMatch: Bool, inHand: Bool?, isSaid: Bool) -> Text {
         var words = AttributedString(text[range])
         guard isMatch else {
             switch inHand {
             case true?:
                 words.markHeard(words.startIndex..<words.endIndex)
+                if isSaid { words.markSaid(words.startIndex..<words.endIndex) }
                 return Text(marking: words)
             case false?: words.foregroundColor = Palette.secondaryText
             case nil: break

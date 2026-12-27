@@ -484,6 +484,11 @@ public final class ChatViewModel {
         client.fileURL(path: path)
     }
 
+    /// The recording a reply's card plays at `path`, with its words; nil when it can't be read.
+    func readRecording(path: String) async -> GalleryItem? {
+        try? await client.getGalleryItem(path: path)
+    }
+
     /// Takes the artifact a reply's card shows at `path`, as the card appears; one a reply under way made is shown.
     public func loadArtifact(path: String) async {
         await artifacts.add(path: path, isNew: isStreaming)
