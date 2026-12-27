@@ -26,7 +26,7 @@ import UI
     private func mcpSettings(_ menu: ChatToolsMenu) -> [MenuEntry] {
         [
             .toggle(
-                String(localized: "Ask Before Running MCP Tools"), icon: .symbol("hand.raised"),
+                String(localized: "Ask Before MCP Tools"), icon: .symbol("hand.raised"),
                 isOn: menu.askBeforeRunning
             ) {
                 set([.askBeforeRunning], on: $0)

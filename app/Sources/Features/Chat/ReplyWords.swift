@@ -18,6 +18,9 @@ enum ReplyWords {
         provider.isEmpty ? String(localized: "Waiting…") : String(localized: "Waiting for \(provider)…")
     }
 
+    /// "Now using GPT-4.1".
+    static func nowUsing(_ model: String) -> String { String(localized: "Now using \(model)") }
+
     /// "12s" once a whole second has passed ("1m 5s" past a minute).
     static func elapsed(since start: Date, at now: Date) -> String? {
         let seconds = Int(now.timeIntervalSince(start))

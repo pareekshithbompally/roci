@@ -74,6 +74,12 @@ public struct ChatMessage: Sendable, Hashable, Identifiable {
         self.sources = sources
     }
 
+    /// The model that wrote a reply; nil for a question, or a reply that doesn't say.
+    public var writer: ModelRef? {
+        guard !isUser, let provider, let model else { return nil }
+        return ModelRef(provider: provider, model: model)
+    }
+
     /// Whether the user wrote it (the backend stores replies as `model`).
     public var isUser: Bool { role == "user" }
 }

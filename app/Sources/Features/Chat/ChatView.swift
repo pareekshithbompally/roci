@@ -246,8 +246,12 @@ public struct ChatView: View {
                         }
                     }
                     let voiceLabels = model.voiceLabels
+                    let modelChanges = model.modelChanges
                     ForEach(model.turns) { turn in
-                        if let label = voiceLabels[turn.id] { VoiceRunLabel(label).padding(.top, Layout.turnGap) }
+                        if let label = voiceLabels[turn.id] {
+                            TurnLabel(label, systemImage: "waveform").padding(.top, Layout.turnGap)
+                        }
+                        if let change = modelChanges[turn.id] { TurnLabel(change).padding(.top, Layout.turnGap) }
                         row(turn)
                             .endsContent(turn.id, isLast: turn.id == lastWords)
                             .frame(minHeight: room(after: turn), alignment: .top)
@@ -506,6 +510,7 @@ private struct ChatSurface: ViewModifier {
     /// The arrivals already answered, so one answered is not answered again when the chat comes back on screen.
     @State private var answered: Int
     @Environment(\.sidePane) private var sidePane
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(model: ChatViewModel, isPage: Bool, actions: SessionActions?, widthClass: WidthClass) {
         self.model = model
@@ -517,11 +522,17 @@ private struct ChatSurface: ViewModifier {
 
     private var artifacts: ArtifactViewModel { model.artifacts }
 
+    /// A result's own line; else, where the composer has only the model's logo, the model's name.
+    private var subtitle: String? {
+        if let run = model.run { return RoutinesCopy.resultSubtitle(run) }
+        return sizeClass == .compact ? model.modelName : nil
+    }
+
     /// A result says when it ran and what waits, and stops while it runs; every chat offers its artifacts.
     private var surface: PageSurface {
         let isRunning = model.run?.status.isLive == true
         return PageSurface(
-            subtitle: model.run.map(RoutinesCopy.resultSubtitle),
+            subtitle: subtitle,
             actions: isRunning ? [SurfaceAction(Self.stop, title: RoutinesCopy.stop, systemImage: "stop")] : [],
             pane: artifacts.list.isEmpty ? [] : [.artifacts])
     }

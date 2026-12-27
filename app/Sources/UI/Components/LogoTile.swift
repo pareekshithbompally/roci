@@ -4,21 +4,13 @@ import SwiftUI
 public struct LogoTile: View {
     private let name: String
     @ScaledSize private var size: CGFloat
-    private let working: Bool
 
-    public init(_ name: String, size: CGFloat = IconSize.medium, working: Bool = false) {
+    public init(_ name: String, size: CGFloat = IconSize.medium) {
         self.name = name
         _size = ScaledSize(wrappedValue: size, limit: Layout.controlGrowth)
-        self.working = working
     }
 
     public var body: some View {
-        tile.overlay {
-            if working { WorkingRing(corner: size * Radius.tileCorner).padding(-Layout.workingRing) }
-        }
-    }
-
-    private var tile: some View {
         Art.logo(name)
             .resizable()
             .interpolation(.high)
@@ -37,51 +29,12 @@ public struct LogoTile: View {
     }
 }
 
-/// A light running round a tile: a ring just outside it, lit by a sweep (info into the accent) turning under it.
-private struct WorkingRing: View {
-    let corner: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotionSetting
-    @Environment(\.motionHeld) private var motionHeld
-    @State private var turned = false
-
-    private static let light = Gradient(colors: [.clear, Palette.info, Palette.accent, .clear])
-    private static let fullTurn = 360.0
-    /// The turning sweep is a square; at a slant its corners must still reach past the ring's.
-    private static let cover = 2.0.squareRoot()
-
-    var body: some View {
-        AngularGradient(gradient: Self.light, center: .center)
-            .scaleEffect(Self.cover)
-            // The turn alone: an endless animation of the update it starts in would take the page's moves too.
-            .animation(Motion.workingRingTurn) { $0.rotationEffect(.degrees(turned ? Self.fullTurn : 0)) }
-            .mask {
-                RoundedRectangle(cornerRadius: corner + Layout.workingRing, style: .continuous)
-                    .strokeBorder(lineWidth: Layout.workingRing)
-            }
-            .onAppear {
-                guard !reduceMotionSetting, !motionHeld else { return }
-                turned = true
-            }
-            .accessibilityHidden(true)
-    }
-}
-
 #Preview("Logo tiles") {
     HStack(spacing: Spacing.small) {
         ForEach(["openai", "anthropic", "gemini", "llamacpp", "ollama", "device-mac", "ai"], id: \.self) {
             LogoTile($0)
         }
     }
-    .padding(Spacing.large)
-    .background(Palette.page)
-}
-
-#Preview("Logo tile working") {
-    HStack(spacing: Spacing.large) {
-        LogoTile("openai", size: IconSize.small, working: true)
-        LogoTile("anthropic", working: true)
-    }
-    .motionStill(true)
     .padding(Spacing.large)
     .background(Palette.page)
 }

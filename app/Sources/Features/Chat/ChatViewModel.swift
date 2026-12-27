@@ -182,10 +182,9 @@ public final class ChatViewModel {
 
     /// What the model button says: its model; with none, what to do about it.
     public var modelTitle: String {
-        if let selectedChoice { return selectedChoice.label }
-        guard let chatModel else { return String(localized: "Choose a Model") }
-        guard hasReadModels else { return chatModel.model }
-        return chatProvider == nil ? String(localized: "No Model") : String(localized: "Choose a Model")
+        if let selectedIdentity { return selectedIdentity.name }
+        return chatModel != nil && chatProvider == nil
+            ? String(localized: "No Model") : String(localized: "Choose a Model")
     }
 
     public var canSend: Bool {
@@ -341,6 +340,7 @@ public final class ChatViewModel {
     /// A new reply turn, streaming, at the end: the one the chat now waits on.
     private func startReplyTurn() -> String {
         var reply = ChatTurn(id: "reply-\(UUID().uuidString)", isUser: false, parts: [])
+        reply.model = nextModel
         reply.isStreaming = true
         turns.append(reply)
         isStreaming = true
@@ -708,10 +708,27 @@ public final class ChatViewModel {
         return labels
     }
 
+    /// "Now using GPT-4.1", by the turn it stands over: the question whose reply ran on another model than the one before.
+    var modelChanges: [String: String] {
+        var changes: [String: String] = [:]
+        var last: ModelRef?
+        var question: String?
+        for turn in turns {
+            if turn.isUser { question = turn.id }
+            guard let writer = turn.model else { continue }
+            if let last, last != writer {
+                changes[question ?? turn.id] = ReplyWords.nowUsing(identity(of: writer).name)
+            }
+            (last, question) = (writer, nil)
+        }
+        return changes
+    }
+
     private func spokenTurn(_ message: String, isUser: Bool, text: String, voice: String) -> ChatTurn {
         var turn = ChatTurn(id: "spoken-\(message)", isUser: isUser, parts: text.isEmpty ? [] : [.text(text)])
         turn.messageId = message
         turn.voice = voice
+        if !isUser { turn.model = nextModel }
         return turn
     }
 
@@ -846,12 +863,11 @@ public final class ChatViewModel {
         defaultModel = (try? await client.getDefaultModels()).map(\.chatModel).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Picks the model: this chat's once it has answered (its provider's only), else the one new chats start with.
+    /// Picks the model: this chat's once it has answered (Rust keeps it to its provider's), else the one new chats start with.
     public func choose(model: ModelChoice) async {
         guard model.ready else { return }
         if let chatModel, let sessionId {
-            guard model.provider == chatModel.provider else { return }
-            self.chatModel = ModelRef(provider: model.provider, model: model.modelId)
+            self.chatModel = model.ref
             do {
                 try await client.setChatModel(id: sessionId, model: model.value)
             } catch {
@@ -875,10 +891,16 @@ public final class ChatViewModel {
     public var selectedChoice: ModelChoice? {
         let choices = modelChoices.groups.flatMap(\.choices)
         if let chatModel {
-            return choices.first { $0.provider == chatModel.provider && $0.modelId == chatModel.model }
+            return choices.first { $0.ref == chatModel }
         }
         return choices.first { $0.value == defaultModel }
     }
+
+    /// The model a reply starting now runs on.
+    private var nextModel: ModelRef? { chatModel ?? selectedChoice?.ref }
+
+    /// The name of the model the chat runs on; nil until the chat is read, or when there is none.
+    var modelName: String? { isLoading ? nil : selectedIdentity?.name }
 
     /// The model menu's selection.
     public var selectedModel: String? { selectedChoice?.value }
@@ -887,32 +909,26 @@ public final class ChatViewModel {
     public var selectedIdentity: ModelIdentity? {
         if let selectedChoice { return identity(of: selectedChoice) }
         guard let chatModel, !hasReadModels else { return nil }
-        return identity(provider: chatModel.provider, model: chatModel.model)
+        return identity(of: chatModel)
     }
 
     /// The logo and name of the model that wrote `turn`, as the model menu shows them.
     public func replyModel(of turn: ChatTurn) -> ModelIdentity {
-        guard let provider = turn.provider, let model = turn.model else {
-            return selectedIdentity ?? ModelIdentity(logo: BrandLogo.generic, title: "", provider: "")
-        }
-        return identity(provider: provider, model: model)
+        turn.model.map(identity(of:)) ?? selectedIdentity
+            ?? ModelIdentity(logo: BrandLogo.generic, name: "", provider: "")
     }
 
     /// A model by its provider and id: as its choice shows it, or by its ids when it is no longer offered.
-    private func identity(provider: String, model: String) -> ModelIdentity {
-        let choice = modelChoices.groups.flatMap(\.choices).first { $0.provider == provider && $0.modelId == model }
+    private func identity(of model: ModelRef) -> ModelIdentity {
+        let choice = modelChoices.groups.flatMap(\.choices).first { $0.ref == model }
         return choice.map(identity(of:))
-            ?? ModelIdentity(
-                logo: BrandLogo.provider(provider),
-                title: [provider, model].joined(separator: MenuOption.factSeparator), provider: provider)
+            ?? ModelIdentity(logo: BrandLogo.provider(model.provider), name: model.model, provider: model.provider)
     }
 
     private func identity(of choice: ModelChoice) -> ModelIdentity {
         let providerTitle = modelChoices.groups.first { $0.provider == choice.provider }?.title ?? choice.provider
-        let title =
-            providerTitle == choice.label ? choice.label : providerTitle + MenuOption.factSeparator + choice.label
         return ModelIdentity(
-            logo: BrandLogo.model(logo: choice.logo, maker: choice.maker), title: title, provider: providerTitle)
+            logo: BrandLogo.model(logo: choice.logo, maker: choice.maker), name: choice.label, provider: providerTitle)
     }
 
     // MARK: Read aloud
@@ -1086,11 +1102,14 @@ public final class ChatViewModel {
     }
 }
 
-/// The model that wrote a reply, as the chat names it: its logo tile, "Provider · Model", and its provider's name.
+/// A model as the chat names it: its logo tile, its name and its provider's.
 public struct ModelIdentity: Hashable, Sendable {
     public let logo: String
-    public let title: String
+    public let name: String
     public let provider: String
+
+    /// "Provider · Model", or the one name the two share.
+    public var title: String { provider == name ? name : provider + MenuOption.factSeparator + name }
 }
 
 /// Where the answer to a proposal is: going, kept (the proposal as it now is), or failed (its card asks again).

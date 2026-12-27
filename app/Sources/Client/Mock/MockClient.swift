@@ -174,12 +174,12 @@ public final class MockClient: BackendClient {
             return ([.textDelta("You said: "), .textDelta(input.text)], false, state.replySuggestions)
         }
         let now = Date()
-        // The chat model setting's choice, as the backend runs a reply on it.
+        // The chat's own model, else the chat model setting's choice, as the backend runs a reply on it.
         let runsOn =
             store.withLock { state in
-                state.modelChoices[.chat]?.groups.flatMap(\.choices)
-                    .first { $0.value == state.defaultModels.chatModel }
-                    .map { ModelRef(provider: $0.provider, model: $0.modelId) }
+                let choices = state.modelChoices[.chat]?.groups.flatMap(\.choices)
+                return state.chats[sessionId]?.model
+                    ?? choices?.first { $0.value == state.defaultModels.chatModel }?.ref
             } ?? ModelRef(provider: "mock", model: "mock")
         let question = Self.question(input, id: UUID().uuidString, at: now)
         // A script may end the reply itself (stopped, failed); its message stands for the saved reply.
@@ -409,19 +409,20 @@ public final class MockClient: BackendClient {
         // The backend's rule: the model picked for it, else that of the first reply that didn't fail.
         chat.model =
             chat.model
-            ?? (store.withLock { $0.chatMessages[id] } ?? []).lazy.compactMap { message -> ModelRef? in
-                guard !message.isUser, message.error == nil, let provider = message.provider, let model = message.model
-                else { return nil }
-                return ModelRef(provider: provider, model: model)
-            }.first
+            ?? (store.withLock { $0.chatMessages[id] } ?? []).lazy.filter { $0.error == nil }
+            .compactMap(\.writer).first
         return chat
     }
 
     public func setChatModel(id: String, model: String) async throws {
-        try enter()
-        store.withLock { state in
+        let now = try await getChat(id: id).model
+        try store.withLock { state in
             let choice = state.modelChoices[.chat]?.groups.flatMap(\.choices).first { $0.value == model }
-            state.chats[id]?.model = choice.map { ModelRef(provider: $0.provider, model: $0.modelId) }
+            // The backend's rule: a chat stays with its provider.
+            guard let choice, choice.provider == now?.provider else {
+                throw ClientError(code: .invalidInput, detail: "a chat stays with its provider")
+            }
+            state.chats[id]?.model = choice.ref
         }
     }
 

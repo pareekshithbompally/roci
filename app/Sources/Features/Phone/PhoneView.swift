@@ -62,8 +62,8 @@
                 case .artifact(let path): PhoneArtifactPage(model: model, path: path)
                 }
             }
-            // A list has its large title; the rest give the room to what they hold.
-            .navigationBarTitleDisplayMode(screen == .dictations ? .large : .inline)
+            // One title that never moves, so what stands under it (`connectionNotice`) doesn't either.
+            .navigationBarTitleDisplayMode(.inline)
         }
 
         /// A chat; one that isn't saved here says so while the Mac is away, and opens once it is back.

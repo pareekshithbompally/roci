@@ -2,11 +2,12 @@ import Client
 import SwiftUI
 import UI
 
-/// The chat model chip and its shared model menu, ending with Thinking Level and the context line.
+/// The chat model chip and its menu, ending with Thinking Level and the context line; an iPhone's is the logo alone.
 struct ModelPicker: View {
     let model: ChatViewModel
 
     @State private var isUsageOpen = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// As wide as the model's name, which shortens only where there is no room for it.
     var body: some View {
@@ -33,15 +34,12 @@ struct ModelPicker: View {
                 }
             }
         } label: {
-            HStack(spacing: Spacing.compact) {
-                if let identity = model.selectedIdentity { LogoTile(identity.logo, size: IconSize.small) }
-                Text(model.modelTitle).lineLimit(1)
-            }
-            // On the label: on the menu it would replace every row's own.
-            .help(model.onlyProvider?.reason ?? "")
+            LogoLabel(model.modelTitle, logo: model.selectedIdentity?.logo, showsName: sizeClass != .compact)
+                // On the label: on the menu it would replace every row's own.
+                .help(model.onlyProvider?.reason ?? "")
         }
         .buttonStyle(.chip)
-        .menuIndicator(.visible)
+        .menuIndicator(sizeClass == .compact ? .hidden : .visible)
     }
 
     private var usageSections: [FactSection] {

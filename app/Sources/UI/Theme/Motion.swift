@@ -36,10 +36,7 @@ public enum Motion {
     public static let roll = standard
     /// One sweep of the shimmer across running work's label, seconds.
     public static let shimmerPeriod: Double = 2
-    /// One turn of the light round a working model's logo, seconds.
-    public static let workingRingPeriod: Double = 1.5
-    /// The two endless motions, played by SwiftUI's animation system so they keep their pace however busy the app is.
-    public static let workingRingTurn = Animation.linear(duration: workingRingPeriod).repeatForever(autoreverses: false)
+    /// Endless, played by SwiftUI's animation system so it keeps its pace however busy the app is.
     public static let shimmerSweep = Animation.linear(duration: shimmerPeriod).repeatForever(autoreverses: false)
     /// Text as it arrives, revealed at a steady pace.
     public enum Reveal {

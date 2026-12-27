@@ -161,8 +161,6 @@ public enum Layout {
     public static let refreshFullStretch: CGFloat = 160
     public static let refreshMark: CGFloat = 32
     public static let refreshClimb: CGFloat = 260
-    /// The row iOS gives a page's large title, under its bar.
-    public static let largeTitle: CGFloat = 52
     /// The most a button grows with the text size, as the system's bar buttons stop growing.
     public static let controlGrowth: CGFloat = 1.5
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
@@ -244,8 +242,6 @@ public enum Layout {
     public static let listMarker: CGFloat = 20
     /// Thinking still under way shows at most this tall, following its newest line.
     public static let thinkingMaxHeight: CGFloat = 144
-    /// The light that runs round a working model's logo tile: its width, just outside the tile.
-    public static let workingRing: CGFloat = 2
     /// How far content fades in below a scroll view's top bar and out above its bottom edge.
     public static let scrollFade: CGFloat = 24
     /// The conversation counts as at its end this close to the bottom (the jump-to-end button hides).

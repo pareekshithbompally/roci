@@ -2,7 +2,7 @@ import Client
 import SwiftUI
 import UI
 
-/// A reply: its model's line, its parts in order, then its action bar.
+/// A reply: its parts in order, then its action bar.
 struct ReplyView: View {
     let turn: ChatTurn
     /// The reply as it streams in; nil once it is saved.
@@ -44,7 +44,6 @@ struct ReplyView: View {
         let segments = shown.segments(showingTools: showToolActivity, preparing: live?.preparing ?? [])
         let liveIndex = shown.liveIndex(in: segments)
         return VStack(alignment: .leading, spacing: Spacing.small) {
-            header
             ForEach(rows(of: segments)) { row in
                 switch row.segment {
                 case .activity(let steps):
@@ -106,7 +105,7 @@ struct ReplyView: View {
         let segment: ReplySegment
     }
 
-    /// What shows under the header: the reply's segments; before any, what it waits on as the first line of its work.
+    /// What shows: the reply's segments; before any, what it waits on as the first line of its work.
     private func rows(of segments: [ReplySegment]) -> [PlacedSegment] {
         let shown = segments.isEmpty && turn.isStreaming ? [waiting] : segments
         var runs = 0
@@ -124,17 +123,6 @@ struct ReplyView: View {
             ?? ReplyWait(spoken: turn)
             ?? ReplyWait(title: ReplyWords.waiting(for: model.provider), since: turn.createdAt, percent: nil)
         return .activity([IndexedStep(step: .waiting(wait), index: 0, key: "waiting")])
-    }
-
-    /// The model's logo (a light running round it while it works) and its name, still from the first moment.
-    private var header: some View {
-        HStack(spacing: Spacing.small) {
-            LogoTile(model.logo, size: IconSize.small, working: turn.isStreaming)
-                .glyphColumn()
-            Text(model.title).lineLimit(1)
-        }
-        .font(Typography.callout)
-        .foregroundStyle(Palette.secondaryText)
     }
 }
 

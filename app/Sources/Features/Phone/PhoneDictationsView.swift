@@ -69,7 +69,7 @@
                 }
             }
             .groupedCards()
-            .glyphRefresh(isUnderLargeTitle: true) { await model.reload() }
+            .glyphRefresh { await model.reload() }
             .overlay { note }
         }
 

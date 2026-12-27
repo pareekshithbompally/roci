@@ -3,20 +3,18 @@
 
     extension View {
         /// Pull to refresh with the app's mark: it hangs from the list's edge, stretches with the pull, fills with copper,
-        /// and is thrown off the top as the finger lets go. `isUnderLargeTitle`: the page's large title comes down too.
-        public func glyphRefresh(isUnderLargeTitle: Bool = false, _ refresh: @escaping () async -> Void) -> some View {
-            modifier(GlyphRefresh(isUnderLargeTitle: isUnderLargeTitle, refresh: refresh))
+        /// and is thrown off the top as the finger lets go.
+        public func glyphRefresh(_ refresh: @escaping () async -> Void) -> some View {
+            modifier(GlyphRefresh(refresh: refresh))
         }
     }
 
     private struct GlyphRefresh: ViewModifier {
-        let isUnderLargeTitle: Bool
         let refresh: () async -> Void
         @State private var stage = Stage.held
         /// How far the list is pulled past its top.
         @State private var pull: CGFloat = 0
         @State private var isRefreshing = false
-        @ScaledMetric(relativeTo: .largeTitle) private var largeTitle = Layout.largeTitle
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         /// `gone`: it has flown, and the list isn't back at its top yet.
@@ -51,9 +49,7 @@
         private var isFlying: Bool { stage == .thrown && !reduceMotion }
 
         /// Where it hangs: a fixed gap over what the pull brings down, so the two move as one.
-        private var hanging: CGFloat {
-            pull - Layout.refreshMark - Spacing.small - (isUnderLargeTitle ? largeTitle : .zero)
-        }
+        private var hanging: CGFloat { pull - Layout.refreshMark - Spacing.small }
 
         /// How full of copper it is: full when letting go refreshes.
         private var fill: CGFloat { stage == .held ? min(pull / Layout.refreshPull, 1) : 1 }

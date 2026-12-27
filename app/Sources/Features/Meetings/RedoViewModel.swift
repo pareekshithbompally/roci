@@ -48,9 +48,7 @@ public final class RedoViewModel: Identifiable {
         self.summaryModels = (try? await summaryModels) ?? self.summaryModels
         languages = ((try? await personalization)?.languages ?? []).filter(\.spoken)
         speech = defaults.transcription
-        summary = self.summaryModels.choice(defaults.summaryModel).map {
-            ModelRef(provider: $0.provider, model: $0.modelId)
-        }
+        summary = self.summaryModels.choice(defaults.summaryModel).map(\.ref)
         isLoaded = true
     }
 

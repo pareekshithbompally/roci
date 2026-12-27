@@ -30,6 +30,11 @@ place. Approved before any further UI is written.
 - The welcome page is the app's colours from the top (`ColorSweep`), then the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
 - Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
   button at a row's end is `.pill`; what is done or chosen is a green `DoneMark`, with no word beside it.
+- Every iPhone page stands on one ground, the system's behind grouped lists, and what matters stands on its card: a list's
+  rows, a sent message, the composer, a reply's code and cards. The tokens say so (`page`, `raised`, `bubble`), never a screen.
+- Every iPhone page but home has the small title that never moves, so the `StatusLine` under it stands in one place.
+- A chat names its model once, not over each reply. Mac: in the composer. iPhone: under the title, and the composer has its logo
+  alone, which opens the same menu. A `TurnLabel` says where the model changed; Turn Usage has each reply's own.
 - An iPhone chat is its own design, not the Mac's made small. A new chat is an empty page: no mark, glow or greeting. The
   composer (`ComposerRows`) is one line at rest and opens, with the model in it, when tapped; sending, or a tap outside it, puts the keyboard down.
   Last stand the mic and one round button (`ComposerAction`): the wave talks while the box is empty, Send once it isn't, Stop
@@ -82,11 +87,11 @@ place. Approved before any further UI is written.
 
 | Role | Light | Dark | Used for |
 |---|---|---|---|
-| `page` | #FFFFFF | #161616 | Chat, screens, the side pane |
+| `page` | Mac #FFFFFF; iPhone `systemGroupedBackground` | Mac #161616; iPhone the same role (black) | Chat, screens, the side pane |
 | `sidebar` | #F6F6F6 | #080808 | The sidebar |
-| `raised` | #FAFAFA | #242424 | Cards, popovers |
+| `raised` | Mac #FAFAFA; iPhone `secondarySystemGroupedBackground` | Mac #242424; iPhone the same role | Cards, popovers; on the iPhone the composer and user bubbles too |
 | `bar` | #161616 at 6% | #242424 at 82%, blurred | The composer and floating bars |
-| `layer2` | #F2F2F2 | #2E2E2E | Chips, key caps, user bubbles |
+| `layer2` | Mac #F2F2F2; iPhone `systemGray5` | Mac #2E2E2E; iPhone the same role | Chips, key caps; the Mac's user bubbles |
 | `primaryText` | #161616 | #EFEFEF | Text (dark a touch under white, so it doesn't glow heavy) |
 | `secondaryText` | #5C5C5C | #AEAEAE | Icons, labels, placeholders |
 | `tertiaryText` | #808080 | #808080 | Times, section labels |
@@ -169,7 +174,8 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `VoicePill` in a conversation | The same row (`init(conversation:)`): ✕ ends it, the form folds, then Mute and Show the voice view. |
 | `HorizonView` (`folds`) | Dictation's line never folds. In a voice conversation the line is the user's (copper, grey while muted) and the ring is Roci's: on Roci's turn the line rolls from the top into a turning ring of silk, with no light around it, teal while it thinks and sand while it speaks, when it bounces with the voice (`HorizonRoll`, `HorizonRing`, tokens in `Horizon.Fold`), never taller than the row's 44. It lands at the bottom before it opens. 30 frames a second. Reduce Motion: the line or the ring, still. |
 | `VoiceStage` | A voice conversation's full view, over the chat's own area only: the user's bubbles and Roci's words alone (while a question is heard `HeardWords` widens its bubble to `voiceBubbleMaxShare`, then adds lines; the right edge stands still, the words glide with the left edge as one, and a new word fades in once there is room for it), with no model, logo or actions (the chat shows those), held to the bottom, every change one glide (`lines`), older ones fading out at the top, what waits for an answer, the form at twice the row's size, its state in words, then Mute, Show the chat and End. Esc shows the chat; the conversation goes on. |
-| `VoiceRunLabel` | The quiet line over the turns a conversation left in its chat: "Voice conversation · 3 questions · 2 min". |
+| `TurnLabel` | The quiet line over a chat's turn: "Voice conversation · 3 questions · 2 min" where one starts, "Now using GPT-4.1" where the model changed |
+| `LogoLabel` | A logo and its name on a control. The logo alone where the name stands elsewhere; the name alone without a logo |
 | `SpokenWords` | The words over that row, as plain text on the page: no box, border or background, the row's edges their limits. Prose, 14/22, 12 margins, as the box sets it. `LiveWords` inside: each word fades in whole, at a steady pace, settling ones faint. What was typed before comes first. Up to 6 lines, then it scrolls and older lines fade out at the top; scrolled back it holds still, and follows again after 2 s. The conversation ends above it. "Didn't catch anything" or why it failed takes its place for a moment |
 | `TokenField` (`TokenText`, `TextToken`, `TokenEditor`) | A growing text field whose sentence can hold tokens, on the system text view: typing, undo, spelling, dictation and input methods are macOS's. A token is one character: its line symbol and name on `pressed`, radius 6, as high as its line, never copper, cut in the middle past `Layout.chipMaxWidth`. It knows a name and a symbol, not what they stand for; it reports the "@" or leading "/" word being typed, a click in its text, and each key its owner may take first. With `catchesTyping` it is where typing goes: a letter, number, symbol or paste that nothing else in the window took lands in it, the first one included (`TypingCatcher`, last in the window's responder chain); Space, arrows, Return and shortcuts never do. Typed over read-only text, selected or not, they land in it too (`ReadingTextView` passes a paste on) |
 | `clickArea(_:)`, `onClick(outside:)` | Views that count as one place to click, such as a box and the list floating off it, and what a click outside them does; the click still does what it does |

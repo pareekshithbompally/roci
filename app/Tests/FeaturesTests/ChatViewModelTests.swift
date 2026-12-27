@@ -276,7 +276,7 @@ import UI
         await model.start()
         #expect(model.title == "Launch checklist")
         #expect(model.turns.count == 6)
-        #expect(model.turns.last?.provider == "mock")
+        #expect(model.turns.last?.model?.provider == "mock")
         model.stop()
     }
 
@@ -298,6 +298,28 @@ import UI
         await model.answer("c1", of: turn, approved: true, edits: ProposalEdits(text: "Ship it"))
         let kept = Proposal(kind: .todo, action: .create, decision: .committed, text: "Ship it")
         #expect(model.proposalAnswers[ChatViewModel.stepKey(turn: turn.id, step: "c1")] == .settled(kept))
+        model.stop()
+    }
+
+    /// A line stands only over the question whose reply ran on another model, from the moment it is asked.
+    @Test func aChangeOfModelIsSaidOnceWhereItHappened() async throws {
+        let client = MockClient.demo()
+        let model = ChatViewModel(client: client)
+        await model.start()
+        await send("one", on: model)
+        await send("two", on: model)
+        #expect(model.modelChanges.isEmpty)
+
+        await model.choose(value: "openai:gpt-4.1")
+        #expect(model.modelChanges.isEmpty, "nothing has run on it yet")
+        model.draft = TokenText("three")
+        model.send()
+        let question = try #require(model.turns.last(where: \.isUser)).id
+        #expect(model.isStreaming && Array(model.modelChanges.keys) == [question])
+        while model.isStreaming { await Task.yield() }
+        await send("four", on: model)
+        #expect(model.modelChanges == [question: "Now using GPT-4.1"])
+        #expect(model.modelName == "GPT-4.1")
         model.stop()
     }
 

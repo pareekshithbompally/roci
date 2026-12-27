@@ -39,4 +39,7 @@ public struct ModelChoice: Sendable, Hashable {
         self.profile = profile
         self.capabilities = capabilities
     }
+
+    /// The model it chooses.
+    public var ref: ModelRef { ModelRef(provider: provider, model: modelId) }
 }

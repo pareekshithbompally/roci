@@ -4,16 +4,28 @@ import SwiftUI
 public enum Palette {
     // MARK: Grounds
 
-    /// The page (chat, screens): white / grey-1100.
-    public static let page = role(light: Grey.g50, dark: Grey.g1100)
+    /// The page (chat, screens): white / grey-1100; on the iPhone the ground its lists stand on.
+    #if os(iOS)
+        public static let page = Color(platform: .systemGroupedBackground)
+    #else
+        public static let page = role(light: Grey.g50, dark: Grey.g1100)
+    #endif
     /// The sidebar: a step below the page.
     public static let sidebar = role(light: Grey.deepLight, dark: Grey.g1200)
     /// Cards and the composer over the page.
     public static let raised = Color(platform: appKitRaised)
     /// The composer: solid, so nothing behind them shows through; set off the page by its ring and shadow.
-    public static let bar = role(light: Grey.g50, dark: Grey.g1000)
-    /// Chips, key caps and bubbles on a raised ground.
-    public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
+    #if os(iOS)
+        public static let bar = raised
+    #else
+        public static let bar = role(light: Grey.g50, dark: Grey.g1000)
+    #endif
+    /// Chips and key caps, on the page or on a raised ground.
+    #if os(iOS)
+        public static let layer2 = Color(platform: .systemGray5)
+    #else
+        public static let layer2 = role(light: Grey.g200, dark: Grey.g900)
+    #endif
     public static let window = page
     /// A symbol tile's ground (`SymbolTile`), as the panes' art draws its own.
     public static let tileGround = layer2
@@ -64,8 +76,12 @@ public enum Palette {
     static let quietKey = role(light: Overlay.black(0.12), dark: Overlay.white(0.12))
     static let keyOn = Color(platform: Grey.g50)
     static let onKey = Color(platform: Grey.g1200)
-    /// A user's message: `layer2`, so it stands off the page and the side pane's lighter ground alike.
-    public static let bubble = layer2
+    /// A user's message: on the iPhone a card, as its lists' are; else `layer2`, which stands off the side pane too.
+    #if os(iOS)
+        public static let bubble = raised
+    #else
+        public static let bubble = layer2
+    #endif
     public static let surface = raised
     /// The dim behind a floating panel (the palette).
     public static let scrim = role(light: Overlay.black(0.2), dark: Overlay.black(0.4))
@@ -85,8 +101,12 @@ public enum Palette {
     static let appKitTertiaryText = appKitRole(light: Grey.g600, dark: Grey.g600)
     /// A link: the accent.
     static let appKitLink = appKitRole(light: Copper.c600, dark: Copper.c400)
-    /// Cards and code blocks over the page (`raised`).
-    static let appKitRaised = appKitRole(light: Grey.g100, dark: Grey.g1000)
+    /// Cards and code blocks over the page (`raised`); on the iPhone its lists' own cards.
+    #if os(iOS)
+        static let appKitRaised = PlatformColor.secondarySystemGroupedBackground
+    #else
+        static let appKitRaised = appKitRole(light: Grey.g100, dark: Grey.g1000)
+    #endif
     /// `role` for the system text view, light and dark as the role is.
     static func appKit(_ role: Color) -> PlatformColor { PlatformColor(role) }
     /// The soft accent on a PDF's page, which is white in dark mode too.

@@ -12,9 +12,8 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
     /// The voice conversation it was said in.
     public var voice: String?
     public var parts: [ChatPart]
-    /// The provider and model that wrote a reply, by id (nil while it streams).
-    public var provider: String?
-    public var model: String?
+    /// The model that writes a reply, by id: from its start, then as it was saved.
+    public var model: ModelRef?
     public var usage: TokenUsage?
     /// What it cost, in USD; nil when its price is unknown.
     public var cost: Double?
@@ -103,8 +102,7 @@ public struct ChatTurn: Identifiable, Hashable, Sendable {
         voice = message.voice
         parts = message.parts
         savedText = message.text
-        provider = message.provider
-        model = message.model
+        model = message.writer
         usage = message.usage
         cost = message.cost
         tokensPerSecond = message.tokensPerSecond

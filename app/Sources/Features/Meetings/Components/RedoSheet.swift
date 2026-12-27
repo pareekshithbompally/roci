@@ -54,7 +54,7 @@
         private var groups: [ModelMenuGroup<ModelRef?>] {
             switch model.scope {
             case .transcript: model.speechModels.menuGroups { ModelRef(provider: $0.provider, model: $0.model) }
-            case .summary: model.summaryModels.menuGroups { ModelRef(provider: $0.provider, model: $0.modelId) }
+            case .summary: model.summaryModels.menuGroups(\.ref)
             }
         }
 
