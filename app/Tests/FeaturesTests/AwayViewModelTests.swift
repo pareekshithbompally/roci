@@ -22,7 +22,7 @@ import Testing
         while model.standing == .checking { await Task.yield() }
     }
 
-    /// It never says it works before the Mac was really reached, tries again what failed, and leaves alone what works.
+    /// It never says it works before the Mac was really reached, tries again what failed when asked, and leaves alone what works.
     @Test func itWorksOnlyOnceReached() async {
         let link = Link([false, true])
         let model = AwayViewModel(link: link)
@@ -33,8 +33,11 @@ import Testing
         await settle(model)
         #expect(model.standing == .failed)
         model.follow(ready)
+        #expect(model.standing == .failed, "the Mac's own events don't start another try")
+        model.retry()
         await settle(model)
         #expect(model.standing == .works)
+        model.retry()
         model.follow(ready)
         #expect(model.standing == .works)
         #expect(link.left == 0)

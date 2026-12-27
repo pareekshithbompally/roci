@@ -177,6 +177,7 @@
         public func follow(_ network: NetworkAccess, isOnTailscale: Bool) {
             (self.network, self.isOnTailscale) = (network, isOnTailscale)
             review()
+            away.retry()
         }
 
         /// What the Mac last said of itself.

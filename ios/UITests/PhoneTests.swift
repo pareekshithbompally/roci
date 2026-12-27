@@ -186,7 +186,7 @@ final class PhoneTests: XCTestCase {
         app.launchArguments = ["--mock", "--mock-tailscale"]
         app.launch()
         app.buttons["Settings"].tap()
-        XCTAssert(app.staticTexts["Connected on this Wi-Fi"].waitForExistence(timeout: 5))
+        XCTAssert(element("Connected on this Wi-Fi").waitForExistence(timeout: 5))
         let away = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Away from Home'")).firstMatch
         XCTAssert(away.waitForExistence(timeout: 5))
         picture("49-away-row")
@@ -221,7 +221,7 @@ final class PhoneTests: XCTestCase {
         sleep(1)
         picture("25-model-languages")
         XCTAssertLessThan(
-            app.staticTexts["Script"].frame.minY, app.switches["Hindi"].frame.minY, "the script stands over the languages")
+            element("Script").frame.minY, app.switches["Hindi"].frame.minY, "the script stands over the languages")
         app.navigationBars["Indic Transcribe Flex"].buttons.firstMatch.tap()
         XCTAssert(app.staticTexts["Microphone"].waitForExistence(timeout: 5))
         sleep(1)
@@ -435,7 +435,7 @@ final class PhoneTests: XCTestCase {
     func testTheVocabularyIsTheMacs() {
         app.buttons["Settings"].tap()
         app.staticTexts["Dictation"].tap()
-        XCTAssert(app.staticTexts["Uses your Mac"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Your Mac writes it"].waitForExistence(timeout: 5))
         let row = app.staticTexts["Custom Vocabulary"].firstMatch
         if !row.isHittable { app.swipeUp() }
         row.tap()
@@ -480,6 +480,11 @@ final class PhoneTests: XCTestCase {
         picture("51-keyboard-asked")
         XCTAssertEqual(ship.firstMatch.value as? String, "To dictate, allow Full Access in Settings")
         XCTAssertEqual(app.keys["space"].frame, space, "the keys stay where they are")
+    }
+
+    /// Whatever says `words`: a row reads its title and detail as one.
+    private func element(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
     private func openAway() {

@@ -42,13 +42,18 @@ public final class AwayViewModel {
         return trying == nil ? .unknown : .checking
     }
 
-    /// Takes in how things stand now. What has changed is tried again, and so is what failed.
+    /// Takes in how things stand now. What has changed is tried again; what failed waits for `retry` or a tap.
     func follow(_ facts: Facts) {
         if facts != self.facts {
             self.facts = facts
             stop()
         }
-        if facts.canTry, found != true { tryNow() }
+        if found == nil { tryNow() }
+    }
+
+    /// The app came back or the network changed: what failed may work now.
+    func retry() {
+        if standing == .failed { tryNow() }
     }
 
     /// Reaches the Mac through Tailscale, once at a time.

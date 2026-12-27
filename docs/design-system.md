@@ -109,7 +109,7 @@ place. Approved before any further UI is written.
 | `hover` | black 4% | white 6% | Hovered row or control |
 | `pressed` | black 8% | white 10% | Selected row, pressed control |
 | `copper` | #B4532A | #E39B4A | Accent, focus |
-| `mainAction`, `onMainAction` | Mac: copper, white; iPhone: `primaryText`, `page` | the same roles | The one filled button and what stands on it: Send, Done, Get Started, a card's yes |
+| `mainAction`, `onMainAction` | `page` on copper (Mac) or on `primaryText` (iPhone) | the same roles | The one filled button and what stands on it: Send, Done, Get Started, a card's yes |
 | `recording` / `failure` | #F1484F | #F17471 | Record dot, errors |
 | `success` | #198B43 | #6BD586 | |
 | `warning` | #CB9F34 | #F2CF76 | |
