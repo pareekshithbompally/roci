@@ -22,8 +22,8 @@
       ]
     },
     {
-      "title": "Mac app",
-      "description": "The bridge to Roci's engine, system-wide shortcuts and updates.",
+      "title": "App",
+      "description": "What joins the app to Roci's engine and, on the Mac, its shortcuts and updates.",
       "items": [
         {
           "name": "async-compat",
@@ -36,14 +36,16 @@
           "license": "MIT",
           "url": "https://github.com/sindresorhus/KeyboardShortcuts",
           "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
         },
         {
           "name": "Sparkle",
           "license": "MIT",
           "url": "https://github.com/sparkle-project/Sparkle",
           "notice": "The licence below includes those of the code Sparkle builds on.",
-          "text": "Sparkle"
+          "text": "Sparkle",
+          "macOnly": true
         },
         {
           "name": "UniFFI",
@@ -58,11 +60,21 @@
       "description": "Provider logos, math in chat replies, Markdown notes and documents, and the libraries an artifact's page can load.",
       "items": [
         {
+          "name": "Babel",
+          "license": "MIT",
+          "url": "https://github.com/babel/babel",
+          "copyright": "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
+          "notice": "Runs the interactive pages a chat makes.",
+          "text": "MIT"
+        },
+        {
           "name": "highlight.js",
           "license": "BSD-3-Clause",
           "url": "https://github.com/highlightjs/highlight.js",
           "copyright": "Copyright (c) 2006-2025 Josh Goebel and other contributors",
-          "text": "BSD-3-Clause"
+          "notice": "Part of swift-markdown-engine. Colours code on the Mac.",
+          "text": "BSD-3-Clause",
+          "macOnly": true
         },
         {
           "name": "Latin Modern Math and TeX Gyre Termes Math",
@@ -95,6 +107,14 @@
           "text": "MIT"
         },
         {
+          "name": "React and React DOM",
+          "license": "MIT",
+          "url": "https://github.com/facebook/react",
+          "copyright": "Copyright (c) Facebook, Inc. and its affiliates.",
+          "notice": "Runs the interactive pages a chat makes.",
+          "text": "MIT"
+        },
+        {
           "name": "Simple Icons",
           "license": "CC0-1.0",
           "url": "https://github.com/simple-icons/simple-icons",
@@ -106,34 +126,14 @@
           "license": "Apache-2.0",
           "url": "https://github.com/werk-42/swift-markdown-engine",
           "copyright": "Copyright the MarkdownEngine authors (Nodes)",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "SwiftMath",
           "license": "MIT",
           "url": "https://github.com/mgriebling/SwiftMath",
           "copyright": "Copyright (c) 2013 MathChat\nCopyright (c) 2023 Computer Inspirations",
-          "text": "MIT"
-        },
-        {
-          "name": "React",
-          "license": "MIT",
-          "url": "https://github.com/facebook/react",
-          "copyright": "Copyright (c) Facebook, Inc. and its affiliates.",
-          "text": "MIT"
-        },
-        {
-          "name": "React DOM",
-          "license": "MIT",
-          "url": "https://github.com/facebook/react",
-          "copyright": "Copyright (c) Facebook, Inc. and its affiliates.",
-          "text": "MIT"
-        },
-        {
-          "name": "Babel",
-          "license": "MIT",
-          "url": "https://github.com/babel/babel",
-          "copyright": "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
           "text": "MIT"
         }
       ]
@@ -147,16 +147,16 @@
           "license": "MIT",
           "url": "https://github.com/yhirose/cpp-httplib",
           "copyright": "Copyright (c) 2017 yhirose",
-          "text": "MIT",
-          "notice": "Part of llama-server."
+          "notice": "Part of llama.cpp.",
+          "text": "MIT"
         },
         {
           "name": "JSON for Modern C++",
           "license": "MIT",
           "url": "https://github.com/nlohmann/json",
           "copyright": "Copyright (c) 2013-2025 Niels Lohmann",
-          "text": "MIT",
-          "notice": "Part of llama-server."
+          "notice": "Part of llama.cpp.",
+          "text": "MIT"
         },
         {
           "name": "llama.cpp",
@@ -170,7 +170,8 @@
           "license": "Apache-2.0",
           "url": "https://github.com/modelcontextprotocol/rust-sdk",
           "copyright": "Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "miniz",
@@ -185,7 +186,8 @@
           "license": "MIT",
           "url": "https://github.com/0xPlaygrounds/rig",
           "copyright": "Copyright (c) 2024, Playgrounds Analytics Inc.",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
         },
         {
           "name": "rotate-bits.h",
@@ -200,7 +202,8 @@
           "license": "MIT",
           "url": "https://github.com/GREsau/schemars",
           "copyright": "Copyright (c) 2019 Graham Esau",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
         },
         {
           "name": "Silero VAD",
@@ -269,7 +272,8 @@
           "license": "MIT",
           "url": "https://github.com/doom-fish/screencapturekit-rs",
           "copyright": "Copyright (c) 2023 Per Johansson, Svt Labs",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
         }
       ]
     },
@@ -320,7 +324,7 @@
     },
     {
       "title": "System and networking",
-      "description": "Talking to macOS and the network, and keeping keys safe.",
+      "description": "Talking to the system and the network, and keeping keys safe.",
       "items": [
         {
           "name": "base64",
@@ -341,7 +345,8 @@
           "license": "MIT and BSD-3-Clause",
           "url": "https://github.com/hsivonen/encoding_rs",
           "copyright": "Copyright Mozilla Foundation\nCopyright © WHATWG (Apple, Google, Mozilla, Microsoft)",
-          "text": "encoding_rs"
+          "text": "encoding_rs",
+          "macOnly": true
         },
         {
           "name": "foldhash",
@@ -381,7 +386,9 @@
         {
           "name": "notify",
           "license": "CC0-1.0",
-          "url": "https://github.com/notify-rs/notify"
+          "url": "https://github.com/notify-rs/notify",
+          "text": "CC0-1.0",
+          "macOnly": true
         },
         {
           "name": "objc2",
@@ -415,7 +422,14 @@
           "license": "MIT",
           "url": "https://github.com/TrueLayer/reqwest-middleware",
           "copyright": "Copyright (c) 2021 TrueLayer",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
+        },
+        {
+          "name": "ring",
+          "license": "Apache-2.0 and ISC",
+          "url": "https://github.com/briansmith/ring",
+          "text": "ring"
         },
         {
           "name": "rust-security-framework",
@@ -429,6 +443,13 @@
           "license": "MIT",
           "url": "https://github.com/RustCrypto",
           "copyright": "Copyright (c) 2019 The RustCrypto Project Developers\nCopyright (c) 2006-2009 Graydon Hoare\nCopyright (c) 2009-2013 Mozilla Foundation\nCopyright (c) 2016 Artyom Pavlov",
+          "text": "MIT"
+        },
+        {
+          "name": "rustls",
+          "license": "MIT",
+          "url": "https://github.com/rustls/rustls",
+          "copyright": "Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>",
           "text": "MIT"
         },
         {
@@ -455,6 +476,13 @@
           "license": "MIT",
           "url": "https://github.com/tokio-rs/tokio",
           "copyright": "Copyright (c) Tokio Contributors",
+          "text": "MIT"
+        },
+        {
+          "name": "tokio-rustls",
+          "license": "MIT",
+          "url": "https://github.com/rustls/tokio-rustls",
+          "copyright": "Copyright (c) 2017 quininer kel",
           "text": "MIT"
         },
         {
@@ -489,25 +517,29 @@
           "license": "MIT",
           "url": "https://huggingface.co/ResembleAI/chatterbox-turbo",
           "copyright": "Copyright (c) 2025 Resemble AI",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
         },
         {
           "name": "EmbeddingGemma 2",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/google/embeddinggemma-2",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "Gemma 4 E2B",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/google/gemma-4-E2B-it",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "Gemma 4 E4B",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/google/gemma-4-E4B-it",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "Indic-Transcribe-Flex",
@@ -519,18 +551,21 @@
           "name": "LFM3 Omni 2B",
           "license": "LFM Open License v1.0",
           "url": "https://huggingface.co/LiquidAI/LFM3-Omni-2B",
-          "notice": "LFM3 Omni 2B by Liquid AI, under the LFM Open License v1.0."
+          "notice": "LFM3 Omni 2B by Liquid AI, under the LFM Open License v1.0.",
+          "macOnly": true
         },
         {
           "name": "Nemotron 3.5 ASR Streaming 0.6B",
           "license": "OpenMDW 1.1",
-          "url": "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b"
+          "url": "https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b",
+          "macOnly": true
         },
         {
           "name": "Nemotron 3.5 Bolt E4B",
           "license": "OpenMDW 1.1",
           "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
-          "notice": "Nemotron 3.5 Bolt E4B by NVIDIA, under the OpenMDW License 1.1."
+          "notice": "Nemotron 3.5 Bolt E4B by NVIDIA, under the OpenMDW License 1.1.",
+          "macOnly": true
         },
         {
           "name": "Parakeet Unified EN 0.6B",
@@ -542,26 +577,30 @@
           "name": "Phonon",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/gradium/phonon-31m-en",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "Qwen3 Reranker 0.6B",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "Soprano 1.1",
           "license": "Apache-2.0",
           "url": "https://huggingface.co/ekwek/Soprano-1.1-80M",
-          "text": "Apache-2.0"
+          "text": "Apache-2.0",
+          "macOnly": true
         },
         {
           "name": "Whisper Large V3 Turbo",
           "license": "MIT",
           "url": "https://huggingface.co/openai/whisper-large-v3-turbo",
           "copyright": "Copyright (c) 2022 OpenAI",
-          "text": "MIT"
+          "text": "MIT",
+          "macOnly": true
         },
         {
           "name": "Whisper Small",

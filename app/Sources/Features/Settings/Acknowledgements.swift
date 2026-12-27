@@ -18,8 +18,16 @@ public struct Acknowledgements: Decodable, Sendable {
         public let notice: String?
         /// The licence text shown in full (`Resources/Licences/<text>.txt`); nil names the licence only.
         public let text: String?
+        /// The Mac app's alone; left out where it isn't used.
+        let macOnly: Bool?
 
         public var id: String { name }
+
+        /// Whose it is, and what its project asks to have said.
+        var credit: String? {
+            let lines = [copyright, notice].compactMap(\.self)
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
 
         /// The licence's full text, when it is one Roci carries.
         public var licenseText: String? {
@@ -37,6 +45,18 @@ public struct Acknowledgements: Decodable, Sendable {
             let data = try? Data(contentsOf: url),
             let value = try? JSONDecoder().decode(Acknowledgements.self, from: data)
         else { return Acknowledgements(groups: [], trademarks: []) }
-        return value
+        #if os(macOS)
+            return value
+        #else
+            return value.withoutMacOnly
+        #endif
     }()
+
+    private var withoutMacOnly: Acknowledgements {
+        let groups = groups.map { group in
+            Group(
+                title: group.title, description: group.description, items: group.items.filter { $0.macOnly != true })
+        }
+        return Acknowledgements(groups: groups.filter { !$0.items.isEmpty }, trademarks: trademarks)
+    }
 }

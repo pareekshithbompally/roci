@@ -74,6 +74,8 @@ place. Approved before any further UI is written.
 - What was said for a removed Mac stands in Dictations under Mac Removed, after what waits for the open one.
 - Settings › Dictation, in order: In Roci (a fact: it uses the Mac, and its model), On This iPhone (the same model rows), Words
   (Custom Vocabulary: the Mac's list, read any time, changed only with the Mac), Keyboard.
+- Acknowledgements lists only what that app includes, each group with its line. A project opens its licence in the app: a page on
+  the Mac, a bottom sheet on the iPhone (`AcknowledgementText` in both), its website one tap further.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
   is pulled, and is thrown off the top, turning about its length, the moment the finger lets go. With Reduce Motion it fades.
   Taps are felt through `Haptic`.

@@ -93,27 +93,4 @@
         private static let version =
             Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
-
-    /// What the app includes, each with its licence.
-    private struct PhoneAcknowledgementsView: View {
-        private let acknowledgements = Acknowledgements.bundled
-
-        var body: some View {
-            Page(title: String(localized: "Acknowledgements")) { list }
-                .navigationBarTitleDisplayMode(.inline)
-        }
-
-        private var list: some View {
-            List {
-                ForEach(acknowledgements.groups) { group in
-                    Section(group.title) {
-                        ForEach(group.items) { item in
-                            Link(destination: item.url) { LabeledContent(item.name, value: item.license) }
-                        }
-                    }
-                }
-            }
-            .groupedCards()
-        }
-    }
 #endif

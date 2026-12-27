@@ -64,15 +64,9 @@
 
         private func itemPage(_ item: Acknowledgements.Item) -> some View {
             SettingsPage(item.name) {
-                let notice = [item.copyright, item.notice].compactMap(\.self)
-                if !notice.isEmpty { SettingsProse(paragraphs: [notice.joined(separator: "\n")]) }
-                if let text = item.licenseText {
-                    SettingsProse(String(localized: "Licence"), paragraphs: [text], monospaced: true)
-                } else {
-                    SettingsSection(String(localized: "Licence")) { SettingsRow(item.license) }
-                }
+                AcknowledgementText(item: item)
                 SettingsSection {
-                    SettingsAction(String(localized: "Open Website")) { system.open(item.url) }
+                    SettingsAction(AcknowledgementText.openWebsite) { system.open(item.url) }
                 }
             }
         }

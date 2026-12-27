@@ -4,12 +4,10 @@ import SwiftUI
 public struct SettingsProse: View {
     private let title: String?
     private let paragraphs: [String]
-    private let monospaced: Bool
 
-    public init(_ title: String? = nil, paragraphs: [String], monospaced: Bool = false) {
+    public init(_ title: String? = nil, paragraphs: [String]) {
         self.title = title
         self.paragraphs = paragraphs
-        self.monospaced = monospaced
     }
 
     public var body: some View {
@@ -19,7 +17,7 @@ public struct SettingsProse: View {
             }
             ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                 Text(paragraph)
-                    .font(monospaced ? Typography.code : Typography.callout)
+                    .font(Typography.callout)
                     .foregroundStyle(Palette.secondaryText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

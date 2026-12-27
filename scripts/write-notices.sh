@@ -30,7 +30,7 @@ EOF
   printf '\n## Licence texts\n'
   while IFS= read -r text; do
     printf '\n### %s\n\n```text\n' "$text"
-    cat "$RESOURCES/Licences/$text.txt"
+    fold -s -w 100 "$RESOURCES/Licences/$text.txt" | sed 's/ *$//'
     printf '```\n'
   done < <(jq -r '[.groups[].items[].text | select(. != null)] | unique[]' "$LIST")
 }
