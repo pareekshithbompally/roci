@@ -313,7 +313,9 @@ public struct ChatView: View {
         raisedQuestion = question
         // Already there: held by the question all the same, so nothing else moves it.
         guard distance > 0, viewportHeight > 0 else { return position.scrollTo(id: question, anchor: .top) }
-        if distance > viewportHeight { bringIn(question) } else { rise(question, over: distance) }
+        guard distance <= viewportHeight else { return bringIn(question) }
+        // Once the room under it has been laid out: before, a short reply above leaves nowhere to rise to.
+        Task { rise(question, over: distance) }
     }
 
     /// A question below the view comes to its end at once, then rises as any other.
