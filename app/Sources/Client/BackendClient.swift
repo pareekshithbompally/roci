@@ -7,13 +7,16 @@ public protocol BackendClient: AnyObject, Sendable {
     func capabilities() -> Capabilities
     /// A new subscription to the backend's events; ends when the iterating task is cancelled.
     func events() -> AsyncStream<AppEvent>
-    func shutdown() async
+    /// Before the app quits; false when the process must end without its teardown.
+    @discardableResult func shutdown() async -> Bool
 
     // MARK: Chat
 
     func streamChat(_ input: ChatInput) async throws -> ChatReply
     /// Answers the chat's last question again in place: its failed or stopped reply is replaced, the question stays.
     func retryReply(sessionId: String, reasoningEffort: ReasoningEffort) async throws -> ChatReply
+    /// The reply another window or device asked for in this chat, from where it has got to; nil when none is being written.
+    func joinReply(sessionId: String) async throws -> ChatReply?
     /// Saves or declines what call `callId` of reply `messageId` proposed, with what was changed on its card.
     func answerProposal(messageId: String, callId: String, approved: Bool, edits: ProposalEdits) async throws
         -> Proposal
@@ -259,7 +262,7 @@ public protocol BackendClient: AnyObject, Sendable {
     /// The page as one file's text that runs on its own.
     func exportArtifact(id: String) async throws -> String
     /// A bundled file an artifact's page loads, by its name.
-    nonisolated func artifactRuntimeFile(name: String) -> Data?
+    func artifactRuntimeFile(name: String) async -> Data?
     func getDocumentPages(path: String) async throws -> DocumentPages
     /// The words on a scanned page (from 1) of the PDF at `path` and where they are; none for a page with text.
     func readPageWords(path: String, page: Int) async throws -> [PageWord]
@@ -280,6 +283,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func saveMarkupStyle(_ style: MarkupStyle) async throws
     /// An app path (`assets/…`) as the file on disk.
     func fileURL(path: String) -> URL
+    /// Copies the kept file `fileURL` gave to this device, unless it is here already.
+    func bringFile(_ url: URL) async
 
     // MARK: Activity
 

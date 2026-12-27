@@ -5,8 +5,10 @@ import UI
 /// Every word the Gallery shows.
 enum GalleryCopy {
     static let title = String(localized: "Gallery")
+    static let symbol = "photo.on.rectangle"
     static let loadFailed = String(localized: "Couldn’t load the gallery")
     static let deleteFailed = String(localized: "Couldn’t delete it. Nothing was removed.")
+    static let playFailed = String(localized: "Couldn’t get the recording. Try again.")
     static let noMatch = String(localized: "Nothing here")
     static let openChat = String(localized: "Open Chat")
     static let copyText = String(localized: "Copy Text")
@@ -26,9 +28,13 @@ enum GalleryCopy {
 
     /// What Delete takes: the file, and where it came from in a chat, that it shows as removed there.
     static func deleteMessage(_ item: GalleryItem) -> String {
-        item.chatId == nil
-            ? String(localized: "It’s deleted from this Mac.")
-            : String(localized: "It’s deleted from this Mac, and its chat shows it as removed.")
+        #if os(iOS)
+            PhoneCopy.deleteMessage
+        #else
+            item.chatId == nil
+                ? String(localized: "It’s deleted from this Mac.")
+                : String(localized: "It’s deleted from this Mac, and its chat shows it as removed.")
+        #endif
     }
 
     /// A folder's name on the toolbar's Images | Audio | Artifacts switch.

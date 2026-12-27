@@ -52,9 +52,10 @@ use roci_core::events::Events;
 use roci_core::search::Indexer;
 use roci_core::store::Store;
 use roci_core::transcription::meeting_live::MeetingLive;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 
 use crate::chat::ChatEvent;
+use crate::reply_feed::ReplyFeed;
 use crate::{ApiError, ApiResult, Backend};
 
 /// What `Backend::start` gives MCP.
@@ -168,7 +169,7 @@ impl McpApprovals {
 /// A reply's MCP approvals, asked on its own stream: unanswered within `limit` or stopped, denied and withdrawn.
 pub(crate) struct ReplyApprover {
     pub(crate) approvals: Arc<McpApprovals>,
-    pub(crate) sender: mpsc::Sender<ChatEvent>,
+    pub(crate) feed: ReplyFeed,
     pub(crate) limit: Duration,
 }
 
@@ -178,37 +179,29 @@ impl McpApprover for ReplyApprover {
             let (answer, answered) = oneshot::channel();
             let call_id = request.call_id.clone();
             self.approvals.waiting.lock().insert(call_id.clone(), answer);
-            let mut pending = PendingApproval {
+            let _pending = PendingApproval {
                 approver: self,
                 call_id,
-                settled: false,
             };
-            let _ = self.sender.send(ChatEvent::ApprovalNeeded { request }).await;
+            self.feed.send(ChatEvent::ApprovalNeeded { request }).await;
             match tokio::time::timeout(self.limit, answered).await {
-                Ok(Ok(decision)) => {
-                    pending.settled = true;
-                    decision
-                }
+                Ok(Ok(decision)) => decision,
                 _ => McpDecision::Deny,
             }
         })
     }
 }
 
-/// An approval still out; dropped unanswered (timed out, or the reply stopped), it is removed and withdrawn.
+/// An approval still out; answered, timed out or its reply stopped, it is withdrawn from everyone it was asked of.
 struct PendingApproval<'a> {
     approver: &'a ReplyApprover,
     call_id: String,
-    settled: bool,
 }
 
 impl Drop for PendingApproval<'_> {
     fn drop(&mut self) {
-        if self.settled {
-            return;
-        }
         self.approver.approvals.waiting.lock().remove(&self.call_id);
-        let _ = self.approver.sender.try_send(ChatEvent::ApprovalWithdrawn {
+        self.approver.feed.try_send(ChatEvent::ApprovalWithdrawn {
             call_id: std::mem::take(&mut self.call_id),
         });
     }
@@ -315,6 +308,8 @@ pub fn run_mcp_relay(app_data: &Path, launch_app: impl Fn() -> roci_ai::Result<(
 
 #[cfg(test)]
 mod tests {
+    use tokio::sync::mpsc;
+
     use super::*;
 
     #[tokio::test(start_paused = true)]
@@ -322,7 +317,7 @@ mod tests {
         let (sender, mut stream) = mpsc::channel(8);
         let approver = ReplyApprover {
             approvals: Arc::new(McpApprovals::new()),
-            sender,
+            feed: ReplyFeed::new(sender),
             limit: Duration::from_secs(120),
         };
         let request = McpApprovalRequest {

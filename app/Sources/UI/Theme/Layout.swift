@@ -165,7 +165,11 @@ public enum Layout {
     public static let controlGrowth: CGFloat = 1.5
     /// The composer's text: at least this tall, growing to `composerMaxLines`.
     public static let composerMinText: CGFloat = 36
-    public static let composerMaxLines = 10
+    #if os(iOS)
+        public static let composerMaxLines = 6
+    #else
+        public static let composerMaxLines = 10
+    #endif
     /// The composer's controls under its text, with the room around them.
     public static let composerControls: CGFloat = Spacing.xSmall + Control.small + Spacing.small
     /// The composer while voice is on: one row, half its resting height.

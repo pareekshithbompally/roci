@@ -272,6 +272,8 @@ public final class ChatViewModel {
         async let menus: Void = composer.load(chatId: sessionId)
         if let sessionId, !isStreaming { await load(sessionId) }
         _ = await (models, menus)
+        // On its own: it lasts as long as the reply, and goes on when the page is left.
+        Task { await joinReply() }
         await colorCode()
     }
 
@@ -573,35 +575,12 @@ public final class ChatViewModel {
             unsaved[turnIds.question] = nil
             setMessageId(reply.replyId, of: turnIds.reply)
             if readsBack { await takeSavedQuestion(reply.questionId, of: turnIds.question) }
-            for try await event in reply.events {
-                switch event {
-                case .finished(let message):
-                    live?.finish()
-                    await live?.waitUntilShown()
-                    if let index = turns.firstIndex(where: { $0.messageId == message.id }) {
-                        turns[index].suggestedAt = Date()
-                    }
-                    await settle(message)
-                    endReply(turnIds.reply)
-                case .approvalNeeded(let request):
-                    mcpApprovals.append(request)
-                case .approvalWithdrawn(let callId):
-                    mcpApprovals.removeAll { $0.callId == callId }
-                case .stopped(let message):
-                    live?.showAll()
-                    await settle(message)
-                case .failed(let error, let message):
-                    live?.showAll()
-                    if let message {
-                        await settle(message)
-                    } else {
-                        endUnsaved(turnIds.reply)
-                        if !error.isCancellation { failure = error }
-                    }
-                default:
-                    live?.receive(event)
-                }
-            }
+            for event in reply.written { await take(event, in: turnIds.reply) }
+            // What was there before it was joined isn't paced as if it came now.
+            if !reply.written.isEmpty { live?.showAll() }
+            for try await event in reply.events { await take(event, in: turnIds.reply) }
+            // Its end never came: what it showed stays until the saved reply is read.
+            if turns.contains(where: { $0.id == turnIds.reply && $0.isStreaming }) { endUnsaved(turnIds.reply) }
         } catch let error as ClientError {
             endUnsaved(turnIds.reply)
             if error.code == .invalidInput { takeBack(turnIds.question) }
@@ -612,6 +591,53 @@ public final class ChatViewModel {
             endUnsaved(turnIds.reply)
             failure = ClientError(code: .internal, detail: String(describing: error))
         }
+    }
+
+    /// One event of the reply in turn `turnId`.
+    private func take(_ event: ChatEvent, in turnId: String) async {
+        switch event {
+        case .finished(let message):
+            live?.finish()
+            await live?.waitUntilShown()
+            if let index = turns.firstIndex(where: { $0.messageId == message.id }) {
+                turns[index].suggestedAt = Date()
+            }
+            await settle(message)
+            endReply(turnId)
+        case .approvalNeeded(let request): askApproval(request)
+        case .approvalWithdrawn(let callId): withdrawApproval(callId)
+        case .stopped(let message):
+            live?.showAll()
+            await settle(message)
+        case .failed(let error, let message):
+            live?.showAll()
+            if let message {
+                await settle(message)
+            } else {
+                endUnsaved(turnId)
+                if !error.isCancellation { failure = error }
+            }
+        default:
+            live?.receive(event)
+        }
+    }
+
+    // MARK: A reply asked for elsewhere
+
+    /// No reply is under way here, typed or spoken.
+    private var canJoin: Bool { !isStreaming && spokenReply == nil }
+
+    /// Shows the reply another window or device asked for, if one is being written, from where it has got to.
+    private func joinReply() async {
+        guard canJoin, let sessionId, let reply = (try? await client.joinReply(sessionId: sessionId)) ?? nil else {
+            return
+        }
+        if !turns.contains(where: { $0.messageId == reply.questionId }) { await load(sessionId) }
+        guard canJoin, let asked = turns.lastIndex(where: { $0.messageId == reply.questionId }) else { return }
+        // Asked again, it takes the place of the reply that failed or was stopped.
+        turns.removeSubrange((asked + 1)...)
+        let turnIds = (question: turns[asked].id, reply: startReplyTurn())
+        await stream(turnIds: turnIds) { _ in reply }
     }
 
     /// The reply in turn `turnId` is over: the chat stops streaming, unless another reply has started since.
@@ -1074,6 +1100,8 @@ public final class ChatViewModel {
             Task { await loadSkills() }
         case .chatSaved(let id) where id == sessionId && !isStreaming:
             Task { await load(id) }
+        case .replyStarted(let id) where id == sessionId:
+            Task { await joinReply() }
         case .runChanged(let id, _):
             if let sessionId, id == run?.id, !isStreaming {
                 Task { await load(sessionId) }

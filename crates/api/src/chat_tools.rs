@@ -27,6 +27,7 @@ use roci_core::routines::ToolGrants;
 use roci_core::settings::default_models::{ChatTool, read_default_models};
 
 use crate::chat::is_memory_on;
+use crate::reply_feed::ReplyFeed;
 use crate::{ApiResult, Backend, McpServerStatus};
 
 /// The Tools menu's switches (every tool on until turned off).
@@ -351,7 +352,7 @@ impl Backend {
                 &next.settings,
                 is_memory_on(&next.settings),
                 ToolPick::default(),
-                unread,
+                ReplyFeed::new(unread),
             )
             .await?;
         let tools_on = sent.list_tools().len() + usize::from(searches);

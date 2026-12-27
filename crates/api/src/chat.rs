@@ -76,6 +76,7 @@ use crate::mcp::{LiveTail, ReplyApprover};
 use crate::personalization::make_prompt_personalization;
 use crate::proposals::ReplyApproval;
 use crate::references::{SentReference, list_named_tools, place_references};
+use crate::reply_feed::{ReplyDoor, ReplyFeed};
 use crate::routines::RoutineBridge;
 use crate::settings_catalog::SettingsCatalog;
 use crate::tool_activity::{ToolActivity, read_preparing};
@@ -215,6 +216,8 @@ pub struct ChatStream {
     session_id: String,
     question_id: String,
     reply_id: String,
+    /// What it had written when it was joined; empty for the one who asked.
+    written: Vec<ChatEvent>,
     receiver: mpsc::Receiver<ChatEvent>,
     cancel: CancelToken,
 }
@@ -233,6 +236,11 @@ impl ChatStream {
     /// The reply's id, from its first event to its saved message.
     pub fn reply_id(&self) -> String {
         self.reply_id.clone()
+    }
+
+    /// Takes what it had written when it was joined, which comes before its next event.
+    pub fn take_written(&mut self) -> Vec<ChatEvent> {
+        std::mem::take(&mut self.written)
     }
 
     /// The next event; None once the reply has ended.
@@ -428,7 +436,7 @@ impl Backend {
         run: Option<&RunReply>,
         result_of: Option<&str>,
         named: &[Reference],
-        sender: mpsc::Sender<ChatEvent>,
+        feed: ReplyFeed,
     ) -> ApiResult<ReplyPrompt> {
         let saved = read_personalization(settings);
         let memory_on = saved.memory.enabled;
@@ -450,7 +458,7 @@ impl Backend {
                     named,
                     is_spoken: model.is_spoken,
                 },
-                sender,
+                feed,
             )
             .await?;
         let meetings = self.store().read_blocking(count_items).await?.meetings;
@@ -509,7 +517,7 @@ impl Backend {
             },
         };
         // Nothing runs here, so nothing reads the tools' approvals.
-        let (unread, _) = mpsc::channel(1);
+        let unread = ReplyFeed::new(mpsc::channel(1).0);
         Ok(self
             .build_reply_prompt(&next.settings, model, None, None, &[], unread)
             .await?
@@ -641,12 +649,25 @@ struct PostedQuestion {
 /// A reply under way, or just ended.
 pub(crate) struct RunningReply {
     id: String,
-    /// The chat it is in, when it is a routine's run: nobody streams it, so its steps are read from here.
-    run_chat: Option<String>,
+    chat_id: String,
+    question_id: String,
+    asked: Asked,
+    door: ReplyDoor,
     /// Emptied once the reply is saved: the saved message has them from there.
     parts: Arc<Mutex<PartsBuilder>>,
     pub(crate) cancel: CancelToken,
     pub(crate) task: tokio::task::JoinHandle<()>,
+}
+
+/// Where a reply's question came from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// Typed in the chat: other windows and devices join its reply.
+    InChat,
+    /// Said in a conversation: its reply is shown as it is heard, where it is heard.
+    Aloud,
+    /// By a routine: nobody streams its reply, so its steps are read from `RunningReply`.
+    ByRoutine,
 }
 
 /// What the reply's task works with.
@@ -664,7 +685,7 @@ struct Reply {
     is_new: bool,
     run: Option<RunReply>,
     voice: Option<String>,
-    sender: mpsc::Sender<ChatEvent>,
+    feed: ReplyFeed,
     cancel: CancelToken,
 }
 
@@ -840,12 +861,14 @@ impl Backend {
             voice,
             ..
         } = posted;
-        let (sender, receiver) = mpsc::channel(CHANNEL_CAPACITY);
+        let (asker, receiver) = mpsc::channel(CHANNEL_CAPACITY);
+        let feed = ReplyFeed::new(asker);
         let cancel = CancelToken::new();
         let stream = ChatStream {
             session_id: chat.id.clone(),
-            question_id,
+            question_id: question_id.clone(),
             reply_id: reply_id.clone(),
+            written: Vec::new(),
             receiver,
             cancel: cancel.clone(),
         };
@@ -864,21 +887,26 @@ impl Backend {
                 };
                 let message = Some(notice.to_view());
                 self.save_reply(&chat.id, notice).await?;
-                let _ = sender
-                    .send(ChatEvent::Failed {
-                        error: problem,
-                        message,
-                    })
-                    .await;
+                feed.answer(ChatEvent::Failed {
+                    error: problem,
+                    message,
+                })
+                .await;
                 return Ok(stream);
             }
         };
 
         let request = self
-            .build_reply_request(&chat, &settings, &chosen, run.as_ref(), voice.is_some(), sender.clone())
+            .build_reply_request(&chat, &settings, &chosen, run.as_ref(), voice.is_some(), feed.clone())
             .await?;
         let parts = Arc::new(Mutex::new(PartsBuilder::new(&request.tools)));
-        let run_chat = run.as_ref().map(|_| chat.id.clone());
+        let chat_id = chat.id.clone();
+        let asked = match (&run, &voice) {
+            (Some(_), _) => Asked::ByRoutine,
+            (None, Some(_)) => Asked::Aloud,
+            (None, None) => Asked::InChat,
+        };
+        let door = feed.open_door();
         let reply = Reply {
             backend: self.clone(),
             is_new,
@@ -892,7 +920,7 @@ impl Backend {
             model_id: chosen.model_id,
             load: chosen.load,
             reply_id: reply_id.clone(),
-            sender,
+            feed,
             cancel: cancel.clone(),
         };
         let task = tokio::spawn(run_reply(reply));
@@ -900,13 +928,46 @@ impl Backend {
         replies.retain(|reply| !reply.task.is_finished());
         replies.push(RunningReply {
             id: reply_id,
-            run_chat,
+            chat_id: chat_id.clone(),
+            question_id,
+            asked,
+            door,
             parts,
             cancel,
             task,
         });
         drop(replies);
+        if asked == Asked::InChat {
+            let started = roci_core::events::Event::ReplyStarted { session_id: chat_id };
+            self.store().events().send_event(started);
+        }
         Ok(stream)
+    }
+
+    /// The reply being written in chat `session_id`, from here on, with what it has so far; None when there is none.
+    pub fn join_reply(&self, session_id: &str) -> Option<ChatStream> {
+        let replies = self.inner.replies.lock();
+        let is_it = |reply: &&RunningReply| reply.chat_id == session_id && reply.asked == Asked::InChat;
+        let reply = replies.iter().rev().find(is_it)?;
+        let parts = reply.parts.lock();
+        let (written, receiver) = reply.door.join(&parts.parts)?;
+        Some(ChatStream {
+            session_id: reply.chat_id.clone(),
+            question_id: reply.question_id.clone(),
+            reply_id: reply.id.clone(),
+            written,
+            receiver,
+            cancel: reply.cancel.clone(),
+        })
+    }
+
+    /// Stops the reply being written in chat `session_id`, whoever asked for it.
+    pub fn stop_reply(&self, session_id: &str) {
+        for reply in self.inner.replies.lock().iter() {
+            if reply.chat_id == session_id && reply.asked == Asked::InChat {
+                reply.cancel.cancel();
+            }
+        }
     }
 
     /// What the reply's model is sent: its prompt, its tools, and the chat so far.
@@ -917,7 +978,7 @@ impl Backend {
         chosen: &ChatModel,
         run: Option<&RunReply>,
         is_spoken: bool,
-        sender: mpsc::Sender<ChatEvent>,
+        feed: ReplyFeed,
     ) -> ApiResult<ChatRequest> {
         let mut ending = read_chat_ending(settings, &chosen.provider);
         ending.suggestions &= !is_spoken;
@@ -946,7 +1007,7 @@ impl Backend {
                 run,
                 result_of.as_deref(),
                 &chat.list_named_tools(),
-                sender,
+                feed,
             )
             .await?;
         let approval: Arc<dyn Approval> = Arc::new(ReplyApproval::new(self.inner.declined_memories.clone()));
@@ -993,7 +1054,7 @@ impl Backend {
             created_at: roci_core::now_ms(),
         });
         // Its answer is never read, and its tools never run: it stops at its first word.
-        let (unread, _) = mpsc::channel(1);
+        let unread = ReplyFeed::new(mpsc::channel(1).0);
         let request = self
             .build_reply_request(&chat, &settings, &chosen, None, true, unread)
             .await?;
@@ -1052,7 +1113,9 @@ impl Backend {
     /// What the run at work in chat `chat_id` has done so far; None when none is.
     pub(crate) fn read_running_run(&self, chat_id: &str) -> Option<ChatMessageView> {
         let replies = self.inner.replies.lock();
-        let reply = replies.iter().find(|r| r.run_chat.as_deref() == Some(chat_id))?;
+        let reply = replies
+            .iter()
+            .find(|r| r.asked == Asked::ByRoutine && r.chat_id == chat_id)?;
         let parts = reply.parts.lock();
         // Emptied: the reply is saved, and the chat has it.
         (!parts.parts.is_empty())
@@ -1330,7 +1393,7 @@ impl Backend {
         settings: &SettingValues,
         memory_on: bool,
         pick: ToolPick<'_>,
-        sender: mpsc::Sender<ChatEvent>,
+        feed: ReplyFeed,
     ) -> ApiResult<(ToolRegistry, ChatToolset, McpSettings)> {
         let mut toolset = ChatToolset {
             web_search,
@@ -1413,7 +1476,7 @@ impl Backend {
         // Connected MCP servers' tools join too, each call asking the user first.
         let approver = Arc::new(ReplyApprover {
             approvals: self.inner.mcp.approvals.clone(),
-            sender,
+            feed,
             limit: mcp_settings.approval_timeout(),
         });
         roci_ai::mcp::register_mcp_tools(
@@ -1600,7 +1663,7 @@ async fn run_reply(reply: Reply) {
         is_new,
         run,
         voice,
-        sender,
+        feed,
         cancel,
     } = reply;
     let created_at = roci_core::now_ms();
@@ -1617,7 +1680,7 @@ async fn run_reply(reply: Reply) {
             event = events.next() => event,
             waited = wait.next() => match waited {
                 Waited::Load(load) => {
-                    let _ = sender.send(ChatEvent::ModelLoad { load }).await;
+                    feed.send(ChatEvent::ModelLoad { load }).await;
                     continue;
                 }
                 Waited::Silent { seconds } => break Ending::Failed(roci_ai::Error::Silent {
@@ -1631,69 +1694,74 @@ async fn run_reply(reply: Reply) {
             break Ending::Failed(roci_ai::Error::Provider("The reply ended without finishing.".into()));
         };
         wait.hear(&event);
-        let sent = match event {
-            AgentEvent::Working => continue,
-            AgentEvent::CallFinished { usage } => {
-                used = Some(usage);
-                continue;
-            }
-            AgentEvent::ToolCallPreparing { key, tool_name } => ChatEvent::ToolCallPreparing {
-                key,
-                activity: read_preparing(&tool_name, parts.lock().servers.get(&tool_name).map(String::as_str)),
-                tool_name,
-            },
-            AgentEvent::ToolCallPrepared { key } => ChatEvent::ToolCallPrepared { key },
-            AgentEvent::TextDelta(text) => {
-                parts.lock().append("text", &text);
-                ChatEvent::TextDelta { text }
-            }
-            AgentEvent::ReasoningDelta(text) => {
-                parts.lock().append("reasoning", &text);
-                ChatEvent::ReasoningDelta { text }
-            }
-            AgentEvent::ToolCallStarted {
-                call_id,
-                tool_name,
-                input,
-            } => {
-                let started = parts.lock().start_tool(&call_id, &tool_name, &input);
-                match started {
-                    Some(call) => ChatEvent::ToolCall { call },
-                    None => continue,
+        let sent = {
+            let mut parts = parts.lock();
+            let sent = match event {
+                AgentEvent::Working => continue,
+                AgentEvent::CallFinished { usage } => {
+                    used = Some(usage);
+                    continue;
                 }
-            }
-            AgentEvent::ToolCallFinished { call_id, result } => {
-                let finished = parts.lock().finish_tool(&call_id, &result);
-                match finished {
-                    Some(call) => ChatEvent::ToolCall { call },
-                    None => continue,
+                AgentEvent::ToolCallPreparing { key, tool_name } => ChatEvent::ToolCallPreparing {
+                    key,
+                    activity: read_preparing(&tool_name, parts.servers.get(&tool_name).map(String::as_str)),
+                    tool_name,
+                },
+                AgentEvent::ToolCallPrepared { key } => ChatEvent::ToolCallPrepared { key },
+                AgentEvent::TextDelta(text) => {
+                    parts.append("text", &text);
+                    ChatEvent::TextDelta { text }
                 }
-            }
-            AgentEvent::SourcesFound(sources) => {
-                parts.lock().add_sources(&sources);
-                ChatEvent::SourcesFound { sources }
-            }
-            AgentEvent::Finished {
-                text,
-                ending,
-                context,
-                tokens_per_second,
-                call_limit_reached,
-                length_limit_reached,
-            } => {
-                break Ending::Finished {
+                AgentEvent::ReasoningDelta(text) => {
+                    parts.append("reasoning", &text);
+                    ChatEvent::ReasoningDelta { text }
+                }
+                AgentEvent::ToolCallStarted {
+                    call_id,
+                    tool_name,
+                    input,
+                } => {
+                    let started = parts.start_tool(&call_id, &tool_name, &input);
+                    match started {
+                        Some(call) => ChatEvent::ToolCall { call },
+                        None => continue,
+                    }
+                }
+                AgentEvent::ToolCallFinished { call_id, result } => {
+                    let finished = parts.finish_tool(&call_id, &result);
+                    match finished {
+                        Some(call) => ChatEvent::ToolCall { call },
+                        None => continue,
+                    }
+                }
+                AgentEvent::SourcesFound(sources) => {
+                    parts.add_sources(&sources);
+                    ChatEvent::SourcesFound { sources }
+                }
+                AgentEvent::Finished {
                     text,
                     ending,
                     context,
                     tokens_per_second,
                     call_limit_reached,
                     length_limit_reached,
-                };
-            }
-            AgentEvent::Failed(error) => break Ending::Failed(error),
+                } => {
+                    break Ending::Finished {
+                        text,
+                        ending,
+                        context,
+                        tokens_per_second,
+                        call_limit_reached,
+                        length_limit_reached,
+                    };
+                }
+                AgentEvent::Failed(error) => break Ending::Failed(error),
+            };
+            feed.share(&sent);
+            sent
         };
         // The app stopped reading: the reply goes on and is saved.
-        let _ = sender.send(sent).await;
+        feed.answer(sent).await;
     };
     // The model is done: its stream and its waits (a load follower's connection) go before the save.
     drop(events);
@@ -1759,10 +1827,15 @@ async fn run_reply(reply: Reply) {
     metadata["durationMs"] = json!(roci_core::now_ms().saturating_sub(created_at));
     // From here the saved message has the parts, and an answer to what it proposed waits for it.
     let writing = backend.inner.chat_writes.lock().await;
+    let written = {
+        let mut parts = parts.lock();
+        feed.close();
+        std::mem::take(&mut parts.parts)
+    };
     let saved = Message {
         id: reply_id,
         role: "model".into(),
-        parts: std::mem::take(&mut parts.lock().parts),
+        parts: written,
         metadata,
         created_at,
     };
@@ -1773,20 +1846,19 @@ async fn run_reply(reply: Reply) {
     if let Err(error) = appended {
         tracing::error!("chat reply not saved: {error}");
         let error = failure.unwrap_or(error);
-        let _ = sender.send(ChatEvent::Failed { error, message: None }).await;
+        feed.send(ChatEvent::Failed { error, message: None }).await;
         return;
     }
     if let Some(error) = failure {
-        let _ = sender
-            .send(ChatEvent::Failed {
-                error,
-                message: Some(message),
-            })
-            .await;
+        feed.send(ChatEvent::Failed {
+            error,
+            message: Some(message),
+        })
+        .await;
         return;
     }
     let Some((answer, title)) = outcome else {
-        let _ = sender.send(ChatEvent::Stopped { message }).await;
+        feed.send(ChatEvent::Stopped { message }).await;
         return;
     };
     if let Some(run) = run {
@@ -1794,7 +1866,7 @@ async fn run_reply(reply: Reply) {
         if let Some(headline) = read_headline(title.as_deref(), &answer) {
             let _ = run.headline.set(headline);
         }
-        let _ = sender.send(ChatEvent::Finished { message }).await;
+        feed.send(ChatEvent::Finished { message }).await;
         return;
     }
     if let Some(title) = title.filter(|_| is_new) {
@@ -1802,7 +1874,7 @@ async fn run_reply(reply: Reply) {
     }
     // Heard as it was written: nothing to tell.
     if voice.is_some() {
-        let _ = sender.send(ChatEvent::Finished { message }).await;
+        feed.send(ChatEvent::Finished { message }).await;
         return;
     }
     backend.inner.notifications.post_notice(&crate::notices::make_notice(
@@ -1816,7 +1888,7 @@ async fn run_reply(reply: Reply) {
         make_excerpt(&answer, NOTICE_CHARS),
         Some(format!("chat:{}", chat.id)),
     ));
-    let _ = sender.send(ChatEvent::Finished { message }).await;
+    feed.send(ChatEvent::Finished { message }).await;
 }
 
 enum Ending {

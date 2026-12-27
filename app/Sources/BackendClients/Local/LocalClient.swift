@@ -71,9 +71,9 @@
             }
         }
 
-        @concurrent public func shutdown() async {
+        @discardableResult @concurrent public func shutdown() async -> Bool {
             await pairing?.close()
-            await backend.shutdown()
+            return await backend.shutdown()
         }
 
         // MARK: Chat
@@ -91,8 +91,17 @@
                 })
         }
 
-        /// Rust's reply stream as the app reads it: its ids, its events, and Stop.
-        private static func reply(_ stream: Bindings.ChatStream) -> ChatReply {
+        @concurrent public func joinReply(sessionId: String) async throws -> ChatReply? {
+            backend.joinReply(sessionId: sessionId).map { stream in
+                Self.reply(stream) { [backend] in backend.stopReply(sessionId: sessionId) }
+            }
+        }
+
+        /// Rust's reply stream as the app reads it: its ids, its events, and Stop. `stopJoined`: another window or device
+        /// asked for it, so only Stop ends it, never leaving it.
+        private static func reply(
+            _ stream: Bindings.ChatStream, stopJoined: (@Sendable () -> Void)? = nil
+        ) -> ChatReply {
             let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
                 let task = Task {
                     while let event = await stream.next() {
@@ -103,13 +112,13 @@
                 }
                 continuation.onTermination = { termination in
                     task.cancel()
-                    if case .cancelled = termination { stream.cancel() }
+                    if case .cancelled = termination, stopJoined == nil { stream.cancel() }
                 }
             }
             return ChatReply(
                 sessionId: stream.sessionId(), questionId: stream.questionId(), replyId: stream.replyId(),
-                events: events,
-                stop: { stream.cancel() })
+                written: stream.written().map(ChatEvent.init), events: events,
+                stop: stopJoined ?? { stream.cancel() })
         }
 
         @concurrent public func answerProposal(
@@ -665,7 +674,7 @@
             try await ClientError.mapping { try await backend.exportArtifact(id: id) }
         }
 
-        public nonisolated func artifactRuntimeFile(name: String) -> Data? {
+        @concurrent public func artifactRuntimeFile(name: String) async -> Data? {
             backend.getArtifactRuntimeFile(name: name)
         }
 
@@ -713,6 +722,9 @@
         @concurrent public func saveMarkupStyle(_ style: MarkupStyle) async throws {
             try await ClientError.mapping { try await backend.saveMarkupStyle(style: .init(style)) }
         }
+
+        /// Every kept file is here.
+        public func bringFile(_ url: URL) async {}
 
         public func fileURL(path: String) -> URL {
             URL(filePath: backend.resolveFile(path: path))

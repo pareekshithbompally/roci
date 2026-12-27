@@ -32,6 +32,7 @@ pub mod vad;
 pub mod vocabulary;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 
@@ -206,15 +207,16 @@ impl Transcription {
         }
     }
 
-    /// The app goes to the background on an iPhone: returns once nothing runs on the GPU and its model is freed.
-    pub async fn leave_gpu(&self) -> Result<()> {
+    /// The app quits, or goes to the background on an iPhone: returns once nothing runs on the GPU and its model is freed;
+    /// false when that is still busy after `limit`.
+    pub async fn leave_gpu(&self, limit: Duration) -> Result<bool> {
         let engine = Arc::clone(&self.inner.engine);
         tokio::task::spawn_blocking(move || {
             gpu::leave_gpu();
-            engine.release_misplaced();
+            engine.release_misplaced(limit)
         })
-        .await?;
-        Ok(())
+        .await
+        .map_err(Error::from)
     }
 
     /// Lets go of a speech model about to be deleted (no-op when another is warm).

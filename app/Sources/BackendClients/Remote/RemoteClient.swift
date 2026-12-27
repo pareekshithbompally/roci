@@ -21,7 +21,12 @@
             self.files = files
             self.speech = speech
             self.audio = audio
+            // The computer may have newer ones since the last time.
+            try? FileManager.default.removeItem(at: runtimeFiles)
         }
+
+        /// What artifacts' pages load, copied here the first time one does.
+        private var runtimeFiles: URL { files.appending(path: "runtime", directoryHint: .isDirectory) }
 
         /// Starts connecting, and stays connected while the client is held. `saved`: the folder of what shows without it;
         /// `speech`: this device's own, whose dictations go to the computer; `audio`: its microphone and speaker in one.
@@ -120,7 +125,7 @@
         }
 
         /// The connection ends when the client is let go.
-        public func shutdown() async {}
+        @discardableResult public func shutdown() async -> Bool { true }
 
         // MARK: Talking and dictating
 
@@ -162,8 +167,15 @@
                 })
         }
 
-        /// A reply cut off by the connection ends in its error; the computer finishes and saves it.
-        private static func reply(_ stream: RemoteChatStream) -> ChatReply {
+        @concurrent public func joinReply(sessionId: String) async throws -> ChatReply? {
+            try await ClientError.mapping { try await remote.joinReply(sessionId: sessionId) }.map { stream in
+                Self.reply(stream) { [remote] in Task { try? await remote.stopReply(sessionId: sessionId) } }
+            }
+        }
+
+        /// A reply cut off by the connection ends in its error; the computer finishes and saves it. `stopJoined`: another
+        /// window or device asked for it.
+        private static func reply(_ stream: RemoteChatStream, stopJoined: (@Sendable () -> Void)? = nil) -> ChatReply {
             let events = AsyncThrowingStream<ChatEvent, any Error> { continuation in
                 let task = Task {
                     do {
@@ -175,20 +187,39 @@
                         continuation.finish(throwing: error)
                     }
                 }
-                continuation.onTermination = { _ in task.cancel() }
+                continuation.onTermination = { _ in
+                    task.cancel()
+                    // Left, a joined reply goes on: only its way here ends.
+                    if stopJoined != nil { stream.cancel() }
+                }
             }
             return ChatReply(
                 sessionId: stream.sessionId(), questionId: stream.questionId(), replyId: stream.replyId(),
-                events: events,
-                stop: { stream.cancel() })
+                written: stream.written().map(ChatEvent.init), events: events,
+                stop: stopJoined ?? { stream.cancel() })
         }
 
         // MARK: Files
 
-        /// Where the file is on this device once `fetchFile` has brought it.
+        /// Where the file is on this device once `bringFile` has brought it.
         public func fileURL(path: String) -> URL { files.appending(path: path) }
 
-        public func artifactRuntimeFile(name: String) -> Data? { nil }
+        /// One that can't come now is asked for again the next time it is shown.
+        @concurrent public func bringFile(_ url: URL) async {
+            let (file, root) = (url.path(percentEncoded: false), files.path(percentEncoded: false))
+            guard file.hasPrefix(root), !FileManager.default.fileExists(atPath: file) else { return }
+            let path = String(file.dropFirst(root.count).drop { $0 == "/" })
+            try? await remote.fetchFile(path: path, destination: file)
+        }
+
+        @concurrent public func artifactRuntimeFile(name: String) async -> Data? {
+            let kept = runtimeFiles.appending(path: name)
+            if let data = try? Data(contentsOf: kept, options: .mappedIfSafe) { return data }
+            guard let data = try? await remote.fetchRuntimeFile(name: name) else { return nil }
+            try? FileManager.default.createDirectory(at: runtimeFiles, withIntermediateDirectories: true)
+            try? data.write(to: kept, options: .atomic)
+            return data
+        }
     }
 
     extension AppEvent {

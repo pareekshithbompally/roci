@@ -17,6 +17,8 @@ final class WordList: @unchecked Sendable {
     private let seconds: UnsafeRawPointer
     private let pairCosts: UnsafeRawPointer
     private let letters: UnsafeRawPointer
+    /// Swear words and slurs: left as typed, never offered or put in a word's place.
+    private(set) var unoffered: Set<Int> = []
 
     private static let headerSize = 16
     private static let costSteps = 8.0
@@ -41,6 +43,15 @@ final class WordList: @unchecked Sendable {
         guard letters + size == base + file.length else { return nil }
         self.count = count
         self.file = file
+        unoffered = Self.readUnoffered().reduce(into: []) { places, word in
+            if let place = find(word) { places.insert(place) }
+        }
+    }
+
+    private static func readUnoffered() -> [String] {
+        let url = Bundle.module.url(forResource: "Unoffered", withExtension: "txt")
+        let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        return text.split(separator: "\n").map(String.init)
     }
 
     // MARK: A word
@@ -93,18 +104,21 @@ final class WordList: @unchecked Sendable {
 
     /// The likeliest words after `previous`.
     func findNext(after previous: Int, limit: Int) -> [Int] {
-        rank(pairs(of: previous), limit: limit) { cost(pairCosts, $0) }.map { number(seconds, $0) }
+        rank(pairs(of: previous), limit: limit) { pair in
+            unoffered.contains(number(seconds, pair)) ? .infinity : cost(pairCosts, pair)
+        }.map { number(seconds, $0) }
     }
 
     /// The likeliest of `words` after `previous`.
     func rank(_ words: Range<Int>, after previous: Int?, limit: Int) -> [Int] {
-        rank(words, limit: limit) { cost($0, after: previous) }
+        rank(words, limit: limit) { unoffered.contains($0) ? .infinity : cost($0, after: previous) }
     }
 
     private func rank(_ items: Range<Int>, limit: Int, by cost: (Int) -> Double) -> [Int] {
         var best: [(item: Int, cost: Double)] = []
         for item in items {
             let cost = cost(item)
+            guard cost < .infinity else { continue }
             if best.count == limit, let last = best.last, cost >= last.cost { continue }
             best.insert((item, cost), at: best.firstIndex { cost < $0.cost } ?? best.count)
             if best.count > limit { best.removeLast() }

@@ -119,11 +119,6 @@
         public func listRoutineTools() async throws -> RoutineTools { throw .onlyOnComputer }
         public func getRoutineSettings() async throws -> RoutineSettings { throw .onlyOnComputer }
         public func updateRoutineSettings(_ change: RoutineSettingsChange) async throws { throw .onlyOnComputer }
-        public func listGallery(kind: GalleryKind, tag: String?, before: ItemCursor?, limit: Int) async throws
-            -> [GalleryItem]
-        { throw .onlyOnComputer }
-        public func countGallery(kind: GalleryKind, tag: String?) async throws -> Int { throw .onlyOnComputer }
-        public func getGalleryItem(path: String) async throws -> GalleryItem? { throw .onlyOnComputer }
         public func listKnowledge(show: KnowledgeShow, before: ItemCursor?, limit: Int) async throws -> [KnowledgeFile]
         { throw .onlyOnComputer }
         public func countKnowledge(show: KnowledgeShow) async throws -> Int { throw .onlyOnComputer }
@@ -132,8 +127,6 @@
         { throw .onlyOnComputer }
         public func hasAsset(path: String) async throws -> Bool { throw .onlyOnComputer }
         public func keepAsset(path: String) async throws { throw .onlyOnComputer }
-        public func deleteAsset(id: String) async throws { throw .onlyOnComputer }
-        public func listArtifactTags() async throws -> [String] { throw .onlyOnComputer }
         public func saveArtifact(id: String, basedOn: Int, content: String) async throws -> Artifact {
             throw .onlyOnComputer
         }

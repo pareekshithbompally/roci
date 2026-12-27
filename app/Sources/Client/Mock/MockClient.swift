@@ -138,9 +138,10 @@ public final class MockClient: BackendClient {
         return stream
     }
 
-    public func shutdown() async {
+    public func shutdown() async -> Bool {
         log()
         for continuation in subscribers.withLock({ Array($0.values) }) { continuation.finish() }
+        return true
     }
 
     // MARK: Chat
@@ -161,6 +162,8 @@ public final class MockClient: BackendClient {
             ChatInput(
                 sessionId: sessionId, text: question.text, reasoningEffort: reasoningEffort))
     }
+
+    public func joinReply(sessionId: String) async throws -> ChatReply? { nil }
 
     public func streamChat(_ input: ChatInput) async throws -> ChatReply {
         try enter()
@@ -1425,6 +1428,8 @@ public final class MockClient: BackendClient {
 
     public func saveMarkupStyle(_ style: MarkupStyle) async throws { try enter() }
 
+    public func bringFile(_ url: URL) async {}
+
     public func fileURL(path: String) -> URL {
         URL(filePath: "/tmp/mock/\(path)")
     }
@@ -1485,7 +1490,7 @@ public final class MockClient: BackendClient {
         try await getArtifact(id: id).content
     }
 
-    public nonisolated func artifactRuntimeFile(name: String) -> Data? { nil }
+    public func artifactRuntimeFile(name: String) async -> Data? { nil }
 
     public func deleteAsset(id: String) async throws {
         try enter()

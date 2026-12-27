@@ -53,8 +53,7 @@
         private let onKey: (KeyboardKey) -> Void
         /// Weak: it holds this view.
         private weak var switcher: UIInputViewController?
-        @Environment(\.verticalSizeClass) private var height
-        @State private var width = CGFloat.zero
+        @Environment(\.verticalSizeClass) private var sizeClass
 
         /// `face`: what the keys show; `suggestions`: beside the ship, nil in an empty text; `note`: said in the
         /// place of the line that starts a dictation; `switcher`: what goes to the next keyboard, where iOS asks this one to.
@@ -74,8 +73,21 @@
             self.switcher = switcher
         }
 
+        /// How tall it is, for iOS to know before it shows; `width`: the screen's; `hasSwitchKey`: iOS asks it for a key to
+        /// the next keyboard.
+        public static func height(width: CGFloat, isTurned: Bool, hasSwitchKey: Bool) -> CGFloat {
+            KeyboardMetrics.find(width: width, isTurned: isTurned, hasHomeButton: hasSwitchKey).height
+        }
+
+        /// Fills what it is given, which is `height` tall.
         public var body: some View {
-            VStack(spacing: .zero) {
+            GeometryReader { space in board(width: space.size.width) }
+        }
+
+        private func board(width: CGFloat) -> some View {
+            let metrics = KeyboardMetrics.find(
+                width: width, isTurned: sizeClass == .compact, hasHomeButton: switcher != nil)
+            return VStack(spacing: .zero) {
                 HStack(spacing: .zero) {
                     if let suggestions {
                         SuggestionLine(suggestions) { onKey(.pick($0)) }.opacity(isReady ? 1 : 0)
@@ -87,10 +99,15 @@
                 }
                 .frame(height: metrics.bar)
                 .padding(.bottom, metrics.barGap)
-                keys.frame(height: metrics.keysHeight).opacity(isReady ? 1 : 0)
+                KeyRows(
+                    layout: KeyLayout(
+                        face: face, words: words, width: width, metrics: metrics, hasGlobe: switcher != nil),
+                    metrics: metrics, canSwipe: face.page == .letters, switcher: switcher, onKey: onKey
+                )
+                .frame(height: metrics.keysHeight)
+                .opacity(isReady ? 1 : 0)
             }
             .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .allowsHitTesting(isReady)
             .accessibilityHidden(!isReady)
             // Over the keys, so the height never changes and what is being written in never moves.
@@ -102,22 +119,7 @@
             .motion(Motion.emphasized, value: isReady)
         }
 
-        @ViewBuilder private var keys: some View {
-            if width > .zero {
-                KeyRows(
-                    layout: KeyLayout(
-                        face: face, words: words, width: width, metrics: metrics, hasGlobe: switcher != nil),
-                    metrics: metrics, canSwipe: face.page == .letters, switcher: switcher, onKey: onKey)
-            } else {
-                Color.clear
-            }
-        }
-
         private var isReady: Bool { stage == .ready }
-
-        private var metrics: KeyboardMetrics {
-            .find(width: width, isTurned: height == .compact, hasHomeButton: switcher != nil)
-        }
 
         private func dictation(_ phase: VoicePill.Phase, since: Date) -> some View {
             VStack(spacing: Spacing.snug) {
@@ -150,21 +152,27 @@
         let levels = HorizonLevels([-16, -22, -30])
         ScrollView {
             VStack(spacing: Spacing.large) {
-                DictationKeyboard(stage: .ready, label: "Ready", face: .init(), levels: levels, words: words) { _ in }
-                DictationKeyboard(
-                    stage: .ready, label: "Ready", face: .init(),
-                    suggestions: [
-                        .init("teh", isTyped: true), .init("the", isChosen: true), .init("then"),
-                    ], levels: levels, words: words
-                ) { _ in }
-                DictationKeyboard(
-                    stage: .dictating(.recording, since: .now), label: "Listening", face: .init(),
-                    levels: levels, words: words
-                ) { _ in }
-                DictationKeyboard(
-                    stage: .ready, label: "Ready", face: .init(),
-                    note: "To dictate, allow Full Access in Settings", levels: levels, words: words
-                ) { _ in }
+                Group {
+                    DictationKeyboard(stage: .ready, label: "Ready", face: .init(), levels: levels, words: words) { _ in
+                    }
+                    DictationKeyboard(
+                        stage: .ready, label: "Ready", face: .init(),
+                        suggestions: [
+                            .init("teh", isTyped: true), .init("the", isChosen: true), .init("then"),
+                        ], levels: levels, words: words
+                    ) { _ in }
+                    DictationKeyboard(
+                        stage: .dictating(.recording, since: .now), label: "Listening", face: .init(),
+                        levels: levels, words: words
+                    ) { _ in }
+                    DictationKeyboard(
+                        stage: .ready, label: "Ready", face: .init(),
+                        note: "To dictate, allow Full Access in Settings", levels: levels, words: words
+                    ) { _ in }
+                }
+                .frame(
+                    height: DictationKeyboard.height(
+                        width: Layout.previewPaneWidth, isTurned: false, hasSwitchKey: false))
             }
         }
         .background(Palette.layer2)

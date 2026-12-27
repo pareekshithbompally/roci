@@ -98,8 +98,9 @@ impl Backend {
     }
 
     /// Before the app quits: running steps stop, child processes end, a running recording's tracks are finished.
-    pub async fn shutdown(&self) {
-        self.inner.shutdown().await;
+    /// False when a model was still at work, so the process must end without its teardown.
+    pub async fn shutdown(&self) -> bool {
+        self.inner.shutdown().await
     }
 
     /// Which features run here.
@@ -139,6 +140,17 @@ impl Backend {
     pub async fn stream_chat(&self, input: ChatInput) -> Result<Arc<ChatStream>, ApiError> {
         let stream = self.inner.stream_chat(input.into()).await?;
         Ok(Arc::new(ChatStream::new(stream)))
+    }
+
+    /// The reply being written in a chat, from here on, with what it has so far; nil when there is none.
+    pub fn join_reply(&self, session_id: String) -> Option<Arc<ChatStream>> {
+        let stream = self.inner.join_reply(&session_id)?;
+        Some(Arc::new(ChatStream::new(stream)))
+    }
+
+    /// Stops the reply being written in a chat, whoever asked for it.
+    pub fn stop_reply(&self, session_id: String) {
+        self.inner.stop_reply(&session_id);
     }
 
     /// Answers the chat's last question again in place, its failed or stopped reply replaced, and streams the reply.

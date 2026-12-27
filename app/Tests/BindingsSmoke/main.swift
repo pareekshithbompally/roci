@@ -40,7 +40,7 @@ Task {
             before: nil, limit: 5,
             filter: ItemFilter(kind: .meeting, since: nil, until: nil, statuses: nil, calendarEvent: nil))
         print("counts: meetings \(counts.meetings), chats \(counts.chats); listed \(meetings.count) meeting(s)")
-        await backend.shutdown()
+        _ = await backend.shutdown()
         if meetings.count != Int(min(counts.meetings, 5)) {
             print("FAIL: listed \(meetings.count), expected \(min(counts.meetings, 5))")
             failed = true

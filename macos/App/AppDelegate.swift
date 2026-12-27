@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         didSet { UNUserNotificationCenter.current().delegate = session?.notificationDelegate }
     }
 
+    /// No model is at work, so the process can end as any other does.
+    private var canTearDown = true
+
     /// One window, no tabs: a second window on the same page would write over its notes (and ⇧⌘T is notes' Title).
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -25,10 +28,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if recording, !Self.confirmStopRecording() { return .terminateCancel }
         Task {
             if recording { await session.shell?.stopRecording(saveForLater: false) }
-            await session.shutdown()
+            canTearDown = await session.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// The last step of quitting: a model still at work would abort the process as it is torn down, so that is left out.
+    func applicationWillTerminate(_ notification: Notification) {
+        if !canTearDown { _exit(EXIT_SUCCESS) }
     }
 
     /// Asks before quitting stops a meeting's recording (app-modal, so it shows with no window open).

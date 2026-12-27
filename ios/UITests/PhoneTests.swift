@@ -79,6 +79,7 @@ final class PhoneTests: XCTestCase {
         let page = app.webViews.firstMatch
         XCTAssert(page.waitForExistence(timeout: 10))
         XCTAssert(page.staticTexts.firstMatch.waitForExistence(timeout: 20), "the artifact shows its page")
+        sleep(2)
         picture("12-artifact")
     }
 
@@ -112,6 +113,39 @@ final class PhoneTests: XCTestCase {
         XCTAssert(app.staticTexts["Studio Mac"].waitForExistence(timeout: 5))
         picture("16-settings")
         pull()
+    }
+
+    /// U20: Gallery's three kinds show, an image and an artifact open, and a dictation opens whole in a sheet that stays put.
+    func testTheGalleryAndADictationOpen() {
+        app.staticTexts["Gallery"].tap()
+        XCTAssert(app.navigationBars["Gallery"].waitForExistence(timeout: 5))
+        sleep(1)
+        picture("52-gallery-images")
+        app.scrollViews.firstMatch.buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["Images"].waitForExistence(timeout: 5))
+        picture("53-gallery-image")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.segmentedControls.buttons["Audio"].tap()
+        sleep(1)
+        picture("54-gallery-audio")
+        app.segmentedControls.buttons["Artifacts"].tap()
+        sleep(1)
+        picture("55-gallery-artifacts")
+        app.staticTexts["Compound interest"].tap()
+        XCTAssert(app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: 20))
+        sleep(2)
+        picture("57-gallery-artifact")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        openDictations()
+        app.cells.element(boundBy: 1).tap()
+        let sheet = app.navigationBars.element(boundBy: 1)
+        XCTAssert(sheet.waitForExistence(timeout: 5))
+        sleep(1)
+        let place = sheet.frame
+        picture("56-dictation-sheet")
+        sleep(1)
+        XCTAssertEqual(sheet.frame, place, "the sheet stays where it opened")
     }
 
     /// U6: a saved chat is written in, sent and written in again; the keyboard comes and goes and the app stays live.
@@ -210,6 +244,10 @@ final class PhoneTests: XCTestCase {
         XCTAssert(app.staticTexts["Apple Speech"].exists, "Apple's model stands beside the local ones")
         picture("21-dictation-settings")
         app.buttons["Set Up Dictation"].firstMatch.tap()
+        XCTAssert(app.navigationBars.element(boundBy: 1).waitForExistence(timeout: 5))
+        // All of it, pulled up.
+        let bar = app.navigationBars.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        bar.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
         XCTAssert(app.staticTexts["Microphone"].waitForExistence(timeout: 5))
         sleep(1)
         picture("24-setup")
@@ -480,6 +518,20 @@ final class PhoneTests: XCTestCase {
         picture("51-keyboard-asked")
         XCTAssertEqual(ship.firstMatch.value as? String, "To dictate, allow Full Access in Settings")
         XCTAssertEqual(app.keys["space"].frame, space, "the keys stay where they are")
+    }
+
+    /// U22: a long message grows the composer to its limit, then scrolls inside it.
+    func testALongMessageScrollsInItsBox() {
+        openSavedChat()
+        let composer = app.textViews["chat.composer"].firstMatch
+        composer.tap()
+        composer.typeText(String(repeating: "Ask Priya about the beta invite. ", count: 9))
+        sleep(1)
+        let full = composer.frame.height
+        picture("58-composer-full")
+        composer.typeText(String(repeating: "And then the launch. ", count: 5))
+        sleep(1)
+        XCTAssertEqual(composer.frame.height, full, accuracy: 1, "it stops growing")
     }
 
     /// Whatever says `words`: a row reads its title and detail as one.

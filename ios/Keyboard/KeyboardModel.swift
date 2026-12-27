@@ -47,16 +47,12 @@ final class KeyboardModel {
         }
     }
 
-    /// Apple's model is chosen, so the keyboard needs its own microphone.
-    var listensItself: Bool { canDictate && link?.appleLanguage != nil }
-
     func appear(hasFullAccess: Bool, needsSwitchKey: Bool) {
         self.needsSwitchKey = needsSwitchKey
         canDictate = hasFullAccess && link != nil
         guard canDictate, let link else { return }
         isShown = true
         link.noteFullAccess()
-        if let language = link.appleLanguage { KeyboardDictation.prepare(language: language) }
         job = link.lastJob
         rest(nil)
         // The last dictation's words are still being written.
@@ -69,6 +65,13 @@ final class KeyboardModel {
             Task { [weak self] in for await _ in link.heardChanges() { self?.followHeard() } },
             Task { [weak self] in for await bands in link.levels() { self?.levels.bands = bands } },
         ]
+    }
+
+    /// Gets what a dictation in the keyboard needs, once the keys show and while there is memory for it.
+    func prepare() async {
+        guard canDictate, let language = link?.appleLanguage, KeyboardDictation.hasRoom else { return }
+        await KeyboardDictation.prepare(language: language)
+        if !Task.isCancelled, KeyboardDictation.hasRoom { KeyboardMicrophone.shared.load() }
     }
 
     func disappear() {

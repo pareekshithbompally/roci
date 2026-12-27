@@ -56,7 +56,7 @@
             agenda
             destination(.routines, RoutinesCopy.title, RoutinesCopy.symbol)
             destination(.knowledge, KnowledgeCopy.title, SessionSymbol.knowledge)
-            destination(.library, String(localized: "Gallery"), "photo.on.rectangle")
+            destination(.library, String(localized: "Gallery"), GalleryCopy.symbol)
             destination(.dictations, String(localized: "Dictations"), "mic")
         }
 

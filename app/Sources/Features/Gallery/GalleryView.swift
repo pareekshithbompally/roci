@@ -64,7 +64,7 @@ public struct GalleryView: View {
 
     private var empty: ListNote {
         let note = GalleryCopy.empty(model.kind)
-        return ListNote(note.title, systemImage: "photo.on.rectangle", message: note.message)
+        return ListNote(note.title, systemImage: GalleryCopy.symbol, message: note.message)
     }
 
     // MARK: Images

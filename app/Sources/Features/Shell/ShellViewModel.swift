@@ -538,7 +538,7 @@
                 agendaTabs.map { (.agenda($0), AgendaCopy.tab($0), AgendaCopy.symbol($0)) } + [
                     (.routines, RoutinesCopy.title, RoutinesCopy.symbol),
                     (.knowledge, KnowledgeCopy.title, SessionSymbol.knowledge),
-                    (.library, String(localized: "Gallery"), "photo.on.rectangle"),
+                    (.library, String(localized: "Gallery"), GalleryCopy.symbol),
                     (.dictations, String(localized: "Dictations"), "mic"),
                 ]
             return actions

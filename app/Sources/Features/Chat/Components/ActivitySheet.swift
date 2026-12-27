@@ -23,7 +23,7 @@
             }
             .buttonStyle(.plain)
             .haptic(Haptic.opened, trigger: isOpen) { $1 }
-            .bottomSheet(title, height: .half, isPresented: $isOpen, content: content)
+            .bottomSheet(title, isPresented: $isOpen, content: content)
         }
     }
 

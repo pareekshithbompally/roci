@@ -3,7 +3,7 @@
     import SwiftUI
     import UI
 
-    /// Home: Dictations, then the chats by day, over a field that starts a new one.
+    /// Home: Dictations and the Gallery, then the chats by day, over a field that starts a new one.
     struct ChatListView: View {
         let model: PhoneViewModel
         @State private var showsActivity = false
@@ -63,6 +63,9 @@
                 Section {
                     NavigationLink(value: PhoneViewModel.Screen.dictations) {
                         GlyphRow(DictationsCopy.title, glyph: .symbol(SessionSymbol.dictation))
+                    }
+                    NavigationLink(value: PhoneViewModel.Screen.gallery) {
+                        GlyphRow(GalleryCopy.title, glyph: .symbol(GalleryCopy.symbol))
                     }
                 }
                 ForEach(model.days) { day in

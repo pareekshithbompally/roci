@@ -20,6 +20,8 @@ macro_rules! with_calls {
             asks get_chat_messages(id: String, before_seq: Option<i64>, limit: u32) -> ChatMessagePage;
             asks rename_chat(id: String, title: String) -> ();
             asks delete_chat(id: String) -> ();
+            /// Stops the reply being written in a chat, whoever asked for it.
+            reads stop_reply(session_id: String) -> ();
             asks set_chat_model(id: String, model: String) -> ();
             asks get_chat_usage(chat_id: String) -> Option<ChatUsage>;
             /// The source a reply's link points to.
@@ -48,8 +50,13 @@ macro_rules! with_calls {
             asks get_artifact(id: String) -> ArtifactPage;
             asks find_artifact(path: String) -> Option<Artifact>;
             asks list_chat_artifacts(chat_id: String) -> Vec<Artifact>;
-            /// A file every artifact page may load, by name.
-            reads get_artifact_runtime_file(name: String) -> Option<Vec<u8>>;
+
+            // The Gallery
+            asks list_gallery(kind: GalleryKind, tag: Option<String>, before: Option<ItemCursor>, limit: u32) -> Vec<GalleryItem>;
+            asks count_gallery(kind: GalleryKind, tag: Option<String>) -> i64;
+            asks get_gallery_item(path: String) -> Option<GalleryItem>;
+            asks list_artifact_tags() -> Vec<String>;
+            asks delete_asset(id: String) -> ();
 
             // Dictations and search
             asks list_dictations(cursor: Option<String>, limit: u32) -> DictationPage;
@@ -67,10 +74,14 @@ pub mod stream_calls {
     pub const STREAM_CHAT: &str = "stream_chat";
     /// `RetryInput` in; the same out.
     pub const RETRY_REPLY: &str = "retry_reply";
+    /// A chat's id in; the `ReplyStart` of the reply being written there, or null for none, then every `ChatEvent`, out.
+    pub const JOIN_REPLY: &str = "join_reply";
     /// Nothing in; an empty event once it is listening, then every `ApiEvent`, out.
     pub const SUBSCRIBE_EVENTS: &str = "subscribe_events";
     /// `FileRequest` in; the file's bytes out, a piece at a time.
     pub const FETCH_FILE: &str = "fetch_file";
+    /// The name of a file every artifact's page may load in; its bytes out, a piece at a time.
+    pub const FETCH_RUNTIME_FILE: &str = "fetch_runtime_file";
     /// `FilePiece` and its bytes in; where the computer keeps the file out.
     pub const SEND_FILE_PIECE: &str = "send_file_piece";
     /// Nothing in; `ComputerReach` out.
@@ -107,6 +118,9 @@ pub struct ReplyStart {
     pub session_id: String,
     pub question_id: String,
     pub reply_id: String,
+    /// What a reply that was joined had written, as events.
+    #[serde(default)]
+    pub written: Vec<crate::ChatEvent>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

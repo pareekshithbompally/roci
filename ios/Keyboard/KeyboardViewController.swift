@@ -6,8 +6,14 @@ import UIKit
 /// The keyboard's window onto iOS: its keys act on the text being written.
 final class KeyboardViewController: UIInputViewController {
     private var model: KeyboardModel?
+    /// Loads what the keys don't need, one thing after the other.
+    private var loading: Task<Void, Never>?
+    private lazy var height = view.heightAnchor.constraint(equalToConstant: .zero)
 
-    override func loadView() { view = KeyboardInputView(frame: .zero, inputViewStyle: .keyboard) }
+    override func loadView() {
+        super.loadView()
+        view = KeyboardInputView(frame: view.frame, inputViewStyle: .keyboard)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -27,12 +33,35 @@ final class KeyboardViewController: UIInputViewController {
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         host.didMove(toParent: self)
+        // iOS holds the view to a height of its own as it brings the keyboard up.
+        height.priority = .required - 1
+    }
+
+    /// As tall as its keys before it shows, so what is written in moves once.
+    private func fitHeight() {
+        let tall = DictationKeyboard.height(
+            width: view.bounds.width, isTurned: traitCollection.verticalSizeClass == .compact,
+            hasSwitchKey: needsInputModeSwitchKey)
+        if height.constant != tall { height.constant = tall }
+        if !height.isActive { height.isActive = true }
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        fitHeight()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        loading?.cancel()
+        KeyboardMicrophone.shared.release()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model?.appear(hasFullAccess: hasFullAccess, needsSwitchKey: needsInputModeSwitchKey)
-        model?.writer.follow()
+        model?.writer.begin()
+        fitHeight()
     }
 
     override func textDidChange(_ textInput: (any UITextInput)?) {
@@ -44,14 +73,20 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         // iOS holds touches by the screen's sides back in case they start a gesture of its own: q, a, p and delete lag.
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
-        Task { model?.writer.learn(await requestSupplementaryLexicon()) }
-        model?.writer.prepare()
-        guard model?.listensItself == true else { return }
-        KeyboardMicrophone.shared.attach(to: view, loads: KeyboardDictation.hasRoom)
+        KeyboardMicrophone.shared.attach(to: view)
+        loading = Task { [weak self] in
+            guard let names = await self?.requestSupplementaryLexicon(), !Task.isCancelled, let model = self?.model
+            else { return }
+            model.writer.learn(names)
+            model.writer.prepare()
+            await Task.yield()
+            if !Task.isCancelled { await model.prepare() }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        loading?.cancel()
         model?.disappear()
         KeyboardMicrophone.shared.detach(from: view)
     }

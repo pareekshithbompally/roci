@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Once;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -121,11 +122,15 @@ impl Engine {
         }
     }
 
-    /// Frees a model on a GPU that can't be used now; one that is running frees itself as it ends.
-    pub(super) fn release_misplaced(&self) {
-        if let Some(mut loaded) = self.loaded.try_lock() {
-            drop_misplaced(&mut loaded);
-        }
+    /// Frees a model on a GPU that can't be used now; one still loading or running frees itself, waited for up to `limit`.
+    /// False when it is still busy then.
+    pub(super) fn release_misplaced(&self, limit: Duration) -> bool {
+        let Some(mut loaded) = self.loaded.try_lock_for(limit) else {
+            tracing::warn!("the speech model was still busy after {limit:?}");
+            return false;
+        };
+        drop_misplaced(&mut loaded);
+        true
     }
 
     /// Runs `work` on the model at `path` (loaded where it belongs now, if needed), holding the engine for the whole call.

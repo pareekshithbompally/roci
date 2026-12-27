@@ -1,5 +1,6 @@
 //! This computer as a host for paired devices: `Backend`'s own methods, answered over `link`.
 
+use std::io::Cursor;
 use std::net::{Ipv6Addr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Weak};
@@ -18,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::fs::{self, File, OpenOptions};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{Mutex, watch};
 
@@ -329,6 +330,10 @@ impl Backend {
                 let reply = self.inner.retry_reply(input.session_id, input.reasoning_effort.into());
                 Ok(Reply::Stream(send_reply(reply.await?)))
             }
+            stream_calls::JOIN_REPLY => {
+                let session_id: String = read_value(value)?;
+                Ok(Reply::Stream(send_joined_reply(self.inner.join_reply(&session_id))))
+            }
             stream_calls::CONVERSE => {
                 let input: ConversationInput = read_value(value)?;
                 let opened = self.inner.start_device_conversation(input.into(), read_pieces(inputs));
@@ -345,6 +350,11 @@ impl Backend {
             }
             stream_calls::SUBSCRIBE_EVENTS => Ok(Reply::Stream(self.send_events())),
             stream_calls::FETCH_FILE => self.send_file(read_value(value)?).await,
+            stream_calls::FETCH_RUNTIME_FILE => {
+                let file = self.inner.get_artifact_runtime_file(read_value(value)?);
+                let file = file.ok_or_else(|| make_error("not_found", "no artifact loads that file"))?;
+                Ok(Reply::Stream(send_pieces(Cursor::new(file))))
+            }
             stream_calls::SEND_FILE_PIECE => self.keep_piece(read_value(value)?, &bytes).await.map(Reply::from),
             stream_calls::GET_REACH => self.get_reach(network).await.map(Reply::from),
             method => self.answer_call(method, value).await.map(Reply::from),
@@ -395,18 +405,7 @@ impl Backend {
         let file = File::open(self.inner.resolve_file(request.path))
             .await
             .map_err(convert_io)?;
-        let pieces = stream::unfold(file, |mut file| async move {
-            let mut bytes = Vec::with_capacity(FILE_PIECE);
-            let read = (&mut file).take(FILE_PIECE as u64).read_to_end(&mut bytes).await.ok()?;
-            (read > 0).then(|| {
-                let value = Value::Null;
-                (Payload { value, bytes }, file)
-            })
-        });
-        Ok(Reply::Stream(ReplyStream {
-            events: pieces.boxed(),
-            cancel: None,
-        }))
+        Ok(Reply::Stream(send_pieces(file)))
     }
 
     /// Writes part of a file a device is sending; answers with where it is.
@@ -434,6 +433,22 @@ impl Backend {
     }
 }
 
+/// A file's bytes, a piece at a time.
+fn send_pieces(file: impl AsyncRead + Unpin + Send + 'static) -> ReplyStream {
+    let pieces = stream::unfold(file, |mut file| async move {
+        let mut bytes = Vec::with_capacity(FILE_PIECE);
+        let read = (&mut file).take(FILE_PIECE as u64).read_to_end(&mut bytes).await.ok()?;
+        (read > 0).then(|| {
+            let value = Value::Null;
+            (Payload { value, bytes }, file)
+        })
+    });
+    ReplyStream {
+        events: pieces.boxed(),
+        cancel: None,
+    }
+}
+
 /// A path of plain names only: nothing absolute, no `..`.
 fn is_plain_path(path: &Path) -> bool {
     path.components().count() > 0 && path.components().all(|part| matches!(part, Component::Normal(_)))
@@ -442,19 +457,32 @@ fn is_plain_path(path: &Path) -> bool {
 /// A reply's ids, then its events. Dropped with the connection, it lets the reply go on and be saved.
 fn send_reply(reply: roci_api::ChatStream) -> ReplyStream {
     let cancel = reply.get_cancel_token();
+    ReplyStream {
+        events: list_reply_events(reply),
+        cancel: Some(Box::new(move || cancel.cancel())),
+    }
+}
+
+/// A reply another window or device asked for; null when none is being written. Leaving it never stops it (`stop_reply`).
+fn send_joined_reply(reply: Option<roci_api::ChatStream>) -> ReplyStream {
+    ReplyStream {
+        events: reply.map_or_else(|| stream::iter([Payload::default()]).boxed(), list_reply_events),
+        cancel: None,
+    }
+}
+
+fn list_reply_events(mut reply: roci_api::ChatStream) -> BoxStream<'static, Payload> {
     let start = make_payload(&ReplyStart {
         session_id: reply.session_id(),
         question_id: reply.question_id(),
         reply_id: reply.reply_id(),
+        written: reply.take_written().into_iter().map(ChatEvent::from).collect(),
     });
     let events = stream::unfold(reply, |mut reply| async move {
         let event = ChatEvent::from(reply.next_event().await?);
         Some((make_payload(&event), reply))
     });
-    ReplyStream {
-        events: stream::iter([start]).chain(events).boxed(),
-        cancel: Some(Box::new(move || cancel.cancel())),
-    }
+    stream::iter([start]).chain(events).boxed()
 }
 
 /// What a device sends into its call, until it has finished or gone.
@@ -758,6 +786,10 @@ mod tests {
                 .await;
             assert_eq!(get_code(refused.unwrap_err()), "invalid_input", "{path}");
         }
+        assert!(phone.join_reply("c1".into()).await.unwrap().is_none());
+        let style = phone.fetch_runtime_file("roci.css".into()).await.unwrap();
+        assert_eq!(Some(style), backend.get_artifact_runtime_file("roci.css".into()));
+        assert!(phone.fetch_runtime_file("none.css".into()).await.is_err());
         // No model is chosen here, so the reply says so; the question's file was taken in under a plain name.
         let reply = phone
             .stream_chat(make_question(&copy.display().to_string()))

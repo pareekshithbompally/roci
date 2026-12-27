@@ -150,6 +150,12 @@ Where the iPhone keyboard's words come from: which there are, and how often each
 - Source: <http://wordlist.aspell.net/>
 - Copyright 2000-2018 by Kevin Atkinson
 
+### List of Dirty, Naughty, Obscene, and Otherwise Bad Words
+
+- Licence: CC BY 4.0
+- Source: <https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words>
+- The start of the list of words the keyboard never offers, under https://creativecommons.org/licenses/by/4.0/. Changed: ordinary and medical words left out, others added.
+
 ## AI and speech
 
 Calling AI providers, running models on this device, transcribing speech and serving tools to coding agents.

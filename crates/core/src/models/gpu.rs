@@ -23,7 +23,7 @@ pub enum Place {
     Cpu,
 }
 
-/// The app is in the background on an iPhone, where iOS ends GPU work.
+/// The app is quitting, or in the background on an iPhone, where iOS ends GPU work.
 static IS_OFF_LIMITS: AtomicBool = AtomicBool::new(false);
 
 /// Where a model loaded now belongs.

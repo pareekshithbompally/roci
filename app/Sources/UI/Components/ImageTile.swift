@@ -14,6 +14,7 @@ public struct ImageTile: View {
     private let shape: Shape
     private let isSelected: Bool
     @State private var image: PlatformImage?
+    @Environment(\.bringFile) private var bringFile
     @State private var isHovered = false
 
     /// `url`: the file (its written preview when it has one); nil or unreadable shows the placeholder fill.
@@ -38,6 +39,7 @@ public struct ImageTile: View {
             .onHover { isHovered = $0 }
             .task(id: url) {
                 guard let url else { return }
+                await bringFile(url)
                 image = await Thumbnails.shared.image(of: url, side: side)
             }
             .accessibilityElement()

@@ -43,7 +43,7 @@ final class KeyboardDictation {
     }
 
     /// Gets the model ahead of the first dictation.
-    static func prepare(language: String) { _ = getModel(language) }
+    static func prepare(language: String) async { try? await getModel(language).value }
 
     /// Listens until `finish`, then gives all the words; `onSound`: the words so far and the voice's loudness.
     func write(onSound: (LiveText, [Float]) -> Void) async throws -> String {

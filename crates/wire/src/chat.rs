@@ -384,6 +384,10 @@ pub enum Event {
     ChatSaved {
         session_id: String,
     },
+    /// A reply began in the chat: whoever shows it can join it.
+    ReplyStarted {
+        session_id: String,
+    },
     ChatDeleted {
         session_id: String,
     },

@@ -37,10 +37,12 @@ final class KeyboardMicrophone: NSObject {
     /// The page is here already, so dictating takes little more memory.
     var isReady: Bool { page != nil }
 
-    /// Listens from `host`; `loads` its page now, so that dictating only has the microphone to open. It asks for nothing yet.
-    func attach(to host: UIView, loads: Bool = true) {
-        self.host = host
-        guard loads else { return }
+    /// Listens from `host`; its page loads when it is asked for.
+    func attach(to host: UIView) { self.host = host }
+
+    /// Loads its page, so that dictating only has the microphone to open. It asks for nothing yet.
+    func load() {
+        guard let host else { return }
         let page = page ?? makePage()
         if page.superview !== host { host.addSubview(page) }
     }
@@ -52,6 +54,11 @@ final class KeyboardMicrophone: NSObject {
         self.host = nil
     }
 
+    /// Memory is short: the page goes, unless it listens.
+    func release() {
+        if listening == nil { discardPage(nil) }
+    }
+
     /// Opens the microphone. Ends once `close` is done, or another app took the microphone; throws when it can't open.
     func listen() -> AsyncThrowingStream<Sound, any Error> {
         end(nil)
@@ -59,7 +66,7 @@ final class KeyboardMicrophone: NSObject {
         isClosing = false
         let (sounds, continuation) = AsyncThrowingStream.makeStream(of: Sound.self)
         listening = continuation
-        if let host { attach(to: host) }
+        load()
         if isLoaded { run("openMicrophone") }
         wait(Self.openLimit) { $0.discardPage(Failure.unavailable) }
         return sounds

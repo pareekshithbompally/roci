@@ -39,6 +39,8 @@ pub enum Event {
     // sessions
     /// A chat's messages were saved.
     ChatSaved { session_id: String },
+    /// A reply to a question typed in a chat began: whoever shows the chat can join it.
+    ReplyStarted { session_id: String },
     /// A chat was deleted.
     ChatDeleted { session_id: String },
 

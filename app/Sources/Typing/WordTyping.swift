@@ -209,6 +209,7 @@ public struct WordTyping: Sendable {
         let previous = words.find(Self.plain(Self.previousWord(in: String(ahead))))
         let typed = String(decoding: letters, as: UTF8.self)
         let word = words.find(typed)
+        if let word, words.unoffered.contains(word) { return nil }
         let isWord = word != nil || isKnown(typed) || isKnown(typed.capitalized)
         let reader = TapReader(words: words)
         let places = taps.map(\.place)
@@ -236,7 +237,7 @@ public struct WordTyping: Sendable {
         }
         let splits = texts.compactMap { first, second -> (text: String, cost: Double)? in
             guard Self.standsAlone(first), Self.standsAlone(second), let one = words.find(first),
-                let two = words.find(second)
+                let two = words.find(second), words.unoffered.isDisjoint(with: [one, two])
             else { return nil }
             let language = words.cost(one, after: previous) + words.cost(two, after: one)
             return ("\(first) \(second)", Self.missedSpaceCost + Self.languageWeight * language)

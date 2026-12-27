@@ -145,7 +145,7 @@ public final class GalleryViewModel {
         listening = Task { [weak self] in
             for await event in events {
                 switch event {
-                case .assetsChanged: await self?.reload()
+                case .assetsChanged, .lagged: await self?.reload()
                 case .chatDeleted(let id): await self?.dropChat(id)
                 default: break
                 }
@@ -190,6 +190,7 @@ public final class GalleryViewModel {
     public func play(_ id: String) async {
         selection.select(id)
         if loadedId != id { await load(id) }
+        guard loadedId == id else { return }
         playback.toggle()
     }
 
@@ -202,7 +203,15 @@ public final class GalleryViewModel {
     /// Puts `id`'s recording in the player (nil empties it).
     private func load(_ id: String?) async {
         loadedId = id
-        await playback.load(id.flatMap(item(id:)).map(fileURL))
+        let url = id.flatMap(item(id:)).map(fileURL)
+        if let url { await client.bringFile(url) }
+        // Another was asked for while this one was on its way.
+        guard loadedId == id else { return }
+        if let url, !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            (loadedId, failure) = (nil, GalleryCopy.playFailed)
+            return await playback.load(nil)
+        }
+        await playback.load(url)
     }
 
     /// ↑↓ (←→ on the grid) over the items shown.

@@ -1,5 +1,6 @@
 #if os(iOS)
     import Client
+    import Foundation
     import Observation
     import UI
 
@@ -12,6 +13,8 @@
             case search
             case chat(id: String)
             case dictations
+            case gallery
+            case image(path: String)
             case settings
             case dictationSettings
             case artifact(path: String)
@@ -45,6 +48,7 @@
         let search: ChatSearchViewModel
         let speech: PhoneSpeechViewModel
         let artifact: ArtifactViewModel
+        let gallery: GalleryViewModel
         /// Dictating into a chat and talking in one, as on the Mac.
         public let voice: VoiceViewModel
         /// The Mac's settings this iPhone shows: its vocabulary.
@@ -88,6 +92,7 @@
             dictations = DictationsViewModel(client: client)
             search = ChatSearchViewModel(client: client)
             artifact = ArtifactViewModel(client: client)
+            gallery = GalleryViewModel(client: client)
             voice = VoiceViewModel(client: client, system: permissions)
             personalization = PersonalizationViewModel(client: client)
             chats = PagedList(failure: String(localized: "Chats couldn’t load")) { after, limit in
@@ -313,6 +318,9 @@
             path.append(.search)
         }
 
+        /// Copies a kept file here from the Mac, unless it is here already.
+        var bringFile: @Sendable (URL) async -> Void { { [client] in await client.bringFile($0) } }
+
         /// Says that a page or setting is on the computer.
         func pointToComputer() { notice = PhoneCopy.onTheMac(appName: appName, computer: computer.name) }
 
@@ -342,6 +350,8 @@
             case .newChat: startChat()
             case .chat(let id), .result(let id): path.append(.chat(id: id))
             case .dictations: path.append(.dictations)
+            case .library: path.append(.gallery)
+            case .image(let image): path.append(.image(path: image))
             case .artifact(let artifact): path.append(.artifact(path: artifact))
             default: pointToComputer()
             }

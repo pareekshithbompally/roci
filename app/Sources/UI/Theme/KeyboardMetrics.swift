@@ -3,9 +3,9 @@
 
     /// The iPhone keyboard's sizes: iOS's own keyboard's, as measured beside it in one field.
     struct KeyboardMetrics: Equatable {
-        /// The line over the keys, and the gap under it.
-        var bar: CGFloat = 44
-        let barGap: CGFloat = 8
+        /// The line over the keys, lower than iOS's own, and the gap under it.
+        var bar: CGFloat = 36
+        let barGap: CGFloat = 6
         var side: CGFloat = 6.5
         /// Between two keys, and between two rows.
         let gap: CGFloat = 6
@@ -28,6 +28,9 @@
 
         var keysHeight: CGFloat { CGFloat(Self.rows) * cap + CGFloat(Self.rows - 1) * rowGap + foot }
 
+        /// The whole keyboard's.
+        var height: CGFloat { bar + barGap + keysHeight }
+
         /// `hasHomeButton`: iOS draws nothing under the keyboard there, so the keyboard has its own key to the next one.
         static func find(width: CGFloat, isTurned: Bool, hasHomeButton: Bool) -> Self {
             if isTurned { return turned }
@@ -46,9 +49,9 @@
         }
         private static var turned: Self {
             if #available(iOS 27, *) {
-                Self(bar: 42, side: 4, rowGap: 8, cap: 32, foot: 2)
+                Self(bar: 34, side: 4, rowGap: 8, cap: 32, foot: 2)
             } else {
-                Self(bar: 42, side: 4, rowGap: 8, cap: 82 / 3, foot: 4)
+                Self(bar: 34, side: 4, rowGap: 8, cap: 82 / 3, foot: 4)
             }
         }
     }

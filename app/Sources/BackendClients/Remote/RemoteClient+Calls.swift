@@ -144,6 +144,32 @@
             try await ClientError.mapping { try await remote.listChatArtifacts(chatId: chatId).map(Artifact.init) }
         }
 
+        @concurrent public func listGallery(kind: GalleryKind, tag: String?, before: ItemCursor?, limit: Int)
+            async throws -> [GalleryItem]
+        {
+            try await ClientError.mapping {
+                try await remote.listGallery(
+                    kind: kind.bindings, tag: tag, before: before?.bindings, limit: UInt32(clamping: limit)
+                ).map(GalleryItem.init)
+            }
+        }
+
+        @concurrent public func countGallery(kind: GalleryKind, tag: String?) async throws -> Int {
+            try await ClientError.mapping { Int(try await remote.countGallery(kind: kind.bindings, tag: tag)) }
+        }
+
+        @concurrent public func getGalleryItem(path: String) async throws -> GalleryItem? {
+            try await ClientError.mapping { try await remote.getGalleryItem(path: path).map(GalleryItem.init) }
+        }
+
+        @concurrent public func listArtifactTags() async throws -> [String] {
+            try await ClientError.mapping { try await remote.listArtifactTags() }
+        }
+
+        @concurrent public func deleteAsset(id: String) async throws {
+            try await ClientError.mapping { try await remote.deleteAsset(id: id) }
+        }
+
         @concurrent public func listDictations(cursor: String?, limit: Int) async throws -> DictationPage {
             try await ClientError.mapping {
                 DictationPage(try await remote.listDictations(cursor: cursor, limit: UInt32(clamping: limit)))

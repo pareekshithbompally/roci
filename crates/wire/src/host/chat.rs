@@ -391,6 +391,7 @@ impl From<core_events::Event> for Event {
             Core::RunChanged { run_id, routine_id } => Self::RunChanged { run_id, routine_id },
             Core::SummaryReady { meeting_id } => Self::SummaryReady { meeting_id },
             Core::ChatSaved { session_id } => Self::ChatSaved { session_id },
+            Core::ReplyStarted { session_id } => Self::ReplyStarted { session_id },
             Core::ChatDeleted { session_id } => Self::ChatDeleted { session_id },
             Core::DictationSaved { id } => Self::DictationSaved { id },
             Core::DictationDeleted { id } => Self::DictationDeleted { id },

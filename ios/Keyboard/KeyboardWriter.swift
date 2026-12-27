@@ -29,8 +29,25 @@ final class KeyboardWriter {
         self.findText = findText
     }
 
+    @ObservationIgnored private var written = WrittenText()
+    /// Reads the text again once an app that was behind has had its time.
+    @ObservationIgnored private var checking: Task<Void, Never>?
+
     /// The text before the cursor.
-    var before: String { findText()?.documentContextBeforeInput ?? "" }
+    var before: String { written.read(report, at: .now) }
+
+    private var report: WrittenText.Report {
+        guard let text = findText() else { return .init() }
+        return .init(
+            before: text.documentContextBeforeInput ?? "", after: text.documentContextAfterInput ?? "",
+            hasText: text.hasText)
+    }
+
+    /// The keyboard comes up for a text.
+    func begin() {
+        written = WrittenText()
+        follow()
+    }
 
     func learn(_ lexicon: UILexicon) { names = Set(lexicon.entries.map(\.documentText)) }
 
@@ -53,6 +70,7 @@ final class KeyboardWriter {
 
     func apply(_ edit: TextEdit?) {
         guard let edit, let text = findText() else { return }
+        written.write(edit, over: before, at: .now)
         for _ in 0..<edit.deleting { text.deleteBackward() }
         if !edit.typing.isEmpty { text.insertText(edit.typing) }
         follow()
@@ -63,6 +81,13 @@ final class KeyboardWriter {
         let before = before
         typing.follow(before, capitals: capitals)
         suggest(after: before)
+        checking?.cancel()
+        guard before != report.before else { return }
+        checking = Task { [weak self] in
+            try? await Task.sleep(for: WrittenText.patience)
+            guard !Task.isCancelled, let self, self.before != before else { return }
+            follow()
+        }
     }
 
     // MARK: Keys

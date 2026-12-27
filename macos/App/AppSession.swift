@@ -300,11 +300,12 @@ final class AppSession {
         }
     }
 
-    func shutdown() async {
+    /// False when the process must end without its teardown.
+    func shutdown() async -> Bool {
         memoryPressure?.cancel()
         memoryPressure = nil
         phoneWakeHold?.stop()
         await shell?.finishWrites()
-        await client?.shutdown()
+        return await client?.shutdown() ?? true
     }
 }

@@ -30,6 +30,7 @@ extension AppEvent {
         case .runChanged(let id, let routine): self = .runChanged(runId: id, routineId: routine)
         case .summaryReady(let id): self = .summaryReady(meetingId: id)
         case .chatSaved(let id): self = .chatSaved(sessionId: id)
+        case .replyStarted(let id): self = .replyStarted(sessionId: id)
         case .chatDeleted(let id): self = .chatDeleted(sessionId: id)
         case .dictationSaved(let id): self = .dictationSaved(id: id)
         case .dictationDeleted(let id): self = .dictationDeleted(id: id)

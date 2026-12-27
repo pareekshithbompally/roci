@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use roci_core::events::{Event as CoreEvent, Events};
 use roci_core::models::catalog::{LocalModel, PHONE_SPEECH_MODELS, find_model};
@@ -40,6 +41,8 @@ use crate::error::convert_core_error;
 
 /// Minutes an unused model stays in a phone's memory.
 const IDLE_MINUTES: u64 = 1;
+/// How long the model may take to leave the GPU as the app goes to the background.
+const FREE_LIMIT: Duration = Duration::from_secs(1);
 
 /// Where this device keeps its dictations and models, and the files shipped with the app.
 #[derive(Clone, uniffi::Record)]
@@ -537,7 +540,7 @@ impl DeviceSpeech {
 
     /// The app goes to the background: returns once nothing of it runs on the GPU.
     pub async fn leave_front(&self) -> Result<(), ApiError> {
-        let left = self.engines.transcription.leave_gpu().await;
+        let left = self.engines.transcription.leave_gpu(FREE_LIMIT).await;
         left.map_err(convert_core_error)?;
         // The keyboard's next dictation finds its model ready, now on the CPU.
         let is_open = self.session.mic_session().subscribe_end().borrow().is_some();

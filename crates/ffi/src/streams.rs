@@ -11,13 +11,15 @@ pub struct ChatStream {
     session_id: String,
     question_id: String,
     reply_id: String,
+    written: Vec<ChatEvent>,
     cancel: CancelToken,
     stream: Mutex<roci_api::ChatStream>,
 }
 
 impl ChatStream {
-    pub(crate) fn new(stream: roci_api::ChatStream) -> Self {
+    pub(crate) fn new(mut stream: roci_api::ChatStream) -> Self {
         Self {
+            written: stream.take_written().into_iter().map(Into::into).collect(),
             session_id: stream.session_id(),
             question_id: stream.question_id(),
             reply_id: stream.reply_id(),
@@ -42,6 +44,11 @@ impl ChatStream {
     /// The reply's id, from its first event to its saved message.
     pub fn reply_id(&self) -> String {
         self.reply_id.clone()
+    }
+
+    /// What it had written when it was joined, before its next event.
+    pub fn written(&self) -> Vec<ChatEvent> {
+        self.written.clone()
     }
 
     /// The next event; nil once the reply has ended.

@@ -312,6 +312,11 @@ impl Remote {
         RemoteChatStream::open(self.subscribe(stream_calls::RETRY_REPLY, &input).await?).await
     }
 
+    /// The reply being written in a chat, from here on, with what it has so far; nil when there is none.
+    pub async fn join_reply(&self, session_id: String) -> Result<Option<Arc<RemoteChatStream>>, ApiError> {
+        RemoteChatStream::join(self.subscribe(stream_calls::JOIN_REPLY, &session_id).await?).await
+    }
+
     /// Opens a voice conversation the computer runs, once the microphone may be used: `audio` is its ears and voice.
     pub async fn start_conversation(
         &self,
@@ -338,6 +343,16 @@ impl Remote {
     pub async fn fetch_file(&self, path: String, destination: String) -> Result<(), ApiError> {
         let pieces = self.subscribe(stream_calls::FETCH_FILE, &FileRequest { path }).await?;
         receive_file(&pieces, Path::new(&destination)).await
+    }
+
+    /// A file an artifact's page loads, by its name.
+    pub async fn fetch_runtime_file(&self, name: String) -> Result<Vec<u8>, ApiError> {
+        let pieces = self.subscribe(stream_calls::FETCH_RUNTIME_FILE, &name).await?;
+        let mut file = Vec::new();
+        while let Some(piece) = pieces.next_event().await.map_err(convert_error)? {
+            file.extend(piece.bytes);
+        }
+        Ok(file)
     }
 }
 

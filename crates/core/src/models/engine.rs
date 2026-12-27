@@ -453,6 +453,9 @@ impl LocalEngine {
         run_in_gpu_turn(priority, || {
             // Asked in the turn, so nothing that was already waiting for it slips in behind the conversation.
             check_unreserved()?;
+            if gpu::get_place() == gpu::Place::Cpu {
+                return Err(Error::Cancelled);
+            }
             let engine = open(&mut self.inner.loaded.lock())?;
             work(engine.0)
         })

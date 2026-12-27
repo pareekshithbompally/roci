@@ -6,7 +6,7 @@ import WebKit
 public struct SandboxedWebView: View {
     private let html: String
     private let reloads: Int
-    private let file: @Sendable (String) -> Data?
+    private let file: @Sendable (String) async -> Data?
     @State private var page: WebPage?
     @State private var hasFailed = false
     @State private var retries = 0
@@ -15,7 +15,7 @@ public struct SandboxedWebView: View {
     @Environment(\.openURL) private var openURL
 
     /// `file` gives a file the page loads beside it, by its name; `reloads` rises to load the page afresh.
-    public init(_ html: String, reloads: Int = 0, file: @escaping @Sendable (String) -> Data?) {
+    public init(_ html: String, reloads: Int = 0, file: @escaping @Sendable (String) async -> Data?) {
         self.html = html
         self.reloads = reloads
         self.file = file
@@ -108,29 +108,32 @@ private struct SandboxedPage: URLSchemeHandler {
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
 
     let html: String
-    let file: @Sendable (String) -> Data?
+    let file: @Sendable (String) async -> Data?
 
     func reply(for request: URLRequest) -> AsyncThrowingStream<URLSchemeTaskResult, any Error> {
         AsyncThrowingStream { continuation in
-            guard let url = request.url, let (data, type) = read(url),
-                let response = HTTPURLResponse(
-                    url: url, statusCode: 200, httpVersion: nil,
-                    headerFields: ["Content-Type": type, "Content-Security-Policy": Self.policy])
-            else {
-                continuation.finish(throwing: URLError(.fileDoesNotExist))
-                return
+            let reading = Task {
+                guard let url = request.url, let (data, type) = await read(url),
+                    let response = HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: nil,
+                        headerFields: ["Content-Type": type, "Content-Security-Policy": Self.policy])
+                else {
+                    continuation.finish(throwing: URLError(.fileDoesNotExist))
+                    return
+                }
+                continuation.yield(.response(response))
+                continuation.yield(.data(data))
+                continuation.finish()
             }
-            continuation.yield(.response(response))
-            continuation.yield(.data(data))
-            continuation.finish()
+            continuation.onTermination = { _ in reading.cancel() }
         }
     }
 
     /// The page at the root, else a file beside it by its name, each with its type.
-    private func read(_ url: URL) -> (Data, String)? {
+    private func read(_ url: URL) async -> (Data, String)? {
         if url.path.isEmpty || url.path == "/" { return (Data(html.utf8), "text/html; charset=utf-8") }
         let type = url.pathExtension == "css" ? "text/css" : "text/javascript"
-        return file(url.lastPathComponent).map { ($0, type) }
+        return await file(url.lastPathComponent).map { ($0, type) }
     }
 }
 

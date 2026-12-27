@@ -55,6 +55,10 @@ composer are the Mac's own; `RemoteClient` starts both, with `VoiceProcessingAud
 On the Mac, `DeviceAudio` and `device_dictation` (`crates/api`) take the sound that `ffi::pairing` hands them from the call.
 Whenever the Mac can't write, the iPhone's own model does, and `DictationTakenOver` says so.
 
+Kept files stay on the Mac. A view that shows one awaits `bringFile` (the `\.bringFile` environment value, `BackendClient.bringFile`):
+`RemoteClient` copies the file to the iPhone's caches once, and the Mac's client has nothing to do. An artifact's page gets its
+stylesheet and scripts over the same connection (`fetch_runtime_file`).
+
 Dictating on the iPhone (ADR 0046) works paired or not. `PhoneSpeechViewModel` (`Features/Phone/Speech`) is the one owner of a
 dictation there, whoever asked for it: the app, the keyboard or iOS's own buttons. It uses three protocols and types of
 `Client/PhoneSpeech`: `PhoneSpeech` (`DevicePhoneSpeech`, over `crates/remote`), `PhoneSpeechSystem` (`ios/App/SpeechSystem`:
@@ -62,6 +66,8 @@ the permission, time to finish, the Live Activity) and `KeyboardLink`, the App G
 While the keyboard's dictation runs, the app leaves it what is heard so far, erased when the dictation is over, and the
 voice's three levels as one number on a system notification (`VoiceMeter`, 20 a second at most, nothing on disk).
 In the keyboard, `KeyboardWriter` is the one that changes the text being written: keys, corrections, swipes and dictated words.
+`WrittenText` (`Typing`) keeps what was just written, for apps that tell a keyboard late or never. The keys come first; the
+iPhone's dictionary, Apple's model and the microphone's page load after them, and the page goes when memory is short.
 With Apple Speech chosen the keyboard dictates by itself (ADR 0047): `KeyboardMicrophone` hears, `KeyboardDictation` writes.
 With one of Roci's own models chosen it asks the app. In the app, Apple Speech is `AppleModel` (`crates/remote`) over the Mac's
 own `AnalyzerSpeechRecognizer`, handed in as the `AppleSpeech` callback `crates/wire` exports to both apps.
@@ -117,7 +123,8 @@ own `AnalyzerSpeechRecognizer`, handed in as the `AppleSpeech` callback `crates/
 6. Put back the runs the last quit cut off, and start the routines' worker.
 
 `shutdown()` stops running meeting steps and chat replies, stops speech, frees in-process models (Metal's teardown
-aborts otherwise), stops llama-server and MCP children, and finishes a running recording's tracks.
+aborts otherwise), stops llama-server and MCP children, and finishes a running recording's tracks. It waits 3 s for a model still at work, since a run can't be stopped; then it answers false, and the Mac app
+ends without the teardown (`AppDelegate.applicationWillTerminate`).
 
 ## A chat turn
 
@@ -129,6 +136,11 @@ its result, as the saved part), `SourcesFound`, `ModelLoad` (a local model's loa
 `Finished` (then `Suggestions`), `Stopped` or `Failed`, each sent once the reply is saved. A provider that isn't on this
 device and stays silent for 60 s fails the reply (`provider_silent`; paused while a tool runs). The saved reply keeps its
 speed (`tokensPerSecond`: output tokens over the time the model spent streaming).
+
+A reply can be followed live from any window or device. `ReplyStarted` says that a typed question's reply began; `join_reply`
+gives what is written so far as events, then the rest as it comes. Both are read under the reply's one lock (`ReplyFeed`,
+`crates/api`), so nothing is missed or repeated. Leaving never ends the reply; `stop_reply` does, from either. One that falls too
+far behind is let go, and reads the reply once it is saved. A spoken reply or a routine's run shows elsewhere once saved.
 
 A write a chat tool proposes is kept in its call's result (`ToolResultMeta.proposed`) with the user's decision: its card
 in the reply and the model's history both read it there, and `answer_proposal` changes it there. MCP tool calls wait for

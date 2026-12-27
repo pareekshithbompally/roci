@@ -17,6 +17,7 @@ struct ReplyMedia: View {
     @Environment(\.sidePane) private var sidePane
     @Environment(\.widthClass) private var widthClass
     @Environment(\.openDestination) private var openDestination
+    @Environment(\.bringFile) private var bringFile
     @State private var quickLook: URL?
     @State private var playback = AudioPlayback()
 
@@ -34,7 +35,10 @@ struct ReplyMedia: View {
             case .audio:
                 file {
                     AudioClipPlayer(playback)
-                        .task(id: url) { await playback.load(url) }
+                        .task(id: url) {
+                            await bringFile(url)
+                            await playback.load(url)
+                        }
                         .accessibilityLabel(media.alt)
                 }
             case .artifact:

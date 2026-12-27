@@ -33,6 +33,8 @@ public enum AppEvent: Sendable, Hashable {
     case summaryReady(meetingId: String)
     case callOfferWithdrawn(bundleId: String)
     case chatSaved(sessionId: String)
+    /// A reply to a question typed in the chat began: whoever shows the chat can join it.
+    case replyStarted(sessionId: String)
     case chatDeleted(sessionId: String)
     /// A dictation was kept for the Dictations list.
     case dictationSaved(id: String)

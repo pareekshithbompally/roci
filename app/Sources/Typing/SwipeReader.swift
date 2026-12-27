@@ -38,7 +38,7 @@ struct SwipeReader {
         let length = Self.measure(path)
         var candidates: [Candidate] = []
         for first in near where (Self.place(first) - start).length <= Self.startReach {
-            for word in words.find(startingWith: [first]) {
+            for word in words.find(startingWith: [first]) where !words.unoffered.contains(word) {
                 guard let keys = findPath(of: word, over: near, endingBy: end, length: length) else { continue }
                 let points = Self.layOut(keys)
                 let ends = Self.weighEnd(keys[0] - start) + Self.weighEnd(keys[keys.count - 1] - end)

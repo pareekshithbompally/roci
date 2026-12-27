@@ -61,8 +61,8 @@ public final class ArtifactViewModel {
     public func artifact(path: String) -> Artifact? { list.first { $0.path == path } }
 
     /// Gives the page a bundled file it loads, by name.
-    public var runtimeFile: @Sendable (String) -> Data? {
-        { [client] name in client.artifactRuntimeFile(name: name) }
+    public var runtimeFile: @Sendable (String) async -> Data? {
+        { [client] name in await client.artifactRuntimeFile(name: name) }
     }
 
     // MARK: Reading

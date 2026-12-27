@@ -36,6 +36,7 @@ mod providers;
 mod recording;
 mod recording_check;
 mod references;
+mod reply_feed;
 mod routines;
 mod search;
 mod sessions;
@@ -222,6 +223,9 @@ pub struct Capabilities {
     /// MCP servers and coding-agent registrations.
     pub mcp: bool,
 }
+
+/// How long a model still loading or running may hold up quitting: a run in progress can't be stopped.
+const QUIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The backend: one per app run. Cheap to clone; every clone is the same backend.
 #[derive(Clone)]
@@ -467,7 +471,8 @@ impl Backend {
     }
 
     /// Before the app quits: running meeting steps stop, llama-server and the MCP servers' processes end.
-    pub async fn shutdown(&self) {
+    /// False when a model was still at work: Metal's teardown aborts on its buffers, so the process must end without it.
+    pub async fn shutdown(&self) -> bool {
         // The run at work goes on at the next launch.
         self.inner.routines.close();
         // A dictation in progress releases the microphone and keeps nothing.
@@ -493,10 +498,7 @@ impl Backend {
         }
         self.inner.speech.stop_speech();
         self.inner.mcp.client.reap_processes();
-        let engine = self.inner.models.engine().clone();
-        let stopped = tokio::task::spawn_blocking(move || {
-            // In-process models are freed before the process exits, or Metal's teardown finds their buffers still live.
-            engine.free_all_models("shutdown");
+        let stopped = tokio::task::spawn_blocking(|| {
             roci_core::models::llama_server::stop_server();
             #[cfg(target_os = "macos")]
             roci_core::recording::abandon_recording();
@@ -505,6 +507,22 @@ impl Backend {
         if let Err(error) = stopped {
             tracing::error!("shutdown cleanup failed: {error}");
         }
+        let freed = tokio::time::timeout(QUIT_LIMIT, self.free_models()).await;
+        let is_free = matches!(freed, Ok(Ok(true)));
+        if !is_free {
+            tracing::warn!("a model was still at work at shutdown");
+        }
+        is_free
+    }
+
+    /// Frees the models loaded in this process; false when the speech model was busy.
+    async fn free_models(&self) -> ApiResult<bool> {
+        let is_free = self.inner.transcription.leave_gpu(QUIT_LIMIT).await?;
+        let engine = self.inner.models.engine().clone();
+        tokio::task::spawn_blocking(move || engine.free_all_models("shutdown"))
+            .await
+            .map_err(|error| ApiError::new("internal", error.to_string()))?;
+        Ok(is_free)
     }
 
     /// The app came forward: reminders macOS refused go out if it allows them now, and Hex catches up when due.

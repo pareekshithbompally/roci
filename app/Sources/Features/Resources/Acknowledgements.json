@@ -161,6 +161,12 @@
           "url": "http://wordlist.aspell.net/",
           "copyright": "Copyright 2000-2018 by Kevin Atkinson",
           "text": "SCOWL"
+        },
+        {
+          "name": "List of Dirty, Naughty, Obscene, and Otherwise Bad Words",
+          "license": "CC BY 4.0",
+          "url": "https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+          "notice": "The start of the list of words the keyboard never offers, under https://creativecommons.org/licenses/by/4.0/. Changed: ordinary and medical words left out, others added."
         }
       ]
     },

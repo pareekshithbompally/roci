@@ -26,8 +26,9 @@ place. Approved before any further UI is written.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
 - The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings, and with two Macs or more
   the menu of Macs before them and the open one's name under the title. A switch stays where it was made; at the bottom,
-  `AskBar`: a field that opens a new chat, and the mic on glass. Dictations stands over the chats. A chat, an artifact, Search,
-  Dictations and Settings push over it. A page only the Mac has says so.
+  `AskBar`: a field that opens a new chat, and the mic on glass. Dictations and Gallery stand over the chats. A chat, an artifact, Search,
+  Dictations, Gallery and Settings push over it. Gallery is `PhoneGalleryView`: a switch for Images, Audio and Artifacts, images
+  three in a row, the others as `DatedRow`s on cards, all by day. A page only the Mac has says so.
 - The welcome page is the app's colours from the top (`ColorSweep`), then the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
 - Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
   button at a row's end is `.pill`; what is done or chosen is a green `DoneMark`, with no word beside it.
@@ -41,7 +42,9 @@ place. Approved before any further UI is written.
   Last stand the mic and one round button (`ComposerAction`): the wave talks while the box is empty, Send once it isn't, Stop
   while a reply comes. Dictating and talking then look as on the Mac (`VoicePill`, `VoiceStage`).
 - Where the work runs is said only when it isn't the Mac: one quiet line over the words, "On this iPhone" or "Mac lost. This iPhone will finish."
-- A `BottomSheet` is as tall as what it holds. One whose rows open pages, or that grows as it goes, opens at half the screen.
+- Every `BottomSheet` opens at half the screen and pulls up to all of it. It is never fitted to what it holds: that is measured
+  only once the sheet is on its way up, so it would jump.
+- An iPhone composer grows to 6 lines, the Mac's to 10 (`Layout.composerMaxLines`); then it scrolls.
 - On the iPhone what a chat opens, opens in `BottomSheet`: + (`MenuSheetButton`), the reply's work (`ActivitySheet`), its sources
   and usage. Each row that has more is a page inside the sheet; nothing unfolds in the conversation.
 - An iPhone list row is `DatedRow`: one line cut with …, its time quiet at the end. A search's row has its excerpt under it. A dictation's
@@ -64,7 +67,7 @@ place. Approved before any further UI is written.
 - Dictating on the iPhone: the mic, on glass, is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
   Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
-- The keyboard is one height whatever it shows, as tall as iOS's own, with its one key colour: the ship at rest on the voice's
+- The keyboard is one height whatever it shows, known before it opens and a little lower than iOS's own, with its one key colour: the ship at rest on the voice's
   line, over four rows of keys; or, dictating, how long it has listened over `DictationBar` in the keys' place, while the words go
   into the text being written as they are heard. Pressed, the ship
   flies off the top. Once something is typed the ship stands at the right and up to three words are offered beside it: the one that

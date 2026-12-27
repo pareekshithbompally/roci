@@ -108,7 +108,9 @@ struct TapReader {
         for state in states where words.length(state.words.lowerBound) == state.length {
             found[state.words.lowerBound] = min(state.cost, found[state.words.lowerBound] ?? .infinity)
         }
-        let readings = found.map { Reading(word: $0.key, cost: $0.value) }
+        let readings = found.lazy.filter { !words.unoffered.contains($0.key) }.map {
+            Reading(word: $0.key, cost: $0.value)
+        }
         return Array(readings.sorted { ($0.cost, $0.word) < ($1.cost, $1.word) }.prefix(limit))
     }
 }

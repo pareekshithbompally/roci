@@ -51,7 +51,7 @@ let package = Package(
         ),
         .target(name: "Client"),
         // How the iPhone's keyboard reads taps and swipes as words, with its list of words (docs/adr/0050).
-        .target(name: "Typing", resources: [.copy("Resources/English.words")]),
+        .target(name: "Typing", resources: [.copy("Resources/English.words"), .copy("Resources/Unoffered.txt")]),
         // The backend as each app reaches it: in this process on the Mac, on the paired Mac from an iPhone (docs/adr/0044).
         .target(name: "BackendClients", dependencies: ["Client", "Bindings"]),
         .target(

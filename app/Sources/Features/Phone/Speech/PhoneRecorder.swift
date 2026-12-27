@@ -31,7 +31,7 @@
             content
                 // While it listens, its bar has the way out.
                 .bottomSheet(
-                    PhoneSpeechCopy.title, height: .half, showsClose: model.take?.isRunning != true,
+                    PhoneSpeechCopy.title, showsClose: model.take?.isRunning != true,
                     isPresented: isShown
                 ) { RecorderView(model: model) }
                 .bottomSheet(PhoneSpeechCopy.setUp, isPresented: setup) {

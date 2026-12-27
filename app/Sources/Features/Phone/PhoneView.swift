@@ -23,6 +23,7 @@
                     .navigationDestination(for: PhoneViewModel.Screen.self, destination: screen)
             }
             .environment(\.openDestination) { model.open($0) }
+            .environment(\.bringFile, model.bringFile)
             .task { await model.follow() }
             .asksAboutChats(model)
             .asksAIConsent(model.consent, appName: model.appName)
@@ -56,6 +57,16 @@
                         model: model.dictations, speech: model.speech, isAway: model.problem != nil,
                         changeOnComputer: model.changeOnComputer
                     )
+                    .connectionNotice(model)
+                case .gallery:
+                    PhoneGalleryView(model: model.gallery, changeOnComputer: model.changeOnComputer)
+                        .connectionNotice(model)
+                case .image(let path):
+                    Page(title: GalleryCopy.kind(.image)) {
+                        ImagePage(model: model.gallery, path: path, changeOnComputer: model.changeOnComputer) {
+                            model.path.removeAll { $0 == screen }
+                        }
+                    }
                     .connectionNotice(model)
                 case .settings: PhoneAppSettingsView(model: model)
                 case .dictationSettings: PhoneSpeechSettingsView(phone: model)

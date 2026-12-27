@@ -100,4 +100,17 @@ struct WordTypingTests {
         try field.type(".")
         #expect(field.text == "hello.")
     }
+
+    /// Swear words stay as they are typed, and are never offered, put in a word's place or read from a swipe.
+    @Test func swearWordsAreTheUsersAlone() throws {
+        var field = try Field()
+        try field.type("shit ")
+        #expect(field.text == "shit ")
+        field = try Field()
+        try field.type("shi")
+        #expect(!field.suggestions.contains { $0.text.lowercased().hasPrefix("shit") })
+        field = try Field()
+        try field.swipe("shit")
+        #expect(field.text != "shit")
+    }
 }

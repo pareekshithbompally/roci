@@ -8,6 +8,8 @@ struct ImagePage: View {
     let model: GalleryViewModel
     /// The image it opened on: its app path, its asset's key.
     let path: String
+    /// Asks what needs the Mac, or says why it can't be done now.
+    var changeOnComputer: (() -> Void) -> Void = { $0() }
     /// Back to where it was opened, once it is deleted.
     let onBack: () -> Void
     @Environment(\.openDestination) private var openDestination
@@ -31,7 +33,7 @@ struct ImagePage: View {
         .task(id: path) { await model.find(path: path) }
         .onChange(of: current, initial: true) { _, current in model.viewing = current }
         .onDisappear { model.viewing = nil }
-        .quickLookPreview($quickLook, in: pages.map(model.fileURL))
+        .quickLookPreview($quickLook, in: previewed)
         .deleteConfirmation($deleting, title: GalleryCopy.deleteQuestion, message: GalleryCopy.deleteMessage) { item in
             Task {
                 await model.delete(item)
@@ -55,7 +57,9 @@ struct ImagePage: View {
                 .help(FileMenuItems.share)
             Menu {
                 if let item = model.item(path: current) {
-                    GalleryActions(item: item, url: url, quickLook: $quickLook) { deleting = item }
+                    GalleryActions(item: item, url: url, quickLook: $quickLook) {
+                        changeOnComputer { deleting = item }
+                    }
                 }
             } label: {
                 Label(GalleryCopy.more, systemImage: "ellipsis")
@@ -92,6 +96,15 @@ struct ImagePage: View {
 
     /// The images it pages through.
     private var pages: [GalleryItem] { model.pages(around: path) }
+
+    /// What Quick Look pages through; an iPhone may have only the one in view.
+    private var previewed: [URL] {
+        #if os(iOS)
+            [url]
+        #else
+            pages.map(model.fileURL)
+        #endif
+    }
 
     /// The image in view.
     private var current: String { shown ?? path }
@@ -153,6 +166,7 @@ private struct PagePicture: View {
     let label: String
     let onOpen: () -> Void
     @State private var picture: PlatformImage?
+    @Environment(\.bringFile) private var bringFile
 
     var body: some View {
         Group {
@@ -168,6 +182,9 @@ private struct PagePicture: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: url) { picture = await Thumbnails.shared.image(of: url, side: Layout.imagePageSide) }
+        .task(id: url) {
+            await bringFile(url)
+            picture = await Thumbnails.shared.image(of: url, side: Layout.imagePageSide)
+        }
     }
 }

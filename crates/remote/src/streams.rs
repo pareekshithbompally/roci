@@ -18,9 +18,17 @@ pub struct RemoteChatStream {
 impl RemoteChatStream {
     /// Waits until the computer took the question.
     pub(crate) async fn open(events: Subscription) -> Result<Arc<Self>, ApiError> {
-        let first = events.next_event().await.map_err(convert_error)?;
-        let start = read_value(first.ok_or_else(|| make_error("internal", "the reply never started"))?)?;
-        Ok(Arc::new(Self { start, events }))
+        let reply = Self::join(events).await?;
+        reply.ok_or_else(|| make_error("internal", "the reply never started"))
+    }
+
+    /// Waits for the reply being written; None when there is none.
+    pub(crate) async fn join(events: Subscription) -> Result<Option<Arc<Self>>, ApiError> {
+        let Some(first) = events.next_event().await.map_err(convert_error)? else {
+            return Ok(None);
+        };
+        let start: Option<ReplyStart> = read_value(first)?;
+        Ok(start.map(|start| Arc::new(Self { start, events })))
     }
 }
 
@@ -39,6 +47,11 @@ impl RemoteChatStream {
     /// The reply's id, from its first event to its saved message.
     pub fn reply_id(&self) -> String {
         self.start.reply_id.clone()
+    }
+
+    /// What it had written when it was joined, before its next event.
+    pub fn written(&self) -> Vec<ChatEvent> {
+        self.start.written.clone()
     }
 
     /// The next event; nil once the reply has ended.
