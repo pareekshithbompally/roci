@@ -414,6 +414,31 @@ final class PhoneTests: XCTestCase {
         picture("43-edit-term")
     }
 
+    /// U19: the app's own keyboard types by itself, and says what dictating needs only when it is asked to.
+    /// For a simulator where it is added and chosen, without Full Access; skipped where it isn't.
+    func testTheKeyboardTypes() throws {
+        openSavedChat()
+        let composer = app.textViews["chat.composer"].firstMatch
+        composer.tap()
+        try XCTSkipUnless(app.keys["Numbers"].waitForExistence(timeout: 8), "the app's keyboard isn't the one shown")
+        picture("49-keyboard")
+        for name in ["H", "i"] { app.keys[name].tap() }
+        app.keys["space"].doubleTap()
+        for name in ["Y", "e", "s", "x"] { app.keys[name].tap() }
+        app.buttons["Delete"].firstMatch.tap()
+        for name in ["Numbers", "1"] { app.keys[name].tap() }
+        XCTAssertEqual(composer.value as? String, "Hi. Yes1")
+        picture("50-keyboard-numbers")
+        let space = app.keys["space"].frame
+        // Not iOS's own microphone under it, which has the same name.
+        let ship = app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'"))
+        ship.firstMatch.tap()
+        sleep(1)
+        picture("51-keyboard-asked")
+        XCTAssertEqual(ship.firstMatch.value as? String, "To dictate, allow Full Access in Settings")
+        XCTAssertEqual(app.keys["space"].frame, space, "the keys stay where they are")
+    }
+
     private func openAway() {
         app.terminate()
         app.launchArguments = ["--mock", "--mock-away"]
