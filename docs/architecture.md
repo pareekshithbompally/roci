@@ -31,6 +31,7 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | Where | What it is |
 |---|---|
 | `app/Sources/UI` | Theme tokens and shared components. Imports nothing else from this repo. |
+| `app/Sources/Typing` | How the iPhone's keyboard reads taps and swipes as words: `WordTyping` over `TapReader`, `SwipeReader` and `WordList` (`English.words`, read in place), and `LiveTyping` for a dictation's words. Pure Swift; only `ios/Keyboard` uses it. |
 | `app/Sources/Client` | The `BackendClient` protocol views use, the domain models, and the platform protocols; `Mock/` is sample data. Builds for macOS and iOS. |
 | `app/Sources/BackendClients` | `BackendClient` over the bindings. `Local/` is `LocalClient`, the backend in this process, and what starts it (Mac only); `Remote/` is `RemoteClient`, the paired computer's backend (iPhone only); `Callbacks/` is Apple's speech model and the conversation's audio engine as the backend calls them, for both; `Mapping/` turns the wire's types into `Client`'s. `ClientNames` makes a bare name `Client`'s where Bindings has the same one. |
 | `app/Sources/Features` | One folder per screen or feature: views and their view models. `Artifacts/` holds `ArtifactViewModel`, the one holder of a chat's artifacts (the reply's cards, the side pane and the full page read from it), and `ArtifactPane`, the one view of an artifact, which the pane and `ArtifactPage` both show. |
@@ -60,6 +61,7 @@ dictation there, whoever asked for it: the app, the keyboard or iOS's own button
 the permission, time to finish, the Live Activity) and `KeyboardLink`, the App Group the app and `ios/Keyboard` talk through.
 While the keyboard's dictation runs, the app leaves it what is heard so far, erased when the dictation is over, and the
 voice's three levels as one number on a system notification (`VoiceMeter`, 20 a second at most, nothing on disk).
+In the keyboard, `KeyboardWriter` is the one that changes the text being written: keys, corrections, swipes and dictated words.
 With Apple Speech chosen the keyboard dictates by itself (ADR 0047): `KeyboardMicrophone` hears, `KeyboardDictation` writes.
 With one of Roci's own models chosen it asks the app. In the app, Apple Speech is `AppleModel` (`crates/remote`) over the Mac's
 own `AnalyzerSpeechRecognizer`, handed in as the `AppleSpeech` callback `crates/wire` exports to both apps.

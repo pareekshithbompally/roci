@@ -1,10 +1,10 @@
 import Testing
 
-@testable import UI
+@testable import Typing
 
 struct LiveTypingTests {
     /// Types into `text` as a field would.
-    private func apply(_ edit: LiveTyping.Edit?, to text: inout String) {
+    private func apply(_ edit: TextEdit?, to text: inout String) {
         guard let edit else { return }
         text = text.dropLast(edit.deleting) + edit.typing
     }
@@ -40,6 +40,6 @@ struct LiveTypingTests {
     @Test func itKnowsItsWordsAsTheFieldHasThem() {
         var live = LiveTyping()
         _ = live.show("Fine. I don't", after: "")
-        #expect(live.show("Fine. I don't know", after: "I don’t") == .init(deleting: 0, typing: " know"))
+        #expect(live.show("Fine. I don't know", after: "I don’t") == TextEdit(typing: " know"))
     }
 }

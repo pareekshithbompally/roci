@@ -99,6 +99,12 @@ public struct KeyTyping: Equatable, Sendable {
     }
 }
 
+extension KeyTyping {
+    /// Keys to the first row, and letters to the third.
+    static let columns = 10
+    static let thirdRowColumns: CGFloat = 7
+}
+
 extension KeyTyping.Page {
     /// Its three rows of characters; the keys that act stand beside the third.
     var rows: [[String]] {

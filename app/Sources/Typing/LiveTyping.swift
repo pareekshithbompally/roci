@@ -1,13 +1,5 @@
-import Foundation
-
 /// A dictation's words in the text being written: typed as they are heard, and put right as the model changes its mind.
 public struct LiveTyping: Equatable, Sendable {
-    /// What changes before the cursor: how many characters go, then what is typed.
-    public struct Edit: Equatable, Sendable {
-        public let deleting: Int
-        public let typing: String
-    }
-
     /// What it typed, and the space it began with.
     private var typed = ""
     private var lead = ""
@@ -17,22 +9,22 @@ public struct LiveTyping: Equatable, Sendable {
     public init() {}
 
     /// `text`: all that is heard so far; `before`: the text before the cursor. Nil when nothing is to change.
-    public mutating func show(_ text: String, after before: String) -> Edit? {
+    public mutating func show(_ text: String, after before: String) -> TextEdit? {
         guard isWriting(after: before) else { return nil }
         if typed.isEmpty { lead = Self.lead(of: text, after: before) }
         return change(to: text.isEmpty ? "" : lead + text)
     }
 
     /// `text`: the dictation as it ends. In a text that was left, only the words not typed yet.
-    public mutating func finish(_ text: String, after before: String) -> Edit? {
+    public mutating func finish(_ text: String, after before: String) -> TextEdit? {
         if isWriting(after: before) { return show(text, after: before) }
         let rest = Self.words(of: text, missingIn: String(typed.dropFirst(lead.count)))
         guard !rest.isEmpty else { return nil }
-        return Edit(deleting: 0, typing: Self.lead(of: rest, after: before) + rest)
+        return TextEdit(typing: Self.lead(of: rest, after: before) + rest)
     }
 
     /// The dictation is called off: its words go, unless the text was left.
-    public mutating func takeBack(after before: String) -> Edit? {
+    public mutating func takeBack(after before: String) -> TextEdit? {
         defer { isLeft = true }
         return isWriting(after: before) ? change(to: "") : nil
     }
@@ -45,11 +37,10 @@ public struct LiveTyping: Equatable, Sendable {
         return !isLeft
     }
 
-    private mutating func change(to text: String) -> Edit? {
+    private mutating func change(to text: String) -> TextEdit? {
         guard text != typed else { return nil }
-        let same = zip(typed, text).prefix { $0 == $1 }.count
         defer { typed = text }
-        return Edit(deleting: typed.count - same, typing: String(text.dropFirst(same)))
+        return TextEdit(from: typed, to: text)
     }
 
     /// A space before words that would touch the ones already there.

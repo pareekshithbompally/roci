@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "Gallery", targets: ["Gallery"]),
         .library(name: "Client", targets: ["Client"]),
         .library(name: "BackendClients", targets: ["BackendClients"]),
+        .library(name: "Typing", targets: ["Typing"]),
         .library(name: "UI", targets: ["UI"]),
         .library(name: "Features", targets: ["Features"]),
     ],
@@ -49,6 +50,8 @@ let package = Package(
             ]
         ),
         .target(name: "Client"),
+        // How the iPhone's keyboard reads taps and swipes as words, with its list of words (docs/adr/0050).
+        .target(name: "Typing", resources: [.copy("Resources/English.words")]),
         // The backend as each app reaches it: in this process on the Mac, on the paired Mac from an iPhone (docs/adr/0044).
         .target(name: "BackendClients", dependencies: ["Client", "Bindings"]),
         .target(
@@ -72,6 +75,7 @@ let package = Package(
             name: "Gallery",
             dependencies: ["UI", "Features", .product(name: "PreviewGallery", package: "SnapshotPreviews")]),
         .testTarget(name: "ClientTests", dependencies: ["Client", "BackendClients", "Bindings"]),
+        .testTarget(name: "TypingTests", dependencies: ["Typing"]),
         .testTarget(name: "UIComponentTests", dependencies: ["UI"]),
         .testTarget(name: "FeaturesTests", dependencies: ["Features", "Client", "BackendClients"]),
     ]

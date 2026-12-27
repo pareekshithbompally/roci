@@ -73,6 +73,9 @@ public enum Palette {
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))
     /// Every key of the iPhone's keyboard, on iOS's own keyboard ground: as iOS's keys measure.
     static let key = role(light: Grey.g50, dark: Overlay.white(0.16))
+    static let heldKey = role(light: Overlay.black(0.15), dark: Overlay.white(0.32))
+    /// The letter that rises from a held key, over what is behind it.
+    static let keyBubble = role(light: Grey.g50, dark: Grey.g700)
     /// A user's message: on the iPhone a card, as its lists' are; else `layer2`, which stands off the side pane too.
     #if os(iOS)
         public static let bubble = raised

@@ -84,6 +84,8 @@ targets:
       - package: App
         product: Client
       - package: App
+        product: Typing
+      - package: App
         product: UI
     settings:
       base:

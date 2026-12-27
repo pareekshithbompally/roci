@@ -8,6 +8,8 @@
         let note: String?
         /// The dictation it started is under way.
         let isOpen: Bool
+        /// Suggestions stand beside it.
+        var isNarrow = false
         let action: () -> Void
         @State private var flight = Flight.held
         private let silence = HorizonLevels()
@@ -21,8 +23,7 @@
                 ZStack {
                     if let note { words(note) } else { rest }
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: Layout.launchLine)
+                .frame(maxWidth: isNarrow ? Layout.launchWidth : .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
             }
             .buttonStyle(Pressed())
@@ -39,7 +40,7 @@
 
         private func words(_ note: String) -> some View {
             Text(note)
-                .font(Typography.caption)
+                .font(Typography.callout)
                 .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -51,7 +52,7 @@
                 // Still, so a keyboard only typed on draws no frames.
                 HorizonView(stage: .recording, levels: silence, label: title)
                     .motionStill(true)
-                    .opacity(isOpen ? 0 : 1)
+                    .opacity(isOpen || isNarrow ? 0 : 1)
                 RollingMark(
                     size: Layout.launchMark, turn: flight == .thrown ? Motion.launchRoll : .zero, fill: 1
                 )

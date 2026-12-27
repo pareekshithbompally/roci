@@ -33,8 +33,6 @@ public enum Typography {
     /// Titles head a screen or a thing: emphasized, as macOS's own panes title themselves.
     public static let title3 = TextStyle(Size.title3, weight: strongWeight)
     public static let title2 = TextStyle(Size.title2, weight: strongWeight)
-    /// A letter on the iPhone keyboard.
-    static let keyCap = TextStyle(Size.title2)
     public static let title1 = TextStyle(Size.title1, weight: strongWeight)
     /// The landing greeting: macOS's Large Title, 26 on a 32 line, regular as macOS draws it.
     public static let greeting = TextStyle(Size.largeTitle)

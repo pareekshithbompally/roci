@@ -1,4 +1,5 @@
 import SwiftUI
+import Typing
 import UI
 import UIKit
 
@@ -6,12 +7,12 @@ import UIKit
 final class KeyboardViewController: UIInputViewController {
     private var model: KeyboardModel?
 
+    override func loadView() { view = KeyboardInputView(frame: .zero, inputViewStyle: .keyboard) }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         let model = KeyboardModel(
-            readBefore: { [weak self] in self?.textDocumentProxy.documentContextBeforeInput ?? "" },
-            insert: { [weak self] in self?.insert($0) },
-            deleteBackward: { [weak self] in self?.deleteBackward() },
+            writer: KeyboardWriter { [weak self] in self?.textDocumentProxy },
             openApp: { [weak self] url in self.map { AppOpener.open(url, from: $0) } ?? false })
         self.model = model
         let host = UIHostingController(rootView: KeyboardView(model: model, switcher: self))
@@ -31,16 +32,20 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         model?.appear(hasFullAccess: hasFullAccess, needsSwitchKey: needsInputModeSwitchKey)
-        followText()
+        model?.writer.follow()
     }
 
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
-        followText()
+        model?.writer.follow()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // iOS holds touches by the screen's sides back in case they start a gesture of its own: q, a, p and delete lag.
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+        Task { model?.writer.learn(await requestSupplementaryLexicon()) }
+        model?.writer.prepare()
         guard model?.listensItself == true else { return }
         KeyboardMicrophone.shared.attach(to: view, loads: KeyboardDictation.hasRoom)
     }
@@ -49,27 +54,6 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidDisappear(animated)
         model?.disappear()
         KeyboardMicrophone.shared.detach(from: view)
-    }
-
-    private func insert(_ text: String) {
-        textDocumentProxy.insertText(text)
-        followText()
-    }
-
-    private func deleteBackward() {
-        textDocumentProxy.deleteBackward()
-        followText()
-    }
-
-    private func followText() {
-        let capitals: KeyTyping.Capitals =
-            switch textDocumentProxy.autocapitalizationType ?? .sentences {
-            case .none: .never
-            case .words: .words
-            case .allCharacters: .always
-            default: .sentences
-            }
-        model?.follow(textDocumentProxy.documentContextBeforeInput ?? "", capitals: capitals)
     }
 }
 
@@ -80,11 +64,18 @@ private struct KeyboardView: View {
 
     var body: some View {
         DictationKeyboard(
-            stage: model.stage, label: model.label, face: model.face, note: model.problem, levels: model.levels,
-            words: Self.words, switcher: model.needsSwitchKey ? switcher : nil, onKey: model.press
+            stage: model.stage, label: model.label, face: model.writer.face, suggestions: suggestions,
+            note: model.problem, levels: model.levels, words: Self.words,
+            switcher: model.needsSwitchKey ? switcher : nil, onKey: model.press
         )
         // A keyboard has only so much of the screen, so its text stops growing, as iOS's own does.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private var suggestions: [SuggestionLine.Word]? {
+        model.writer.suggestions?.map { word in
+            .init(word.text, isTyped: word.kind == .typed || word.kind == .undo, isChosen: word.kind == .correction)
+        }
     }
 
     private static let words = DictationKeyboard.Words(

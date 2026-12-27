@@ -139,6 +139,32 @@
       ]
     },
     {
+      "title": "Keyboard",
+      "description": "Where the iPhone keyboard's words come from: which there are, and how often each is used.",
+      "items": [
+        {
+          "name": "Google Books Ngram",
+          "license": "CC BY 3.0",
+          "url": "https://storage.googleapis.com/books/ngrams/books/datasetsv3.html",
+          "notice": "English word and word-pair counts of 1980 to 2019 (version 3), by Google and the Google Books Ngram contributors, under https://creativecommons.org/licenses/by/3.0/. Changed: put in lowercase, added up, cut to the commonest and kept as rounded shares."
+        },
+        {
+          "name": "Leipzig Corpora Collection",
+          "license": "CC BY 4.0",
+          "url": "https://wortschatz-leipzig.de/en/download",
+          "copyright": "Leipzig University and the Saxon Academy of Sciences and Humanities in Leipzig",
+          "notice": "English words newer than the books, from its news of 2023 to 2025, under https://creativecommons.org/licenses/by/4.0/. Changed: only which words there are and how often they are used is kept."
+        },
+        {
+          "name": "SCOWL",
+          "license": "SCOWL",
+          "url": "http://wordlist.aspell.net/",
+          "copyright": "Copyright 2000-2018 by Kevin Atkinson",
+          "text": "SCOWL"
+        }
+      ]
+    },
+    {
       "title": "AI and speech",
       "description": "Calling AI providers, running models on this device, transcribing speech and serving tools to coding agents.",
       "items": [

@@ -1,18 +1,15 @@
 import Client
 import Foundation
 import Observation
+import Typing
 import UI
 
 /// What the keyboard shows and does: it types, and dictates by itself with Apple's model or asks the app to.
 @Observable @MainActor
 final class KeyboardModel {
     private(set) var stage = DictationKeyboard.Stage.ready
-    /// What its keys show: told only when it changes, so typing a letter redraws no other key.
-    private(set) var face = KeyTyping.Face()
-    /// What its keys type next.
-    @ObservationIgnored private var typing = KeyTyping() {
-        didSet { if face != typing.face { face = typing.face } }
-    }
+    /// What its keys type, and the dictation's words, go through it.
+    let writer: KeyboardWriter
     /// The dictation's words in the text. The process's: iOS may bring another keyboard before they are all in.
     private static var live = LiveTyping()
     /// Why it can't dictate, or how the last dictation went wrong, until something is typed.
@@ -23,10 +20,6 @@ final class KeyboardModel {
     @ObservationIgnored let levels = HorizonLevels()
 
     private let link = KeyboardLink(group: Bundle.main.string("AppGroup"))
-    /// The text before the cursor.
-    private let readBefore: () -> String
-    private let insert: (String) -> Void
-    private let deleteBackward: () -> Void
     private let openApp: (URL) -> Bool
     /// The dictation running in the keyboard itself.
     private var dictation: KeyboardDictation?
@@ -40,13 +33,8 @@ final class KeyboardModel {
     private var asking: Task<Void, Never>?
     private static let answerLimit = Duration.seconds(1)
 
-    init(
-        readBefore: @escaping () -> String, insert: @escaping (String) -> Void, deleteBackward: @escaping () -> Void,
-        openApp: @escaping (URL) -> Bool
-    ) {
-        self.readBefore = readBefore
-        self.insert = insert
-        self.deleteBackward = deleteBackward
+    init(writer: KeyboardWriter, openApp: @escaping (URL) -> Bool) {
+        self.writer = writer
         self.openApp = openApp
     }
 
@@ -97,34 +85,15 @@ final class KeyboardModel {
         following = []
     }
 
-    func press(_ key: DictationKeyboard.Key) {
+    func press(_ key: KeyboardKey) {
         switch key {
         case .dictate: start()
         case .done: finish()
         case .cancel: cancel()
-        case .shift: typing.pressShift(at: .now)
-        case .page(let page): typing.show(page)
-        case .type, .space, .newLine, .delete: edit(key)
-        }
-    }
-
-    // MARK: Typing
-
-    /// The text before the cursor, and where its field wants capitals.
-    func follow(_ text: String, capitals: KeyTyping.Capitals) { typing.follow(text, capitals: capitals) }
-
-    private func edit(_ key: DictationKeyboard.Key) {
-        if problem != nil { problem = nil }
-        isRefused = false
-        switch key {
-        case .type(let character): insert(typing.type(character))
-        case .newLine: insert("\n")
-        case .delete: deleteBackward()
-        case .space:
-            guard typing.pressSpace(at: .now) == .endSentence else { return insert(" ") }
-            deleteBackward()
-            insert(". ")
-        default: break
+        case .type, .swipe, .pick, .space, .newLine, .delete, .shift, .page:
+            if problem != nil { problem = nil }
+            isRefused = false
+            writer.press(key)
         }
     }
 
@@ -158,7 +127,7 @@ final class KeyboardModel {
     }
 
     private func cancel() {
-        apply(Self.live.takeBack(after: readBefore()))
+        writer.apply(Self.live.takeBack(after: writer.before))
         guard let dictation else { return ask(.cancel) { [weak self] in self?.lose() } }
         dictation.cancel()
         self.dictation = nil
@@ -197,7 +166,7 @@ final class KeyboardModel {
             if !text.isEmpty { link?.holdWords(text, job: job) }
             return
         }
-        apply(Self.live.finish(text, after: readBefore()))
+        writer.apply(Self.live.finish(text, after: writer.before))
         stop(text.isEmpty ? String(localized: "Didn’t catch anything") : nil)
         // An earlier keyboard's words may have come in meanwhile.
         follow()
@@ -273,7 +242,7 @@ final class KeyboardModel {
         guard dictation == nil, let job = job ?? link.lastJob else { return }
         if let words = link.takeWords(job: job) {
             self.job = job
-            apply(Self.live.finish(words, after: readBefore()))
+            writer.apply(Self.live.finish(words, after: writer.before))
             return stop(nil)
         }
         guard status.job == job, let now = status.stage else { return }
@@ -296,12 +265,6 @@ final class KeyboardModel {
 
     private func write(_ heard: String) {
         guard isShown else { return }
-        apply(Self.live.show(heard, after: readBefore()))
-    }
-
-    private func apply(_ edit: LiveTyping.Edit?) {
-        guard let edit else { return }
-        for _ in 0..<edit.deleting { deleteBackward() }
-        if !edit.typing.isEmpty { insert(edit.typing) }
+        writer.apply(Self.live.show(heard, after: writer.before))
     }
 }
