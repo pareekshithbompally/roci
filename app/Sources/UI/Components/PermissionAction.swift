@@ -26,10 +26,19 @@ public struct PermissionAction: View {
             EmptyView()
         case .allowed: allowed
         case .askable:
-            Button(String(localized: "Allow"), action: onAsk).rowAction()
+            Button(Self.ask, action: onAsk).rowAction()
         case .deniedInSettings:
             Button(String(localized: "Open Settings"), action: onOpenSettings).rowAction()
         }
+    }
+
+    /// Opens the system's own question; the App Store wants no "Allow" before it (guideline 5.1.1).
+    private static var ask: String {
+        #if os(iOS)
+            String(localized: "Continue")
+        #else
+            String(localized: "Allow")
+        #endif
     }
 
     @ViewBuilder private var allowed: some View {
