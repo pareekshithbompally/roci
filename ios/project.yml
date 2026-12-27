@@ -40,6 +40,8 @@ targets:
       - path: ../macos/Platform/AppleIntelligence/LiveTranscription.swift
       - path: ../macos/Platform/AppleIntelligence/SpeechAccess.swift
       - path: ../macos/Platform/AppleIntelligence/SpeechTranscriber+Language.swift
+      # Whether Tailscale is on, read as the Mac app reads it.
+      - path: ../macos/Platform/Network/NetworkInterface.swift
       # The microphone and speaker of a voice conversation, as the Mac app uses them.
       - path: ../macos/Platform/Audio/VoiceProcessingAudio.swift
       # Finds the speech in a recording (crates/core).

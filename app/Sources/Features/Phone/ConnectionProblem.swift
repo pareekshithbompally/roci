@@ -11,7 +11,7 @@ public enum NetworkAccess: Sendable, Hashable, CaseIterable {
 /// Why the iPhone can't use its Mac: the one place that decides it, words it and says what helps.
 enum ConnectionProblem: Hashable, CaseIterable {
     case offline
-    /// On mobile data, and the Mac has no address that works there.
+    /// On mobile data, and Tailscale is off on the Mac or on this iPhone.
     case onlyAtHome
     case unreachable
     case unpaired
@@ -25,7 +25,7 @@ enum ConnectionProblem: Hashable, CaseIterable {
         case pairAgain
     }
 
-    /// `worksAway`: as the Mac last said; nil until it has. No problem while connected, or while it may yet connect.
+    /// `worksAway`: the Mac can be reached from any network (`AwayViewModel.mayWork`); nil until known. No problem while connected, or while it may yet connect.
     init?(_ connection: ConnectionState, network: NetworkAccess, worksAway: Bool?) {
         switch connection {
         case .unpaired: self = .unpaired

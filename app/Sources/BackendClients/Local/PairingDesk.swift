@@ -78,8 +78,19 @@
 
         private func follow(_ host: PairingHost) {
             guard following == nil else { return }
-            following = Task { [weak self] in
-                while !Task.isCancelled, let ids = await host.nextConnected() { await self?.announce(Set(ids)) }
+            following = Task { [weak self, network] in
+                await withDiscardingTaskGroup { group in
+                    group.addTask { [weak self] in
+                        while !Task.isCancelled, let ids = await host.nextConnected() { await self?.announce(Set(ids)) }
+                    }
+                    group.addTask {
+                        var known = network.reach()
+                        for await reach in network.reaches() where reach != known {
+                            known = reach
+                            host.reportReachChanged()
+                        }
+                    }
+                }
             }
         }
 

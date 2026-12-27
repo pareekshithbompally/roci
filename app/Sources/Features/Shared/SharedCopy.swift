@@ -34,6 +34,8 @@ enum SharedCopy {
     static let delete = String(localized: "Delete")
     static let cancel = String(localized: "Cancel")
     static let connected = String(localized: "Connected now")
+    /// The iPhone's setting for reaching its Mac from anywhere, which the Mac points to by name.
+    static let awayFromHome = String(localized: "Away from Home")
     static let get = String(localized: "Get")
     static let search = String(localized: "Search")
     static let renameEllipsis = String(localized: "Rename…")

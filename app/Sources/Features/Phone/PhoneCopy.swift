@@ -53,17 +53,6 @@
             String(localized: "Open this in \(appName) on \(computer)")
         }
 
-        /// One thing to do, with a quiet line under it where it needs one.
-        struct Step {
-            let title: String
-            let detail: String?
-
-            init(_ title: String, detail: String? = nil) {
-                self.title = title
-                self.detail = detail
-            }
-        }
-
         // The question about the AI companies.
         static let aiCompanies = String(localized: "AI Companies")
         static func companiesUsed(_ names: [String]?) -> String {
@@ -106,20 +95,5 @@
         static let noChatHere = String(localized: "This chat isn’t on your iPhone")
         static let noArtifactHere = String(localized: "This artifact isn’t on your iPhone")
         static let opensLater = String(localized: "It opens when your Mac can be reached.")
-
-        static func awayTitle(appName: String) -> String { String(localized: "Use \(appName) Away from Home") }
-        static let awayMessage = String(localized: "Privately links your devices")
-        static let then = String(localized: "Then")
-
-        static func awaySteps(appName: String) -> [Step] {
-            [
-                .init(String(localized: "Set it up on your Mac")),
-                .init(
-                    String(localized: "Turn it on here"), detail: String(localized: "Sign in with the same account")),
-                .init(
-                    String(localized: "Open \(appName) once on home Wi-Fi"),
-                    detail: String(localized: "No need to pair again")),
-            ]
-        }
     }
 #endif

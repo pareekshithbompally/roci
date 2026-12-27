@@ -180,11 +180,28 @@ final class PhoneTests: XCTestCase {
         XCTAssert(app.staticTexts["Launch checklist"].waitForExistence(timeout: 5))
     }
 
+    /// U20: with Tailscale on both, the iPhone says it works only once it has reached the Mac that way.
+    func testAwayFromHomeOnceItWorks() {
+        app.terminate()
+        app.launchArguments = ["--mock", "--mock-tailscale"]
+        app.launch()
+        app.buttons["Settings"].tap()
+        XCTAssert(app.staticTexts["Connected on this Wi-Fi"].waitForExistence(timeout: 5))
+        let away = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Away from Home'")).firstMatch
+        XCTAssert(away.waitForExistence(timeout: 5))
+        picture("49-away-row")
+        away.tap()
+        XCTAssert(app.staticTexts["It works away from home"].waitForExistence(timeout: 5))
+        sleep(1)
+        picture("50-away-works")
+    }
+
     /// U10: Settings' rows open what they name: the away sheet, then dictation's own page.
     func testSettingsOpensItsSheets() {
         app.buttons["Settings"].tap()
         app.buttons["Set Up"].firstMatch.tap()
-        XCTAssert(app.staticTexts["Tailscale"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Use Roci anywhere"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Get Tailscale"].exists, "the next thing to do is a tap away")
         sleep(1)
         picture("20-away")
         app.buttons["Close"].firstMatch.tap()

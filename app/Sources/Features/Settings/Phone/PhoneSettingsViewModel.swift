@@ -60,6 +60,15 @@ public final class PhoneSettingsViewModel {
     /// What the button that makes this Mac work away says: open Tailscale, or get it first.
     var tailscaleTitle: String { tailscale == nil ? TailscaleApp.getTitle : TailscaleApp.openTitle }
 
+    /// What is left to do for an iPhone to reach this Mac from anywhere; nil until read.
+    func awayDetail(appName: String) -> String? {
+        worksAway.map {
+            $0
+                ? String(localized: "Finish on your iPhone: \(appName) › Settings › \(SharedCopy.awayFromHome)")
+                : String(localized: "Needs Tailscale on this Mac and on your iPhone")
+        }
+    }
+
     func openTailscale() {
         if let tailscale {
             system.openApp(bundleId: tailscale)

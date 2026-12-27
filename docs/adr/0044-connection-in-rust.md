@@ -33,6 +33,10 @@ that set: they are already plain records, one per thing the apps show. Nothing o
 
 - **Staying found (added 2026-12-26):** on every connection the device asks where the host can be reached now, and keeps
   the answer before the older addresses. An address the host gets after pairing, such as Tailscale's, needs no new pairing.
+- **Away from home (added 2026-12-27):** Roci uses the Tailscale app on both devices and embeds nothing. `wire` holds
+  the one rule for its addresses. The device tries that address beside the connection it has, so "Works" is a fact and
+  not a guess. When the host's networks change it sends `SettingChanged(Pairing)`, and the device asks where it can be
+  reached; nothing polls.
 - **Saved items (added 2026-12-26):** `remote::saved` keeps recent chats and dictations as text on the device, and
   answers for the computer while it can't be reached or one side needs an update. It sits under the calls, so screens and a
   later Android app need nothing of their own. Nothing is changed or queued without the computer. The app gives the

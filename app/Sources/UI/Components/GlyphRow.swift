@@ -61,12 +61,11 @@
     #Preview("Glyph rows") {
         Form {
             GlyphRow("Studio Mac", detail: "Connected now", glyph: .connection(isConnected: true))
-            GlyphRow("Home", detail: "Same Wi-Fi", glyph: .symbol("wifi")) { Text("Ready") }
-            GlyphRow("Away", glyph: .logo("tailscale")) { Button("Set Up") {}.buttonStyle(.pill) }
+            GlyphRow("Away from Home", glyph: .logo("tailscale")) { Button("Set Up") {}.buttonStyle(.pill) }
             GlyphRow("Parakeet", detail: "292 of 731 MB", glyph: .progress(0.4)) {
                 RoundButton(systemImage: "xmark", role: .quiet, help: "Cancel") {}
             }
-            GlyphRow("Turn it on here", detail: "Sign in with the same account", glyph: .number(2))
+            GlyphRow("Turn it on here", detail: "Sign in with the same account", glyph: .step(.waiting))
         }
         .groupedCards()
         .tint(Palette.primaryText)

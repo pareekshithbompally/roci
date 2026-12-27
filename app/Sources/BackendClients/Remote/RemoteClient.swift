@@ -5,7 +5,7 @@
     import Synchronization
 
     /// `BackendClient` over the backend of the computer this device is paired with.
-    public final class RemoteClient: BackendClient {
+    public final class RemoteClient: BackendClient, ComputerLink {
         let remote: Remote
         /// Where the computer's kept files are copied to.
         private let files: URL
@@ -74,6 +74,10 @@
                 continuation.onTermination = { _ in task.cancel() }
             }
         }
+
+        public func isConnectedAway() -> Bool { remote.isConnectedAway() }
+
+        @concurrent public func checkAway() async -> Bool { (try? await remote.checkAway()) != nil }
 
         // MARK: Lifecycle
 

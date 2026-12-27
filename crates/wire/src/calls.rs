@@ -1,5 +1,7 @@
 //! The calls a paired device can make. Both ends are made from this one table, so they can't disagree.
 
+use std::net::Ipv4Addr;
+
 /// Hands the table to `$make`. `asks` waits for its answer, `tells` can fail at once, `reads` never fails; all as in ffi's
 /// `Backend`, whose method of the same name answers.
 #[macro_export]
@@ -91,6 +93,14 @@ pub struct ComputerReach {
     pub works_away: bool,
 }
 
+/// Whether `address`, with or without a port, is one Tailscale gives (100.64.0.0/10), which works from any network.
+#[uniffi::export]
+pub fn is_tailscale_address(address: String) -> bool {
+    let host = address.rsplit_once(':').map_or(address.as_str(), |(host, _)| host);
+    let octets = host.parse().map(|host: Ipv4Addr| host.octets());
+    matches!(octets, Ok([100, 64..=127, ..]))
+}
+
 /// The first thing a reply's stream says.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ReplyStart {
@@ -118,4 +128,24 @@ pub struct FilePiece {
     pub upload: String,
     pub filename: String,
     pub offset: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_tailscales_own_range_works_from_any_network() {
+        let is_away = |address: &str| is_tailscale_address(address.to_owned());
+        assert!(
+            ["100.64.0.1", "100.127.255.254:47600", "100.101.102.103"]
+                .into_iter()
+                .all(is_away)
+        );
+        assert!(
+            !["100.63.0.1", "100.128.0.1", "192.168.1.4:47600", "studio.local:47600"]
+                .into_iter()
+                .any(is_away)
+        );
+    }
 }

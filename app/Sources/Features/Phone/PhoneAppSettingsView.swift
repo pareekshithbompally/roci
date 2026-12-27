@@ -22,17 +22,14 @@
                 Section {
                     GlyphRow(
                         model.computer.name,
-                        detail: PhoneCopy.presence(
-                            isConnected: isConnected, lastConnected: model.computer.lastConnected),
+                        detail: isConnected
+                            ? AwayCopy.connected(isAway: model.away.facts.isInUse)
+                            : PhoneCopy.presence(isConnected: false, lastConnected: model.computer.lastConnected),
                         glyph: .connection(isConnected: isConnected)
                     ) {
                         if isConnected { StateDot(Palette.success, label: SharedCopy.connected) }
                     }
-                    ForEach(ConnectionRoute.allCases, id: \.self) { route in
-                        GlyphRow(route.title, detail: route.detail, glyph: route.glyph) {
-                            standing(of: route)
-                        }
-                    }
+                    away(model.away.standing)
                 } footer: {
                     Text(PhoneCopy.mustBeAwake(appName: model.appName))
                 }
@@ -81,14 +78,32 @@
 
         private var isConnected: Bool { model.connection == .connected }
 
-        /// Ready, or the way to make it so: a pairing always works at home.
-        @ViewBuilder private func standing(of route: ConnectionRoute) -> some View {
-            if route == .home || model.computer.worksAway == true {
-                Text(ConnectionRoute.ready)
-            } else {
-                Button(PhoneCopy.setUp) { model.showsAwaySetup = true }.buttonStyle(.pill)
+        /// Set Up, or how it stands: both open the same sheet.
+        @ViewBuilder private func away(_ standing: AwayViewModel.Standing) -> some View {
+            switch standing {
+            case .notSetUp, .failed:
+                awayRow(standing) { Button(PhoneCopy.setUp, action: openAway).buttonStyle(.pill) }
+            case .checking, .works, .inUse, .unknown:
+                Button(action: openAway) {
+                    awayRow(standing) {
+                        HStack(spacing: Spacing.small) {
+                            if standing == .works || standing == .inUse { DoneMark(AwayCopy.standing(standing)) }
+                            OpensMark()
+                        }
+                    }
+                    .contentShape(.rect)
+                }
             }
         }
+
+        private func awayRow<End: View>(
+            _ standing: AwayViewModel.Standing, @ViewBuilder end: () -> End
+        ) -> some View {
+            GlyphRow(
+                AwayCopy.title, detail: AwayCopy.standing(standing), glyph: .logo(TailscaleApp.logo), accessory: end)
+        }
+
+        private func openAway() { model.showsAwaySetup = true }
 
         private static let version =
             Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

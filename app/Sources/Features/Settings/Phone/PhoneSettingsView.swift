@@ -86,8 +86,17 @@
                 String(localized: "How your iPhone connects"),
                 footer: String(localized: "This Mac must be awake with \(appName) open.")
             ) {
-                ForEach(ConnectionRoute.allCases, id: \.self) { route in
-                    SettingsRow(route.title, detail: route.detail, glyph: route.glyph) { standing(of: route) }
+                SettingsRow(
+                    String(localized: "On the same Wi-Fi"), detail: String(localized: "Nothing to set up"),
+                    glyph: .symbol("wifi"))
+                SettingsRow(
+                    SharedCopy.awayFromHome, detail: model.awayDetail(appName: appName), glyph: .logo(TailscaleApp.logo)
+                ) {
+                    if model.worksAway == true {
+                        DoneMark(String(localized: "Tailscale is on"))
+                    } else if model.worksAway == false {
+                        Button(model.tailscaleTitle, action: model.openTailscale)
+                    }
                 }
                 SettingsRow(
                     String(localized: "Keep this Mac awake"),
@@ -100,15 +109,6 @@
                     )
                     .settingsSwitch()
                 }
-            }
-        }
-
-        /// Ready, or the way to make it so: home needs nothing more than the pairing.
-        @ViewBuilder private func standing(of route: ConnectionRoute) -> some View {
-            if route == .home || model.worksAway == true {
-                SettingsValue(ConnectionRoute.ready)
-            } else if model.worksAway == false {
-                Button(model.tailscaleTitle, action: model.openTailscale)
             }
         }
     }

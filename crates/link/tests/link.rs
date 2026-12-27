@@ -319,3 +319,24 @@ async fn a_host_that_cannot_read_its_devices_is_tried_again() {
     });
     wait_for(&phone.unwrap(), LinkState::Unreachable).await;
 }
+
+// L10: the device knows which address it is connected at, and can prove another one works without leaving it.
+#[tokio::test]
+async fn an_address_is_tried_beside_the_connection() {
+    let pair = Pair::make_paired().await;
+    let phone = pair.connect();
+    wait_for(&phone, LinkState::Connected).await;
+    assert_eq!(phone.connected_address(), Some(pair.address()));
+
+    let other = start_host(&pair.host_key, "127.0.0.1:0", &pair.devices).await;
+    let stranger = start_host(DeviceKey::generate().unwrap().bytes(), "127.0.0.1:0", &pair.devices).await;
+    let (other, stranger) = (other.address().to_string(), stranger.address().to_string());
+    assert_eq!(
+        phone.try_address(|address| address == other).await,
+        Err(Error::Unreachable)
+    );
+    phone.learn_addresses(vec![other.clone(), stranger.clone()]);
+    assert_eq!(phone.try_address(|address| address == pair.address()).await, Ok(()));
+    assert!(phone.try_address(|address| address == stranger).await.is_err());
+    assert_eq!(phone.connected_address(), Some(pair.address()));
+}

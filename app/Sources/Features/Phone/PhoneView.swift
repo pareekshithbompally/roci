@@ -32,8 +32,8 @@
                 model.notice ?? "",
                 isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })
             ) {}
-            .bottomSheet(PhoneCopy.awayTitle(appName: model.appName), isPresented: $model.showsAwaySetup) {
-                AwaySetupView(appName: model.appName)
+            .bottomSheet(AwayCopy.title, isPresented: $model.showsAwaySetup) {
+                AwaySetupView(model: model.away, appName: model.appName, computer: model.computer.name)
             }
             .bottomSheet(PhoneCopy.scan, isPresented: $model.showsPairing) {
                 if let computers = model.computers {

@@ -65,19 +65,19 @@ async fn open_stream(tls: &TlsConnector, address: &str, hello: &Head) -> Result<
     }
 }
 
-/// Tries every address, each a little after the one before; the first welcome wins.
-async fn open_first(tls: &TlsConnector, addresses: &[String], hello: &Head) -> Result<HostStream, Error> {
+/// Tries every address, each a little after the one before; the first welcome wins, and says where it came from.
+async fn open_first(tls: &TlsConnector, addresses: &[String], hello: &Head) -> Result<(HostStream, String), Error> {
     let mut attempts: FuturesUnordered<_> = (0u32..)
         .zip(addresses)
         .map(|(place, address)| async move {
             sleep(HEAD_START * place).await;
-            timeout(CONNECT_LIMIT, open_stream(tls, address, hello)).await
+            (address, timeout(CONNECT_LIMIT, open_stream(tls, address, hello)).await)
         })
         .collect();
     let mut outcome = Error::Unreachable;
-    while let Some(attempt) = attempts.next().await {
+    while let Some((address, attempt)) = attempts.next().await {
         match attempt {
-            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Ok(stream)) => return Ok((stream, address.clone())),
             Ok(Err(Error::Refused(refusal))) => outcome = Error::Refused(refusal),
             Ok(Err(error)) => tracing::debug!("link: an address failed: {error}"),
             Err(_) => {}
@@ -102,6 +102,8 @@ struct Shared {
     addresses: Mutex<Vec<String>>,
     state: watch::Sender<LinkState>,
     connection: Mutex<Option<Arc<Connection>>>,
+    /// The address of the connection there is, or of the last one.
+    reached: Mutex<Option<String>>,
     wake: Notify,
     /// The app is in the background: nothing is connected until it is woken.
     is_resting: watch::Sender<bool>,
@@ -143,8 +145,9 @@ impl Shared {
                 }
             };
             match opened {
-                Ok(stream) => {
+                Ok((stream, address)) => {
                     delay = FIRST_RETRY;
+                    *self.reached.lock() = Some(address);
                     self.run_connection(stream).await;
                 }
                 Err(Error::Refused(refusal)) if refusal != Refusal::Failed => {
@@ -205,6 +208,7 @@ impl Client {
             addresses: Mutex::new(config.addresses),
             state: watch::channel(LinkState::Connecting).0,
             connection: Mutex::default(),
+            reached: Mutex::default(),
             wake: Notify::new(),
             is_resting: watch::Sender::new(false),
         });
@@ -219,6 +223,21 @@ impl Client {
         let older: Vec<String> = known.drain(..).filter(|address| !found.contains(address)).collect();
         known.extend(found.into_iter().chain(older).take(KNOWN_ADDRESSES));
         known.clone()
+    }
+
+    /// The address the host is connected at; none while it isn't.
+    pub fn connected_address(&self) -> Option<String> {
+        let is_connected = *self.shared.state.borrow() == LinkState::Connected;
+        is_connected.then(|| self.shared.reached.lock().clone()).flatten()
+    }
+
+    /// Reaches the host at the first address that is `wanted`, beside the connection there is, then lets go.
+    pub async fn try_address(&self, wanted: impl Fn(&str) -> bool) -> Result<(), Error> {
+        let known = self.shared.addresses.lock().clone();
+        let address = known.iter().find(|address| wanted(address)).ok_or(Error::Unreachable)?;
+        let hello = Head::Connect { protocol: PROTOCOL };
+        let opened = timeout(CONNECT_LIMIT, open_stream(&self.shared.tls, address, &hello)).await;
+        opened.map_err(|_| Error::Unreachable)?.map(drop)
     }
 
     /// The app came back or the network changed: check the connection, or try again now.

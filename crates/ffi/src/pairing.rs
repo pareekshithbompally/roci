@@ -83,6 +83,13 @@ impl PairingHost {
         Ok(())
     }
 
+    /// This computer's networks changed: its paired devices ask where it can be reached now.
+    pub fn report_reach_changed(&self) {
+        if let Some(backend) = self.backend.upgrade() {
+            backend.inner.report_reach_changed();
+        }
+    }
+
     /// The ids of the devices connected now, on each change; nil once it stopped listening.
     pub async fn next_connected(&self) -> Option<Vec<String>> {
         let mut connected = self.connected.lock().await;

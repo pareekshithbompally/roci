@@ -16,9 +16,7 @@
             } label: {
                 HStack(spacing: Spacing.small) {
                     label()
-                    Image(systemName: "chevron.right")
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.tertiaryText)
+                    OpensMark()
                 }
                 .frame(minHeight: Control.touch)
                 .contentShape(.rect)

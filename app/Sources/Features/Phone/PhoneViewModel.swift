@@ -33,7 +33,7 @@
         /// The problem waiting out that moment.
         private var settling: Task<Void, Never>?
         private static let problemDelay = Duration.seconds(2)
-        /// The steps that make the Mac work away from home.
+        /// What makes the Mac work away from home.
         var showsAwaySetup = false
         /// The camera, for another Mac's code or this one's again.
         var showsPairing = false
@@ -53,8 +53,10 @@
         private(set) var computerSpeechModel: String?
 
         private let client: any BackendClient
-        private let connectionStates: () -> AsyncStream<ConnectionState>
-        private let reconnect: () -> Void
+        private let link: any ComputerLink
+        /// Whether the Mac is reached away from home.
+        let away: AwayViewModel
+        private var isOnTailscale = false
         /// The Macs to switch between; nil in the sample, which has none.
         let computers: ComputersViewModel?
         /// Whether what is sent may reach the Mac's AI companies; nil where nothing leaves (sample data).
@@ -71,16 +73,15 @@
 
         public init(
             client: any BackendClient, computer: PairedComputer, appName: String, speech: PhoneSpeechViewModel,
-            permissions: any PermissionServices, connectionStates: @escaping () -> AsyncStream<ConnectionState>,
-            reconnect: @escaping () -> Void, computers: ComputersViewModel? = nil, consent: AIConsent? = nil,
-            leaveSample: (() -> Void)? = nil
+            permissions: any PermissionServices, link: any ComputerLink, computers: ComputersViewModel? = nil,
+            consent: AIConsent? = nil, leaveSample: (() -> Void)? = nil
         ) {
             self.client = client
             self.computer = computer
             self.appName = appName
             self.speech = speech
-            self.connectionStates = connectionStates
-            self.reconnect = reconnect
+            self.link = link
+            away = AwayViewModel(link: link)
             self.computers = computers
             self.consent = consent
             self.leaveSample = leaveSample
@@ -166,15 +167,15 @@
         }
 
         private func followConnection() async {
-            for await state in connectionStates() {
+            for await state in link.connectionStates() {
                 connection = state
                 review()
             }
         }
 
-        /// The iPhone's network, now and as it changes.
-        public func follow(_ network: NetworkAccess) {
-            self.network = network
+        /// The iPhone's network and whether its Tailscale is on, now and as they change.
+        public func follow(_ network: NetworkAccess, isOnTailscale: Bool) {
+            (self.network, self.isOnTailscale) = (network, isOnTailscale)
             review()
         }
 
@@ -187,6 +188,11 @@
         /// Shows the problem once one has lasted a moment, then follows it; gone at once, but kept while another try
         /// is under way.
         private func review() {
+            let isConnected = connection == .connected
+            away.follow(
+                .init(
+                    isOnComputer: computer.worksAway, isOnPhone: isOnTailscale, isConnected: isConnected,
+                    isInUse: isConnected && link.isConnectedAway()))
             guard problem == nil else {
                 if found == nil, isTryingAgain { return }
                 return problem = found
@@ -205,7 +211,7 @@
 
         /// The problem as things stand now.
         private var found: ConnectionProblem? {
-            ConnectionProblem(connection, network: network, worksAway: computer.worksAway)
+            ConnectionProblem(connection, network: network, worksAway: away.mayWork)
         }
 
         /// Does what a problem's button says.
@@ -247,6 +253,7 @@
         /// The end of this Mac's turn: what listens ends with it.
         public func endTurn() {
             hasLeft = true
+            away.stop()
             voice.stopListening()
         }
 
@@ -270,7 +277,7 @@
         }
 
         /// Checks the connection now; its state follows through `connection`.
-        func checkConnection() { reconnect() }
+        func checkConnection() { link.wake() }
 
         /// Does `change`, or says why the computer can't be told of it now.
         func changeOnComputer(_ change: () -> Void) {

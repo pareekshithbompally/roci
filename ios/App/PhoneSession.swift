@@ -31,6 +31,8 @@ final class PhoneSession {
     private let store = PairingStore()
     private let network = NetworkChanges()
     private var client: RemoteClient?
+    /// What follows that connection, for as long as it is this Mac's turn.
+    private var following: Task<Void, Never>?
     /// Every Mac paired, and the one that is open.
     private var pairings: [PairingStore.Pairing] = []
     private var pairing: PairingStore.Pairing?
@@ -210,6 +212,7 @@ final class PhoneSession {
         phone?.endTurn()
         guard let left = client, let pairing else { return }
         client = nil
+        following?.cancel()
         do {
             try await left.leave()
         } catch {
@@ -243,17 +246,22 @@ final class PhoneSession {
 
     private func use(_ access: NetworkAccess) {
         self.access = access
-        // The sample needs no network.
-        if client != nil { phone?.follow(access) }
         // Off the screen the connection rests; coming back wakes it.
-        if access != .none, !isOffScreen { wake() }
+        if access != .none, !isOffScreen { wake() } else { tellNetwork() }
     }
 
     private var isOffScreen: Bool { UIApplication.shared.applicationState == .background }
 
+    /// The sample needs no network.
+    private func tellNetwork() {
+        guard client != nil else { return }
+        phone?.follow(access, isOnTailscale: NetworkInterface.listRunning().contains(where: \.isTailscale))
+    }
+
     /// The app came back or the network changed.
     func wake() {
         client?.wake()
+        tellNetwork()
         Task { await learnReach() }
     }
 
@@ -274,11 +282,18 @@ final class PhoneSession {
         self.pairing = pairing
     }
 
-    /// Learns them on every connection, for as long as the client is held.
+    /// Learns them on every connection, and when the Mac says its networks changed.
     private func followConnection(of client: RemoteClient) {
-        let states = client.connectionStates()
-        Task { [weak self] in
-            for await state in states where state == .connected { await self?.learnReach() }
+        let (states, changes) = (client.connectionStates(), client.changes { $0 == .settingChanged(.pairing) })
+        following = Task { [weak self] in
+            await withDiscardingTaskGroup { group in
+                group.addTask { [weak self] in
+                    for await state in states where state == .connected { await self?.learnReach() }
+                }
+                group.addTask { [weak self] in
+                    for await _ in changes { await self?.learnReach() }
+                }
+            }
         }
     }
 
@@ -301,10 +316,9 @@ final class PhoneSession {
         followConnection(of: client)
         let phone = PhoneViewModel(
             client: client, computer: pairing.computer, appName: appName, speech: speech,
-            permissions: system, connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
-            computers: computers, consent: consent)
-        phone.follow(access)
+            permissions: system, link: client, computers: computers, consent: consent)
         state = .paired(phone)
+        tellNetwork()
     }
 
     /// The Mac in use stays: a code that failed changes nothing.
@@ -323,8 +337,7 @@ final class PhoneSession {
         state = .paired(
             PhoneViewModel(
                 client: MockClient.demo(), computer: Self.sampleComputer, appName: appName, speech: speech,
-                permissions: system, connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {},
-                leaveSample: leave))
+                permissions: system, link: MockComputerLink(), leaveSample: leave))
     }
 
     private func leaveSample() {
@@ -335,7 +348,8 @@ final class PhoneSession {
         state = .unpaired
     }
 
-    private static let sampleComputer = PairedComputer(name: "Studio Mac", key: "sample-studio", addresses: [])
+    private static let sampleComputer = PairedComputer(
+        name: "Studio Mac", key: "sample-studio", addresses: [], worksAway: false)
 
     #if DEBUG
         /// `--mock`: the same without its line, and with a second Mac, as pictures and tests want it.
@@ -366,11 +380,15 @@ final class PhoneSession {
                 }
                 self?.openTestSample(next, of: left)
             }
-            state = .paired(
-                PhoneViewModel(
-                    client: client, computer: computer, appName: appName, speech: speech, permissions: system,
-                    connectionStates: { AsyncStream { $0.yield(isAway ? .unreachable : .connected) } },
-                    reconnect: {}, computers: computers, consent: asks ? AIConsent(computer: computer.key) : nil))
+            let isOnTailscale = ProcessInfo.processInfo.arguments.contains("--mock-tailscale")
+            var shown = computer
+            shown.worksAway = isOnTailscale
+            let phone = PhoneViewModel(
+                client: client, computer: shown, appName: appName, speech: speech, permissions: system,
+                link: MockComputerLink(isAway ? .unreachable : .connected, worksAway: isOnTailscale),
+                computers: computers, consent: asks ? AIConsent(computer: computer.key) : nil)
+            state = .paired(phone)
+            phone.follow(.local, isOnTailscale: isOnTailscale)
         }
     #endif
 }

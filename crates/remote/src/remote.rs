@@ -249,6 +249,20 @@ impl Remote {
         })
     }
 
+    /// The connection there is goes through Tailscale, not over the computer's own network.
+    pub fn is_connected_away(&self) -> bool {
+        self.client.connected_address().is_some_and(is_tailscale_address)
+    }
+
+    /// Reaches the computer through Tailscale once, beside the connection there is: proof that it works away from home.
+    pub async fn check_away(&self) -> Result<(), ApiError> {
+        let reached = self
+            .client
+            .try_address(|address| is_tailscale_address(address.to_owned()))
+            .await;
+        reached.map_err(convert_error)
+    }
+
     /// The app came back or the network changed: check the connection now.
     pub fn wake(&self) {
         if !self.is_left() {

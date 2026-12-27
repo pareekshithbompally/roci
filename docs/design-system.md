@@ -53,8 +53,11 @@ place. Approved before any further UI is written.
   one line, one word to press. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as
   the Mac comes back its mark loses its cross before it leaves. Send waits; typing, reading and copying don't. A chat or
   artifact that isn't here shows the large mark instead, never both.
-- Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
-- An iPhone icon is the text's own black or white; in a row it stands on a grey tile, and a step's number on a grey circle.
+- The iPhone's Settings has one row for reaching the Mac from anywhere, Away from Home. The Mac's own line says how it
+  is connected now. The row says Works only after the iPhone has really reached the Mac through Tailscale
+  (`AwayViewModel`). Its sheet lists the three things that must be true, each with a live `.step` mark. The Mac's pane
+  says what is left to do on the Mac.
+- An iPhone icon is the text's own black or white; in a row it stands on a grey tile. A step has its own mark: a ring, a spinner, a green tick or a red exclamation mark.
   Colour always says something: copper is for the mark, the voice, what is running, a switch that
   is on and links, never a button's ground; green is connected or done; red deletes. A brand's logo keeps its own colours.
 - Dictating on the iPhone: the mic, on glass, is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
@@ -252,9 +255,10 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a word to press that helps |
 | `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 round button on glass |
 | `StateDot` | How a thing stands, by colour alone: green for a connected device in Settings, red while a meeting records, grey while paused |
-| `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
+| `.pill`, `DoneMark`, `OpensMark` | What ends an iPhone row: a grey capsule 34 high, a green tick once it is done (the Mac's rows have it too), a chevron where a tap opens a sheet |
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |
-| `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
+| `SheetHeader` | What an iPhone sheet's list is about, over its first card: a glyph, a headline, a line, centred |
+| `GlyphRow` | An iPhone row led by a tile, the mark, a step's mark or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a filled Done, 48 each |
 | `DictationKeyboard` | The iPhone's keyboard: the `LaunchLine` over the `KeyRows` (letters, numbers, symbols; `KeyTyping` knows the page and the case), or the words so far over the `DictationBar` |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |

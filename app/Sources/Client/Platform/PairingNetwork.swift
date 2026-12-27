@@ -4,4 +4,6 @@ public protocol PairingNetwork: Sendable {
     func computerName() -> String
     /// Its host names and addresses now, without a port.
     func reach() -> ComputerReach
+    /// `reach()` now, then again each time its networks change.
+    func reaches() -> AsyncStream<ComputerReach>
 }
