@@ -1,43 +1,25 @@
 import SwiftUI
 
-/// A suggestion, worded: what it is about, why now, and the one thing to do about it.
+/// A suggestion, worded: what it is about, the one thing to do about it, and why now.
 public struct Offer: Hashable, Sendable {
-    /// What stands at the end of the drawing's line.
-    public enum Mark: Hashable, Sendable {
-        /// Who it is with, and how many more there are.
-        case people([String], more: Int)
-        /// A word in the kind's colour, after a dot.
-        case news(String)
-    }
-
     let art: OfferArt
-    let lead: String
-    let isPressing: Bool
     let title: String
-    let detail: String?
-    let mark: Mark?
     let action: String
+    let fact: String
 
-    /// `lead`: when or where it is from, over the title; in the kind's colour when it `isPressing`.
-    public init(
-        art: OfferArt, lead: String, isPressing: Bool = false, title: String, detail: String? = nil,
-        mark: Mark? = nil, action: String
-    ) {
+    /// `fact`: when it is, or where it is from.
+    public init(art: OfferArt, title: String, action: String, fact: String) {
         self.art = art
-        self.lead = lead
-        self.isPressing = isPressing
         self.title = title
-        self.detail = detail
-        self.mark = mark
         self.action = action
+        self.fact = fact
     }
 }
 
-/// One suggestion as a card with its button: upright beside others, or a row where the page is narrow.
+/// One suggestion as a slim card, all of it a button: its drawing, its title, and under it what a click does.
 public struct OfferCard: View {
     private let offer: Offer
     private let perform: () -> Void
-    @Environment(\.widthClass) private var widthClass
 
     public init(_ offer: Offer, perform: @escaping () -> Void) {
         self.offer = offer
@@ -45,72 +27,27 @@ public struct OfferCard: View {
     }
 
     public var body: some View {
-        ContentCard {
-            if widthClass == .compact { row } else { upright }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var upright: some View {
-        VStack(alignment: .leading, spacing: Spacing.medium) {
-            HStack(spacing: Spacing.small) {
+        ContentCard(onOpen: perform) {
+            HStack(spacing: Spacing.snug) {
                 offer.art.view()
-                Spacer(minLength: .zero)
-                mark
-            }
-            VStack(alignment: .leading, spacing: Spacing.hairline) {
-                lead
-                title.lineLimit(Layout.cardLines)
-                if let detail = offer.detail {
-                    Text(detail).font(Typography.callout).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                VStack(alignment: .leading, spacing: Spacing.hairline) {
+                    Text(offer.title).font(Typography.section).foregroundStyle(Palette.primaryText)
+                    HStack(spacing: Spacing.compact) {
+                        Text(offer.action)
+                            .font(Typography.label)
+                            .foregroundStyle(offer.art.tint)
+                            .layoutPriority(1)
+                        Text(offer.fact).font(Typography.callout).foregroundStyle(Palette.secondaryText)
+                    }
                 }
+                .lineLimit(1)
             }
-            Spacer(minLength: .zero)
-            button
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var row: some View {
-        HStack(spacing: Spacing.medium) {
-            offer.art.view()
-            VStack(alignment: .leading, spacing: Spacing.hairline) {
-                title.lineLimit(1)
-                lead
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            button
-        }
-    }
-
-    private var title: some View {
-        Text(offer.title).font(Typography.section).foregroundStyle(Palette.primaryText)
-    }
-
-    private var lead: some View {
-        Text(offer.lead)
-            .font(offer.isPressing ? Typography.label : Typography.callout)
-            .foregroundStyle(offer.isPressing ? offer.art.tint : Palette.secondaryText)
-            .lineLimit(1)
-    }
-
-    private var button: some View { Button(offer.action, action: perform).action(.secondary) }
-
-    @ViewBuilder private var mark: some View {
-        switch offer.mark {
-        case .people(let names, let more):
-            NameBadges(names, limit: Layout.offerFaces, more: more, tint: offer.art.tint)
-        case .news(let word):
-            HStack(spacing: Spacing.xSmall) {
-                StateDot(offer.art.tint, label: word).imageScale(.small)
-                Text(word).font(Typography.badge).foregroundStyle(offer.art.tint).accessibilityHidden(true)
-            }
-        case nil: EmptyView()
-        }
+        .help(offer.title)
     }
 }
 
-/// A few suggestions together: side by side at one height, or one under the other where the page is narrow.
+/// A few suggestions together: side by side, or one under the other where the page is narrow.
 public struct OfferGroup<Content: View>: View {
     private let content: Content
     @Environment(\.widthClass) private var widthClass
@@ -122,23 +59,18 @@ public struct OfferGroup<Content: View>: View {
     public var body: some View {
         let arrange =
             widthClass == .compact
-            ? AnyLayout(VStackLayout(spacing: Spacing.small))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.medium))
-        arrange { content }.fixedSize(horizontal: false, vertical: true)
+            ? AnyLayout(VStackLayout(spacing: Spacing.small)) : AnyLayout(HStackLayout(spacing: Spacing.small))
+        arrange { content }
     }
 }
 
 #Preview("Offers", traits: .fixedLayout(width: Layout.previewPaneWidth, height: Layout.previewPaneHeight)) {
     let offers = [
+        Offer(art: .meeting(day: 28), title: "Design review", action: "Record", fact: "In 12 min"),
         Offer(
-            art: .meeting(day: 28), lead: "In 12 min", isPressing: true, title: "Design review",
-            detail: "Asha, Sam +2", mark: .people(["Asha Rao", "Sam Rivera"], more: 2), action: "Record"),
-        Offer(
-            art: .routine, lead: "Morning Plan", title: "Three meetings today, and two people are waiting on you",
-            detail: "Today, 8:30 AM", mark: .news("New"), action: "Read"),
-        Offer(
-            art: .approval, lead: "Needs you", isPressing: true, title: "2 to approve", detail: "Follow-up emails",
-            action: "Review"),
+            art: .routine, title: "Three meetings today, and two people are waiting on you", action: "Read",
+            fact: "Morning Plan"),
+        Offer(art: .approval, title: "2 to approve", action: "Review", fact: "Follow-up emails"),
     ]
     VStack(spacing: Layout.sectionGap) {
         ForEach([WidthClass.regular, .compact], id: \.self) { width in

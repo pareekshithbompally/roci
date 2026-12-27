@@ -165,8 +165,6 @@ public enum Palette {
     static let offerApproval = role(light: hex(0xB32FAE), dark: hex(0xF07FDC))
     static let offerTodo = role(light: hex(0x14808A), dark: hex(0x45C9B8))
     static let offerRecording = role(light: hex(0xDD3F5B), dark: hex(0xFF7387))
-    /// A tinted badge's ground: its colour at this strength (`NameBadge`).
-    static let badgeTint: Double = 0.16
 
     // MARK: Horizon (dictation's voice line, tokens.css `--horizon-*`)
 

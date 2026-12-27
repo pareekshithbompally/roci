@@ -4,7 +4,7 @@ import UI
 
 /// What each suggestion on the new chat page says.
 enum StartCopy {
-    /// A meeting this near is pressing, and says how many minutes are left.
+    /// A meeting this near says how many minutes are left.
     private static let soonMinutes = 60
 
     static func offer(_ card: StartCard, now: Date) -> Offer {
@@ -12,31 +12,26 @@ enum StartCopy {
         case .meeting(let upcoming): meeting(upcoming, now: now)
         case .approval(let run):
             Offer(
-                art: .approval, lead: AgendaCopy.needsYou, isPressing: true, title: RoutinesCopy.toApprove(run.waiting),
-                detail: run.routineName, action: String(localized: "Review"))
+                art: .approval, title: RoutinesCopy.toApprove(run.waiting), action: String(localized: "Review"),
+                fact: run.routineName)
         case .result(let run):
             Offer(
-                art: .routine, lead: run.routineName, title: RoutinesCopy.headline(run),
-                detail: SharedCopy.namedDayAndTime(run.createdAt), mark: .news(String(localized: "New")),
-                action: String(localized: "Read"))
+                art: .routine, title: RoutinesCopy.headline(run), action: String(localized: "Read"),
+                fact: run.routineName)
         case .todo(let todo):
-            Offer(
-                art: .todo, lead: String(localized: "Due today"), isPressing: true, title: todo.text,
-                detail: todo.meetingTitle, action: TodosCopy.done)
+            Offer(art: .todo, title: todo.text, action: TodosCopy.markDone, fact: String(localized: "Due today"))
         case .firstRecording:
             Offer(
-                art: .recording, lead: String(localized: "Meetings"),
-                title: String(localized: "Record your first meeting"),
-                detail: String(localized: "Notes and to-dos after"), action: CalendarCopy.record)
+                art: .recording, title: String(localized: "Record your first meeting"), action: CalendarCopy.record,
+                fact: String(localized: "Notes and to-dos after"))
         case .connectCalendar:
             Offer(
-                art: .meeting(day: day(of: now)), lead: CalendarCopy.title,
-                title: String(localized: "See your next meeting here"),
-                detail: String(localized: "Read on this Mac"), action: String(localized: "Connect"))
+                art: .meeting(day: day(of: now)), title: String(localized: "See your next meeting"),
+                action: String(localized: "Connect"), fact: CalendarCopy.title)
         case .morningPlan:
             Offer(
-                art: .routine, lead: RoutinesCopy.title, title: String(localized: "Plan every morning"),
-                detail: String(localized: "You pick the time"), action: String(localized: "Set Up"))
+                art: .routine, title: String(localized: "Plan every morning"), action: String(localized: "Set Up"),
+                fact: String(localized: "You pick the time"))
         }
     }
 
@@ -46,13 +41,9 @@ enum StartCopy {
     private static func meeting(_ upcoming: UpcomingEvent, now: Date) -> Offer {
         let start = upcoming.event.start
         let minutes = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-        let isSoon = minutes <= soonMinutes
-        let people = Offer.Mark.people(upcoming.invitees, more: upcoming.moreInvitees)
         return Offer(
-            art: .meeting(day: day(of: start)), lead: isSoon ? left(minutes) : SharedCopy.namedDayAndTime(start),
-            isPressing: isSoon, title: upcoming.event.title,
-            detail: upcoming.invitees.isEmpty ? upcoming.event.location : CalendarCopy.invitees(upcoming),
-            mark: upcoming.invitees.isEmpty ? nil : people, action: action(upcoming.startOffer))
+            art: .meeting(day: day(of: start)), title: upcoming.event.title, action: action(upcoming.startOffer),
+            fact: minutes <= soonMinutes ? left(minutes) : SharedCopy.namedDayAndTime(start))
     }
 
     /// "In 12 min", or "Now" once it has begun.
@@ -63,7 +54,7 @@ enum StartCopy {
     private static func action(_ offer: StartOffer) -> String {
         switch offer {
         case .record(let join): join ? CalendarCopy.joinAndRecord : CalendarCopy.record
-        case .open: SharedCopy.openMeeting
+        case .open: SharedCopy.open
         case .brief: String(localized: "Brief Me")
         }
     }

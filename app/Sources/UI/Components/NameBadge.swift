@@ -43,21 +43,19 @@ public struct NameBadge: View {
     private let mark: Mark
     private let size: Size
     private let isOnBanner: Bool
-    private let tint: Color?
 
-    /// `isOnBanner`: glass, so the colours show through; anywhere else grey, or a wash of `tint`.
-    public init(_ mark: Mark, size: Size = .card, isOnBanner: Bool = false, tint: Color? = nil) {
+    /// `isOnBanner`: glass, so the colours show through; grey anywhere else.
+    public init(_ mark: Mark, size: Size = .card, isOnBanner: Bool = false) {
         self.mark = mark
         self.size = size
         self.isOnBanner = isOnBanner
-        self.tint = tint
     }
 
     public var body: some View {
         if isOnBanner {
             glyph.glassEffect(.regular, in: shape)
         } else {
-            glyph.background(tint?.opacity(Palette.badgeTint) ?? Palette.layer2, in: shape)
+            glyph.background(Palette.layer2, in: shape)
         }
     }
 
@@ -70,7 +68,7 @@ public struct NameBadge: View {
                     .font(.system(size: size.side * Self.symbolShare, weight: SymbolWeight.line))
             }
         }
-        .foregroundStyle(isOnBanner ? Palette.primaryText : tint ?? Palette.secondaryText)
+        .foregroundStyle(isOnBanner ? Palette.primaryText : Palette.secondaryText)
         .frame(width: size.side, height: size.side)
         .accessibilityHidden(true)
     }
