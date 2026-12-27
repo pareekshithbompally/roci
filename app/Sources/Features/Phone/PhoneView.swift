@@ -40,7 +40,7 @@
                     PairingSheet(appName: model.appName, computers: computers, scanner: scanner)
                 }
             }
-            // Copper is for the main button and what is on; the rest is the text's own black or white.
+            // Copper is for the voice and what is on; the rest is the text's own black or white.
             .tint(Palette.primaryText)
         }
 

@@ -40,7 +40,7 @@
             .defaultScrollAnchor(.center, for: .alignment)
             .scrollBounceBehavior(.basedOnSize)
             .welcomeGround()
-            .tint(Palette.accent)
+            .tint(Palette.primaryText)
             .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) {
                 PairingSheet(appName: appName, computers: computers, scanner: scanner)
             }
@@ -49,12 +49,10 @@
         private var start: some View {
             VStack(spacing: Spacing.medium) {
                 button(computers.isPairing ? PhoneCopy.pairing : PhoneCopy.getStarted) { isScanning = true }
-                    .buttonStyle(.glassProminent)
-                    .tint(Palette.glowCore)
-                button(PhoneCopy.dictateHere, action: onDictate).buttonStyle(.glass)
-                button(PhoneCopy.trySample, action: onSample).buttonStyle(.glass)
+                    .pageAction(.primary)
+                button(PhoneCopy.dictateHere, action: onDictate).pageAction(.secondary)
+                button(PhoneCopy.trySample, action: onSample).pageAction(.secondary)
             }
-            .controlSize(.extraLarge)
             .disabled(computers.isPairing)
             // As wide as the longest, all three alike.
             .fixedSize(horizontal: true, vertical: false)

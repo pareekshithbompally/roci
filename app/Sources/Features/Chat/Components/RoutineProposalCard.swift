@@ -30,7 +30,7 @@ struct RoutineProposalCard: View {
             if proposal.decision == .committed { LoginOfferNotice() }
         } choices: {
             Button(SharedCopy.notNow) { onAnswer(false) }
-            Button(words.confirm) { onAnswer(true) }.buttonStyle(.borderedProminent)
+            Button(words.confirm) { onAnswer(true) }.action(.primary)
         }
         .sheet(isPresented: $isReading) {
             if let skill { SkillReader(text: skill) { isReading = false } }

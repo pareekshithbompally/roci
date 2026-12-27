@@ -109,7 +109,7 @@ struct ProposalCard: View {
         if proposal.kind == .entity { Spacer() }
         Button(SharedCopy.notNow) { onAnswer(false, ProposalEdits()) }
         Button(words.confirm) { onAnswer(true, ProposalEdits(text: editing && text != proposal.text ? text : nil)) }
-            .buttonStyle(.borderedProminent)
+            .action(.primary)
     }
 
     private var glyph: Glyph {

@@ -87,7 +87,8 @@ private struct StopButton: View {
     var body: some View {
         switch activity.stage {
         case .listening:
-            Button(intent: DictateIntent()) { Label("Done", systemImage: "checkmark") }.tint(Palette.accent)
+            Button(intent: DictateIntent()) { Label("Done", systemImage: "checkmark") }
+                .tint(Palette.mainAction)
         case .starting, .transcribing: EmptyView()
         case .micOpen: Button("Turn Off", intent: CloseMicrophoneIntent())
         }

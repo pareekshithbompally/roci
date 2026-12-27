@@ -27,7 +27,7 @@
                 RoundButton(systemImage: "xmark", role: .quiet, size: .bar, help: words.cancel, action: onCancel)
                 HorizonView(stage: HorizonView.Stage(phase), levels: levels, label: label)
                     .frame(maxWidth: .infinity)
-                RoundButton(systemImage: "checkmark", role: .copper, size: .bar, help: words.done, action: onDone)
+                RoundButton(systemImage: "checkmark", role: .primary, size: .bar, help: words.done, action: onDone)
                     .disabled(phase != .starting && phase != .recording)
             }
             .accessibilityElement(children: .contain)

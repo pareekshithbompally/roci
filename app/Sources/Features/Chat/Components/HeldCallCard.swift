@@ -28,7 +28,7 @@ struct HeldCallCard: View {
             }
         } choices: {
             Button(SharedCopy.notNow) { onAnswer(false) }
-            Button(String(localized: "Send")) { onAnswer(true) }.buttonStyle(.borderedProminent)
+            Button(String(localized: "Send")) { onAnswer(true) }.action(.primary)
         }
     }
 

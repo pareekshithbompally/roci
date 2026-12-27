@@ -13,8 +13,8 @@ place. Approved before any further UI is written.
 - **Quiet by default.** Content first; controls recede (secondary grey) until hovered or needed.
 - **One weight of chrome.** Hairline borders, one soft shadow, no heavy fills. Nothing is "fat": controls are the
   macOS sizes below, padding is the 4-point scale.
-- **Copper means the app.** Copper is used for the mark, the glow, the primary action (Send) and focus; never as
-  decoration on ordinary controls.
+- **Copper means the app.** Copper is used for the mark, the glow, the Mac's main action (Send) and focus; never as
+  decoration on ordinary controls. An iPhone's main action is black in light mode and white in dark (`mainAction`).
 - **Native behaviour, Roci's look.** SwiftUI and macOS for behaviour (menus, keyboard, focus, accessibility); the
   tokens below for the look.
 
@@ -25,7 +25,7 @@ place. Approved before any further UI is written.
   out of the other's build whole.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
 - The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings; at the bottom,
-  `AskBar`: a field that opens a new chat, and the copper mic. Dictations stands over the chats. A chat, an artifact, Search,
+  `AskBar`: a field that opens a new chat, and the mic on glass. Dictations stands over the chats. A chat, an artifact, Search,
   Dictations and Settings push over it. A page only the Mac has says so.
 - The welcome page is the app's colours from the top (`ColorSweep`), then the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.
 - Every iPhone list and form is `groupedCards`: the system's cards, 16 between them. Glyphs are 28 in every list and menu; a
@@ -45,20 +45,20 @@ place. Approved before any further UI is written.
 - Delete and Rename ask in an alert on the iPhone: a confirmation dialog there points at the view it is on.
 - Under an iPhone reply: Copy and ⋯ at the right end, then the next questions as plain lines. Holding a sent message offers Copy, Select Text, Share.
 - While the Mac can't be used, one `StatusLine` stands under the title (`connectionNotice`), with no box: the crossed mark,
-  one line, one copper word. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as
+  one line, one word to press. `ConnectionProblem` alone decides it, words it and says what helps. It shows after 2 s, and as
   the Mac comes back its mark loses its cross before it leaves. Send waits; typing, reading and copying don't. A chat or
   artifact that isn't here shows the large mark instead, never both.
 - Settings on both apps name the ways to the Mac the same (`ConnectionRoute`): Home and Away.
 - An iPhone icon is the text's own black or white; in a row it stands on a grey tile, and a step's number on a grey circle.
-  Colour always says something: copper is for what is pressed (the mic, Dictate, Done, Send), what is running, a switch that
-  is on, links and the mark; green is connected or done; red deletes. A brand's logo keeps its own colours.
-- Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
+  Colour always says something: copper is for the mark, the voice, what is running, a switch that
+  is on and links, never a button's ground; green is connected or done; red deletes. A brand's logo keeps its own colours.
+- Dictating on the iPhone: the mic, on glass, is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
   Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
 - The keyboard is one height whatever it shows: the ship at rest on the voice's line, over four rows of keys; or, dictating, what
   is heard (how long it has listened, for a model that can't write live) over `DictationBar` in the keys' place. Pressed, the ship
   flies off the top. Why it can't dictate stands in the line's place until something is typed. Its keys act as the finger lands.
-- The welcome page has one copper button, Get Started; under it, alike in width and in glass, Dictate on This iPhone and Try a
+- The welcome page has one filled button, Get Started (`pageAction`); under it, alike in width and on clear glass, Dictate on This iPhone and Try a
   Sample; then the links Privacy Policy and Support. The sample keeps a `StatusLine` over Chats that says so, with Leave.
 - After pairing, one `BottomSheet` names the AI companies the Mac uses: Continue or Not Now. It comes back only for a new
   company, or when something is sent after Not Now.
@@ -93,7 +93,8 @@ place. Approved before any further UI is written.
 | `hairline` | black 10% | white 10% | Borders, dividers |
 | `hover` | black 4% | white 6% | Hovered row or control |
 | `pressed` | black 8% | white 10% | Selected row, pressed control |
-| `copper` | #B4532A | #E39B4A | Accent, Send, focus |
+| `copper` | #B4532A | #E39B4A | Accent, focus |
+| `mainAction`, `onMainAction` | Mac: copper, white; iPhone: `primaryText`, `page` | the same roles | The one filled button and what stands on it: Send, Done, Get Started, a card's yes |
 | `recording` / `failure` | #F1484F | #F17471 | Record dot, errors |
 | `success` | #198B43 | #6BD586 | |
 | `warning` | #CB9F34 | #F2CF76 | |
@@ -212,7 +213,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `StillPage`, `pageNotices()` | A page with nothing to scroll (an empty tab), its banner still on top; the notices of a whole page, under its banner on every tab; a live page holds them under the toolbar as it scrolls |
 | `PlayButton` | A recording's row glyph: play or pause, its progress running round it once loaded |
 | `CheckCircle` | A to-do's tick, as Reminders draws it: an open circle, filled copper with a check once done |
-| `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled copper), others `.secondary` (bordered); always regular size — `small` is for dense lists only |
+| `ActionRole`, `.action(_:)` | An action button's prominence, one rule app-wide: one `.primary` per surface (filled, `mainAction`), others `.secondary` (bordered); always regular size — `small` is for dense lists only. An iPhone page's own large buttons are the same two on glass: `.pageAction(_:)` |
 | `PermissionAction` | Where a macOS permission stands, one rule everywhere: not yet asked → **Allow**, on the iPhone **Continue** (macOS's own prompt; macOS lists an app in Privacy only once it asked); denied → **Open System Settings** at its pane; read again when the app comes forward. System audio asks through capture's process tap |
 | `Notice` | A page's callout about where something stands: symbol (spinner while working), title, one line, one action as `.action(.primary)` and optionally a second as `.action(.secondary)` (Keep and Stop) (so its ground shows on the tint); its tone's tint (`StatusBadge.Tone`, 14%), `Radius.card`, the page column's width |
 | `SectionHeading` | The one heading, over a group of rows (`PageGroup`) or a section (`PageSection`): the title in `section` type, primary, then its count in `figure`, secondary. No symbol, no capitals, never coloured |
@@ -236,13 +237,13 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `FormSheet`, `FormSheetButton` | A sheet that adds or edits one thing. Bottom row: its other action at the start (Delete…, Duplicate, Reset to Default), Cancel and the submit at the end; on the iPhone a `Form` in the `BottomSheet`, ✕ and ✓ in its bar. A `SettingsAction` is a card's row, never loose in a sheet |
 | `QRCode` | A link as a QR code, 220 square, black on white in light and dark so any camera reads it (Settings › iPhone) |
 | `ConnectionMark` (`Glyph.connection`) | The mark as the connection's sign: the copper ship; a red cross on it without a connection. 28 in a row (`IconSize.connection`), 20 in a `StatusLine`, 72 on an empty page. Reconnecting, the cross fades and shrinks as the copper returns; Reduce Motion changes it at once |
-| `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a copper word that helps |
-| `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 copper button |
+| `StatusLine` | The iPhone's one plain line about the connection: the mark, what is wrong, and a word to press that helps |
+| `AskBar` | Home's bottom bar on the iPhone: a 48 glass field that opens a new chat, and a 48 round button on glass |
 | `StateDot` | How a thing stands, by colour alone: green for a connected device in Settings, red while a meeting records, grey while paused |
 | `.pill`, `DoneMark` | What ends an iPhone row: a grey capsule 34 high, then a green tick once it is done |
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
-| `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |
+| `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a filled Done, 48 each |
 | `DictationKeyboard` | The iPhone's keyboard: the `LaunchLine` over the `KeyRows` (letters, numbers, symbols; `KeyTyping` knows the page and the case), or the words so far over the `DictationBar` |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
@@ -319,7 +320,7 @@ Streamed text appears at the display's rate. Reduce Motion makes every one of th
   glow behind them (they never move the composer). A chat about something (Ask: `ChatContext`) has no landing: its composer
   starts at the bottom, where every chat goes next, with the page's item as its chip.
 - **Scrolling:** `scrollEdgeFade`, the kit's mask: content fades in under the top edge once scrolled, and on a page with a dock it fades out behind the dock, so no line shows cut off beneath it; an iPhone chat runs on behind its composer the same way (`scrollEdgeFade(under:)`); nothing at rest is faded. On the Mac the system's edge effect is hidden: under a hidden toolbar band it draws nothing (measured 2026-12-14). On an iPhone every `Page` runs on under its bars' floating buttons, with the system's soft fade at both edges (`.soft`; its automatic choice is a hard strip).
-- **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, hides the toolbar's band
+- **Pages:** every screen in the detail sits in `Page`, which fills the column with `page`, under the bars and the iPhone's keyboard too, hides the toolbar's band
   and sets the title. A screen never paints its own ground, toolbar or title (lint `design_page_chrome`).
 - **Chat:** column 680; turns 32 apart; replies in prose; the composer pinned 24 above the bottom. The turns are a lazy
   stack of `TurnRow`s, each equal one skipped, so a long chat sends and scrolls as a short one. **One scroll rule for every chat** (a page's, a

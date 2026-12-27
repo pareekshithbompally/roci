@@ -27,7 +27,7 @@ struct McpApprovalCard: View {
                 Button(String(localized: "Deny"), role: .cancel) { onAnswer(.deny) }
                 Button(String(localized: "Always Allow \(request.serverName)")) { onAnswer(.allowAlways) }
                 Button(String(localized: "Allow Once")) { onAnswer(.allow) }
-                    .buttonStyle(.borderedProminent)
+                    .action(.primary)
                     .keyboardShortcut(.defaultAction)
             })
     }

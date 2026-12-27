@@ -30,6 +30,16 @@
         public static let hero: CGFloat = 120
     }
 
+    extension View {
+        /// A page's or a sheet's own large buttons, on glass: `action` for a whole screen.
+        @ViewBuilder public func pageAction(_ role: ActionRole) -> some View {
+            switch role {
+            case .primary: buttonStyle(.glassProminent).mainActionColors().controlSize(.extraLarge)
+            case .secondary: buttonStyle(.glass).foregroundStyle(Palette.primaryText).controlSize(.extraLarge)
+            }
+        }
+    }
+
     extension Layout {
         /// How far down the welcome page its colours reach, faded out before the words.
         public static let welcomeSweep: CGFloat = 420

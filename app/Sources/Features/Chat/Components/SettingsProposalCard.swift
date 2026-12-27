@@ -36,7 +36,7 @@ struct SettingsProposalCard: View {
             if isWaiting {
                 Button(SharedCopy.notNow) { onAnswer(false, ProposalEdits()) }
                 Button(confirm) { onAnswer(true, edits) }
-                    .buttonStyle(.borderedProminent)
+                    .action(.primary)
                     .disabled(!canApply)
             }
         }

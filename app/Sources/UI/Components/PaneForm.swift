@@ -29,7 +29,7 @@ public struct PaneForm<Content: View>: View {
                 if let failure { FailureNote(failure) }
                 Spacer()
                 Button(action, action: onSubmit)
-                    .buttonStyle(.borderedProminent)
+                    .action(.primary)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSubmit)
             }

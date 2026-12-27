@@ -22,7 +22,7 @@
                     Button(action: action.action) {
                         Text(action.title)
                             .font(Typography.callout.weight(Typography.strongWeight))
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(Palette.primaryText)
                             .frame(minHeight: Control.small)
                             .touchTarget()
                     }

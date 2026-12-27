@@ -101,10 +101,14 @@ public enum Palette {
     public static let accent = Color(platform: appKitLink)
     /// Symbols and text on the accent (a floating button).
     public static let onAccent = Color(platform: Grey.g50)
-    /// The iPhone's main button (Dictate, Done), the same in light and dark: `onAccent` stands on it.
-    static let copper = LinearGradient(
-        colors: [Color(platform: Copper.c500), Color(platform: Copper.c600)], startPoint: .topLeading,
-        endPoint: .bottomTrailing)
+    /// The main action's ground (Send, Done, Get Started): the accent; on the iPhone the text's own black or white.
+    #if os(iOS)
+        public static let mainAction = primaryText
+    #else
+        public static let mainAction = accent
+    #endif
+    /// Symbols and text on it.
+    public static let onMainAction = page
     /// The mark's lit port wing and shaded starboard wing.
     public static let shipLight = Color(platform: hex(0xE8925A))
     public static let shipShade = Color(platform: hex(0xA9461F))

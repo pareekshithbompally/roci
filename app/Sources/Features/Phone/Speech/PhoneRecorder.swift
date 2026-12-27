@@ -9,7 +9,7 @@
 
         var body: some View {
             RoundButton(
-                systemImage: SessionSymbol.dictation, role: .copper, size: .bar, help: PhoneSpeechCopy.dictate
+                systemImage: SessionSymbol.dictation, role: .overlay, size: .bar, help: PhoneSpeechCopy.dictate
             ) {
                 model.dictate()
             }

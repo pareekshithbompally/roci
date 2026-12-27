@@ -31,7 +31,7 @@ struct PeopleProposalCard: View {
             if isWaiting {
                 Button(SharedCopy.notNow) { onAnswer(false, ProposalEdits()) }
                 Button(PeopleCopy.approve(ticked)) { onAnswer(true, edits) }
-                    .buttonStyle(.borderedProminent)
+                    .action(.primary)
                     .disabled(ticked == 0)
             }
         }

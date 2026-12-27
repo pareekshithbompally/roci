@@ -23,7 +23,7 @@
                             ProgressView().accessibilityLabel(busyAction ?? action)
                         } else {
                             Button(role: .confirm, action: onSubmit)
-                                .tint(Palette.glowCore)
+                                .mainActionColors()
                                 .disabled(!canSubmit)
                                 .accessibilityLabel(action)
                         }

@@ -13,7 +13,7 @@ struct EventAction: View {
             Button(action == .joinAndRecord ? CalendarCopy.joinAndRecord : CalendarCopy.record) {
                 onRecord(action == .joinAndRecord)
             }
-            .buttonStyle(.borderedProminent)
+            .action(.primary)
         } else if let meetingId = upcoming.meetingId {
             ItemAction(SharedCopy.openMeeting, systemImage: "arrow.up.forward") { onOpenMeeting(meetingId) }
         }

@@ -30,10 +30,9 @@
                         .font(Typography.body)
                         .foregroundStyle(Palette.secondaryText)
                     VStack(spacing: Spacing.medium) {
-                        button(PhoneCopy.allow, isAllowed: true).buttonStyle(.glassProminent).tint(Palette.glowCore)
-                        button(PhoneCopy.notNow, isAllowed: false).buttonStyle(.glass)
+                        button(PhoneCopy.allow, isAllowed: true).pageAction(.primary)
+                        button(PhoneCopy.notNow, isAllowed: false).pageAction(.secondary)
                     }
-                    .controlSize(.extraLarge)
                     if let url = AppLinks.privacy {
                         Link(AppLinks.privacyTitle, destination: url)
                             .font(Typography.callout)

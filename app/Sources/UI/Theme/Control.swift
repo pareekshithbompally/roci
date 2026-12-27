@@ -32,7 +32,7 @@ public enum SymbolWeight {
 
 /// How prominent an action is (docs/design-system.md §5): one primary per surface, never at a small size.
 public enum ActionRole: Sendable {
-    /// The surface's one forward action: filled with the app's accent, so its ground shows on any tinted callout.
+    /// The surface's one forward action: filled (`Palette.mainAction`), so its ground shows on any tinted callout.
     case primary
     /// Any further action: bordered.
     case secondary
@@ -45,12 +45,23 @@ extension View {
     }
 }
 
+extension View {
+    /// The main action's colours, for a system button filled with its tint; on the Mac the system colours its words.
+    func mainActionColors() -> some View {
+        #if os(iOS)
+            tint(Palette.mainAction).foregroundStyle(Palette.onMainAction)
+        #else
+            tint(Palette.mainAction)
+        #endif
+    }
+}
+
 private struct ActionStyle: ViewModifier {
     let role: ActionRole
 
     func body(content: Content) -> some View {
         switch role {
-        case .primary: content.buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.regular)
+        case .primary: content.buttonStyle(.borderedProminent).mainActionColors().controlSize(.regular)
         case .secondary: content.buttonStyle(.bordered).controlSize(.regular)
         }
     }

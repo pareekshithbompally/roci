@@ -1,7 +1,7 @@
 #if os(iOS)
     import SwiftUI
 
-    /// Home's bottom bar: a field that opens a new chat, and the one copper button beside it.
+    /// Home's bottom bar: a field that opens a new chat, and one round button beside it.
     public struct AskBar<Action: View>: View {
         private let prompt: String
         private let onAsk: () -> Void
@@ -39,7 +39,7 @@
             .safeAreaBar(edge: .bottom) {
                 AskBar("Ask Roci") {
                 } action: {
-                    RoundButton(systemImage: "mic", role: .copper, size: .bar, help: "Dictate") {}
+                    RoundButton(systemImage: "mic", role: .overlay, size: .bar, help: "Dictate") {}
                 }
             }
     }

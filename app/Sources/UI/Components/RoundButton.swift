@@ -3,7 +3,7 @@ import SwiftUI
 /// A round button (Send ⇄ Stop, the voice pill's ✕, jump to the end): its role sets its look, greyed while disabled.
 public struct RoundButton: View {
     public enum Role: Sendable {
-        /// The one forward action: filled copper (Send).
+        /// The one forward action, filled (Send, Done).
         case primary
         /// Ends what is running, keeping its work: outlined (Stop).
         case secondary
@@ -11,10 +11,8 @@ public struct RoundButton: View {
         case cancel
         /// Starts a meeting recording: the red dot, bare.
         case record
-        /// Over content: Liquid Glass, the glyph in the text colour (jump to the end).
+        /// Over content: Liquid Glass, the glyph in the text colour (jump to the end, the iPhone's Dictate).
         case overlay
-        /// The iPhone's main button: the app's copper, white on it (Dictate, Done).
-        case copper
         /// The iPhone's way out of something, on a grey ground.
         case quiet
     }
@@ -73,7 +71,6 @@ public struct RoundButton: View {
     @ViewBuilder private func surface(_ label: some View) -> some View {
         switch role {
         case .overlay: label.glassEffect(.regular.interactive(), in: .circle)
-        case .copper where isEnabled: label.background(Palette.copper, in: .circle)
         default: label.background(ground, in: .circle)
         }
     }
@@ -81,10 +78,9 @@ public struct RoundButton: View {
     private var glyph: Color {
         guard isEnabled else { return Palette.tertiaryText }
         return switch role {
-        case .primary: Palette.page
+        case .primary: Palette.onMainAction
         case .secondary, .overlay: Palette.primaryText
         case .cancel, .record: Palette.failure
-        case .copper: Palette.onAccent
         case .quiet: Palette.primaryText
         }
     }
@@ -92,10 +88,10 @@ public struct RoundButton: View {
     private var ground: Color {
         guard isEnabled else { return Palette.fill }
         return switch role {
-        case .primary: Palette.accent
+        case .primary: Palette.mainAction
         case .cancel: Palette.failureTint
         case .quiet: Palette.pressed
-        case .secondary, .record, .overlay, .copper: .clear
+        case .secondary, .record, .overlay: .clear
         }
     }
 }
@@ -118,7 +114,6 @@ extension RoundButton.Size {
         RoundButton(systemImage: "arrow.up", role: .primary, help: "Send") {}
         RoundButton(systemImage: "circle.fill", role: .record, help: "Record") {}
         RoundButton(systemImage: "arrow.down", role: .overlay, help: "Scroll to bottom") {}
-        RoundButton(systemImage: "mic", role: .copper, help: "Dictate") {}
         RoundButton(systemImage: "xmark", role: .quiet, help: "Close") {}
     }
     .padding(Spacing.large)

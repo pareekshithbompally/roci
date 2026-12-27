@@ -24,7 +24,7 @@ struct AppleResultCard: View {
                 choices: {
                     Button("Open") { apps.openNote(id) }
                     Button("Save as New Note") { onAsk(String(localized: "Save “\(title)” as a new note")) }
-                        .buttonStyle(.borderedProminent)
+                        .action(.primary)
                 })
         case .events(let start, let end, let events):
             ActionCard(
@@ -39,7 +39,7 @@ struct AppleResultCard: View {
                 facts: Text("Nothing was read or changed. Allow it in System Settings."),
                 choices: {
                     Button("Try Again") { onAsk(String(localized: "Try again")) }
-                    Button("Open System Settings") { apps.openSettings(app) }.buttonStyle(.borderedProminent)
+                    Button("Open System Settings") { apps.openSettings(app) }.action(.primary)
                 })
         }
     }

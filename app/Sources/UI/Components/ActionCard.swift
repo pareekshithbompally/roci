@@ -126,7 +126,7 @@ public struct ActionCard<Rows: View, Choices: View>: View {
             "Pricing review", glyph: .symbol("calendar"), facts: Text("Fri 18 Dec · 15:00 – 16:00 · Work"),
             choices: {
                 Button("Not Now") {}
-                Button("Add Event") {}.buttonStyle(.borderedProminent)
+                Button("Add Event") {}.action(.primary)
             })
         ActionCard("Email Ana", glyph: .symbol("checklist"), facts: Text("Due 18 December"), isWorking: true)
         ActionCard("Buy a boat", glyph: .symbol("checklist"), outcome: .declined("Not added"))
