@@ -70,21 +70,20 @@
             case .divider: return .separator()
             case .section(let title): return .sectionHeader(title: title)
             case .action, .toggle, .submenu, .facts:
-                return NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
+                return MenuRowItem(title: entry.title, action: nil, keyEquivalent: "")
             }
         }
 
+        /// Sets only what differs: macOS can lay an open menu's rows out at the wrong height when all are set again.
         private func update(_ item: NSMenuItem, to entry: MenuEntry) {
             switch entry {
             case .action(_, let detail, let icon, let isChosen, let run):
-                item.subtitle = detail
-                item.state = isChosen ? .on : .off
-                item.show(icon)
+                (item as? MenuRowItem)?.show(detail: detail, icon: icon, isChosen: isChosen)
                 item.representedObject = run
                 item.target = self
                 item.action = #selector(pick)
             case .toggle(let title, let detail, let icon, let isOn, let isEnabled, let set):
-                item.isEnabled = isEnabled
+                if item.isEnabled != isEnabled { item.isEnabled = isEnabled }
                 let row = MenuSwitchRow(
                     title: title, detail: detail, icon: icon?.image?.smallSymbol, isOn: isOn, isEnabled: isEnabled,
                     set: set
@@ -99,11 +98,10 @@
                     item.view = MenuSwitchView(row)
                 }
             case .submenu(_, let detail, let icon, let entries):
-                item.subtitle = detail
-                item.show(icon)
+                (item as? MenuRowItem)?.show(detail: detail, icon: icon)
                 let submenu = item.submenu ?? NSMenu()
                 fill(submenu, with: entries)
-                item.submenu = submenu
+                if item.submenu == nil { item.submenu = submenu }
             case .facts(let sections):
                 // Read-only: nothing in it can be chosen.
                 item.isEnabled = false
@@ -134,9 +132,20 @@
         }
     }
 
-    extension NSMenuItem {
+    /// A row macOS draws, which knows the icon it shows.
+    private final class MenuRowItem: NSMenuItem {
+        private var icon: MenuIcon?
+
+        func show(detail: String?, icon: MenuIcon?, isChosen: Bool = false) {
+            if subtitle != detail { subtitle = detail }
+            let chosen: NSControl.StateValue = isChosen ? .on : .off
+            if state != chosen { state = chosen }
+            if self.icon != icon { show(icon) }
+        }
+
         /// Leads the row with `icon`; macOS 27 hides a row's image unless it asks, which an Xcode 26 build can't.
-        fileprivate func show(_ icon: MenuIcon?) {
+        private func show(_ icon: MenuIcon?) {
+            self.icon = icon
             image = icon?.image
             #if compiler(>=6.4)
                 if #available(macOS 27, *) { preferredImageVisibility = .visible }
@@ -199,7 +208,13 @@
         func show(_ row: MenuSwitchRow) {
             var row = row
             row.isHighlighted = rootView.isHighlighted && row.isEnabled
+            let isResized = row.detail != rootView.detail
             rootView = row
+            // The menu follows its height, and never gets narrower while open.
+            if isResized {
+                let fitting = fittingSize
+                setFrameSize(NSSize(width: max(frame.width, fitting.width), height: fitting.height))
+            }
         }
 
         /// The whole row takes the click, its switch too.
