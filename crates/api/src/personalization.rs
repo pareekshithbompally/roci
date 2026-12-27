@@ -28,7 +28,8 @@ use roci_core::settings::personalization::{
 };
 use roci_core::settings::{SettingKey, read_settings, update_settings};
 use roci_core::transcription::catalog::HEX_PROVIDER;
-use roci_core::transcription::language::{change_spoken, find_language_hint};
+pub use roci_core::transcription::language::{LanguageView, LanguagesUse};
+use roci_core::transcription::language::{change_spoken, find_languages_use, list_languages};
 
 use crate::{ApiResult, Backend};
 
@@ -54,29 +55,6 @@ pub struct PersonalizationView {
     pub languages: Vec<LanguageView>,
     /// What the chosen speech model does with these settings; None while none is chosen.
     pub speech: Option<SpeechModelView>,
-}
-
-/// A language in Languages You Speak (BCP 47, as the speech model spells it).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LanguageView {
-    pub code: String,
-    /// The user speaks it.
-    pub spoken: bool,
-    /// The chosen speech model takes it.
-    pub supported: bool,
-}
-
-/// How a speech model uses the languages the user speaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LanguagesUse {
-    /// It has one language, whatever is spoken.
-    Fixed,
-    /// It tells languages apart itself, even with none chosen.
-    Detects,
-    /// It tells the chosen ones apart, and needs at least one.
-    Needs,
-    /// It runs in one: the first chosen (Apple Speech skips those it can't do).
-    First,
 }
 
 /// What a speech model does with the languages, the script and the vocabulary.
@@ -301,40 +279,10 @@ impl Backend {
     }
 }
 
-/// The languages `spoken`, in the order chosen and as the model spells them, then the rest of `offered` (none: unknown).
-fn list_languages(offered: &[String], spoken: &[String]) -> Vec<LanguageView> {
-    let mut languages: Vec<LanguageView> = Vec::new();
-    let chosen = spoken.iter().map(|code| {
-        let known = find_language_hint(offered, code);
-        LanguageView {
-            supported: known.is_some() || offered.is_empty(),
-            code: known.unwrap_or_else(|| code.clone()),
-            spoken: true,
-        }
-    });
-    let rest = offered.iter().map(|code| LanguageView {
-        code: code.clone(),
-        spoken: false,
-        supported: true,
-    });
-    for language in chosen.chain(rest) {
-        if !languages.iter().any(|listed| listed.code == language.code) {
-            languages.push(language);
-        }
-    }
-    languages
-}
-
 /// An on-device speech model's use of the settings, from the catalog.
 fn describe_on_device_speech(model: &LocalModel, script: SpeechScript) -> SpeechModelView {
     SpeechModelView {
-        languages: if model.languages.len() == 1 {
-            LanguagesUse::Fixed
-        } else if model.detects_language {
-            LanguagesUse::Detects
-        } else {
-            LanguagesUse::Needs
-        },
+        languages: find_languages_use(model),
         terms: model.speech.terms,
         script: model.speech.mixes_scripts.then_some(script),
     }
@@ -678,25 +626,6 @@ mod tests {
                 SettingKey::Personalization,
                 &["templates", "chatTitles"]
             )]
-        );
-    }
-
-    // A language is shown as the model spells it, and one it doesn't take stays listed so it can be unticked.
-    #[test]
-    fn spoken_languages_come_first_in_the_models_spelling() {
-        let offered = ["en-US".to_string(), "hi-IN".to_string()];
-        let spoken = ["te".to_string(), "hi".to_string(), "hi-IN".to_string()];
-        let shown: Vec<(String, bool, bool)> = list_languages(&offered, &spoken)
-            .into_iter()
-            .map(|l| (l.code, l.spoken, l.supported))
-            .collect();
-        assert_eq!(
-            shown,
-            [
-                ("te".into(), true, false),
-                ("hi-IN".into(), true, true),
-                ("en-US".into(), false, true),
-            ]
         );
     }
 

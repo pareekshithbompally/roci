@@ -215,11 +215,18 @@ enum PersonalizationWords {
             case .needs where taken.count > 1:
                 String(localized: "This speech model works out which of your languages is being spoken.")
             case .needs, .detects:
-                String(localized: "Everything is heard as \(language(taken[0].code)). Add others if meetings mix them.")
+                String(localized: "Everything is heard as \(language(taken[0].code)). Add others if you mix them.")
             }
         guard !refused.isEmpty else { return rule }
         return rule + " " + String(localized: "It can’t do \(names(refused)).")
     }
+
+    static let languagesTitle = String(localized: "Languages You Speak")
+    static let moreLanguages = String(localized: "More Languages")
+    static let searchLanguages = String(localized: "Search Languages")
+    static let noneChosen = String(localized: "None chosen")
+    static let noLanguagesFound = String(localized: "No languages found")
+    static let unsupportedLanguage = String(localized: "This speech model can’t do this language")
 
     static let addTerm = String(localized: "Add Term")
     static func deleteTerm(_ term: VocabularyTerm) -> String { String(localized: "Delete “\(term.term)”?") }

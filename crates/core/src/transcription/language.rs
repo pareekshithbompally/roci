@@ -51,6 +51,69 @@ pub fn find_language_hint<T: AsRef<str>>(advertised: &[T], language: &str) -> Op
         .map(str::to_string)
 }
 
+/// A language in Languages You Speak, as a speech model spells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanguageView {
+    pub code: String,
+    /// The user speaks it.
+    pub spoken: bool,
+    /// The speech model listed for takes it.
+    pub supported: bool,
+}
+
+/// How a speech model uses the languages the user speaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguagesUse {
+    /// It has one language, whatever is spoken.
+    Fixed,
+    /// It tells languages apart itself, even with none chosen.
+    Detects,
+    /// It tells the chosen ones apart, and needs at least one.
+    Needs,
+    /// It runs in one: the first chosen (Apple Speech skips those it can't do).
+    First,
+}
+
+impl LanguagesUse {
+    /// Whether a model that uses them so can start with `languages`.
+    pub fn is_told(self, languages: &[LanguageView]) -> bool {
+        matches!(self, Self::Fixed | Self::Detects) || languages.iter().any(|l| l.spoken && l.supported)
+    }
+}
+
+/// How on-device `model` uses the languages spoken.
+pub fn find_languages_use(model: &LocalModel) -> LanguagesUse {
+    match model.languages {
+        [_] => LanguagesUse::Fixed,
+        _ if model.detects_language => LanguagesUse::Detects,
+        _ => LanguagesUse::Needs,
+    }
+}
+
+/// The languages `spoken`, in the order chosen and as the model spells them, then the rest of `offered` (none: unknown).
+pub fn list_languages<T: AsRef<str>>(offered: &[T], spoken: &[String]) -> Vec<LanguageView> {
+    let mut languages: Vec<LanguageView> = Vec::new();
+    let chosen = spoken.iter().map(|code| {
+        let known = find_language_hint(offered, code);
+        LanguageView {
+            supported: known.is_some() || offered.is_empty(),
+            code: known.unwrap_or_else(|| code.clone()),
+            spoken: true,
+        }
+    });
+    let rest = offered.iter().map(|code| LanguageView {
+        code: code.as_ref().to_string(),
+        spoken: false,
+        supported: true,
+    });
+    for language in chosen.chain(rest) {
+        if !languages.iter().any(|listed| listed.code == language.code) {
+            languages.push(language);
+        }
+    }
+    languages
+}
+
 /// `spoken` with `code` added last or removed; the others keep the region they were saved with, however a model spells them.
 pub fn change_spoken(spoken: &[String], code: String, on: bool) -> Vec<String> {
     let saved = find_language_hint(spoken, &code);
@@ -193,6 +256,38 @@ mod tests {
         assert_eq!(find_language_hint(&["en-US", "en-GB"], "en-GB"), Some("en-GB".into()));
         assert_eq!(find_language_hint(&["en", "hi"], "hi-IN"), Some("hi".into()));
         assert_eq!(find_language_hint(&["de-DE", "en-US"], "ja"), None);
+    }
+
+    // A language is shown as the model spells it, and one it doesn't take stays listed so it can be unticked.
+    #[test]
+    fn spoken_languages_come_first_in_the_models_spelling() {
+        let offered = ["en-US".to_string(), "hi-IN".to_string()];
+        let spoken = ["te".to_string(), "hi".to_string(), "hi-IN".to_string()];
+        let shown: Vec<(String, bool, bool)> = list_languages(&offered, &spoken)
+            .into_iter()
+            .map(|l| (l.code, l.spoken, l.supported))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("te".into(), true, false),
+                ("hi-IN".into(), true, true),
+                ("en-US".into(), false, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_model_that_needs_a_language_is_told_only_by_one_it_takes() {
+        let list = |spoken: &str| list_languages(&["en", "hi"], &[spoken.to_string()]);
+        assert!(LanguagesUse::Needs.is_told(&list("hi-IN")));
+        assert!(!LanguagesUse::Needs.is_told(&list("ja")));
+        assert!(LanguagesUse::Detects.is_told(&list("ja")));
+        assert_eq!(
+            ["parakeet-unified-en", "whisper-small", "indic-transcribe-flex"]
+                .map(|id| find_languages_use(find_model(id).unwrap())),
+            [LanguagesUse::Fixed, LanguagesUse::Detects, LanguagesUse::Needs]
+        );
     }
 
     #[test]

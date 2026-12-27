@@ -52,17 +52,6 @@
             case ready
         }
 
-        public struct Language: Sendable, Hashable, Identifiable {
-            public var code: String
-            public var isSpoken: Bool
-            public var id: String { code }
-
-            public init(code: String, isSpoken: Bool) {
-                self.code = code
-                self.isSpoken = isSpoken
-            }
-        }
-
         public var id: String
         public var name: String
         public var maker: String
@@ -70,9 +59,11 @@
         public var state: State
         /// Dictations are written by it.
         public var isChosen: Bool
-        public var languages: [Language]
-        /// It must be told which of its languages are spoken.
-        public var needsLanguages: Bool
+        /// The languages the user speaks, in the order chosen, then the others it knows.
+        public var languages: [SpokenLanguage]
+        public var languagesUse: LanguagesUse
+        /// It knows what it must about the languages spoken.
+        public var isTold: Bool
         /// Apple's model, which iOS keeps: the one language it writes. Nil for a model of Roci's own.
         public var builtInLanguage: String?
         /// How it writes English words among others, for a model that can do both.
@@ -80,8 +71,8 @@
 
         public init(
             id: String, name: String, maker: String, bytes: Int, state: State, isChosen: Bool,
-            languages: [Language] = [], needsLanguages: Bool = false, builtInLanguage: String? = nil,
-            script: SpeechScript? = nil
+            languages: [SpokenLanguage], languagesUse: LanguagesUse, isTold: Bool = true,
+            builtInLanguage: String? = nil, script: SpeechScript? = nil
         ) {
             self.id = id
             self.name = name
@@ -90,14 +81,15 @@
             self.state = state
             self.isChosen = isChosen
             self.languages = languages
-            self.needsLanguages = needsLanguages
+            self.languagesUse = languagesUse
+            self.isTold = isTold
             self.builtInLanguage = builtInLanguage
             self.script = script
         }
 
         public var isBuiltIn: Bool { builtInLanguage != nil }
-        /// It knows what it must about the languages spoken.
-        public var isTold: Bool { !needsLanguages || languages.contains(where: \.isSpoken) }
+        /// The languages spoken that it takes, in the order chosen.
+        public var spokenLanguages: [SpokenLanguage] { languages.filter { $0.spoken && $0.supported } }
     }
 
     /// A dictation its Mac hasn't got yet.

@@ -474,7 +474,7 @@
 
         func choose(_ model: PhoneSpeechModel) async { await run { try await $0.chooseModel(id: model.id) } }
 
-        func setSpoken(_ language: PhoneSpeechModel.Language, _ isSpoken: Bool) async {
+        func setSpoken(_ language: SpokenLanguage, _ isSpoken: Bool) async {
             await run { try await $0.setLanguageSpoken(code: language.code, isSpoken: isSpoken) }
             // Apple's model is a download for each language.
             let apple = models.first { $0.isBuiltIn && $0.isChosen && $0.isTold }

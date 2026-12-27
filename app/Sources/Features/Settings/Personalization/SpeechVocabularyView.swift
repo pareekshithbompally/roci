@@ -59,7 +59,7 @@
                     }
                 } else {
                     SettingsLink(
-                        String(localized: "Languages You Speak"), value: PersonalizationViewModel.Route.languages
+                        PersonalizationWords.languagesTitle, value: PersonalizationViewModel.Route.languages
                     ) {
                         SettingsValue(PersonalizationWords.chosen(model.settings.languages))
                     }

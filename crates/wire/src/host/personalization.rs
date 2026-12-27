@@ -26,15 +26,7 @@ impl From<roci_api::PersonalizationView> for Personalization {
             memory_enabled: view.memory_enabled,
             vocabulary: convert_all(view.vocabulary),
             recognition_boost: view.recognition_boost.into(),
-            languages: view
-                .languages
-                .into_iter()
-                .map(|l| SpokenLanguage {
-                    code: l.code,
-                    spoken: l.spoken,
-                    supported: l.supported,
-                })
-                .collect(),
+            languages: convert_all(view.languages),
             speech: view.speech.map(|s| SpeechModelUse {
                 languages: s.languages.into(),
                 terms: s.terms.into(),
@@ -57,8 +49,6 @@ convert_enum!(
 );
 
 convert_enum!(TermsUse, core_catalog::TermsUse, [Boosted, Prompted, Corrected]);
-
-convert_enum!(LanguagesUse, roci_api::LanguagesUse, [Fixed, Detects, Needs, First]);
 
 convert_enum!(KvType, core_tuning::KvType, [F16, Q8_0, Q4_0]);
 

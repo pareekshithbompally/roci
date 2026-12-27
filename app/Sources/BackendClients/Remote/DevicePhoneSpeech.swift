@@ -114,9 +114,9 @@
             self.init(
                 id: value.id, name: value.name, maker: value.maker, bytes: Int(value.bytes), state: State(value.state),
                 isChosen: value.isChosen,
-                languages: value.languages.map { Language(code: $0.code, isSpoken: $0.isSpoken) },
-                needsLanguages: value.needsLanguages, builtInLanguage: value.builtInLanguage,
-                script: value.script.map(SpeechScript.init))
+                languages: value.languages.map(SpokenLanguage.init),
+                languagesUse: LanguagesUse(value.languagesUse), isTold: value.isTold,
+                builtInLanguage: value.builtInLanguage, script: value.script.map(SpeechScript.init))
         }
     }
 

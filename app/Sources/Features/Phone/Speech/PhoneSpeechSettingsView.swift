@@ -61,61 +61,7 @@
         }
     }
 
-    /// A model that must be told which languages are spoken: to use it, and its languages.
-    private struct SpeechModelPage: View {
-        let model: PhoneSpeechViewModel
-        let id: String
-
-        var body: some View {
-            if let speech = model.models.first(where: { $0.id == id }) {
-                Page(title: speech.name) {
-                    Form {
-                        Section {
-                            Toggle(PhoneSpeechCopy.useModel, isOn: isChosen(speech)).disabled(speech.isChosen)
-                        }
-                        Section {
-                            ForEach(speech.languages) { language in
-                                Toggle(PersonalizationWords.language(language.code), isOn: spoken(language))
-                            }
-                        } header: {
-                            Text(PhoneSpeechCopy.languages)
-                        } footer: {
-                            if let language = speech.builtInLanguage { Text(PhoneSpeechCopy.oneLanguage(language)) }
-                        }
-                        if let script = speech.script { scriptSection(script) }
-                    }
-                    .tint(Palette.accent)
-                    .groupedCards()
-                }
-                .navigationBarTitleDisplayMode(.inline)
-            }
-        }
-
-        private func scriptSection(_ script: SpeechScript) -> some View {
-            Section {
-                Picker(PersonalizationWords.script, selection: chosen(script)) {
-                    ForEach(SpeechScript.allCases, id: \.self) { Text(PersonalizationWords.script($0)).tag($0) }
-                }
-            } footer: {
-                Text(PersonalizationWords.scriptNote)
-            }
-        }
-
-        private func chosen(_ script: SpeechScript) -> Binding<SpeechScript> {
-            Binding(get: { script }, set: { new in Task { await model.setScript(new) } })
-        }
-
-        /// Another model takes its place; it is never just turned off.
-        private func isChosen(_ speech: PhoneSpeechModel) -> Binding<Bool> {
-            Binding(get: { speech.isChosen }, set: { on in if on { Task { await model.choose(speech) } } })
-        }
-
-        private func spoken(_ language: PhoneSpeechModel.Language) -> Binding<Bool> {
-            Binding(get: { language.isSpoken }, set: { on in Task { await model.setSpoken(language, on) } })
-        }
-    }
-
-    /// The speech models: Get one, tap one that is here to choose it or tell it your languages, swipe to delete it.
+    /// The speech models: Get one, tap one that is here for its page, swipe to delete it.
     struct SpeechModelSection: View {
         private let title: String
         private let model: PhoneSpeechViewModel
@@ -156,23 +102,17 @@
         }
     }
 
-    /// A speech model: whose it is, what it knows, how big it is, and where it stands.
+    /// A speech model: whose it is, what it writes, and where it stands. Every one that is here opens its page.
     private struct SpeechModelRow: View {
         let model: PhoneSpeechViewModel
         let speech: PhoneSpeechModel
 
         var body: some View {
-            if speech.needsLanguages, speech.state == .ready || speech.isBuiltIn {
+            if speech.state == .ready || speech.isBuiltIn {
                 NavigationLink {
                     SpeechModelPage(model: model, id: speech.id)
                 } label: {
                     row
-                }
-            } else if speech.state == .ready, !speech.isChosen {
-                Button {
-                    Task { await model.choose(speech) }
-                } label: {
-                    row.contentShape(.rect)
                 }
             } else {
                 row
@@ -196,7 +136,7 @@
             if isDownloading {
                 CancelDownloadButton(model: model, speech: speech)
             } else if speech.state == .ready {
-                if speech.isChosen { DoneMark(PhoneSpeechCopy.chosen) }
+                if speech.isChosen { DoneMark(PhoneSpeechCopy.inUse) }
             } else {
                 Button(speech.state == .partial ? PhoneSpeechCopy.resume : SharedCopy.get) {
                     Task { await model.download(speech.id) }

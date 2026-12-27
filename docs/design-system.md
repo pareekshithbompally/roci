@@ -74,6 +74,10 @@ place. Approved before any further UI is written.
 - What was said for a removed Mac stands in Dictations under Mac Removed, after what waits for the open one.
 - Settings › Dictation, in order: In Roci (a fact: it uses the Mac, and its model), On This iPhone (the same model rows), Words
   (Custom Vocabulary: the Mac's list, read any time, changed only with the Mac), Keyboard.
+- A speech model's row says what it will write for you: your languages, two by name and the rest counted, or its one language with
+  "only". Until it is here it says what it knows and its size, with Get. Every model that is here opens the same page
+  (`SpeechModelPage`): use it, its script if it has one, Languages You Speak, More Languages. The list, its order and its
+  words are the Mac's own (`LanguageLists`, `PersonalizationWords`), as the choice is one for every model.
 - Acknowledgements lists only what that app includes, each group with its line. A project opens its licence in the app: a page on
   the Mac, a bottom sheet on the iPhone (`AcknowledgementText` in both), its website one tap further.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it

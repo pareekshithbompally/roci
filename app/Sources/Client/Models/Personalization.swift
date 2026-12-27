@@ -37,7 +37,7 @@ public struct SpokenLanguage: Sendable, Hashable, Identifiable {
     public var id: String { code }
     public var code: String
     public var spoken: Bool
-    /// The chosen speech model takes it.
+    /// The speech model listed for takes it.
     public var supported: Bool
 
     public init(code: String, spoken: Bool = false, supported: Bool = true) {

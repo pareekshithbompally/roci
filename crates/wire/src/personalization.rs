@@ -39,7 +39,7 @@ pub struct VocabularyTerm {
 pub struct SpokenLanguage {
     pub code: String,
     pub spoken: bool,
-    /// The chosen speech model takes it.
+    /// The speech model listed for takes it.
     pub supported: bool,
 }
 

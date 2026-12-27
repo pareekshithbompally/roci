@@ -14,21 +14,28 @@
         public static let sampleModels = [
             PhoneSpeechModel(
                 id: "apple", name: "Apple Speech", maker: "", bytes: 0, state: .ready, isChosen: false,
-                languages: [.init(code: "en", isSpoken: true), .init(code: "es", isSpoken: false)],
-                needsLanguages: true, builtInLanguage: "en"),
+                languages: list(knowing: ["en", "es", "fr", "de", "ja"]),
+                languagesUse: .first, builtInLanguage: "en"),
             PhoneSpeechModel(
                 id: "parakeet", name: "Parakeet", maker: "nvidia", bytes: 731_000_000, state: .ready, isChosen: true,
-                languages: [.init(code: "en", isSpoken: true)]),
+                languages: list(knowing: ["en"]), languagesUse: .fixed),
             PhoneSpeechModel(
                 id: "whisper", name: "Whisper Small", maker: "openai", bytes: 270_000_000, state: .partial,
                 isChosen: false,
-                languages: ["en", "es", "fr", "de", "hi", "ja"].map { .init(code: $0, isSpoken: $0 == "en") }),
+                languages: list(knowing: ["en", "es", "fr", "de", "hi", "ja"]),
+                languagesUse: .detects),
             PhoneSpeechModel(
                 id: "indic", name: "Indic Transcribe Flex", maker: "ai4bharat", bytes: 1_410_000_000, state: .ready,
                 isChosen: false,
-                languages: [.init(code: "hi", isSpoken: true), .init(code: "te", isSpoken: false)],
-                needsLanguages: true, script: .mixed),
+                languages: list(knowing: ["as", "bn", "en", "gu", "hi", "kn", "ml", "mr", "pa", "ta", "te", "ur"]),
+                languagesUse: .needs, script: .mixed),
         ]
+        /// One choice of languages, as each model that knows `known` lists it.
+        private static func list(knowing known: [String]) -> [SpokenLanguage] {
+            let spoken = ["en", "hi", "ta", "te"]
+            return spoken.map { SpokenLanguage(code: $0, spoken: true, supported: known.contains($0)) }
+                + known.filter { !spoken.contains($0) }.map { SpokenLanguage(code: $0) }
+        }
         public static let sampleWaiting = [
             Dictation(id: "d1", text: "Move the design review to Thursday and tell Priya.", createdAt: .now)
         ]

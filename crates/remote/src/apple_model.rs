@@ -6,10 +6,13 @@ use parking_lot::Mutex;
 use roci_core::events::{Event, Events};
 use roci_core::transcription::apple::{AppleSpeech, AppleSpeechStatus, get_apple_speech_status, prepare_apple_speech};
 use roci_core::transcription::catalog::{APPLE_SPEECH_LABEL, APPLE_SPEECH_MODEL};
-use roci_core::transcription::language::{choose_apple_language, find_language_hint, list_base_languages};
+use roci_core::transcription::language::{
+    LanguagesUse, choose_apple_language, find_language_hint, list_base_languages, list_languages,
+};
+use roci_wire::convert_all;
 use tokio::task::JoinHandle;
 
-use crate::speech::{DeviceSpeechModel, SpeechModelState, mark_spoken};
+use crate::speech::{DeviceSpeechModel, SpeechModelState};
 
 pub(crate) struct AppleModel {
     speech: Option<Arc<dyn AppleSpeech>>,
@@ -36,6 +39,7 @@ impl AppleModel {
             (true, _) => SpeechModelState::Ready,
             _ => SpeechModelState::Missing,
         };
+        let languages = list_languages(&list_base_languages(&status.languages), spoken);
         Some(DeviceSpeechModel {
             id: APPLE_SPEECH_MODEL.into(),
             name: APPLE_SPEECH_LABEL.into(),
@@ -43,8 +47,9 @@ impl AppleModel {
             bytes: 0,
             state,
             is_chosen,
-            languages: mark_spoken(&list_base_languages(&status.languages), spoken),
-            needs_languages: true,
+            is_told: LanguagesUse::First.is_told(&languages),
+            languages: convert_all(languages),
+            languages_use: LanguagesUse::First.into(),
             built_in_language: Some(language),
             script: None,
         })
@@ -173,9 +178,9 @@ mod tests {
         let codes: Vec<_> = listed
             .languages
             .iter()
-            .map(|l| (l.code.as_str(), l.is_spoken))
+            .map(|l| (l.code.as_str(), l.supported))
             .collect();
-        assert_eq!(codes, [("en", true), ("es", true)]);
+        assert_eq!(codes, [("te", false), ("es", true), ("en", true)]);
     }
 
     #[tokio::test]

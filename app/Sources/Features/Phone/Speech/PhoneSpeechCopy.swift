@@ -12,7 +12,7 @@
 
         // Settings
         static let inRoci = String(localized: "In Roci")
-        static let usesMac = String(localized: "Uses your Mac")
+        static let usesMac = String(localized: "Your Mac writes it")
         static let onThisPhone = String(localized: "On This iPhone")
         static let onThisPhoneNote = String(localized: "For the keyboard, and when your Mac is away.")
         static let words = String(localized: "Words")
@@ -20,20 +20,30 @@
         static let vocabularyNote = String(localized: "Shared with your Mac.")
         static let noTerms = String(localized: "Add names and words to spell your way.")
         static let resume = String(localized: "Resume")
-        static let chosen = String(localized: "Chosen")
-        /// What a model knows, and its size until it is here: "English · 731 MB".
-        /// One that must be told its languages, once here: those told.
+        /// Here, what it will write for this user: "English, Hindi and 2 more"; until then what it knows and its size.
         static func facts(_ speech: PhoneSpeechModel) -> String {
-            if speech.state == .ready, speech.needsLanguages {
-                let told = speech.languages.filter(\.isSpoken).map(\.code)
-                if told.isEmpty { return chooseLanguages }
-                if !speech.isBuiltIn { return VoiceWords.languages(told) ?? chooseLanguages }
+            if let language = speech.builtInLanguage, speech.isTold {
+                return joinFacts(PersonalizationWords.language(language), builtIn)
             }
-            if let language = speech.builtInLanguage { return joinFacts(VoiceWords.languages([language]), builtIn) }
-            let knows = knownLanguages(speech.languages.map(\.code))
-            let size = speech.state == .ready ? nil : speech.bytes.formatted(.byteCount(style: .file))
-            return joinFacts(knows, size)
+            if speech.isBuiltIn || speech.state == .ready { return writes(speech) }
+            return joinFacts(knows(speech), speech.bytes.formatted(.byteCount(style: .file)))
         }
+        private static func writes(_ speech: PhoneSpeechModel) -> String {
+            guard speech.isTold else { return chooseLanguages }
+            let spoken = speech.spokenLanguages.map { PersonalizationWords.language($0.code) }
+            if speech.languagesUse == .fixed || spoken.isEmpty { return knows(speech) }
+            let more = spoken.dropFirst(namedLanguages).count
+            let named = spoken.prefix(namedLanguages) + (more > 0 ? [String(localized: "\(more) more")] : [])
+            return named.formatted(.list(type: .and))
+        }
+        /// Its one language, or how many.
+        private static func knows(_ speech: PhoneSpeechModel) -> String {
+            let codes = speech.languages.filter(\.supported).map(\.code)
+            let named = VoiceWords.languages(codes) ?? ""
+            return speech.languagesUse == .fixed ? String(localized: "\(named) only") : named
+        }
+        /// The most languages a row names before it counts the rest.
+        private static let namedLanguages = 2
         private static func joinFacts(_ facts: String?...) -> String {
             facts.compactMap(\.self).joined(separator: MenuOption.factSeparator)
         }
@@ -41,18 +51,6 @@
         /// Which models the keyboard can run by itself.
         static func modelNote(_ builtIn: String, appName: String) -> String {
             String(localized: "The keyboard runs \(builtIn) by itself. The others need \(appName) open for a moment.")
-        }
-        static func oneLanguage(_ language: String) -> String {
-            String(localized: "It writes one language at a time, now \(PersonalizationWords.language(language)).")
-        }
-        /// Its language, "Indian languages" when most of them are at home there, else how many.
-        private static func knownLanguages(_ codes: [String]) -> String? {
-            let indian = codes.filter { code in
-                let whole = Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier)
-                return whole.region == .india
-            }
-            if codes.count > 1, indian.count * 2 > codes.count { return String(localized: "Indian languages") }
-            return VoiceWords.languages(codes)
         }
         /// How far a download is: "292 of 731 MB"; Preparing… until that is known.
         static func downloaded(_ fraction: Double?, of bytes: Int) -> String {
@@ -66,9 +64,18 @@
             return String(localized: "\(done) of \(whole)")
         }
         static func cancelDownload(_ name: String) -> String { String(localized: "Cancel downloading \(name)") }
-        static let languages = String(localized: "Languages You Speak")
+        static let language = String(localized: "Language")
+        /// Under the languages chosen: what this model does with them, and that the choice isn't its alone.
+        static func languagesNote(_ speech: PhoneSpeechModel) -> String {
+            let use = PersonalizationWords.languages(speech.languagesUse, speech.languages)
+            return speech.languagesUse == .fixed
+                ? use : use + " " + String(localized: "The languages you choose are the same for every model.")
+        }
         static let chooseLanguages = String(localized: "Choose your languages")
         static let useModel = String(localized: "Use This Model")
+        static let inUse = String(localized: "In Use")
+        /// Where the languages of iOS's own model come from.
+        static let builtInNote = String(localized: "The languages Apple offers on this iPhone.")
         static let keyboard = String(localized: "Keyboard")
         static let keepMicOn = String(localized: "Keep Microphone On")
         static func keepMicOnNote(appName: String) -> String {

@@ -340,6 +340,17 @@ extension MockState {
                 provider: "openai", providerTitle: "OpenAI", model: "gpt-transcribe", label: "GPT Transcribe",
                 ready: true, live: false, terms: .prompted, sendsAudio: true),
         ]
+        modelChoices[.transcribe] = ModelChoices(
+            groups: speechModels.map { model in
+                ModelChoiceGroup(
+                    provider: model.provider, title: model.providerTitle,
+                    kind: model.provider == "on-device" ? .onDevice : .cloud,
+                    choices: [
+                        ModelChoice(
+                            value: "\(model.provider):\(model.model)", provider: model.provider, modelId: model.model,
+                            label: model.label, ready: model.ready, logo: model.provider)
+                    ])
+            })
         defaultModels.transcription = ModelRef(provider: "on-device", model: "parakeet-unified-en")
         personalization.languages = [
             SpokenLanguage(code: "en", spoken: true), SpokenLanguage(code: "hi", spoken: true),

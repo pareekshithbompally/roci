@@ -15,13 +15,17 @@ extension Personalization {
         memoryEnabled = v.memoryEnabled
         vocabulary = v.vocabulary.map { VocabularyTerm(term: $0.term, soundsLike: $0.soundsLike) }
         recognitionBoost = RecognitionBoost(v.recognitionBoost)
-        languages = v.languages.map { SpokenLanguage(code: $0.code, spoken: $0.spoken, supported: $0.supported) }
+        languages = v.languages.map(SpokenLanguage.init)
         speech = v.speech.map {
             SpeechModelUse(
                 languages: LanguagesUse($0.languages), terms: TermsUse($0.terms),
                 script: $0.script.map(SpeechScript.init))
         }
     }
+}
+
+extension SpokenLanguage {
+    init(_ v: Bindings.SpokenLanguage) { self.init(code: v.code, spoken: v.spoken, supported: v.supported) }
 }
 
 extension LanguagesUse {

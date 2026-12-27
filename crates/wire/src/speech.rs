@@ -3,7 +3,7 @@
 use roci_core::recording::permissions;
 use roci_core::settings::personalization;
 use roci_core::transcription as core_transcription;
-use roci_core::transcription::{dictation_session, dictations};
+use roci_core::transcription::{dictation_session, dictations, language};
 
 use crate::*;
 
@@ -83,6 +83,18 @@ convert_enum!(
 );
 
 convert_enum!(SpeechScript, personalization::SpeechScript, [Native, Mixed]);
+
+convert_enum!(LanguagesUse, language::LanguagesUse, [Fixed, Detects, Needs, First]);
+
+impl From<language::LanguageView> for SpokenLanguage {
+    fn from(view: language::LanguageView) -> Self {
+        Self {
+            code: view.code,
+            spoken: view.spoken,
+            supported: view.supported,
+        }
+    }
+}
 
 impl From<personalization::VocabularyEntry> for VocabularyTerm {
     fn from(entry: personalization::VocabularyEntry) -> Self {

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use roci_core::events::{Event as CoreEvent, Events};
-use roci_core::models::catalog::{PHONE_SPEECH_MODELS, find_model};
+use roci_core::models::catalog::{LocalModel, PHONE_SPEECH_MODELS, find_model};
 use roci_core::models::registry::SettingValues;
 use roci_core::models::registry::keys::ModelRef;
 use roci_core::models::registry::sources::ON_DEVICE_PROVIDER;
@@ -28,7 +28,7 @@ use roci_core::transcription::dictation_session::{DictationSession, OpenOutside}
 use roci_core::transcription::dictations::{
     DictationId, create_dictation, delete_dictation, list_waiting_dictations, mark_waiting_dictations,
 };
-use roci_core::transcription::language::{change_spoken, find_language_hint};
+use roci_core::transcription::language::{change_spoken, find_languages_use, list_languages};
 use roci_core::transcription::mic_session::{MINUTES, read_mic_minutes};
 use roci_core::transcription::{Transcription, follow_vocabulary};
 use roci_core::{Error, KeychainItem, Paths};
@@ -68,10 +68,11 @@ pub struct DeviceSpeechModel {
     pub state: SpeechModelState,
     /// Dictations are written by it.
     pub is_chosen: bool,
-    /// The languages it knows, those the user speaks marked.
-    pub languages: Vec<DeviceLanguage>,
-    /// It must be told which languages are spoken.
-    pub needs_languages: bool,
+    /// The languages the user speaks, in the order chosen, then the others it knows.
+    pub languages: Vec<SpokenLanguage>,
+    pub languages_use: LanguagesUse,
+    /// It knows what it must about the languages spoken.
+    pub is_told: bool,
     /// Apple's model, which iOS keeps: the one language it writes. None for a model of this app's own.
     pub built_in_language: Option<String>,
     /// How it writes English words among others, for a model that can do both.
@@ -83,12 +84,6 @@ impl DeviceSpeechModel {
     fn is_in_use(&self) -> bool {
         self.is_chosen && self.state != SpeechModelState::Missing
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct DeviceLanguage {
-    pub code: String,
-    pub is_spoken: bool,
 }
 
 /// A dictation its computer hasn't got yet.
@@ -195,13 +190,21 @@ impl DeviceSpeech {
         });
     }
 
-    fn describe_model(&self, model: &ModelStatus, chosen: Option<&str>, saved: &Personalization) -> DeviceSpeechModel {
+    fn describe_model(
+        &self,
+        local: &LocalModel,
+        model: &ModelStatus,
+        chosen: Option<&str>,
+        saved: &Personalization,
+    ) -> DeviceSpeechModel {
         let state = match (model.installed, model.downloading, model.partial) {
             (true, ..) => SpeechModelState::Ready,
             (_, true, _) => SpeechModelState::Downloading,
             (_, _, true) => SpeechModelState::Partial,
             _ => SpeechModelState::Missing,
         };
+        let languages_use = find_languages_use(local);
+        let languages = list_languages(model.languages, &saved.spoken_languages);
         DeviceSpeechModel {
             id: model.id.into(),
             name: model.name.into(),
@@ -209,12 +212,11 @@ impl DeviceSpeech {
             bytes: model.bytes,
             state,
             is_chosen: chosen == Some(model.id),
-            languages: mark_spoken(model.languages, &saved.spoken_languages),
-            needs_languages: !model.detects_language && model.languages.len() > 1,
+            is_told: languages_use.is_told(&languages),
+            languages: convert_all(languages),
+            languages_use: languages_use.into(),
             built_in_language: None,
-            script: find_model(model.id)
-                .is_ok_and(|model| model.speech.mixes_scripts)
-                .then(|| saved.read_speech_script().into()),
+            script: local.speech.mixes_scripts.then(|| saved.read_speech_script().into()),
         }
     }
 
@@ -241,16 +243,6 @@ impl DeviceSpeech {
             .await
             .map_err(convert_core_error)
     }
-}
-
-/// The languages `codes`, those in `spoken` marked.
-pub(crate) fn mark_spoken(codes: &[&str], spoken: &[String]) -> Vec<DeviceLanguage> {
-    let is_spoken = |code: &str| spoken.iter().any(|s| find_language_hint(&[code], s).is_some());
-    let mark = |code: &&str| DeviceLanguage {
-        code: (*code).into(),
-        is_spoken: is_spoken(code),
-    };
-    codes.iter().map(mark).collect()
 }
 
 /// Frees the model once a microphone session ends, and after a dictation in the background without one: iOS may
@@ -368,8 +360,8 @@ impl DeviceSpeech {
         let is_apple_chosen = chosen.as_deref() == Some(APPLE_SPEECH_MODEL);
         let own = PHONE_SPEECH_MODELS
             .iter()
-            .filter_map(|id| listed.iter().find(|model| model.id == *id))
-            .map(|model| self.describe_model(model, chosen.as_deref(), &saved));
+            .filter_map(|id| Some((find_model(id).ok()?, listed.iter().find(|model| model.id == *id)?)))
+            .map(|(local, model)| self.describe_model(local, model, chosen.as_deref(), &saved));
         let apple = self.apple.describe(is_apple_chosen, &saved.spoken_languages).await;
         Ok(apple.into_iter().chain(own).collect())
     }
