@@ -5,7 +5,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Which Mac this iPhone is paired with, and the connection to it.
+/// The Macs this iPhone is paired with, whose turn it is, and the connection to that one (ADR 0049).
 @Observable @MainActor
 final class PhoneSession {
     enum State {
@@ -15,8 +15,7 @@ final class PhoneSession {
     }
 
     private(set) var state = State.starting
-    private(set) var isPairing = false
-    private(set) var failure: String?
+    let computers = ComputersViewModel()
     let appName = Bundle.main.string("CFBundleDisplayName")
     private let scheme = Bundle.main.string("AppURLScheme")
     /// Dictating on this iPhone, paired or not.
@@ -32,16 +31,14 @@ final class PhoneSession {
     private let store = PairingStore()
     private let network = NetworkChanges()
     private var client: RemoteClient?
+    /// Every Mac paired, and the one that is open.
+    private var pairings: [PairingStore.Pairing] = []
     private var pairing: PairingStore.Pairing?
+    /// Another Mac's turn is on its way: one change at a time.
+    private var isChanging = false
     private var access = NetworkAccess.local
 
-    /// The computer's files, copied here to show them; the system may clear them.
-    private static let files = URL.cachesDirectory.appending(path: "computer", directoryHint: .isDirectory)
-
-    /// What shows while the Mac can't be reached.
-    private static let saved = URL.applicationSupportDirectory.appending(path: "saved", directoryHint: .isDirectory)
-
-    /// This iPhone's speech models, and its dictations until the Mac has them.
+    /// This iPhone's speech models, and its dictations until their Mac has them.
     private static let speechFolder = URL.applicationSupportDirectory.appending(
         path: "speech", directoryHint: .isDirectory)
 
@@ -65,6 +62,9 @@ final class PhoneSession {
             // What the Mac hears of a conversation or a dictation needs the connection.
             if self?.phone?.voice.isListening != true { self?.client?.rest() }
         }
+        computers.onPair = { [weak self] link in Task { await self?.pair(link: link) } }
+        computers.onOpen = { [weak self] computer in Task { await self?.switchTo(computer) } }
+        computers.onRemove = { [weak self] in Task { await self?.remove() } }
         Task { [speech] in await speech.follow() }
     }
 
@@ -83,8 +83,12 @@ final class PhoneSession {
         #endif
         network.onChange { [weak self] in self?.use($0) }
         do {
-            guard let pairing = try store.read() else { return state = .unpaired }
-            try await connect(pairing)
+            pairings = try store.list()
+            let last = lastOpened
+            ComputerFolders.adoptFirst(for: last?.computer.key)
+            ComputerFolders.eraseAll(except: Set(pairings.map(\.computer.key)))
+            guard let last else { return state = .unpaired }
+            try await connect(last)
         } catch {
             show(error)
         }
@@ -106,44 +110,131 @@ final class PhoneSession {
         Task { await speech.leaveFront() }
     }
 
-    /// Pairs with the Mac whose code was scanned or opened.
-    func pair(link: String) async {
-        guard !isPairing else { return }
-        isPairing = true
-        failure = nil
-        defer { isPairing = false }
-        do {
-            let key = try DevicePairing.makeDeviceKey()
+    // MARK: Whose turn it is
+
+    /// Pairs with the Mac whose code was scanned or opened, and opens it. One already paired keeps its key and its place.
+    private func pair(link: String) async {
+        await change {
+            computers.isPairing = true
+            defer { computers.isPairing = false }
+            let key = try DevicePairing.readComputerKey(link: link, scheme: scheme)
+            let known = pairings.first { $0.computer.key == key }
+            let deviceKey = try known?.deviceKey ?? DevicePairing.makeDeviceKey()
             let computer = try await DevicePairing.pair(
-                link: link, scheme: scheme, deviceKey: key, deviceName: UIDevice.current.name)
-            let pairing = PairingStore.Pairing(deviceKey: key, computer: computer)
-            await leaveComputer()
-            try store.save(pairing)
-            try await connect(pairing)
+                link: link, scheme: scheme, deviceKey: deviceKey, deviceName: UIDevice.current.name)
+            let pairing = PairingStore.Pairing(deviceKey: deviceKey, computer: computer)
+            // The Mac lists this iPhone now, whatever comes of opening it.
+            try keep(pairing)
+            try await open(pairing)
+        }
+    }
+
+    private func switchTo(_ computer: PairedComputer) async {
+        await change {
+            guard let next = pairings.first(where: { $0.computer.key == computer.key }) else { return }
+            try await open(next)
+            phone?.openSettings()
+        }
+    }
+
+    /// Forgets the open Mac and everything kept from it, then opens the one used last.
+    private func remove() async {
+        await change {
+            guard let removed = pairing else { return }
+            let key = removed.computer.key
+            try await leave()
+            do {
+                try store.remove(key)
+            } catch {
+                try? await connect(removed)
+                throw error
+            }
+            AIConsent.forget(computer: key)
+            ComputerFolders(computer: key).erase()
+            pairings.removeAll { $0.computer.key == key }
+            if let next = lastOpened { return try await connect(next) }
+            await tellPaired(opened: nil)
+            state = .unpaired
+        }
+    }
+
+    /// The Mac open when the app last ran, else the one connected to last.
+    private var lastOpened: PairingStore.Pairing? {
+        pairings.first { $0.computer.key == store.opened }
+            ?? pairings.max {
+                ($0.computer.lastConnected ?? .distantPast) < ($1.computer.lastConnected ?? .distantPast)
+            }
+    }
+
+    /// Does `work` alone, or says why it couldn't be done.
+    private func change(_ work: () async throws -> Void) async {
+        guard !isChanging else { return }
+        isChanging = true
+        computers.failure = nil
+        defer { isChanging = false }
+        do {
+            try checkQuiet()
+            try await work()
         } catch {
             show(error)
         }
     }
 
-    func unpair() async {
-        if let pairing { AIConsent.forget(computer: pairing.computer.key) }
-        store.remove()
-        failure = nil
-        await leaveComputer()
-        state = .unpaired
+    /// What is being said belongs to the open Mac, so its turn doesn't end under it.
+    private func checkQuiet() throws {
+        if speech.isDictating || phone?.voice.isListening == true { throw StillListening() }
     }
 
-    /// Lets go of the Mac paired until now, and of everything kept from it.
-    private func leaveComputer() async {
-        let left = client
-        client = nil
-        phone?.voice.stopListening()
+    private struct StillListening: LocalizedError {
+        var errorDescription: String? { ComputersViewModel.finishFirst }
+    }
+
+    /// Opens `next` in place of the Mac open now, which opens again when `next` can't be.
+    private func open(_ next: PairingStore.Pairing) async throws {
+        let before = pairing
+        try await leave()
+        do {
+            try await connect(next)
+        } catch {
+            if let before { try? await connect(before) }
+            throw error
+        }
+    }
+
+    /// Ends the open Mac's turn, before anything of another's begins.
+    private func leave() async throws {
+        // Without this iPhone's dictations, those for the Mac being left can't be marked as its own.
+        if client != nil { _ = try await opening?.value }
+        try checkQuiet()
         speech.startThroughComputer = nil
+        phone?.endTurn()
+        guard let left = client, let pairing else { return }
+        client = nil
+        do {
+            try await left.leave()
+        } catch {
+            try? await connect(pairing)
+            throw error
+        }
+        self.pairing = nil
         speech.tellKeyboard([])
-        pairing = nil
-        await left?.eraseSaved()
-        // Without a client too: a pairing that couldn't be read leaves its copies behind.
-        for folder in [Self.saved, Self.files] { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    /// Keeps `pairing`, new or changed.
+    private func keep(_ pairing: PairingStore.Pairing) throws {
+        try store.save(pairing)
+        if let index = pairings.firstIndex(where: { $0.computer.key == pairing.computer.key }) {
+            pairings[index] = pairing
+        } else {
+            pairings.append(pairing)
+        }
+        computers.show(pairings.map(\.computer), opened: self.pairing?.computer.key)
+    }
+
+    /// Tells the screens and the waiting dictations which Macs there are, and which is open.
+    private func tellPaired(opened: String?) async {
+        computers.show(pairings.map(\.computer), opened: opened)
+        await speech.follow(opened: opened, paired: Set(pairings.map(\.computer.key)))
     }
 
     private var phone: PhoneViewModel? {
@@ -172,14 +263,14 @@ final class PhoneSession {
         phone?.voice.refreshCapabilities()
         // An older Mac can't say: what is kept stays.
         guard let client, let reach = try? await client.refreshReach() else { return }
-        // Unpaired or paired again while it answered.
+        // Another Mac's turn came while it answered.
         guard client === self.client, var pairing else { return }
         pairing.computer.addresses = reach.addresses
         pairing.computer.worksAway = reach.worksAway
         pairing.computer.lastConnected = .now
         phone?.follow(pairing.computer)
         // One that can't be saved is learned again on the next connection.
-        guard (try? store.save(pairing)) != nil else { return }
+        guard (try? keep(pairing)) != nil else { return }
         self.pairing = pairing
     }
 
@@ -192,11 +283,14 @@ final class PhoneSession {
     }
 
     private func connect(_ pairing: PairingStore.Pairing) async throws {
+        let folders = ComputerFolders(computer: pairing.computer.key)
         let client = try await RemoteClient.connect(
-            to: pairing.computer, deviceKey: pairing.deviceKey, files: Self.files, saved: Self.saved,
+            to: pairing.computer, deviceKey: pairing.deviceKey, files: folders.files, saved: folders.saved,
             speech: try? await opening?.value, audio: audio)
         self.client = client
         self.pairing = pairing
+        store.opened = pairing.computer.key
+        await tellPaired(opened: pairing.computer.key)
         if isOffScreen { client.rest() }
         let consent = AIConsent(computer: pairing.computer.key)
         speech.startThroughComputer = {
@@ -208,14 +302,16 @@ final class PhoneSession {
         let phone = PhoneViewModel(
             client: client, computer: pairing.computer, appName: appName, speech: speech,
             permissions: system, connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
-            unpair: { [weak self] in Task { await self?.unpair() } }, consent: consent)
+            computers: computers, consent: consent)
         phone.follow(access)
         state = .paired(phone)
     }
 
-    /// A pairing already in use stays: a code that failed changes nothing.
+    /// The Mac in use stays: a code that failed changes nothing.
     private func show(_ error: any Error) {
-        failure = (error as? ClientError)?.text ?? error.localizedDescription
+        let failure = (error as? ClientError)?.text ?? error.localizedDescription
+        computers.failure = failure
+        phone?.tell(failure)
         if client == nil { state = .unpaired }
     }
 
@@ -228,7 +324,7 @@ final class PhoneSession {
             PhoneViewModel(
                 client: MockClient.demo(), computer: Self.sampleComputer, appName: appName, speech: speech,
                 permissions: system, connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {},
-                unpair: leave, leaveSample: leave))
+                leaveSample: leave))
     }
 
     private func leaveSample() {
@@ -239,24 +335,42 @@ final class PhoneSession {
         state = .unpaired
     }
 
-    private static let sampleComputer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
+    private static let sampleComputer = PairedComputer(name: "Studio Mac", key: "sample-studio", addresses: [])
 
     #if DEBUG
-        /// `--mock`: the same without its line, as pictures and tests want it.
+        /// `--mock`: the same without its line, and with a second Mac, as pictures and tests want it.
         private func openTestSample() {
+            let other = PairedComputer(
+                name: "MacBook Air", key: "sample-air", addresses: [], lastConnected: .now.addingTimeInterval(-86_400))
+            AIConsent.forget(computer: Self.sampleComputer.key)
+            openTestSample(Self.sampleComputer, of: [Self.sampleComputer, other])
+        }
+
+        private func openTestSample(_ computer: PairedComputer, of paired: [PairedComputer]) {
             let isAway = ProcessInfo.processInfo.arguments.contains("--mock-away")
             let asks = ProcessInfo.processInfo.arguments.contains("--mock-consent")
-            AIConsent.forget(computer: Self.sampleComputer.key)
             let client = MockClient.demo()
             if isAway {
                 client.update { $0.failures["search"] = ClientError(code: .computerUnreachable, detail: "sample") }
             }
+            computers.show(paired, opened: computer.key)
+            computers.onOpen = { [weak self] next in
+                self?.openTestSample(next, of: paired)
+                self?.phone?.openSettings()
+            }
+            computers.onRemove = { [weak self] in
+                let left = paired.filter { $0.key != computer.key }
+                guard let next = left.first else {
+                    self?.state = .unpaired
+                    return
+                }
+                self?.openTestSample(next, of: left)
+            }
             state = .paired(
                 PhoneViewModel(
-                    client: client, computer: Self.sampleComputer, appName: appName, speech: speech,
-                    permissions: system,
+                    client: client, computer: computer, appName: appName, speech: speech, permissions: system,
                     connectionStates: { AsyncStream { $0.yield(isAway ? .unreachable : .connected) } },
-                    reconnect: {}, unpair: {}, consent: asks ? AIConsent(computer: Self.sampleComputer.key) : nil))
+                    reconnect: {}, computers: computers, consent: asks ? AIConsent(computer: computer.key) : nil))
         }
     #endif
 }

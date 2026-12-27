@@ -18,7 +18,7 @@ pub use pairing::{Invite, make_device_key, pair_device, read_invite};
 pub use remote::{Remote, RemoteConfig, RemoteState, RemoteStateStream};
 pub use speech::{
     DeviceEventStream, DeviceLanguage, DeviceLevelsStream, DeviceSpeech, DeviceSpeechConfig, DeviceSpeechModel,
-    MicMinutes, MicSessionState, MicSessionStream, SpeechModelState,
+    MicMinutes, MicSessionState, MicSessionStream, SpeechModelState, WaitingDictation,
 };
 pub use streams::{RemoteChatStream, RemoteEventStream};
 

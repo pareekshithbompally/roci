@@ -20,7 +20,7 @@ macos ─┬─► Features ─► Client
 | `crates/api` | `roci-api` | `Backend`, the one API the apps call: it starts everything, exposes async `verb_noun` methods by domain, `capabilities()`, `subscribe_events()` and `stream_chat()`. Every error is `ApiError { code, message }`. |
 | `crates/ffi` | `roci-ffi` | UniFFI exports of `api` for Swift (ADR 0017). No logic. `pairing` lets paired devices in: `PairingHost` listens, makes the QR code's link and answers a device's calls with this same `Backend`. In Swift, `LocalClient`'s `PairingDesk` keeps it open while a device is paired or a code is on screen (Settings › iPhone), and the Mac's `ComputerNetwork` (the `PairingNetwork` trait) says where it is found: its Wi-Fi or Ethernet address, its `.local` name, then Tailscale. Rust asks it for each QR code and each time a device connects (`get_reach`). `PhoneWakeHold` (`macos/Platform/Power`) keeps the Mac from sleeping on its own while Keep this Mac awake is on, an iPhone is paired and the Mac is plugged in. |
 | `crates/wire` | `roci-wire` | The types that cross to an app, in this process or from a paired computer, and `with_calls!`, the one table of what a paired device may ask: both ends are made from it. The `host` feature adds the conversions from core, ai and api. |
-| `crates/remote` | `roci-remote` | A paired device's side for the phone apps, exported by UniFFI: `pair_device`, and `Remote`, whose calls the computer answers. `saved` keeps a copy of the 50 latest chats' rows, the latest messages of 20 of them and 100 dictations, one file each in the folder the app gives; it answers those calls while the computer can't, and is erased once the device is unpaired. `DeviceSpeech` is the device's own dictating, over core (ADR 0046), and `delivery` sends its dictations to the computer once. `conversation` and `computer_speech` are the device's end of talking and dictating through the computer (ADR 0048). |
+| `crates/remote` | `roci-remote` | A paired device's side for the phone apps, exported by UniFFI: `pair_device`, and `Remote`, whose calls the computer answers. `saved` keeps a copy of the 50 latest chats' rows, the latest messages of 20 of them and 100 dictations, one file each in the folder the app gives; it answers those calls while the computer can't, and is erased once the computer has removed the device. `Remote::leave` ends a computer's turn before another's (ADR 0049). `DeviceSpeech` is the device's own dictating, over core (ADR 0046), and `delivery` sends each of its dictations once, to the computer it was said for. `conversation` and `computer_speech` are the device's end of talking and dictating through the computer (ADR 0048). |
 | `crates/link` | `roci-link` | A paired device's connection (ADR 0044): each side's key, the one-use pairing code, frames over TLS 1.3, `Host` for the computer and `Client` for the device. Knows nothing of chats or settings. |
 | `crates/cli` | `roci-cli` | Developer CLI over `api`: `chat`, `search`, `meetings list`, `dictate`, `eval`, `retrieval`. |
 
@@ -38,12 +38,14 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 | `macos/App` | The app itself: windows, menus, the menu bar, global shortcuts, the dictation panel, updates (Sparkle). |
 | `macos/Platform` | Apple frameworks behind `Client`'s protocols: Apple Intelligence and Speech, the voice conversation's audio engine, Calendar and Reminders, Notes, Spotlight, notifications, PDF text, the network, power, and typing a dictation into other apps. |
 
-`ios/App` is the paired iPhone app (ADR 0030, 0044): `PhoneSession` keeps the pairing in the Keychain, with where the Mac can be reached as of the last connection, and holds the
-`RemoteClient`, whose saved copies it erases on leaving a Mac; its screens are in `Features/Phone`, over the shared chat and dictations.
+`ios/App` is the paired iPhone app (ADR 0030, 0044). It can be paired with several Macs, one open at a time (ADR 0049).
+`PhoneSession` opens, switches, adds and removes them, one change at a time, and holds the open one's `RemoteClient`.
+`PairingStore` keeps each in a Keychain item of its own, with where it can be reached as of the last connection;
+`ComputerFolders` is the one place that knows each Mac's folders. `ComputersViewModel` tells the screens which Macs there are. Its screens are in `Features/Phone`, over the shared chat and dictations.
 
 `AIConsent` (`Features/Phone`) holds whether what is asked and said on the iPhone may go to the AI companies the Mac uses. The
 Mac says which they are: `ModelChoiceGroup.kind`, from core's `get_provider_kind`, is `Cloud`; an older Mac leaves it out, and the question
-then names none. Its answers are kept in `UserDefaults` under the Mac's public key and dropped when it is unpaired. Sending, talking
+then names none. Its answers are kept in `UserDefaults` under the Mac's public key and dropped when that Mac is removed. Sending, talking
 and dictating into a chat ask `maySend` first; a dictation of the app's own is written by the iPhone until it is allowed.
 The welcome page's sample is `MockClient.demo()` behind the same `PhoneViewModel`: no pairing, no network, no consent.
 
@@ -234,7 +236,7 @@ Mac app before it reaches `transcription` (core decodes WAV only).
 ## Identity and existing data
 
 Core never names the app (ADR 0012): `Paths` (folders and the database file) and `KeychainItem` are given at startup;
-the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v36; databases from v10 on are
+the values live in the root `Cargo.toml`'s `[workspace.metadata.identity]`. The schema is v37; databases from v10 on are
 upgraded in place, one way, and a newer one is refused. JSON already stored keeps its field names (ADR 0015).
 
 ## Errors

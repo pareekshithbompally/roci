@@ -25,7 +25,9 @@ use roci_core::transcription::adapters::SpeechEngines;
 use roci_core::transcription::apple;
 use roci_core::transcription::catalog::{APPLE_SPEECH_MODEL, APPLE_SPEECH_PROVIDER, read_speech_selection};
 use roci_core::transcription::dictation_session::{DictationSession, OpenOutside};
-use roci_core::transcription::dictations::{DictationId, create_dictation, delete_dictation, list_dictations};
+use roci_core::transcription::dictations::{
+    DictationId, create_dictation, delete_dictation, list_waiting_dictations, mark_waiting_dictations,
+};
 use roci_core::transcription::language::{change_spoken, find_language_hint};
 use roci_core::transcription::mic_session::{MINUTES, read_mic_minutes};
 use roci_core::transcription::{Transcription, follow_vocabulary};
@@ -38,8 +40,6 @@ use crate::error::convert_core_error;
 
 /// Minutes an unused model stays in a phone's memory.
 const IDLE_MINUTES: u64 = 1;
-/// How many waiting dictations are read at a time.
-const WAITING_PAGE: u32 = 100;
 
 /// Where this device keeps its dictations and models, and the files shipped with the app.
 #[derive(Clone, uniffi::Record)]
@@ -91,6 +91,14 @@ pub struct DeviceLanguage {
     pub is_spoken: bool,
 }
 
+/// A dictation its computer hasn't got yet.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WaitingDictation {
+    pub dictation: SpokenDictation,
+    /// The key of the computer it is for; None: the one open now.
+    pub computer: Option<String>,
+}
+
 /// How long the microphone is kept open between dictations, in minutes.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MicMinutes {
@@ -127,11 +135,19 @@ impl DeviceSpeech {
         kept.await.map(drop).map_err(convert_core_error)
     }
 
-    /// The oldest dictations the computer hasn't got yet.
-    pub(crate) async fn list_oldest_waiting(&self) -> Result<Vec<SpokenDictation>, ApiError> {
-        let mut waiting = self.list_waiting_dictations().await?;
-        waiting.reverse();
-        Ok(waiting)
+    /// What the open computer, `computer`, hasn't got yet, the oldest first.
+    pub(crate) async fn list_waiting_for(&self, computer: &str) -> Result<Vec<SpokenDictation>, ApiError> {
+        let waiting = self.list_waiting_dictations().await?.into_iter().rev();
+        let is_its = |waiting: &WaitingDictation| waiting.computer.as_deref().is_none_or(|key| key == computer);
+        Ok(waiting.filter(is_its).map(|waiting| waiting.dictation).collect())
+    }
+
+    /// Marks what waits for the open computer as `computer`'s, which is being left.
+    pub(crate) async fn mark_waiting(&self, computer: String) -> Result<(), ApiError> {
+        let marked = self
+            .store
+            .write_blocking(move |conn| mark_waiting_dictations(conn, &computer));
+        marked.await.map_err(convert_core_error)
     }
 
     /// Starts a dictation, once the microphone may be used: written by `outside` while it can, else by the chosen model.
@@ -499,19 +515,15 @@ impl DeviceSpeech {
 
     // Dictations the computer hasn't got yet
 
-    /// The newest first.
-    pub async fn list_waiting_dictations(&self) -> Result<Vec<SpokenDictation>, ApiError> {
-        let listed = self.store.read_blocking(|conn| {
-            let mut page = list_dictations(conn, None, WAITING_PAGE)?;
-            let mut waiting = std::mem::take(&mut page.items);
-            while let Some(next) = page.next {
-                page = list_dictations(conn, Some(&next), WAITING_PAGE)?;
-                waiting.append(&mut page.items);
-            }
-            Ok(waiting)
-        });
-        let waiting = listed.await.map_err(convert_core_error)?;
-        Ok(waiting.into_iter().map(Into::into).collect())
+    /// Every computer's, the newest first.
+    pub async fn list_waiting_dictations(&self) -> Result<Vec<WaitingDictation>, ApiError> {
+        let listed = self.store.read_blocking(list_waiting_dictations).await;
+        let waiting = listed.map_err(convert_core_error)?.into_iter();
+        let convert = |waiting: roci_core::transcription::dictations::WaitingDictation| WaitingDictation {
+            dictation: waiting.dictation.into(),
+            computer: waiting.computer,
+        };
+        Ok(waiting.map(convert).collect())
     }
 
     /// Removes a dictation from this device: the computer has it, or the user deleted it.
@@ -702,4 +714,56 @@ fn convert_event(event: CoreEvent) -> Option<Event> {
         },
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::saved::Saved;
+
+    /// What a computer's folder holds of its personalization, with `term` its one word.
+    fn save_term(folder: &std::path::Path, term: &str) -> Saved {
+        std::fs::create_dir_all(folder).unwrap();
+        let saved = serde_json::json!({
+            "length": "Balanced", "tone": "Default", "format": "Auto", "custom_instructions": "", "templates": [],
+            "memory_enabled": true, "vocabulary": [{ "term": term, "sounds_like": [] }],
+            "recognition_boost": "Strong", "languages": [], "speech": null,
+        });
+        std::fs::write(folder.join("personalization.json"), saved.to_string()).unwrap();
+        Saved::new(folder.into())
+    }
+
+    async fn list_terms(speech: &DeviceSpeech) -> Vec<String> {
+        let saved = read_personalization(&speech.read_settings().await.unwrap());
+        saved.vocabulary.into_iter().map(|entry| entry.term).collect()
+    }
+
+    // The words this device spells by are the open computer's, without a connection; one left can't put its own back.
+    #[tokio::test]
+    async fn the_vocabulary_is_the_open_computers() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let config = DeviceSpeechConfig {
+            folder: dir.join("speech").display().to_string(),
+            resources: dir.display().to_string(),
+        };
+        let speech = DeviceSpeech::open(config, None).await.unwrap();
+        let (work, home) = (
+            save_term(&dir.join("work"), "Kasset"),
+            save_term(&dir.join("home"), "Priya"),
+        );
+        work.restore_vocabulary(&speech).await;
+        assert_eq!(list_terms(&speech).await, ["Kasset"]);
+
+        work.close(Some(&speech)).await;
+        assert!(list_terms(&speech).await.is_empty());
+        home.restore_vocabulary(&speech).await;
+        work.restore_vocabulary(&speech).await;
+        assert_eq!(list_terms(&speech).await, ["Priya"]);
+
+        home.close(Some(&speech)).await;
+        std::fs::create_dir_all(dir.join("new")).unwrap();
+        Saved::new(dir.join("new")).restore_vocabulary(&speech).await;
+        assert!(list_terms(&speech).await.is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

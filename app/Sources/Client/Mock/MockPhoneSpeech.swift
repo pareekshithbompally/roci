@@ -51,7 +51,9 @@
         public func startMicSession() async throws {}
         public func endMicSession() {}
         public func micSessionEnds() -> AsyncStream<Date?> { AsyncStream { $0.finish() } }
-        public func listWaitingDictations() async throws -> [Dictation] { waiting }
+        public func listWaitingDictations() async throws -> [WaitingDictation] {
+            waiting.map { WaitingDictation(dictation: $0) }
+        }
         public func deleteWaitingDictation(id: String) async throws {}
         public func leaveFront() async {}
         public func returnToFront() {}

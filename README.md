@@ -58,7 +58,8 @@ Roci is a native Mac app. It works with the Apple apps you already use.
 - **Spotlight and Shortcuts.** Start a recording, ask a question or add a to-do from anywhere.
 - **Apple Intelligence and Apple Speech.** Use Apple's own models, on your Mac.
 
-An iPhone app that pairs with your Mac is being tested. It isn't out yet.
+An iPhone app that pairs with your Mac is being tested. It can pair with more than one Mac, and you switch between them in
+Settings. It isn't out yet.
 
 <p align="center">
   <img src=".github/assets/people.png" alt="People &amp; Projects in Roci, shown as a graph" width="860">

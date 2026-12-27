@@ -33,8 +33,8 @@
         /// When the session closes: now, then each change; nil while it is closed.
         func micSessionEnds() -> AsyncStream<Date?>
 
-        // Dictations the Mac hasn't got yet, the newest first
-        func listWaitingDictations() async throws -> [Dictation]
+        // Dictations their Mac hasn't got yet, every Mac's, the newest first
+        func listWaitingDictations() async throws -> [WaitingDictation]
         func deleteWaitingDictation(id: String) async throws
 
         /// Roci goes to the background: returns once nothing of it runs on the GPU.
@@ -98,6 +98,18 @@
         public var isBuiltIn: Bool { builtInLanguage != nil }
         /// It knows what it must about the languages spoken.
         public var isTold: Bool { !needsLanguages || languages.contains(where: \.isSpoken) }
+    }
+
+    /// A dictation its Mac hasn't got yet.
+    public struct WaitingDictation: Sendable, Hashable {
+        public var dictation: Dictation
+        /// The public key of the Mac it is for; nil: the one open now.
+        public var computer: String?
+
+        public init(dictation: Dictation, computer: String? = nil) {
+            self.dictation = dictation
+            self.computer = computer
+        }
     }
 
     /// How long the microphone is kept open between dictations; 0: only while dictating.

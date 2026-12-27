@@ -2,7 +2,7 @@ import AppIntents
 import Features
 import SwiftUI
 
-/// The iPhone app: a paired client of the Mac (ADR 0030, 0044).
+/// The iPhone app: a paired client of one Mac at a time (ADR 0030, 0044, 0049).
 @main
 struct PhoneApp: App {
     @State private var session: PhoneSession
@@ -36,13 +36,15 @@ struct PhoneApp: App {
     @ViewBuilder private var content: some View {
         switch session.state {
         case .starting: Color.clear
-        case .paired(let model): PhoneView(model: model).id(ObjectIdentifier(model))
+        case .paired(let model): PhoneView(model: model, scanner: { scan($0, $1) }).id(ObjectIdentifier(model))
         case .unpaired:
             PairingView(
-                appName: session.appName, isPairing: session.isPairing, failure: session.failure,
-                onLink: { link in Task { await session.pair(link: link) } },
-                onDictate: session.speech.dictate, onSample: session.openSample,
-                scanner: { onFound, isOff in CodeScanner(isOff: isOff, onFound: onFound) })
+                appName: session.appName, computers: session.computers, onDictate: session.speech.dictate,
+                onSample: session.openSample, scanner: { scan($0, $1) })
         }
+    }
+
+    private func scan(_ onFound: @escaping (String) -> Void, _ isOff: Binding<Bool>) -> CodeScanner {
+        CodeScanner(isOff: isOff, onFound: onFound)
     }
 }

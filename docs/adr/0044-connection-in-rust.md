@@ -1,6 +1,6 @@
 # 0044. A paired device's connection is written once, in Rust
 
-Status: accepted, 2026-12-25. Changes ADR 0030's "the server is Swift" and its transport; the product (one paired iPhone
+Status: accepted, 2026-12-25. Several Macs: ADR 0049. Changes ADR 0030's "the server is Swift" and its transport; the product (one paired iPhone
 app, a client of the Mac) stays.
 
 ## Context

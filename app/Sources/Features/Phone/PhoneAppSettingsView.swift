@@ -3,13 +3,18 @@
     import SwiftUI
     import UI
 
-    /// The iPhone's settings: the Mac it uses, and about the app. The rest is set on the Mac.
+    /// The iPhone's settings: the Mac it uses, the others to switch to, and about the app. The rest is set on the Mac.
     struct PhoneAppSettingsView: View {
         let model: PhoneViewModel
-        @State private var confirmsUnpair = false
+        @State private var confirmsRemoval = false
 
         var body: some View {
             Page(title: PhoneCopy.settings) { form.glyphRefresh { model.checkConnection() } }
+                .toolbar {
+                    if let computers = model.computers {
+                        ToolbarItem(placement: .topBarTrailing) { ComputerMenu(model: model, computers: computers) }
+                    }
+                }
         }
 
         private var form: some View {
@@ -48,16 +53,20 @@
                     NavigationLink(String(localized: "Acknowledgements")) { PhoneAcknowledgementsView() }
                 }
                 Section {
-                    Button(PhoneCopy.unpair, role: .destructive) { confirmsUnpair = true }
-                        .foregroundStyle(Palette.failure)
+                    if let leave = model.leaveSample {
+                        Button(PhoneCopy.leaveTheSample, action: leave)
+                    } else {
+                        Button(PhoneCopy.remove(model.computer.name), role: .destructive) { confirmsRemoval = true }
+                            .foregroundStyle(Palette.failure)
+                    }
                 }
             }
             .groupedCards()
-            .alert(PhoneCopy.unpairQuestion, isPresented: $confirmsUnpair) {
-                Button(PhoneCopy.unpairAction, role: .destructive, action: model.unpair)
+            .alert(PhoneCopy.removeQuestion(model.computer.name), isPresented: $confirmsRemoval) {
+                Button(PhoneCopy.removeAction, role: .destructive) { model.computers?.onRemove() }
                 Button(SharedCopy.cancel, role: .cancel) {}
             } message: {
-                Text(PhoneCopy.unpairNote)
+                Text(PhoneCopy.removeNote(waiting: model.speech.waiting.count))
             }
         }
 

@@ -5,25 +5,21 @@
     /// First open: what the app is, the one thing to do, and what works without a Mac.
     public struct PairingView<Scanner: View>: View {
         private let appName: String
-        private let isPairing: Bool
-        private let failure: String?
+        private let computers: ComputersViewModel
         private let scanner: (@escaping (String) -> Void, Binding<Bool>) -> Scanner
-        private let onLink: (String) -> Void
         private let onDictate: () -> Void
         private let onSample: () -> Void
         @State private var isScanning = false
 
-        /// `scanner`: the camera, which calls back with the link it read and says whether it is off; `onLink` pairs with it;
+        /// `scanner`: the camera, which calls back with the link it read and says whether it is off;
         /// `onDictate`: dictates on this iPhone; `onSample`: opens the app on made-up data.
         public init(
-            appName: String, isPairing: Bool, failure: String?, onLink: @escaping (String) -> Void,
-            onDictate: @escaping () -> Void, onSample: @escaping () -> Void,
+            appName: String, computers: ComputersViewModel, onDictate: @escaping () -> Void,
+            onSample: @escaping () -> Void,
             @ViewBuilder scanner: @escaping (@escaping (String) -> Void, Binding<Bool>) -> Scanner
         ) {
             self.appName = appName
-            self.isPairing = isPairing
-            self.failure = failure
-            self.onLink = onLink
+            self.computers = computers
             self.onDictate = onDictate
             self.onSample = onSample
             self.scanner = scanner
@@ -34,7 +30,7 @@
                 VStack(spacing: Spacing.xLarge) {
                     WelcomeHeader(PhoneCopy.headline(appName: appName), detail: PhoneCopy.connect(appName: appName))
                     start
-                    if let failure, !isScanning { FailureNote(failure) }
+                    if let failure = computers.failure, !isScanning { FailureNote(failure) }
                     links
                 }
                 .multilineTextAlignment(.center)
@@ -46,21 +42,20 @@
             .welcomeGround()
             .tint(Palette.accent)
             .bottomSheet(PhoneCopy.scan, isPresented: $isScanning) {
-                PairingSheet(
-                    appName: appName, isPairing: isPairing, failure: failure, onLink: onLink, scanner: scanner)
+                PairingSheet(appName: appName, computers: computers, scanner: scanner)
             }
         }
 
         private var start: some View {
             VStack(spacing: Spacing.medium) {
-                button(isPairing ? PhoneCopy.pairing : PhoneCopy.getStarted) { isScanning = true }
+                button(computers.isPairing ? PhoneCopy.pairing : PhoneCopy.getStarted) { isScanning = true }
                     .buttonStyle(.glassProminent)
                     .tint(Palette.glowCore)
                 button(PhoneCopy.dictateHere, action: onDictate).buttonStyle(.glass)
                 button(PhoneCopy.trySample, action: onSample).buttonStyle(.glass)
             }
             .controlSize(.extraLarge)
-            .disabled(isPairing)
+            .disabled(computers.isPairing)
             // As wide as the longest, all three alike.
             .fixedSize(horizontal: true, vertical: false)
         }
@@ -79,12 +74,11 @@
         }
     }
 
-    /// The camera, then how pairing goes, in one window; paired, the app itself takes the page's place.
-    private struct PairingSheet<Scanner: View>: View {
+    /// The camera, then how pairing goes, in one window: the first Mac's, or one more. Paired, that Mac's own
+    /// page takes the place of what is under it.
+    struct PairingSheet<Scanner: View>: View {
         let appName: String
-        let isPairing: Bool
-        let failure: String?
-        let onLink: (String) -> Void
+        let computers: ComputersViewModel
         let scanner: (@escaping (String) -> Void, Binding<Bool>) -> Scanner
         /// The camera is on: until it reads a code, and again when asked.
         @State private var isReading = true
@@ -105,7 +99,7 @@
             }
             .scrollBounceBehavior(.basedOnSize)
             // The Camera app may have read the code instead.
-            .onChange(of: isPairing) { if isPairing { isReading = false } }
+            .onChange(of: computers.isPairing) { if computers.isPairing { isReading = false } }
         }
 
         @ViewBuilder private var window: some View {
@@ -113,9 +107,9 @@
                 scanner(
                     { link in
                         isReading = false
-                        onLink(link)
+                        computers.onPair(link)
                     }, $isCameraOff)
-            } else if let failure, !isPairing {
+            } else if let failure = computers.failure, !computers.isPairing {
                 VStack(spacing: Spacing.large) {
                     FailureNote(failure)
                     Button(PhoneCopy.scanAgain) { isReading = true }.buttonStyle(.pill)
@@ -132,7 +126,7 @@
 
     #Preview("Welcome") {
         PairingView(
-            appName: "App", isPairing: false, failure: nil, onLink: { _ in }, onDictate: {}, onSample: {},
+            appName: "App", computers: ComputersViewModel(), onDictate: {}, onSample: {},
             scanner: { _, _ in Rectangle() })
     }
 #endif

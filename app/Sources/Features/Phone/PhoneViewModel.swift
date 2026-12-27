@@ -35,6 +35,12 @@
         private static let problemDelay = Duration.seconds(2)
         /// The steps that make the Mac work away from home.
         var showsAwaySetup = false
+        /// The camera, for another Mac's code or this one's again.
+        var showsPairing = false
+        /// Where to, while it is asked whether what is unfinished here may be lost.
+        var leavingFor: Next?
+        /// Another Mac's turn has come: nothing of this one is told any more.
+        private var hasLeft = false
         let dictations: DictationsViewModel
         let search: ChatSearchViewModel
         let speech: PhoneSpeechViewModel
@@ -49,8 +55,8 @@
         private let client: any BackendClient
         private let connectionStates: () -> AsyncStream<ConnectionState>
         private let reconnect: () -> Void
-        /// Leaves the Mac, back to pairing.
-        let unpair: () -> Void
+        /// The Macs to switch between; nil in the sample, which has none.
+        let computers: ComputersViewModel?
         /// Whether what is sent may reach the Mac's AI companies; nil where nothing leaves (sample data).
         let consent: AIConsent?
         /// Out of the sample the welcome page opened; nil in the app itself.
@@ -66,7 +72,7 @@
         public init(
             client: any BackendClient, computer: PairedComputer, appName: String, speech: PhoneSpeechViewModel,
             permissions: any PermissionServices, connectionStates: @escaping () -> AsyncStream<ConnectionState>,
-            reconnect: @escaping () -> Void, unpair: @escaping () -> Void, consent: AIConsent? = nil,
+            reconnect: @escaping () -> Void, computers: ComputersViewModel? = nil, consent: AIConsent? = nil,
             leaveSample: (() -> Void)? = nil
         ) {
             self.client = client
@@ -75,7 +81,7 @@
             self.speech = speech
             self.connectionStates = connectionStates
             self.reconnect = reconnect
-            self.unpair = unpair
+            self.computers = computers
             self.consent = consent
             self.leaveSample = leaveSample
             dictations = DictationsViewModel(client: client)
@@ -145,7 +151,7 @@
         /// The Mac's vocabulary, which the keyboard spells by too, and its speech model.
         private func readComputerSpeech() async {
             // Sample words are nobody's.
-            if await personalization.refresh(), leaveSample == nil {
+            if await personalization.refresh(), leaveSample == nil, !hasLeft {
                 speech.tellKeyboard(personalization.settings.vocabulary)
             }
             guard let chosen = try? await client.getDefaultModels().transcription else { return }
@@ -207,9 +213,50 @@
             switch remedy {
             case .tryAgain: checkConnection()
             case .showAwaySetup: showsAwaySetup = true
-            case .pairAgain: unpair()
+            case .pairAgain: showsPairing = true
             }
         }
+
+        // MARK: Another Mac
+
+        /// What the open Mac is left for.
+        enum Next: Hashable {
+            case computer(PairedComputer)
+            case pairing
+        }
+
+        /// Goes to `next`, once what is unfinished here may be lost.
+        func leave(for next: Next) {
+            if hasUnfinished { leavingFor = next } else { go(to: next) }
+        }
+
+        func go(to next: Next) {
+            switch next {
+            case .computer(let computer): computers?.onOpen(computer)
+            case .pairing: showsPairing = true
+            }
+        }
+
+        /// Something is typed and not sent, or a reply is still coming.
+        private var hasUnfinished: Bool {
+            (opened + [draft].compactMap(\.self)).contains {
+                $0.isStreaming || !$0.draft.isEmpty || !$0.attachments.isEmpty
+            }
+        }
+
+        /// The end of this Mac's turn: what listens ends with it.
+        public func endTurn() {
+            hasLeft = true
+            voice.stopListening()
+        }
+
+        /// Says why another Mac wasn't opened; the camera's sheet says it by itself.
+        public func tell(_ failure: String) {
+            if !showsPairing { notice = failure }
+        }
+
+        /// Opens Settings, where the Mac was switched.
+        public func openSettings() { path = [.settings] }
 
         /// Reads `chat` once the Mac is back.
         func reopen(_ chat: ChatViewModel) async {

@@ -6,7 +6,7 @@ use std::sync::Weak;
 use roci_link::{LinkState, Refusal};
 use roci_wire::{
     ApiError, ApiEvent, ChatIndexRow, ChatMessagePage, ChatThread, DictationPage, Event, ItemFilter, ItemKind,
-    Personalization, SessionItem, SettingKey,
+    Personalization, RecognitionBoost, SessionItem, SettingKey, VocabularyTerm,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,7 @@ use tokio::sync::{Mutex, watch};
 
 use crate::calls::{get_chat, get_chat_messages, get_personalization, list_dictations, list_items};
 use crate::remote::Remote;
+use crate::speech::DeviceSpeech;
 
 /// How much is kept: the chats listed, those of them that open, the messages of each, and the dictations.
 const LISTED_CHATS: u32 = 50;
@@ -45,7 +46,7 @@ impl SavedChat {
 /// The saved items, each a file in a folder the app gives.
 pub(crate) struct Saved {
     folder: PathBuf,
-    /// False once erased: nothing is saved for a computer this device left.
+    /// False once closed: nothing more is saved, or kept of its vocabulary, for a computer this device left.
     is_open: Mutex<bool>,
 }
 
@@ -96,11 +97,37 @@ impl Saved {
         answer.ok()
     }
 
-    /// Removes every saved item, and saves no more. The folder stays, with the protection the app gave it.
-    pub(crate) async fn erase(&self) {
+    /// Saves no more, and takes the computer's vocabulary out of `speech`. What is saved stays for its next turn.
+    pub(crate) async fn close(&self, speech: Option<&DeviceSpeech>) {
         let mut is_open = self.is_open.lock().await;
-        *is_open = false;
+        if std::mem::replace(&mut *is_open, false)
+            && let Some(speech) = speech
+        {
+            speech.keep_vocabulary(Vec::new(), RecognitionBoost::Normal).await;
+        }
+    }
+
+    /// Closes, then removes every saved item. The folder stays, with the protection the app gave it.
+    pub(crate) async fn erase(&self, speech: Option<&DeviceSpeech>) {
+        self.close(speech).await;
         self.remove_files(|_| true).await;
+    }
+
+    /// Gives `speech` the computer's vocabulary as last saved, or none, in place of another computer's.
+    pub(crate) async fn restore_vocabulary(&self, speech: &DeviceSpeech) {
+        let (vocabulary, boost) = match self.read::<Personalization>(PERSONALIZATION_FILE).await {
+            Some(saved) => (saved.vocabulary, saved.recognition_boost),
+            None => (Vec::new(), RecognitionBoost::Normal),
+        };
+        self.keep_vocabulary(speech, vocabulary, boost).await;
+    }
+
+    /// Keeps the computer's vocabulary in `speech` while it is the open one: a late answer never replaces another's.
+    async fn keep_vocabulary(&self, speech: &DeviceSpeech, vocabulary: Vec<VocabularyTerm>, boost: RecognitionBoost) {
+        let is_open = self.is_open.lock().await;
+        if *is_open {
+            speech.keep_vocabulary(vocabulary, boost).await;
+        }
     }
 
     async fn read_chat(&self, id: &str) -> Option<SavedChat> {
@@ -203,7 +230,7 @@ impl Saved {
                 recognition_boost,
                 ..
             } = personalization;
-            speech.keep_vocabulary(vocabulary, recognition_boost).await;
+            self.keep_vocabulary(speech, vocabulary, recognition_boost).await;
         }
         Ok(())
     }

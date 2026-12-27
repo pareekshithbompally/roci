@@ -51,8 +51,9 @@
 
         private var hearsComputer: Bool { takesSound.withLock { $0 } ?? true }
 
-        /// Removes what was saved, for a computer this device leaves.
-        @concurrent public func eraseSaved() async { await remote.eraseSaved() }
+        /// Ends this computer's turn for good, before another's: nothing more goes to it or is saved from it, and the
+        /// dictations it hasn't got wait for it alone. What is saved stays.
+        @concurrent public func leave() async throws { try await ClientError.mapping { try await remote.leave() } }
 
         /// The app came back or the network changed: check the connection now.
         public func wake() { remote.wake() }

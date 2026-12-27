@@ -4,11 +4,17 @@
     import UI
 
     /// The paired iPhone app: chats at the root, a chat or Dictations over them.
-    public struct PhoneView: View {
+    public struct PhoneView<Scanner: View>: View {
         @Bindable private var model: PhoneViewModel
+        private let scanner: (@escaping (String) -> Void, Binding<Bool>) -> Scanner
 
-        public init(model: PhoneViewModel) {
+        /// `scanner`: the camera that reads a Mac's code, as `PairingView` takes it.
+        public init(
+            model: PhoneViewModel,
+            @ViewBuilder scanner: @escaping (@escaping (String) -> Void, Binding<Bool>) -> Scanner
+        ) {
             self.model = model
+            self.scanner = scanner
         }
 
         public var body: some View {
@@ -20,6 +26,7 @@
             .task { await model.follow() }
             .asksAboutChats(model)
             .asksAIConsent(model.consent, appName: model.appName)
+            .asksBeforeLeaving(model)
             .asksAboutVoice(model.voice) { _ in model.pointToComputer() }
             .alert(
                 model.notice ?? "",
@@ -27,6 +34,11 @@
             ) {}
             .bottomSheet(PhoneCopy.awayTitle(appName: model.appName), isPresented: $model.showsAwaySetup) {
                 AwaySetupView(appName: model.appName)
+            }
+            .bottomSheet(PhoneCopy.scan, isPresented: $model.showsPairing) {
+                if let computers = model.computers {
+                    PairingSheet(appName: model.appName, computers: computers, scanner: scanner)
+                }
             }
             // Copper is for the main button and what is on; the rest is the text's own black or white.
             .tint(Palette.primaryText)

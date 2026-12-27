@@ -11,7 +11,7 @@ use crate::secrets::{Secrets, read_key_in_settings, write_key_in_settings};
 use crate::{Error, Result};
 
 /// The schema version this build creates and reads.
-pub const SCHEMA_VERSION: u32 = 36;
+pub const SCHEMA_VERSION: u32 = 37;
 
 /// Search's embedding model and its vectors' length.
 pub const DEFAULT_MODEL: &str = "embeddinggemma-2";
@@ -49,11 +49,11 @@ pub fn register_extensions() {
     });
 }
 
-/// Creates the schema, or brings a v10–v35 database to the current version with its data; any other version is refused.
+/// Creates the schema, or brings a v10–v36 database to the current version with its data; any other version is refused.
 pub fn migrate_schema(conn: &Connection, secrets: &Secrets) -> Result<()> {
     match read_schema_version(conn)? {
         0 => create_schema(conn)?,
-        version @ 10..=35 => upgrade_from_version(conn, version, secrets)?,
+        version @ 10..=36 => upgrade_from_version(conn, version, secrets)?,
         SCHEMA_VERSION => {}
         found if found > SCHEMA_VERSION => {
             return Err(Error::NewerData {
@@ -195,7 +195,22 @@ fn upgrade_from_version(conn: &Connection, version: u32, secrets: &Secrets) -> R
     if version <= 34 {
         upgrade_to_v35(conn)?;
     }
-    upgrade_to_v36(conn)
+    if version <= 35 {
+        upgrade_to_v36(conn)?;
+    }
+    upgrade_to_v37(conn)
+}
+
+/// v36 → v37: a dictation waiting on a device says which computer it is for.
+fn upgrade_to_v37(conn: &Connection) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    if !has_column(&tx, "dictations", "computer")? {
+        tx.execute_batch("ALTER TABLE dictations ADD COLUMN computer TEXT;")?;
+    }
+    write_schema_version(&tx, 37)?;
+    tx.commit()?;
+    tracing::info!("Schema v36→v37 (a waiting dictation names its computer)");
+    Ok(())
 }
 
 /// The names each summary heard and the relations it stated between them, and the names the user removed from People.
@@ -1242,7 +1257,9 @@ const DICTATIONS_DDL: &str = "
         text        TEXT    NOT NULL,
         created_at  INTEGER NOT NULL,
         duration_ms INTEGER,
-        model       TEXT
+        model       TEXT,
+        -- On a paired device: the key of the computer it waits for; none is the open one. Always none on a computer.
+        computer    TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_dictations_created ON dictations(created_at DESC);";
 
@@ -1775,6 +1792,27 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, ("Standup".into(), None, 0));
+    }
+
+    /// v36 → v37: every dictation stays, waiting for no computer by name.
+    #[test]
+    fn a_v36_database_keeps_its_dictations() {
+        let conn = open_test_db();
+        init_db(&conn);
+        conn.execute_batch(
+            "ALTER TABLE dictations DROP COLUMN computer;
+             INSERT INTO dictations (id, text, created_at, duration_ms, model) VALUES ('d', 'said', 1, 900, 'parakeet');
+             UPDATE meta SET value = '36' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+        migrate_schema(&conn, &test_secrets()).unwrap();
+        assert_eq!(read_schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let kept: (String, Option<String>, Option<String>) = conn
+            .query_row("SELECT text, model, computer FROM dictations", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(kept, ("said".into(), Some("parakeet".into()), None));
     }
 
     /// A v31 database whose personalization is `value`, upgraded: the user's skills by name, and personalization as kept.

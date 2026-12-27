@@ -314,4 +314,5 @@ public typealias WordTimings = Client.WordTimings
 
 #if os(iOS)
     public typealias MicMinutes = Client.MicMinutes
+    public typealias WaitingDictation = Client.WaitingDictation
 #endif

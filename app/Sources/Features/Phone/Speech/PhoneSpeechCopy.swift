@@ -100,6 +100,10 @@
         static func waitingCount(_ count: Int) -> String {
             count == 1 ? String(localized: "1 dictation waiting") : String(localized: "\(count) dictations waiting")
         }
+        static let macRemoved = String(localized: "Mac Removed")
+        static let macRemovedNote = String(
+            localized: "Not sent to your other Macs. Pair with that Mac again to send them.")
+        static let deleteOrphanedNote = String(localized: "It’s only on this iPhone. This can’t be undone.")
         static let waitingNote = String(localized: "Sent when your Mac is connected")
         static let deleteWaitingNote = String(localized: "Your Mac hasn’t got it yet. This can’t be undone.")
         static let micOn = String(localized: "Microphone On")

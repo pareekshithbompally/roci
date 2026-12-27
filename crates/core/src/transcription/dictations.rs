@@ -1,7 +1,7 @@
 //! Dictations made in the app: their text, kept newest first.
 
-use rusqlite::Connection;
 use rusqlite::types::Value;
+use rusqlite::{Connection, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::sessions::items::ItemCursor;
@@ -22,6 +22,14 @@ pub struct DictationRow {
     pub model: Option<String>,
 }
 
+/// A dictation on a device, until its computer has it.
+#[derive(Debug)]
+pub struct WaitingDictation {
+    pub dictation: DictationRow,
+    /// The key of the computer it is for; None: the one open now.
+    pub computer: Option<String>,
+}
+
 /// One page of dictations, newest first, and where the next starts (none at the end).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,6 +37,17 @@ pub struct DictationsPage {
     pub items: Vec<DictationRow>,
     /// The opaque cursor of the next page.
     pub next: Option<String>,
+}
+
+/// A row of `id, text, created_at, duration_ms, model`.
+fn read_dictation(row: &Row) -> rusqlite::Result<DictationRow> {
+    Ok(DictationRow {
+        id: row.get(0)?,
+        text: row.get(1)?,
+        created_at: row.get(2)?,
+        duration_ms: row.get(3)?,
+        model: row.get(4)?,
+    })
 }
 
 /// The next `limit` dictations after `cursor`, newest first; equal times ordered by id.
@@ -43,15 +62,7 @@ pub fn list_dictations(conn: &Connection, cursor: Option<&str>, limit: u32) -> R
              WHERE ?1 IS NULL OR created_at < ?1 OR (created_at = ?1 AND id < ?2)
              ORDER BY created_at DESC, id DESC LIMIT ?3",
         )?
-        .query_map(rusqlite::params![at, id, i64::from(limit) + 1], |row| {
-            Ok(DictationRow {
-                id: row.get(0)?,
-                text: row.get(1)?,
-                created_at: row.get(2)?,
-                duration_ms: row.get(3)?,
-                model: row.get(4)?,
-            })
-        })?
+        .query_map(rusqlite::params![at, id, i64::from(limit) + 1], read_dictation)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let more = items.len() > limit as usize;
     items.truncate(limit as usize);
@@ -75,6 +86,29 @@ pub fn create_dictation(conn: &Connection, input: &DictationRow) -> Result<bool>
     )?;
     tx.commit()?;
     Ok(added > 0)
+}
+
+/// Every dictation on a device, newest first, and the computer each waits for.
+pub fn list_waiting_dictations(conn: &Connection) -> Result<Vec<WaitingDictation>> {
+    let waiting = conn
+        .prepare(
+            "SELECT id, text, created_at, duration_ms, model, computer FROM dictations
+             ORDER BY created_at DESC, id DESC",
+        )?
+        .query_map([], |row| {
+            Ok(WaitingDictation {
+                dictation: read_dictation(row)?,
+                computer: row.get(5)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(waiting)
+}
+
+/// Marks those that wait for the open computer as `computer`'s, before another is opened.
+pub fn mark_waiting_dictations(conn: &Connection, computer: &str) -> Result<()> {
+    conn.execute("UPDATE dictations SET computer = ?1 WHERE computer IS NULL", [computer])?;
+    Ok(())
 }
 
 pub fn delete_dictation(conn: &Connection, id: &DictationId) -> Result<()> {
@@ -125,6 +159,22 @@ mod tests {
             delete_dictation(&conn, &"b".into()).is_err(),
             "deleting a missing dictation is an error"
         );
+    }
+
+    #[test]
+    fn a_waiting_dictation_keeps_the_computer_it_was_marked_for() {
+        let conn = open_test_db();
+        create_dictation(&conn, &dictation("a", 1)).expect("create a");
+        mark_waiting_dictations(&conn, "work").expect("leave work");
+        create_dictation(&conn, &dictation("b", 2)).expect("create b");
+        mark_waiting_dictations(&conn, "home").expect("leave home");
+        create_dictation(&conn, &dictation("c", 3)).expect("create c");
+        let waiting = list_waiting_dictations(&conn).expect("list");
+        let marked: Vec<_> = waiting
+            .iter()
+            .map(|w| (w.dictation.id.as_str(), w.computer.as_deref()))
+            .collect();
+        assert_eq!(marked, [("c", None), ("b", Some("home")), ("a", Some("work"))]);
     }
 
     // S2 dictation pages join newest first with no gaps or repeats, equal times included.

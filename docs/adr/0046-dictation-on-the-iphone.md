@@ -13,7 +13,8 @@ must reach it once.
   (`PHONE_SPEECH_MODELS`), and Apple's beside them (ADR 0047).
 - **The table is the queue.** A dictation is a row of core's `dictations` until the Mac has answered `save_dictation`, then
   it is deleted. The Mac keeps an id once, so one sent twice is one dictation. Sending starts on two events: connected, and
-  dictation saved. No timer looks for work. Unpairing leaves the rows.
+  dictation saved. No timer looks for work. Unpairing leaves the rows, and each
+  goes only to the Mac it was said for (ADR 0049).
 - **Lean.** On iOS the database has one reader. One speech model is in memory, for a minute after its last use, or for as
   long as the microphone is kept open.
 - **The GPU is left before the background.** iOS ends an app that uses it there. `models::gpu` has a place: `leave_gpu`

@@ -91,8 +91,12 @@
 
         // MARK: Waiting for the Mac
 
-        @concurrent public func listWaitingDictations() async throws -> [Dictation] {
-            try await ClientError.mapping { try await device.listWaitingDictations().map(Dictation.init) }
+        @concurrent public func listWaitingDictations() async throws -> [WaitingDictation] {
+            try await ClientError.mapping {
+                try await device.listWaitingDictations().map {
+                    WaitingDictation(dictation: Dictation($0.dictation), computer: $0.computer)
+                }
+            }
         }
         @concurrent public func deleteWaitingDictation(id: String) async throws {
             try await ClientError.mapping { try await device.deleteWaitingDictation(id: id) }

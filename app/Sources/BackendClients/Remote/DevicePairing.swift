@@ -10,6 +10,11 @@
             try ClientError.mapping { try Bindings.makeDeviceKey() }
         }
 
+        /// The public key of the computer whose code `link` is, before pairing with it.
+        public static func readComputerKey(link: String, scheme: String) throws -> String {
+            try ClientError.mapping { try readInvite(link: link, scheme: scheme).computerKey }
+        }
+
         /// Uses `link`, scanned or opened with the app's own `scheme`; returns the computer this device is now paired with.
         @concurrent public static func pair(link: String, scheme: String, deviceKey: Data, deviceName: String)
             async throws -> PairedComputer

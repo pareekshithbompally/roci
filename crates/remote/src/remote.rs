@@ -4,6 +4,7 @@ use std::future::pending;
 use std::path::Path;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use roci_core::transcription::dictation_session::OutsideStream;
@@ -90,6 +91,10 @@ impl RemoteStateStream {
 #[derive(uniffi::Object)]
 pub struct Remote {
     client: Client,
+    /// The computer's public key, as text.
+    computer: String,
+    /// Another computer's turn came: this one is never connected to again.
+    is_left: AtomicBool,
     saved: Saved,
     speech: Option<Arc<DeviceSpeech>>,
 }
@@ -132,6 +137,15 @@ impl Remote {
 
     pub(crate) fn saved(&self) -> &Saved {
         &self.saved
+    }
+
+    pub(crate) fn is_left(&self) -> bool {
+        self.is_left.load(Ordering::SeqCst)
+    }
+
+    /// Removes what was saved, for a computer that removed this device.
+    pub(crate) async fn erase_saved(&self) {
+        self.saved.erase(self.speech()).await;
     }
 
     /// Asks the computer to write a dictation; refused at once while there is no connection.
@@ -200,21 +214,29 @@ impl Remote {
         let state = client.subscribe_state();
         let remote = Arc::new(Self {
             client,
+            computer: config.computer_key.clone(),
+            is_left: AtomicBool::new(false),
             saved: Saved::new(config.saved_folder.into()),
             speech: config.speech.clone(),
         });
         if let Some(speech) = config.speech {
-            tokio::spawn(deliver_dictations(Arc::downgrade(&remote), speech, state.clone()));
+            remote.saved.restore_vocabulary(&speech).await;
+            let delivery = deliver_dictations(Arc::downgrade(&remote), config.computer_key, speech, state.clone());
+            tokio::spawn(delivery);
         }
         tokio::spawn(follow_computer(Arc::downgrade(&remote), state));
         Ok(remote)
     }
 
-    /// Removes what was saved, for a computer this device leaves.
-    pub async fn erase_saved(&self) {
-        self.saved.erase().await;
-        if let Some(speech) = &self.speech {
-            speech.keep_vocabulary(Vec::new(), RecognitionBoost::Normal).await;
+    /// Ends this computer's turn, before another is connected to: nothing more is sent to it, saved from it or shared
+    /// with it, and what still waits for it stays its own. What is saved stays.
+    pub async fn leave(&self) -> Result<(), ApiError> {
+        self.is_left.store(true, Ordering::SeqCst);
+        self.client.rest();
+        self.saved.close(self.speech()).await;
+        match &self.speech {
+            Some(speech) => speech.mark_waiting(self.computer.clone()).await,
+            None => Ok(()),
         }
     }
 
@@ -229,7 +251,9 @@ impl Remote {
 
     /// The app came back or the network changed: check the connection now.
     pub fn wake(&self) {
-        self.client.wake();
+        if !self.is_left() {
+            self.client.wake();
+        }
     }
 
     /// The app stays running in the background, for the microphone: no connection is held until `wake`.

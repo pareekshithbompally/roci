@@ -43,7 +43,10 @@
         private(set) var models: [PhoneSpeechModel] = []
         /// How far each download is; nil until its size is known.
         private(set) var downloads: [String: Double?] = [:]
-        private(set) var waiting: [Dictation] = []
+        /// Every dictation its Mac hasn't got yet.
+        private var kept: [WaitingDictation] = []
+        /// The public keys of the Mac open now and of all that are paired.
+        private var computers = (opened: String?.none, paired: Set<String>())
         private(set) var micMinutes: MicMinutes?
         /// When the microphone kept open for the keyboard closes; nil while it is closed.
         private(set) var micEndsAt: Date?
@@ -159,7 +162,7 @@
                 guard mine == reloads else { return }
                 models = listed
                 link?.tellAppleLanguage(keyboardLanguage)
-                waiting = try await speech.listWaitingDictations()
+                kept = try await speech.listWaitingDictations()
             } catch {
                 failure = Self.describe(error)
             }
@@ -478,6 +481,9 @@
             if let apple, apple.state == .missing { await download(apple.id) }
         }
 
+        /// A dictation is being heard or written.
+        public var isDictating: Bool { take?.isRunning == true }
+
         /// Without a model there is nothing to hear with: setup comes first.
         func isReadyToDictate() -> Bool {
             if chosenModel == nil { showsSetup = true }
@@ -520,6 +526,22 @@
         }
 
         // MARK: Waiting for the Mac
+
+        /// What the open Mac hasn't got yet.
+        var waiting: [Dictation] {
+            kept.filter { $0.computer == nil || $0.computer == computers.opened }.map(\.dictation)
+        }
+
+        /// What was said for a Mac that is no longer paired: it goes to no other.
+        var orphaned: [Dictation] {
+            kept.filter { $0.computer.map { !computers.paired.contains($0) } ?? false }.map(\.dictation)
+        }
+
+        /// Another Mac's turn, or none's.
+        public func follow(opened: String?, paired: Set<String>) async {
+            computers = (opened, paired)
+            await reload()
+        }
 
         func deleteWaiting(_ dictation: Dictation) async {
             await run { try await $0.deleteWaitingDictation(id: dictation.id) }

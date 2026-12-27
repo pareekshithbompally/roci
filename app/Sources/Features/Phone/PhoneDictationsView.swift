@@ -13,8 +13,8 @@
         @State private var opened: Whole?
         /// The row whose words were just copied.
         @State private var copied: String?
-        /// One the Mac hasn't got yet, asked about before it's deleted.
-        @State private var deletingWaiting: Dictation?
+        /// One its Mac hasn't got yet, asked about before it's deleted.
+        @State private var deletingKept: Dictation?
 
         /// A dictation shown whole.
         private struct Whole: Identifiable {
@@ -44,20 +44,20 @@
                     message: { _ in PhoneCopy.deleteMessage }
                 ) { entry in Task { await model.delete(entry) } }
                 .deleteConfirmation(
-                    $deletingWaiting, title: { _ in DictationsCopy.deleteQuestion },
-                    message: { _ in PhoneSpeechCopy.deleteWaitingNote }
+                    $deletingKept, title: { _ in DictationsCopy.deleteQuestion },
+                    message: {
+                        speech.orphaned.contains($0)
+                            ? PhoneSpeechCopy.deleteOrphanedNote : PhoneSpeechCopy.deleteWaitingNote
+                    }
                 ) { dictation in Task { await speech.deleteWaiting(dictation) } }
         }
 
         private var list: some View {
             List {
                 if let failure = model.failure { FailureNote(failure) }
-                if !speech.waiting.isEmpty, model.query.isEmpty {
-                    Section(PhoneSpeechCopy.waiting) {
-                        ForEach(speech.waiting) { dictation in
-                            row(.init(listed: dictation)) { deletingWaiting = dictation }
-                        }
-                    }
+                if model.query.isEmpty {
+                    kept(speech.waiting, title: PhoneSpeechCopy.waiting)
+                    kept(speech.orphaned, title: PhoneSpeechCopy.macRemoved, note: PhoneSpeechCopy.macRemovedNote)
                 }
                 ForEach(lacksHits ? [] : model.days) { day in
                     Section(day.title) {
@@ -73,6 +73,23 @@
             .overlay { note }
         }
 
+        /// Dictations that are only on this iPhone.
+        @ViewBuilder private func kept(_ dictations: [Dictation], title: String, note: String? = nil) -> some View {
+            if !dictations.isEmpty {
+                Section {
+                    ForEach(dictations) { dictation in
+                        row(.init(listed: dictation)) { deletingKept = dictation }
+                    }
+                } header: {
+                    Text(title)
+                } footer: {
+                    if let note { Text(note) }
+                }
+            }
+        }
+
+        private var keepsNone: Bool { speech.waiting.isEmpty && speech.orphaned.isEmpty }
+
         @ViewBuilder private var note: some View {
             if model.isSearching {
                 SearchNote(
@@ -80,10 +97,10 @@
             } else {
                 switch model.phase {
                 case .firstLoad: ProgressView()
-                case .empty where speech.waiting.isEmpty:
+                case .empty where keepsNone:
                     EmptyState(
                         DictationsCopy.title, systemImage: SessionSymbol.dictation, message: DictationsCopy.empty)
-                case .failed(let message) where speech.waiting.isEmpty && model.entries.isEmpty:
+                case .failed(let message) where keepsNone && model.entries.isEmpty:
                     EmptyState(message, systemImage: "exclamationmark.triangle")
                 default: EmptyView()
                 }

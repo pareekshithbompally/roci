@@ -209,6 +209,33 @@ final class PhoneTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Microphone"].frame, microphone, "setup moved")
     }
 
+    /// U10b: the header of Settings switches Macs; removing one asks first, then opens the other.
+    func testSwitchingAndRemovingAMac() {
+        app.buttons["Settings"].tap()
+        let macs = app.buttons["Your Macs"]
+        XCTAssert(macs.waitForExistence(timeout: 5))
+        XCTAssertEqual(macs.value as? String, "Studio Mac")
+        macs.tap()
+        XCTAssert(app.buttons["Pair Another Mac…"].waitForExistence(timeout: 5))
+        picture("46-macs")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'MacBook Air'")).firstMatch.tap()
+        let remove = app.buttons["Remove “MacBook Air”"]
+        XCTAssert(macs.waitForExistence(timeout: 5), "it stays in Settings")
+        XCTAssertEqual(macs.value as? String, "MacBook Air")
+        for _ in 0..<4 where !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        picture("47-remove")
+        app.alerts.buttons["Remove"].tap()
+        XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 5))
+        app.buttons["Settings"].tap()
+        XCTAssertEqual(macs.value as? String, "Studio Mac")
+        macs.tap()
+        app.buttons["Pair Another Mac…"].tap()
+        XCTAssert(app.staticTexts["Pair with QR Code"].waitForExistence(timeout: 5))
+        picture("48-pair-another")
+    }
+
     /// U11: what waits for the Mac is one tap away, and the mic listens until it is told to stop.
     func testDictatingAndItsActivity() {
         app.buttons["Activity"].firstMatch.tap()

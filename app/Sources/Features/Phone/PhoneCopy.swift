@@ -21,14 +21,31 @@
         static let trySample = String(localized: "Try a Sample")
         static let sample = String(localized: "Sample data, nothing is sent")
         static let leaveSample = String(localized: "Leave")
+        static let leaveTheSample = String(localized: "Leave the Sample")
         static let noChats = String(localized: "Start one here, or on your Mac.")
-        static let unpair = String(localized: "Unpair This iPhone")
-        static let unpairQuestion = String(localized: "Unpair this iPhone?")
-        static let unpairAction = String(localized: "Unpair")
-        static let unpairNote = String(
-            localized:
-                "Unpairing erases what was saved here from your Mac. Nothing on your Mac changes, and dictations it hasn’t got yet stay."
-        )
+
+        // The Macs.
+        static let yourMacs = String(localized: "Your Macs")
+        static let pairAnother = String(localized: "Pair Another Mac…")
+        static func leaveQuestion(_ computer: String) -> String { String(localized: "Leave \(computer)?") }
+        static let leaveAnyway = String(localized: "Leave")
+        static let leaveNote = String(
+            localized: "What you’ve typed and not sent is lost, and so may be the end of a reply still being written.")
+        static func remove(_ computer: String) -> String { String(localized: "Remove “\(computer)”") }
+        static func removeQuestion(_ computer: String) -> String { String(localized: "Remove “\(computer)”?") }
+        static let removeAction = String(localized: "Remove")
+        /// `waiting`: how many dictations it hasn't got yet.
+        static func removeNote(waiting: Int) -> String {
+            let erased = String(
+                localized: "This erases what was saved here from this Mac. Nothing on the Mac changes.")
+            guard waiting > 0 else { return erased }
+            let kept =
+                waiting == 1
+                ? String(localized: "1 dictation it hasn’t got yet stays on this iPhone.")
+                : String(localized: "\(waiting) dictations it hasn’t got yet stay on this iPhone.")
+            return "\(erased) \(kept)"
+        }
+
         static let deleteMessage = String(localized: "It’s deleted on your Mac too. This can’t be undone.")
 
         /// A page only the Mac has.

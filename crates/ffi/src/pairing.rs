@@ -606,6 +606,63 @@ mod tests {
         }
     }
 
+    fn make_dictation(id: &str, at: i64) -> SpokenDictation {
+        SpokenDictation {
+            id: id.into(),
+            text: format!("said {id}"),
+            created_at: at,
+            duration_ms: Some(900),
+            model: None,
+        }
+    }
+
+    async fn open_speech(dir: &Path) -> Arc<DeviceSpeech> {
+        let config = DeviceSpeechConfig {
+            folder: dir.join("speech").display().to_string(),
+            resources: dir.display().to_string(),
+        };
+        DeviceSpeech::open(config, None).await.unwrap()
+    }
+
+    /// One of several computers a phone is paired with, and what the phone keeps of it.
+    struct PairedComputer {
+        backend: Arc<Backend>,
+        _host: Arc<PairingHost>,
+        config: RemoteConfig,
+    }
+
+    async fn pair_computer(dir: &Path, name: &str, speech: &Arc<DeviceSpeech>) -> PairedComputer {
+        let dir = dir.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let backend = start_backend(&dir).await;
+        let host = backend
+            .clone()
+            .open_host(DeviceKey::generate().unwrap(), Arc::new(TestNetwork));
+        let host = host.await.unwrap();
+        let invite = read_invite(host.make_invite("app".into()).unwrap().link, "app".into()).unwrap();
+        let key = make_device_key().unwrap();
+        pair_device(key.clone(), invite.clone(), "Phone".into()).await.unwrap();
+        let config = RemoteConfig {
+            device_key: key,
+            computer_key: invite.computer_key,
+            addresses: invite.addresses[..1].to_vec(),
+            saved_folder: make_saved_folder(&dir),
+            speech: Some(speech.clone()),
+        };
+        PairedComputer {
+            backend,
+            _host: host,
+            config,
+        }
+    }
+
+    impl PairedComputer {
+        async fn list_dictated(&self) -> Vec<String> {
+            let kept = self.backend.list_dictations(None, 60).await.unwrap().items;
+            kept.into_iter().map(|row| row.id).collect()
+        }
+    }
+
     fn get_code(error: ApiError) -> String {
         let ApiError::Failed { code, .. } = error;
         code
@@ -782,22 +839,10 @@ mod tests {
     async fn dictations_made_away_reach_the_computer_once() {
         let dir = tempfile::tempdir().unwrap();
         let backend = start_backend(dir.path()).await;
-        let folder = dir.path().join("speech");
-        let config = DeviceSpeechConfig {
-            folder: folder.display().to_string(),
-            resources: dir.path().display().to_string(),
-        };
-        let speech = DeviceSpeech::open(config, None).await.unwrap();
-        let said = |id: &str, at: i64| SpokenDictation {
-            id: id.into(),
-            text: format!("said {id}"),
-            created_at: at,
-            duration_ms: Some(900),
-            model: None,
-        };
+        let speech = open_speech(dir.path()).await;
         // The answer to "a" was lost, so the phone still holds what the computer has.
-        backend.save_dictation(said("a", 1)).await.unwrap();
-        for dictation in [said("a", 1), said("b", 2)] {
+        backend.save_dictation(make_dictation("a", 1)).await.unwrap();
+        for dictation in [make_dictation("a", 1), make_dictation("b", 2)] {
             speech.keep_dictation(dictation).await.unwrap();
         }
 
@@ -825,6 +870,76 @@ mod tests {
         let ids: Vec<&str> = kept.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, ["b", "a"]);
         backend.shutdown().await;
+    }
+
+    // P6: what was said for one computer never goes to another, and reaches its own when that one's turn comes again.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_dictation_goes_only_to_its_own_computer() {
+        let dir = tempfile::tempdir().unwrap();
+        let speech = open_speech(dir.path()).await;
+        let work = pair_computer(dir.path(), "work", &speech).await;
+        let home = pair_computer(dir.path(), "home", &speech).await;
+
+        let out_of_reach = RemoteConfig {
+            addresses: vec!["127.0.0.1:1".into()],
+            ..work.config.clone()
+        };
+        let phone = Remote::connect(out_of_reach).await.unwrap();
+        speech.keep_dictation(make_dictation("a", 1)).await.unwrap();
+        phone.leave().await.unwrap();
+
+        speech.keep_dictation(make_dictation("b", 2)).await.unwrap();
+        let phone = Remote::connect(home.config.clone()).await.unwrap();
+        while speech.list_waiting_dictations().await.unwrap().len() > 1 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(home.list_dictated().await, ["b"]);
+        let waiting = speech.list_waiting_dictations().await.unwrap().remove(0);
+        assert_eq!(waiting.dictation.id, "a");
+        assert_eq!(waiting.computer.as_ref(), Some(&work.config.computer_key));
+        phone.leave().await.unwrap();
+
+        let _phone = Remote::connect(work.config.clone()).await.unwrap();
+        while !speech.list_waiting_dictations().await.unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(work.list_dictated().await, ["a"]);
+        assert_eq!(home.list_dictated().await, ["b"]);
+        work.backend.shutdown().await;
+        home.backend.shutdown().await;
+    }
+
+    // P7: a computer that was left is never connected to again, even while it is still held; what it saved stays.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_left_computer_gets_nothing_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let speech = open_speech(dir.path()).await;
+        let work = pair_computer(dir.path(), "work", &speech).await;
+        work.backend.save_chat(make_chat()).await.unwrap();
+        let saved = Path::new(&work.config.saved_folder).join("personalization.json");
+        let left = Remote::connect(work.config.clone()).await.unwrap();
+        // The personalization is saved last.
+        while !saved.exists() {
+            tokio::task::yield_now().await;
+        }
+        left.leave().await.unwrap();
+        left.wake();
+
+        speech.keep_dictation(make_dictation("late", 1)).await.unwrap();
+        let home = pair_computer(dir.path(), "home", &speech).await;
+        let _phone = Remote::connect(home.config.clone()).await.unwrap();
+        while !speech.list_waiting_dictations().await.unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(home.list_dictated().await, ["late"]);
+        assert!(work.list_dictated().await.is_empty());
+        assert_eq!(
+            get_code(left.refresh_reach().await.unwrap_err()),
+            "computer_unreachable"
+        );
+        assert!(saved.exists() && saved.with_file_name("chats.json").exists());
+        work.backend.shutdown().await;
+        home.backend.shutdown().await;
     }
 
     // P5: a computer that can't hear yet says why to a device that wants to talk or dictate, and the connection goes on.

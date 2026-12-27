@@ -64,6 +64,9 @@ place. Approved before any further UI is written.
   company, or when something is sent after Not Now.
 - Setting up is one sheet: the models, then the microphone and the keyboard, each with its button until it is done. Once a
   model is here the others leave. Apple Speech is first, with the waveform tile.
+- Settings' header has the open Mac's name with a chevron (`ComputerMenu`): the paired Macs, the open one ticked, each with when it
+  was last connected, then Pair Another Mac…, the welcome page's own camera sheet. Switching stays in Settings. The last button removes the open Mac.
+- What was said for a removed Mac stands in Dictations under Mac Removed, after what waits for the open one.
 - Settings › Dictation, in order: In Roci (a fact: it uses the Mac, and its model), On This iPhone (the same model rows), Words
   (Custom Vocabulary: the Mac's list, read any time, changed only with the Mac), Keyboard.
 - Pull to refresh is `glyphRefresh`: the mark hangs from the list's edge and moves with it, stretches and fills with copper as it
