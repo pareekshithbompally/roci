@@ -55,9 +55,9 @@ place. Approved before any further UI is written.
 - Dictating on the iPhone: the copper mic is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
   Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
-- The keyboard is one height whatever it shows: the `LaunchKey` (the ship on slowly drifting copper, pink and violet; pressed, it
-  flies off the top and the key flattens into the voice's line; with Reduce Motion it fades) and until when the microphone is on; or the last two lines of
-  what is heard (how long it has listened, for a model that can't write live) over `DictationBar`.
+- The keyboard is one height whatever it shows: the ship at rest on the voice's line, over four rows of keys; or, dictating, what
+  is heard (how long it has listened, for a model that can't write live) over `DictationBar` in the keys' place. Pressed, the ship
+  flies off the top. Why it can't dictate stands in the line's place until something is typed. Its keys act as the finger lands.
 - Setting up is one sheet: the models, then the microphone and the keyboard, each with its button until it is done. Once a
   model is here the others leave. Apple Speech is first, with the waveform tile.
 - Settings › Dictation, in order: In Roci (a fact: it uses the Mac, and its model), On This iPhone (the same model rows), Words
@@ -236,7 +236,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `ScanWindow` | The camera in a `BottomSheet`: a rounded window, with `viewfinder` corners over the live picture; pairing, or why it failed, then takes the camera's place in it |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a number or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a copper Done, 48 each |
-| `DictationKeyboard` | The iPhone's dictation keyboard: the `LaunchKey` with a line under it, or the words so far over the `DictationBar`; then globe, space, delete and return as capsules |
+| `DictationKeyboard` | The iPhone's keyboard: the `LaunchLine` over the `KeyRows` (letters, numbers, symbols; `KeyTyping` knows the page and the case), or the words so far over the `DictationBar` |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
 | `SourceEditor` | Source text to edit (JSON, a prompt, a page's HTML): monospaced on the system `TextEditor`, on the raised ground, coloured by its `language` with the code blocks' highlighter, with Copy on hover and an optional placeholder. The one monospaced editor: Settings' MCP JSON and prompt templates, and an artifact's Code tab |

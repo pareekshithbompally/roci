@@ -59,6 +59,11 @@ public enum Palette {
     /// A hovered row or control.
     public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))
+    /// The iPhone keyboard's keys on iOS's own keyboard ground: one that types, one that acts, and shift while it is on.
+    static let key = role(light: Grey.g50, dark: Overlay.white(0.3))
+    static let quietKey = role(light: Overlay.black(0.12), dark: Overlay.white(0.12))
+    static let keyOn = Color(platform: Grey.g50)
+    static let onKey = Color(platform: Grey.g1200)
     /// A user's message: `layer2`, so it stands off the page and the side pane's lighter ground alike.
     public static let bubble = layer2
     public static let surface = raised
@@ -121,8 +126,6 @@ public enum Palette {
         bannerRole(light: 0xC3A6FF, dark: 0x6B3DF0),
         bannerRole(light: 0x9CC4FF, dark: 0x2472EA),
     ]
-    /// The dictation key's colours, left to right; white is on them.
-    static let launch: [Color] = [0xD9652B, 0xDB3F5C, 0xB32FAE, 0x6B3DF0, 0xB32FAE].map { Color(platform: hex($0)) }
     /// The line under a banner's title: the text, a touch back; secondary text is too faint on the colours.
     public static let bannerText = role(
         light: textColor(dark: false).withAlphaComponent(0.9), dark: textColor(dark: true).withAlphaComponent(0.9))

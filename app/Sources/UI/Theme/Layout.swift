@@ -210,13 +210,20 @@ public enum Layout {
     public static let dictationHUDTextWidth: CGFloat = 400
     public static let dictationHUDTextLine: CGFloat = 17
     public static let dictationHUDTextGap: CGFloat = 6
-    /// The iPhone's dictation keyboard over its row of keys: two lines of words, then the voice's line; and a key.
-    static let dictationKeyboardMain: CGFloat = 114
-    static let keyWidth: CGFloat = 60
-    /// The key that starts a dictation.
-    static let launchKey: CGFloat = 64
-    /// Its ship's way off the top of the keyboard.
-    static let launchClimb: CGFloat = 130
+    /// The iPhone keyboard's rows, each with the gap round its keys; lower where the iPhone lies on its side.
+    static let keyRows: CGFloat = 4
+    static let keyRow: CGFloat = 52
+    static let keyRowCompact: CGFloat = 38
+    /// Half the gap between two keys.
+    static let keyInset = CGSize(width: 3, height: 4.5)
+    /// Letter keys to a row, and how many of them wide the others are: a key that acts, the third row's middle, return.
+    static let keyColumns: CGFloat = 10
+    static let keyWide: CGFloat = 1.5
+    static let keyMiddle: CGFloat = 7
+    static let keyReturn: CGFloat = 2
+    /// The line over the keys that starts a dictation, and its ship's way off the top.
+    static let launchLine: CGFloat = 48
+    static let launchClimb: CGFloat = 72
     /// A user message is at most this share of the column wide (Claude: about 85%).
     public static let bubbleMaxShare: CGFloat = 0.85
     /// In a voice conversation's full view, less.

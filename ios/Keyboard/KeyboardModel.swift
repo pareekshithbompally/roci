@@ -3,15 +3,15 @@ import Foundation
 import Observation
 import UI
 
-/// What the keyboard shows and does: it dictates by itself with Apple's model, or asks the app to, and types the words.
+/// What the keyboard shows and does: it types, and dictates by itself with Apple's model or asks the app to.
 @Observable @MainActor
 final class KeyboardModel {
     private(set) var stage = DictationKeyboard.Stage.ready
-    /// Why it can't dictate, or how the last dictation went wrong.
-    private var problem: String?
-    /// Until when the microphone is on: dictating starts here, without opening the app.
-    private var micOpenUntil: Date?
-    private(set) var canDictate = false
+    /// What its keys type next.
+    private(set) var typing = KeyTyping()
+    /// Why it can't dictate, or how the last dictation went wrong, until something is typed.
+    private(set) var problem: String?
+    private var canDictate = false
     private(set) var needsSwitchKey = false
     /// The words so far, where the model writes as it listens.
     private(set) var heard = (committed: "", tentative: "")
@@ -19,7 +19,10 @@ final class KeyboardModel {
     @ObservationIgnored let levels = HorizonLevels()
 
     private let link = KeyboardLink(group: Bundle.main.string("AppGroup"))
-    private let type: (String) -> Void
+    /// Types a dictation's words.
+    private let write: (String) -> Void
+    /// Types one key's.
+    private let insert: (String) -> Void
     private let deleteBackward: () -> Void
     private let openApp: (URL) -> Bool
     /// The dictation running in the keyboard itself.
@@ -34,8 +37,12 @@ final class KeyboardModel {
     private var asking: Task<Void, Never>?
     private static let answerLimit = Duration.seconds(1)
 
-    init(type: @escaping (String) -> Void, deleteBackward: @escaping () -> Void, openApp: @escaping (URL) -> Bool) {
-        self.type = type
+    init(
+        write: @escaping (String) -> Void, insert: @escaping (String) -> Void, deleteBackward: @escaping () -> Void,
+        openApp: @escaping (URL) -> Bool
+    ) {
+        self.write = write
+        self.insert = insert
         self.deleteBackward = deleteBackward
         self.openApp = openApp
     }
@@ -52,19 +59,10 @@ final class KeyboardModel {
     /// Apple's model is chosen, so the keyboard needs its own microphone.
     var listensItself: Bool { canDictate && link?.appleLanguage != nil }
 
-    /// The line under the app's key.
-    var note: String? {
-        let mic = micOpenUntil.map { $0.formatted(date: .omitted, time: .shortened) }
-        return problem ?? mic.map { String(localized: "Microphone on until \($0)") }
-    }
-
     func appear(hasFullAccess: Bool, needsSwitchKey: Bool) {
         self.needsSwitchKey = needsSwitchKey
         canDictate = hasFullAccess && link != nil
-        guard canDictate, let link else {
-            problem = String(localized: "To dictate, turn on Allow Full Access for this keyboard in Settings.")
-            return
-        }
+        guard canDictate, let link else { return }
         isShown = true
         link.noteFullAccess()
         if let language = link.appleLanguage { KeyboardDictation.prepare(language: language) }
@@ -100,15 +98,41 @@ final class KeyboardModel {
         case .dictate: start()
         case .done: finish()
         case .cancel: cancel()
-        case .space: type(" ")
-        case .newLine: type("\n")
-        case .delete: deleteBackward()
+        case .shift: typing.pressShift(at: .now)
+        case .page(let page): typing.show(page)
+        case .type, .space, .newLine, .delete: edit(key)
         }
     }
 
+    // MARK: Typing
+
+    /// The text before the cursor, and where its field wants capitals.
+    func follow(_ text: String, capitals: KeyTyping.Capitals) { typing.follow(text, capitals: capitals) }
+
+    private func edit(_ key: DictationKeyboard.Key) {
+        problem = nil
+        isRefused = false
+        switch key {
+        case .type(let character): insert(typing.type(character))
+        case .newLine: insert("\n")
+        case .delete: deleteBackward()
+        case .space:
+            guard typing.pressSpace(at: .now) == .endSentence else { return insert(" ") }
+            deleteBackward()
+            insert(". ")
+        default: break
+        }
+    }
+
+    // MARK: Dictating
+
     /// The app listens while its microphone is open, for a model only it can run, or after the keyboard said that it can't.
     private func start() {
-        guard let link, dictation == nil else { return }
+        guard canDictate, let link else {
+            problem = String(localized: "To dictate, allow Full Access in Settings")
+            return
+        }
+        guard dictation == nil else { return }
         let ownLanguage = isRefused ? nil : link.appleLanguage
         let job = UUID().uuidString
         self.job = job
@@ -167,7 +191,7 @@ final class KeyboardModel {
             if !text.isEmpty { link?.holdWords(text, job: job) }
             return
         }
-        if !text.isEmpty { type(text) }
+        if !text.isEmpty { write(text) }
         stop(text.isEmpty ? String(localized: "Didn’t catch anything") : nil)
         // An earlier keyboard's words may have come in meanwhile.
         follow()
@@ -220,7 +244,7 @@ final class KeyboardModel {
         }
     }
 
-    /// No dictation runs: the key, and under it `reason` when there is one.
+    /// No dictation runs: the keys, and over them `reason` when there is one.
     private func rest(_ reason: String?) {
         stage = .ready
         heard = ("", "")
@@ -240,12 +264,11 @@ final class KeyboardModel {
     private func follow() {
         guard let link else { return }
         let status = link.status
-        micOpenUntil = status.isMicOpen ? status.micOpenUntil : nil
         // An earlier keyboard's words may come in now.
         guard dictation == nil, let job = job ?? link.lastJob else { return }
         if let words = link.takeWords(job: job) {
             self.job = job
-            type(words)
+            write(words)
             return stop(nil)
         }
         guard status.job == job, let now = status.stage else { return }

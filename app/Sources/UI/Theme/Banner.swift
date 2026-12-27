@@ -11,8 +11,6 @@ enum Banner {
         [0, 1], [0.2, 1], [0.54, 1], [0.8, 1], [1, 1],
     ]
     static let colors = Array(repeating: Palette.banner, count: rows).flatMap(\.self)
-    /// The dictation key's: strong enough under white in light and dark.
-    static let launch = Array(repeating: Palette.launch, count: rows).flatMap(\.self)
     /// How it fades, top to bottom.
     static let fade = LinearGradient(
         stops: [(1, 0), (0.86, 0.35), (0.42, 0.66), (0.12, 0.86), (0, 1)].map {

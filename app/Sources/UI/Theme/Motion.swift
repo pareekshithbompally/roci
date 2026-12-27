@@ -16,14 +16,11 @@ public enum Motion {
     public static let panelScale: CGFloat = 0.92
     /// How small the lost connection's cross starts and ends.
     static let crossScale: CGFloat = 0.6
-    /// How far the dictation key gives under a finger, and how flat it leaves.
+    /// How far what starts a dictation gives under a finger.
     static let pressScale: CGFloat = 0.95
-    static let flatScale: CGFloat = 0.03
-    /// The dictation key's ship: it dips, then leaves faster and faster, turning once about its length.
+    /// Its ship: it dips, then leaves faster and faster, turning once about its length.
     static let launch = Animation.timingCurve(0.45, -0.25, 0.75, 0.65, duration: 0.6)
     static let launchRoll = Angle.degrees(360)
-    /// The dictation key's colours crossing it and coming back.
-    static let colorDrift = Animation.easeInOut(duration: 7).repeatForever(autoreverses: true)
     public static let emphasized = Animation.spring(duration: 0.4, bounce: 0.15)
     /// A sent message moving to the top of the conversation, the first one and every one after: a curve with an end.
     public static let messageSend = messageSend(share: 1)
