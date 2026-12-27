@@ -43,8 +43,10 @@
     <string>$(DISPLAY_NAME) uses the camera to scan the pairing code on your Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>$(DISPLAY_NAME) connects to your Mac over your own network.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>$(DISPLAY_NAME) saves the pictures you choose to your photos.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>$(DISPLAY_NAME) uses the microphone to turn what you say into text on this iPhone.</string>
+    <string>$(DISPLAY_NAME) uses the microphone to turn what you say into text, on this iPhone or on your Mac, and to talk with $(DISPLAY_NAME) on your Mac.</string>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>UIBackgroundModes</key>

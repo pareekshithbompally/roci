@@ -17,6 +17,10 @@
         static let scanAgain = String(localized: "Scan Again")
         static func headline(appName: String) -> String { String(localized: "\(appName) in your pocket") }
         static let getStarted = String(localized: "Get Started")
+        static let dictateHere = String(localized: "Dictate on This iPhone")
+        static let trySample = String(localized: "Try a Sample")
+        static let sample = String(localized: "Sample data, nothing is sent")
+        static let leaveSample = String(localized: "Leave")
         static let noChats = String(localized: "Start one here, or on your Mac.")
         static let unpair = String(localized: "Unpair This iPhone")
         static let unpairQuestion = String(localized: "Unpair this iPhone?")
@@ -42,6 +46,19 @@
                 self.detail = detail
             }
         }
+
+        // The question about the AI companies.
+        static let aiCompanies = String(localized: "AI Companies")
+        static func companiesUsed(_ names: [String]?) -> String {
+            guard let names else { return String(localized: "Your Mac may use AI companies") }
+            return String(localized: "Your Mac uses \(names.formatted(.list(type: .and)))")
+        }
+        static let companiesNote = String(
+            localized:
+                "What you ask or say in Roci may go to them to be answered or written down. Without this you can still read your chats and dictate on this iPhone."
+        )
+        static let allow = String(localized: "Continue")
+        static let notNow = String(localized: "Not Now")
 
         /// Under the headline: what it needs.
         static func connect(appName: String) -> String {

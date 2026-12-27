@@ -254,6 +254,40 @@ final class PhoneTests: XCTestCase {
         picture("28-scan")
     }
 
+    /// U13b: without a Mac, the welcome page opens a sample to look round in, and the way out of it.
+    func testTheSampleOpensAndIsLeft() {
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssert(app.buttons["Try a Sample"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Dictate on This iPhone"].exists)
+        app.buttons["Try a Sample"].tap()
+        XCTAssert(app.staticTexts["Launch checklist"].waitForExistence(timeout: 5))
+        picture("44-sample")
+        app.buttons["Leave"].firstMatch.tap()
+        XCTAssert(app.buttons["Get Started"].waitForExistence(timeout: 5))
+    }
+
+    /// U13c: the AI companies are asked about once; until then, sending brings the question back.
+    func testTheCompaniesAreAskedAboutOnce() {
+        app.terminate()
+        app.launchArguments = ["--mock", "--mock-consent"]
+        app.launch()
+        XCTAssert(app.buttons["Not Now"].waitForExistence(timeout: 10))
+        picture("45-companies")
+        app.buttons["Not Now"].tap()
+        XCTAssert(app.buttons["Not Now"].waitForNonExistence(timeout: 5))
+        openSavedChat()
+        app.textViews.firstMatch.tap()
+        app.textViews.firstMatch.typeText("What is still open?")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssert(app.buttons["Continue"].waitForExistence(timeout: 5), "nothing is sent before the answer")
+        app.buttons["Continue"].tap()
+        XCTAssert(app.buttons["Continue"].waitForNonExistence(timeout: 5))
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssert(app.buttons["Stop"].firstMatch.waitForExistence(timeout: 5), "the question kept its words and goes")
+    }
+
     /// U14: scrolled, a list runs on under the floating buttons at both edges (seen best at a large text size).
     func testListsRunUnderTheirButtons() {
         app.swipeUp(velocity: .slow)

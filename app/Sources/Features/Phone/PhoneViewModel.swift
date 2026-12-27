@@ -51,6 +51,10 @@
         private let reconnect: () -> Void
         /// Leaves the Mac, back to pairing.
         let unpair: () -> Void
+        /// Whether what is sent may reach the Mac's AI companies; nil where nothing leaves (sample data).
+        let consent: AIConsent?
+        /// Out of the sample the welcome page opened; nil in the app itself.
+        let leaveSample: (() -> Void)?
         private let chats: PagedList<SessionItem, ItemCursor, Void>
         /// The chats opened, the last one first, so going back to one shows it at once.
         private var opened: [ChatViewModel] = []
@@ -62,7 +66,8 @@
         public init(
             client: any BackendClient, computer: PairedComputer, appName: String, speech: PhoneSpeechViewModel,
             permissions: any PermissionServices, connectionStates: @escaping () -> AsyncStream<ConnectionState>,
-            reconnect: @escaping () -> Void, unpair: @escaping () -> Void
+            reconnect: @escaping () -> Void, unpair: @escaping () -> Void, consent: AIConsent? = nil,
+            leaveSample: (() -> Void)? = nil
         ) {
             self.client = client
             self.computer = computer
@@ -71,6 +76,8 @@
             self.connectionStates = connectionStates
             self.reconnect = reconnect
             self.unpair = unpair
+            self.consent = consent
+            self.leaveSample = leaveSample
             dictations = DictationsViewModel(client: client)
             search = ChatSearchViewModel(client: client)
             artifact = ArtifactViewModel(client: client)
@@ -81,9 +88,11 @@
                 return .resuming(items, limit: limit, cursor: \.cursor)
             }
             voice.isReadyToDictate = speech.isReadyToDictate
+            voice.maySend = maySend
             voice.keepRunning = { [system = speech.system] in $0 ? system.beginWork() : system.endWork() }
         }
 
+        private var maySend: @MainActor () -> Bool { { [consent] in consent?.maySend() ?? true } }
         var days: [DayGroup<SessionItem>] { DayGroup.group(chats.items, by: \.at) }
         var phase: ListPhase { chats.phase() }
         var paging: Paging { chats.paging() }
@@ -97,6 +106,12 @@
             let changes = client.changes { event in
                 switch event {
                 case .lagged, .chatSaved, .chatDeleted: true
+                default: false
+                }
+            }
+            let providerChanges = client.changes { event in
+                switch event {
+                case .lagged, .providersChanged: true
                 default: false
                 }
             }
@@ -114,6 +129,12 @@
                     await self.readComputerSpeech()
                     for await _ in speechChanges { await self.readComputerSpeech() }
                 }
+                if let consent = self.consent {
+                    group.addTask {
+                        await consent.refresh(from: self.client)
+                        for await _ in providerChanges { await consent.refresh(from: self.client) }
+                    }
+                }
                 group.addTask {
                     await self.chats.refresh()
                     for await _ in changes { await self.refreshShown() }
@@ -123,7 +144,10 @@
 
         /// The Mac's vocabulary, which the keyboard spells by too, and its speech model.
         private func readComputerSpeech() async {
-            if await personalization.refresh() { speech.tellKeyboard(personalization.settings.vocabulary) }
+            // Sample words are nobody's.
+            if await personalization.refresh(), leaveSample == nil {
+                speech.tellKeyboard(personalization.settings.vocabulary)
+            }
             guard let chosen = try? await client.getDefaultModels().transcription else { return }
             let offered = try? await client.listModelChoices(.transcribe).groups.flatMap(\.choices)
             let choice = offered?.first { $0.provider == chosen.provider && $0.modelId == chosen.model }
@@ -250,7 +274,9 @@
         }
 
         private func makeChat(_ id: String?) -> ChatViewModel {
-            ChatViewModel(client: client, sessionId: id) { [weak self] in self?.canChange == true }
+            let chat = ChatViewModel(client: client, sessionId: id) { [weak self] in self?.canChange == true }
+            chat.maySend = maySend
+            return chat
         }
 
         /// Opens a page a chat links to; one this app doesn't have says where it is.

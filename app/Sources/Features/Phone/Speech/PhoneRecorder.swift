@@ -11,7 +11,7 @@
             RoundButton(
                 systemImage: SessionSymbol.dictation, role: .copper, size: .bar, help: PhoneSpeechCopy.dictate
             ) {
-                if model.isReadyToDictate() { Task { await model.start(.app) } }
+                model.dictate()
             }
         }
     }

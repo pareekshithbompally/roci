@@ -13,6 +13,13 @@
                 // The title shares its line with the buttons.
                 .toolbarTitleDisplayMode(.inlineLarge)
                 .connectionNotice(model)
+                .safeAreaBar(edge: .top, spacing: .zero) {
+                    if let leave = model.leaveSample {
+                        StatusLine(
+                            PhoneCopy.sample, isConnected: true,
+                            action: PageAction(PhoneCopy.leaveSample, action: leave))
+                    }
+                }
                 .safeAreaBar(edge: .bottom) {
                     AskBar(PhoneCopy.ask(appName: model.appName), onAsk: model.startChat) {
                         DictateButton(model: model.speech)

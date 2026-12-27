@@ -7,6 +7,7 @@ extension ModelChoiceGroup {
         self.init(
             provider: value.provider,
             title: value.title,
+            kind: value.kind.map { ProviderKind($0) },
             choices: value.choices.map(ModelChoice.init),
             needsSetup: value.needsSetup.map(ModelChoice.init)
         )

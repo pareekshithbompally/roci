@@ -19,6 +19,7 @@
             .environment(\.openDestination) { model.open($0) }
             .task { await model.follow() }
             .asksAboutChats(model)
+            .asksAIConsent(model.consent)
             .asksAboutVoice(model.voice) { _ in model.pointToComputer() }
             .alert(
                 model.notice ?? "",

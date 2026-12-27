@@ -58,6 +58,10 @@ place. Approved before any further UI is written.
 - The keyboard is one height whatever it shows: the ship at rest on the voice's line, over four rows of keys; or, dictating, what
   is heard (how long it has listened, for a model that can't write live) over `DictationBar` in the keys' place. Pressed, the ship
   flies off the top. Why it can't dictate stands in the line's place until something is typed. Its keys act as the finger lands.
+- The welcome page has one copper button, Get Started; under it, alike in width and in glass, Dictate on This iPhone and Try a
+  Sample; then the links Privacy Policy and Support. The sample keeps a `StatusLine` over Chats that says so, with Leave.
+- After pairing, one `BottomSheet` names the AI companies the Mac uses: Continue or Not Now. It comes back only for a new
+  company, or when something is sent after Not Now.
 - Setting up is one sheet: the models, then the microphone and the keyboard, each with its button until it is done. Once a
   model is here the others leave. Apple Speech is first, with the waveform tile.
 - Settings › Dictation, in order: In Roci (a fact: it uses the Mac, and its model), On This iPhone (the same model rows), Words

@@ -41,6 +41,12 @@ A crate only calls the one below it. `cli` and `ffi` reach core's types through 
 `ios/App` is the paired iPhone app (ADR 0030, 0044): `PhoneSession` keeps the pairing in the Keychain, with where the Mac can be reached as of the last connection, and holds the
 `RemoteClient`, whose saved copies it erases on leaving a Mac; its screens are in `Features/Phone`, over the shared chat and dictations.
 
+`AIConsent` (`Features/Phone`) holds whether what is asked and said on the iPhone may go to the AI companies the Mac uses. The
+Mac says which they are: `ModelChoiceGroup.kind`, from core's `get_provider_kind`, is `Cloud`; an older Mac leaves it out, and the question
+then names none. Its answers are kept in `UserDefaults` under the Mac's public key and dropped when it is unpaired. Sending, talking
+and dictating into a chat ask `maySend` first; a dictation of the app's own is written by the iPhone until it is allowed.
+The welcome page's sample is `MockClient.demo()` behind the same `PhoneViewModel`: no pairing, no network, no consent.
+
 Talking and dictating in the iPhone app go through the Mac (ADR 0048). The chat's `VoiceViewModel`, `ConversationStage` and
 composer are the Mac's own; `RemoteClient` starts both, with `VoiceProcessingAudio` as the conversation's ears and voice.
 On the Mac, `DeviceAudio` and `device_dictation` (`crates/api`) take the sound that `ffi::pairing` hands them from the call.

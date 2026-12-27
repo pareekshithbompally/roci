@@ -101,6 +101,8 @@ targets:
           - Info.plist
       - path: Shared/DictationIntents.swift
       - path: Shared/DictationAttributes.swift
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - package: App
         product: Client

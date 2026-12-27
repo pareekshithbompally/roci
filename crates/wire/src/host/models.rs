@@ -101,6 +101,7 @@ impl From<ai_providers::GroupedChoices> for GroupedChoices {
                 .map(|group| ModelChoiceGroup {
                     provider: group.provider,
                     title: group.title,
+                    kind: Some(group.kind.into()),
                     choices: convert_all(group.choices),
                     needs_setup: convert_all(group.needs_setup),
                 })

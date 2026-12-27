@@ -41,6 +41,7 @@ struct PhoneApp: App {
             PairingView(
                 appName: session.appName, isPairing: session.isPairing, failure: session.failure,
                 onLink: { link in Task { await session.pair(link: link) } },
+                onDictate: session.speech.dictate, onSample: session.openSample,
                 scanner: { onFound, isOff in CodeScanner(isOff: isOff, onFound: onFound) })
         }
     }

@@ -14,7 +14,7 @@ extension MockState {
         }
         modelChoices[.speak] = ModelChoices(groups: [
             ModelChoiceGroup(
-                provider: "on-device", title: "On this device",
+                provider: "on-device", title: "On this device", kind: .onDevice,
                 choices: [choice("on-device", "soprano", "Soprano 1.1")],
                 needsSetup: [
                     choice(
@@ -22,15 +22,17 @@ extension MockState {
                         step: .download(model: "chatterbox", bytes: 1_200_000_000))
                 ]),
             ModelChoiceGroup(
-                provider: "gemini", title: "Google Gemini",
+                provider: "gemini", title: "Google Gemini", kind: .cloud,
                 choices: [
                     choice("gemini", "flash-tts", "Gemini Flash TTS"),
                     choice("gemini", "flash-tts-preview", "Gemini Flash TTS Preview"),
                 ]),
-            ModelChoiceGroup(provider: "xai", title: "Grok", choices: [choice("xai", "tts-1", "Grok TTS")]),
-            ModelChoiceGroup(provider: "openai", title: "OpenAI", choices: [choice("openai", "tts-1", "TTS 1")]),
             ModelChoiceGroup(
-                provider: "groq", title: "Groq", choices: [],
+                provider: "xai", title: "Grok", kind: .cloud, choices: [choice("xai", "tts-1", "Grok TTS")]),
+            ModelChoiceGroup(
+                provider: "openai", title: "OpenAI", kind: .cloud, choices: [choice("openai", "tts-1", "TTS 1")]),
+            ModelChoiceGroup(
+                provider: "groq", title: "Groq", kind: .cloud, choices: [],
                 needsSetup: [choice("groq", "orpheus", "Orpheus", step: .addApiKey(provider: "groq", title: "Groq"))]),
         ])
         func voices(_ names: String, _ languages: [String]) -> [Voice] {

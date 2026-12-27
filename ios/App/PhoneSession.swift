@@ -75,7 +75,7 @@ final class PhoneSession {
     func start() async {
         guard case .starting = state else { return }
         #if DEBUG
-            if Self.isSample { return openSample() }
+            if Self.isSample { return openTestSample() }
         #endif
         network.onChange { [weak self] in self?.use($0) }
         do {
@@ -121,6 +121,7 @@ final class PhoneSession {
     }
 
     func unpair() async {
+        if let pairing { AIConsent.forget(computer: pairing.computer.key) }
         store.remove()
         failure = nil
         await leaveComputer()
@@ -146,7 +147,8 @@ final class PhoneSession {
 
     private func use(_ access: NetworkAccess) {
         self.access = access
-        phone?.follow(access)
+        // The sample needs no network.
+        if client != nil { phone?.follow(access) }
         // Off the screen the connection rests; coming back wakes it.
         if access != .none, !isOffScreen { wake() }
     }
@@ -191,12 +193,17 @@ final class PhoneSession {
         self.client = client
         self.pairing = pairing
         if isOffScreen { client.rest() }
-        speech.startThroughComputer = { try await client.startDictation() }
+        let consent = AIConsent(computer: pairing.computer.key)
+        speech.startThroughComputer = {
+            // Nothing said goes to the Mac's companies before they are allowed: this iPhone writes it.
+            guard await consent.isGiven else { return nil }
+            return try await client.startDictation()
+        }
         followConnection(of: client)
         let phone = PhoneViewModel(
             client: client, computer: pairing.computer, appName: appName, speech: speech,
             permissions: system, connectionStates: { client.connectionStates() }, reconnect: { client.wake() },
-            unpair: { [weak self] in Task { await self?.unpair() } })
+            unpair: { [weak self] in Task { await self?.unpair() } }, consent: consent)
         phone.follow(access)
         state = .paired(phone)
     }
@@ -207,20 +214,37 @@ final class PhoneSession {
         if client == nil { state = .unpaired }
     }
 
+    /// The app on made-up data, for someone without a Mac at hand: nothing is sent or kept.
+    func openSample() {
+        let leave: () -> Void = { [weak self] in
+            self?.phone?.voice.stopListening()
+            self?.state = .unpaired
+        }
+        state = .paired(
+            PhoneViewModel(
+                client: MockClient.demo(), computer: Self.sampleComputer, appName: appName, speech: speech,
+                permissions: system, connectionStates: { AsyncStream { $0.yield(.connected) } }, reconnect: {},
+                unpair: leave, leaveSample: leave))
+    }
+
+    private static let sampleComputer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
+
     #if DEBUG
-        private func openSample() {
-            let computer = PairedComputer(name: "Studio Mac", key: "", addresses: [])
+        /// `--mock`: the same without its line, as pictures and tests want it.
+        private func openTestSample() {
             let isAway = ProcessInfo.processInfo.arguments.contains("--mock-away")
+            let asks = ProcessInfo.processInfo.arguments.contains("--mock-consent")
+            AIConsent.forget(computer: Self.sampleComputer.key)
             let client = MockClient.demo()
             if isAway {
                 client.update { $0.failures["search"] = ClientError(code: .computerUnreachable, detail: "sample") }
             }
             state = .paired(
                 PhoneViewModel(
-                    client: client, computer: computer, appName: appName, speech: speech,
+                    client: client, computer: Self.sampleComputer, appName: appName, speech: speech,
                     permissions: system,
                     connectionStates: { AsyncStream { $0.yield(isAway ? .unreachable : .connected) } },
-                    reconnect: {}, unpair: {}))
+                    reconnect: {}, unpair: {}, consent: asks ? AIConsent(computer: Self.sampleComputer.key) : nil))
         }
     #endif
 }

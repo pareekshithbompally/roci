@@ -9,6 +9,8 @@ public final class ChatViewModel {
     public let client: any BackendClient
     /// Whether the backend can be reached; an iPhone's Mac may be away.
     private let canAsk: @MainActor () -> Bool
+    /// What is asked may leave for whoever answers it; when it may not yet, this asks and says no.
+    var maySend: @MainActor () -> Bool = { true }
     public private(set) var sessionId: String? {
         didSet { picker.chatId = sessionId }
     }
@@ -299,7 +301,7 @@ public final class ChatViewModel {
     }
 
     public func send() {
-        guard canSend else { return }
+        guard canSend, maySend() else { return }
         sendWithComposerContext(draft.trimmed)
         draft = TokenText()
     }
@@ -307,7 +309,7 @@ public final class ChatViewModel {
     /// Answers `failed`'s question again (the reply, or the question if none was kept): the last saved one in place.
     public func retry(_ failed: ChatTurn) {
         guard canAskNow, let index = turns.firstIndex(where: { $0.id == failed.id }),
-            let asked = failed.isUser ? index : turns[..<index].lastIndex(where: \.isUser)
+            let asked = failed.isUser ? index : turns[..<index].lastIndex(where: \.isUser), maySend()
         else { return }
         let question = turns[asked]
         // A run is asked by its routine, not from here.
@@ -350,7 +352,7 @@ public final class ChatViewModel {
 
     /// Sends a follow-up suggestion as the next message.
     public func send(suggestion: String) {
-        guard canAskNow else { return }
+        guard canAskNow, maySend() else { return }
         sendWithComposerContext(TokenText(suggestion))
     }
 

@@ -40,6 +40,10 @@
                     }
                 }
                 Section {
+                    link(AppLinks.privacyTitle, to: AppLinks.privacy)
+                    link(AppLinks.supportTitle, to: AppLinks.support)
+                }
+                Section {
                     LabeledContent(String(localized: "Version"), value: Self.version)
                     NavigationLink(String(localized: "Acknowledgements")) { PhoneAcknowledgementsView() }
                 }
@@ -54,6 +58,15 @@
                 Button(SharedCopy.cancel, role: .cancel) {}
             } message: {
                 Text(PhoneCopy.unpairNote)
+            }
+        }
+
+        /// A page on the web.
+        @ViewBuilder private func link(_ title: String, to url: URL?) -> some View {
+            if let url {
+                Link(destination: url) {
+                    LabeledContent(title) { Image(systemName: "arrow.up.right").accessibilityHidden(true) }
+                }
             }
         }
 

@@ -281,7 +281,7 @@ extension MockClient {
         return ModelChoices(
             groups: [
                 ModelChoiceGroup(
-                    provider: "openai", title: "OpenAI",
+                    provider: "openai", title: "OpenAI", kind: .cloud,
                     choices: [
                         choice(
                             "openai", "gpt-4.1-mini", "GPT-4.1 mini", profile([.image], tools: true, reasoning: false)),
@@ -289,7 +289,7 @@ extension MockClient {
                         choice("openai", "o4-mini", "o4-mini", profile([.image], tools: true, reasoning: true)),
                     ]),
                 ModelChoiceGroup(
-                    provider: "anthropic", title: "Anthropic",
+                    provider: "anthropic", title: "Anthropic", kind: .cloud,
                     choices: [
                         choice(
                             "anthropic", "claude-sonnet-4-5", "Claude Sonnet 4.5",
@@ -299,7 +299,7 @@ extension MockClient {
                             profile([.image], tools: true, reasoning: false)),
                     ]),
                 ModelChoiceGroup(
-                    provider: "gemini", title: "Gemini", choices: [],
+                    provider: "gemini", title: "Gemini", kind: .cloud, choices: [],
                     needsSetup: [
                         ModelChoice(
                             value: "gemini:gemini-2.5-pro", provider: "gemini", modelId: "gemini-2.5-pro",

@@ -56,8 +56,9 @@
 
         /// The app will go on running off the screen, for the microphone.
         public var onRunInBackground: () -> Void = {}
-        /// Starts a dictation of Roci's own that the paired Mac writes, or this iPhone when the Mac can't; nil while unpaired.
-        public var startThroughComputer: (@Sendable () async throws -> DictationStart)?
+        /// Starts a dictation of Roci's own that the paired Mac writes, or this iPhone when the Mac can't. It returns nil
+        /// when this iPhone should write instead; itself nil while unpaired.
+        public var startThroughComputer: (@Sendable () async throws -> DictationStart?)?
 
         private let opening: Task<any PhoneSpeech, any Error>
         let system: any PhoneSpeechSystem
@@ -208,6 +209,11 @@
 
         // MARK: Dictating
 
+        /// Dictates in Roci, or shows what must be set up first.
+        public func dictate() {
+            if isReadyToDictate() { Task { await start(.app) } }
+        }
+
         public func start(_ origin: Origin) async {
             guard take?.isRunning != true else { return }
             let mine = Take(origin: origin)
@@ -243,7 +249,7 @@
 
         /// In Roci the Mac writes; the keyboard's and iOS's own buttons' are this iPhone's.
         private func begin(_ origin: Origin, with speech: any PhoneSpeech) async throws -> DictationStart {
-            if origin == .app, let startThroughComputer { return try await startThroughComputer() }
+            if origin == .app, let started = try await startThroughComputer?() { return started }
             return try await speech.startDictation()
         }
 

@@ -111,6 +111,9 @@ pub struct GroupedChoices {
 pub struct ModelChoiceGroup {
     pub provider: String,
     pub title: String,
+    /// Where it runs; None from a computer too old to say.
+    #[serde(default)]
+    pub kind: Option<ProviderKind>,
     pub choices: Vec<ModelChoice>,
     pub needs_setup: Vec<ModelChoice>,
 }

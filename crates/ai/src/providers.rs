@@ -174,6 +174,8 @@ pub struct GroupedChoices {
 pub struct ChoiceGroup {
     pub provider: String,
     pub title: String,
+    /// Where it runs: a hosted service gets what its models are given.
+    pub kind: ProviderKind,
     /// The ready ones.
     pub choices: Vec<ModelChoice>,
     /// The ones that need a step first (a key, a download).
@@ -189,6 +191,7 @@ pub fn group_choices(choices: Vec<ModelChoice>, title_of: impl Fn(&str) -> Strin
             None => {
                 groups.push(ChoiceGroup {
                     title: title_of(&choice.provider),
+                    kind: get_provider_kind(&choice.provider),
                     provider: choice.provider.clone(),
                     choices: Vec::new(),
                     needs_setup: Vec::new(),

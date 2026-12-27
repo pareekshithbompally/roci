@@ -43,6 +43,8 @@ public final class VoiceViewModel {
 
     /// What dictating needs is here; when it isn't, this shows its setup and says no.
     var isReadyToDictate: @MainActor () -> Bool = { true }
+    /// What is said may leave for whoever hears it; when it may not yet, this asks and says no.
+    var maySend: @MainActor () -> Bool = { true }
     /// Told true as a dictation stops and false once its words are in: iOS lets the app finish them off the screen.
     var keepRunning: @MainActor (Bool) -> Void = { _ in }
     private var isFinishing = false {
@@ -203,13 +205,13 @@ public final class VoiceViewModel {
 
     /// Starts dictating into `chat`. The row comes up at once; the microphone warms up under it.
     public func start(into chat: ChatViewModel) async {
-        guard isReadyToDictate() else { return }
+        guard isReadyToDictate(), maySend() else { return }
         await start(.chat(chat))
     }
 
     /// Opens a voice conversation in `chat`, with its full view; refused, it asks for what is missing as dictation does.
     public func converse(in chat: ChatViewModel) async {
-        guard !isCapturing, conversation.begin(in: chat) else { return }
+        guard !isCapturing, maySend(), conversation.begin(in: chat) else { return }
         do {
             switch try await client.startConversation(chat.conversationInput) {
             case .started(let started): conversation.follow(started)
