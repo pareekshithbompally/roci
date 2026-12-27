@@ -33,6 +33,8 @@
             field.adjustsFontForContentSizeCategory = true
             field.returnKeyType = .search
             field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            // One line tall: without its border the field would take all the height it is offered.
+            field.setContentHuggingPriority(.required, for: .vertical)
             field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             field.delegate = context.coordinator
             field.addTarget(context.coordinator, action: #selector(Coordinator.takeText), for: .editingChanged)
