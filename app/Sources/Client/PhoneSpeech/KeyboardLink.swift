@@ -43,7 +43,7 @@
             public var isRunning: Bool { stage == .starting || stage == .recording || stage == .transcribing }
         }
 
-        /// What the app has heard of `job` so far: its end only, all the keyboard has room for.
+        /// What the app has heard of `job` so far.
         public struct Heard: Codable, Equatable, Sendable {
             public let job: String
             public let committed: String
@@ -51,19 +51,8 @@
 
             public init(job: String, committed: String, tentative: String) {
                 self.job = job
-                self.committed = Self.cut(committed)
+                self.committed = committed
                 self.tentative = tentative
-            }
-
-            /// Characters kept, at least. The start moves on by as many at a time, so the lines shown don't shift with each word.
-            private static let kept = 160
-
-            private static func cut(_ text: String) -> String {
-                let dropped = (text.count / kept - 1) * kept
-                guard dropped > 0 else { return text }
-                let rest = text.dropFirst(dropped)
-                // From a whole word, where the text has words apart.
-                return String(rest.firstIndex(where: \.isWhitespace).map { rest[$0...].dropFirst() } ?? rest)
             }
         }
 

@@ -41,27 +41,23 @@
         private let stage: Stage
         private let label: String
         private let note: String?
-        private let heard: (committed: String, tentative: String)
         private let levels: HorizonLevels
-        private let typing: KeyTyping
+        private let face: KeyTyping.Face
         private let words: Words
         private let onKey: (Key) -> Void
         /// Weak: it holds this view.
         private weak var switcher: UIInputViewController?
 
-        /// `typing`: what the keys type next; `note`: said in the place of the line that starts a dictation; `heard`: the
-        /// words so far, none from a model that can't write live; `switcher`: what goes to the next keyboard, where iOS
-        /// asks this one to.
+        /// `face`: what the keys show; `note`: said in the place of the line that starts a dictation; `switcher`: what goes
+        /// to the next keyboard, where iOS asks this one to.
         public init(
-            stage: Stage, label: String, typing: KeyTyping, note: String? = nil,
-            heard: (committed: String, tentative: String) = ("", ""), levels: HorizonLevels, words: Words,
+            stage: Stage, label: String, face: KeyTyping.Face, note: String? = nil, levels: HorizonLevels, words: Words,
             switcher: UIInputViewController? = nil, onKey: @escaping (Key) -> Void
         ) {
             self.stage = stage
             self.label = label
-            self.typing = typing
+            self.face = face
             self.note = note
-            self.heard = heard
             self.levels = levels
             self.words = words
             self.onKey = onKey
@@ -72,7 +68,7 @@
             VStack(spacing: .zero) {
                 // Stays under the dictation it started, so its ship flies on.
                 LaunchLine(title: words.dictate, note: note, isOpen: !isReady) { onKey(.dictate) }
-                KeyRows(typing: typing, words: words, switcher: switcher, onKey: onKey).opacity(isReady ? 1 : 0)
+                KeyRows(face: face, words: words, switcher: switcher, onKey: onKey).opacity(isReady ? 1 : 0)
             }
             .allowsHitTesting(isReady)
             .accessibilityHidden(!isReady)
@@ -83,17 +79,15 @@
                 }
             }
             .motion(Motion.emphasized, value: isReady)
-            .padding(.vertical, Spacing.xSmall)
+            .padding(.horizontal, Spacing.xSmall)
         }
 
         private var isReady: Bool { stage == .ready }
 
         private func dictation(_ phase: VoicePill.Phase, since: Date) -> some View {
             VStack(spacing: Spacing.snug) {
-                Group {
-                    if (heard.committed + heard.tentative).isEmpty { standing(phase, since: since) } else { live }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                standing(phase, since: since)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 DictationBar(
                     phase: phase, levels: levels, label: label, words: (words.cancel, words.done),
                     onCancel: { onKey(.cancel) }, onDone: { onKey(.done) })
@@ -101,22 +95,7 @@
             .padding(Spacing.large)
         }
 
-        /// What is heard, from the top; once it fills the keyboard, its end stays in view.
-        private var live: some View {
-            let tentative = Text(verbatim: heard.tentative).foregroundStyle(Palette.secondaryText)
-            return ScrollView {
-                Text("\(Text(verbatim: heard.committed))\(tentative)")
-                    .font(Typography.body)
-                    .foregroundStyle(Palette.primaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.updatesFrequently)
-            }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .scrollBounceBehavior(.basedOnSize)
-        }
-
-        /// In the words' place until there are any: what it is doing, and for how long it has listened.
+        /// What it is doing, and for how long it has listened.
         private func standing(_ phase: VoicePill.Phase, since: Date) -> some View {
             Group {
                 if phase == .recording {
@@ -134,21 +113,15 @@
         let words = DictationKeyboard.Words(
             dictate: "Dictate", cancel: "Cancel", done: "Done", space: "space", delete: "Delete", newLine: "return")
         let levels = HorizonLevels([-16, -22, -30])
-        let start = {
-            var typing = KeyTyping()
-            typing.follow("", capitals: .sentences)
-            return typing
-        }()
         ScrollView {
             VStack(spacing: Spacing.large) {
-                DictationKeyboard(stage: .ready, label: "Ready", typing: start, levels: levels, words: words) { _ in }
+                DictationKeyboard(stage: .ready, label: "Ready", face: .init(), levels: levels, words: words) { _ in }
                 DictationKeyboard(
-                    stage: .dictating(.recording, since: .now), label: "Listening", typing: KeyTyping(),
-                    heard: ("Could you book the small room for the review, and ", "ask for a second"), levels: levels,
-                    words: words
+                    stage: .dictating(.recording, since: .now), label: "Listening", face: .init(),
+                    levels: levels, words: words
                 ) { _ in }
                 DictationKeyboard(
-                    stage: .ready, label: "Ready", typing: KeyTyping(),
+                    stage: .ready, label: "Ready", face: .init(),
                     note: "To dictate, allow Full Access in Settings", levels: levels, words: words
                 ) { _ in }
             }

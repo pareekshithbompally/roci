@@ -9,7 +9,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         let model = KeyboardModel(
-            write: { [weak self] in self?.write($0) },
+            readBefore: { [weak self] in self?.textDocumentProxy.documentContextBeforeInput ?? "" },
             insert: { [weak self] in self?.insert($0) },
             deleteBackward: { [weak self] in self?.deleteBackward() },
             openApp: { [weak self] url in self.map { AppOpener.open(url, from: $0) } ?? false })
@@ -51,14 +51,6 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardMicrophone.shared.detach(from: view)
     }
 
-    /// Types `text`, a space before dictated words that would touch the ones already there.
-    private func write(_ text: String) {
-        let last = textDocumentProxy.documentContextBeforeInput?.last
-        let touches = last.map { !$0.isWhitespace } ?? false
-        let isWord = text.first.map { $0.isLetter || $0.isNumber } ?? false
-        insert(touches && isWord ? " " + text : text)
-    }
-
     private func insert(_ text: String) {
         textDocumentProxy.insertText(text)
         followText()
@@ -88,9 +80,8 @@ private struct KeyboardView: View {
 
     var body: some View {
         DictationKeyboard(
-            stage: model.stage, label: model.label, typing: model.typing, note: model.problem, heard: model.heard,
-            levels: model.levels, words: Self.words, switcher: model.needsSwitchKey ? switcher : nil,
-            onKey: model.press
+            stage: model.stage, label: model.label, face: model.face, note: model.problem, levels: model.levels,
+            words: Self.words, switcher: model.needsSwitchKey ? switcher : nil, onKey: model.press
         )
         // A keyboard has only so much of the screen, so its text stops growing, as iOS's own does.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

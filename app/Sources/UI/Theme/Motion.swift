@@ -18,6 +18,9 @@ public enum Motion {
     static let crossScale: CGFloat = 0.6
     /// How far what starts a dictation gives under a finger.
     static let pressScale: CGFloat = 0.95
+    /// A key held: how long until it repeats, and how often then.
+    static let keyHold = Duration.milliseconds(400)
+    static let keyRepeat = Duration.milliseconds(90)
     /// Its ship: it dips, then leaves faster and faster, turning once about its length.
     static let launch = Animation.timingCurve(0.45, -0.25, 0.75, 0.65, duration: 0.6)
     static let launchRoll = Angle.degrees(360)

@@ -22,8 +22,15 @@ public struct KeyTyping: Equatable, Sendable {
         case endSentence
     }
 
-    public private(set) var page = Page.letters
-    public private(set) var shift = Shift.off
+    /// What the keys show, which most letters typed don't change.
+    public struct Face: Equatable, Sendable {
+        public fileprivate(set) var page = Page.letters
+        public fileprivate(set) var shift = Shift.off
+
+        public init() {}
+    }
+
+    public private(set) var face = Face()
     /// The text before the cursor; nil until it is known.
     private var before: String?
     private var capitals = Capitals.sentences
@@ -39,21 +46,21 @@ public struct KeyTyping: Equatable, Sendable {
         guard text != before || capitals != self.capitals else { return }
         before = text
         self.capitals = capitals
-        guard shift != .locked else { return }
-        shift = startsWithCapital ? .once : .off
+        guard face.shift != .locked else { return }
+        face.shift = startsWithCapital ? .once : .off
     }
 
     /// What `key` types; the one capital is then used up.
     public mutating func type(_ key: String) -> String {
         lastSpace = nil
-        guard shift != .off else { return key }
-        if shift == .once { shift = .off }
+        guard face.shift != .off else { return key }
+        if face.shift == .once { face.shift = .off }
         return key.uppercased()
     }
 
     /// Twice in a row after a word ends the sentence. Letters come back after either.
     public mutating func pressSpace(at now: Date) -> Space {
-        page = .letters
+        face.page = .letters
         let isDouble = lastSpace.map { now.timeIntervalSince($0) < Self.doublePress } ?? false
         guard isDouble, endsWithWordAndSpace else {
             lastSpace = now
@@ -67,11 +74,11 @@ public struct KeyTyping: Equatable, Sendable {
     public mutating func pressShift(at now: Date) {
         let isDouble = lastShift.map { now.timeIntervalSince($0) < Self.doublePress } ?? false
         lastShift = isDouble ? nil : now
-        guard !isDouble else { return shift = .locked }
-        shift = shift == .off ? .once : .off
+        guard !isDouble else { return face.shift = .locked }
+        face.shift = face.shift == .off ? .once : .off
     }
 
-    public mutating func show(_ page: Page) { self.page = page }
+    public mutating func show(_ page: Page) { face.page = page }
 
     private var startsWithCapital: Bool {
         let text = before ?? ""

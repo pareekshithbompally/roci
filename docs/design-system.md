@@ -64,8 +64,9 @@ place. Approved before any further UI is written.
 - Dictating on the iPhone: the mic, on glass, is at the bottom right of Chats and Dictations. It opens a `BottomSheet` with the
   words (`SpokenWords`) over `DictationBar`, then all of the words to copy. Dictations the Mac hasn't got yet stand first in
   Dictations. One mark by Chats' buttons, there only while something is under way, opens the Activity sheet.
-- The keyboard is one height whatever it shows: the ship at rest on the voice's line, over four rows of keys; or, dictating, what
-  is heard (how long it has listened, for a model that can't write live) over `DictationBar` in the keys' place. Pressed, the ship
+- The keyboard is one height whatever it shows, as tall as iOS's own, with its one key colour: the ship at rest on the voice's
+  line, over four rows of keys; or, dictating, how long it has listened over `DictationBar` in the keys' place, while the words go
+  into the text being written as they are heard. Pressed, the ship
   flies off the top. Why it can't dictate stands in the line's place until something is typed. Its keys act as the finger lands.
 - The welcome page has one filled button, Get Started (`pageAction`); under it, alike in width and on clear glass, Dictate on This iPhone and Try a
   Sample; then the links Privacy Policy and Support. The sample keeps a `StatusLine` over Chats that says so, with Leave.
@@ -261,7 +262,7 @@ by size (−0.15 pt at 14, HIG tracking values); this offsets it so text reads o
 | `SheetHeader` | What an iPhone sheet's list is about, over its first card: a glyph, a headline, a line, centred |
 | `GlyphRow` | An iPhone row led by a tile, the mark, a step's mark or a ring, 28: title, a line under it, its value or button level at the end |
 | `DictationBar` | A dictation under way on the iPhone, in Roci and its keyboard: a quiet Cancel, the voice's line, a filled Done, 48 each |
-| `DictationKeyboard` | The iPhone's keyboard: the `LaunchLine` over the `KeyRows` (letters, numbers, symbols; `KeyTyping` knows the page and the case), or the words so far over the `DictationBar` |
+| `DictationKeyboard` | The iPhone's keyboard: the `LaunchLine` over the `KeyRows` (letters, numbers, symbols; `KeyTyping` knows the page and the case), or how long it has listened over the `DictationBar`; `LiveTyping` knows what to type and take back as words are heard |
 | `SheetField` | A form sheet's field under its name, for one too tall or wide for a `SettingsRow`, with an optional line under it |
 | `SourceText` | Source text to read, not edit, on the ground `SourceEditor` edits on |
 | `SourceEditor` | Source text to edit (JSON, a prompt, a page's HTML): monospaced on the system `TextEditor`, on the raised ground, coloured by its `language` with the code blocks' highlighter, with Copy on hover and an optional placeholder. The one monospaced editor: Settings' MCP JSON and prompt templates, and an artifact's Code tab |

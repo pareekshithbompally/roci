@@ -11,7 +11,7 @@ struct KeyTypingTests {
         var keys = KeyTyping()
         let shift = { (text: String, capitals: KeyTyping.Capitals) in
             keys.follow(text, capitals: capitals)
-            return keys.shift
+            return keys.face.shift
         }
         #expect(shift("", .sentences) == .once)
         #expect(shift("Hi", .sentences) == .off)
@@ -32,14 +32,14 @@ struct KeyTypingTests {
         keys.follow("", capitals: .sentences)
         keys.pressShift(at: now)
         keys.follow("", capitals: .sentences)
-        #expect(keys.shift == .off)
+        #expect(keys.face.shift == .off)
         keys.pressShift(at: now + 0.2)
         keys.follow("A", capitals: .sentences)
-        #expect(keys.shift == .locked)
+        #expect(keys.face.shift == .locked)
         let typed = keys.type("b") + keys.type("c")
         #expect(typed == "BC")
         keys.pressShift(at: now + 5)
-        #expect(keys.shift == .off)
+        #expect(keys.face.shift == .off)
     }
 
     /// Two quick spaces end a sentence only after a word; slow ones, or ones after a letter, are spaces.

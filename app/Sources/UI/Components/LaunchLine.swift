@@ -39,7 +39,7 @@
 
         private func words(_ note: String) -> some View {
             Text(note)
-                .font(Typography.callout)
+                .font(Typography.caption)
                 .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
@@ -53,7 +53,7 @@
                     .motionStill(true)
                     .opacity(isOpen ? 0 : 1)
                 RollingMark(
-                    size: Layout.refreshMark, turn: flight == .thrown ? Motion.launchRoll : .zero, fill: 1
+                    size: Layout.launchMark, turn: flight == .thrown ? Motion.launchRoll : .zero, fill: 1
                 )
                 .offset(y: flight == .thrown ? -Layout.launchClimb : .zero)
                 .opacity(shipOpacity)

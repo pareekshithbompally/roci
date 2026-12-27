@@ -13,6 +13,8 @@ type characters and to work without Full Access.
   come out in the wrong order.
 - **`KeyTyping` holds the rules** (capitals, shift, two spaces) without any iOS type, so they are tested. They live in `UI`: the
   keyboard has no backend, and the letters on the caps depend on them.
+- **A dictation's words are typed as they are heard.** `LiveTyping` takes back only the characters that changed, and only while
+  the text still ends with what it typed. Sent or edited meanwhile, the text is the user's: only words not typed yet follow.
 
 ## Consequences
 - No autocorrect, suggestions, swiping, emoji or other layouts yet.

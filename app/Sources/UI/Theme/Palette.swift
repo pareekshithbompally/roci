@@ -71,11 +71,8 @@ public enum Palette {
     /// A hovered row or control.
     public static let fill = role(light: Overlay.black(0.04), dark: Overlay.white(0.06))
     public static let pressed = role(light: Overlay.black(0.08), dark: Overlay.white(0.1))
-    /// The iPhone keyboard's keys on iOS's own keyboard ground: one that types, one that acts, and shift while it is on.
-    static let key = role(light: Grey.g50, dark: Overlay.white(0.3))
-    static let quietKey = role(light: Overlay.black(0.12), dark: Overlay.white(0.12))
-    static let keyOn = Color(platform: Grey.g50)
-    static let onKey = Color(platform: Grey.g1200)
+    /// Every key of the iPhone's keyboard, on iOS's own keyboard ground: as iOS's keys measure.
+    static let key = role(light: Grey.g50, dark: Overlay.white(0.16))
     /// A user's message: on the iPhone a card, as its lists' are; else `layer2`, which stands off the side pane too.
     #if os(iOS)
         public static let bubble = raised

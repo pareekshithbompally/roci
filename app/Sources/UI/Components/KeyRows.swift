@@ -4,7 +4,7 @@
 
     /// The keyboard's four rows of keys: one page of characters, and the keys that act beside and under them.
     struct KeyRows: View {
-        let typing: KeyTyping
+        let face: KeyTyping.Face
         let words: DictationKeyboard.Words
         /// Weak: it holds this view.
         private(set) weak var switcher: UIInputViewController?
@@ -14,29 +14,32 @@
         var body: some View {
             GeometryReader { place in
                 let key = place.size.width / Layout.keyColumns
-                let rows = typing.page.rows
+                let rows = face.page.rows
                 VStack(spacing: .zero) {
                     characters(rows[0], each: key)
                     characters(rows[1], each: key)
                     HStack(spacing: .zero) {
-                        turn.frame(width: key * Layout.keyWide)
+                        turn.frame(width: key * Layout.keySide)
                         characters(rows[2], each: key * Layout.keyMiddle / CGFloat(rows[2].count))
-                        delete.frame(width: key * Layout.keyWide)
+                        delete.frame(width: key * Layout.keySide)
                     }
                     HStack(spacing: .zero) {
-                        page(typing.page == .letters ? .numbers : .letters).frame(width: key * Layout.keyWide)
-                        if let switcher { SwitchKey(switcher).frame(width: key * Layout.keyWide) }
+                        HStack(spacing: .zero) {
+                            page(face.page == .letters ? .numbers : .letters)
+                            if let switcher { SwitchKey(switcher) }
+                        }
+                        .frame(width: key * Layout.keyFoot)
                         KeyCap(label: words.space) {
                             onKey(.space)
                         } face: {
-                            Text(words.space).font(Typography.callout)
+                            Color.clear
                         }
-                        KeyCap(label: words.newLine, isQuiet: true) {
+                        KeyCap(label: words.newLine) {
                             onKey(.newLine)
                         } face: {
-                            Text(words.newLine).font(Typography.callout)
+                            Image(systemName: "return.left")
                         }
-                        .frame(width: key * Layout.keyReturn)
+                        .frame(width: key * Layout.keyFoot)
                     }
                 }
             }
@@ -46,7 +49,7 @@
         private func characters(_ row: [String], each width: CGFloat) -> some View {
             HStack(spacing: .zero) {
                 ForEach(row, id: \.self) { key in
-                    let shown = typing.shift == .off ? key : key.uppercased()
+                    let shown = face.shift == .off ? key : key.uppercased()
                     KeyCap(label: shown) {
                         onKey(.type(key))
                     } face: {
@@ -60,7 +63,7 @@
 
         /// Beside the third row: shift with the letters, the other characters with the rest.
         @ViewBuilder private var turn: some View {
-            switch typing.page {
+            switch face.page {
             case .letters: shift
             case .numbers: page(.symbols)
             case .symbols: page(.numbers)
@@ -68,10 +71,10 @@
         }
 
         private var shift: some View {
-            KeyCap(label: Self.shift, isQuiet: true, isOn: typing.shift != .off) {
+            KeyCap(label: Self.shift, isOn: face.shift != .off) {
                 onKey(.shift)
             } face: {
-                switch typing.shift {
+                switch face.shift {
                 case .off: Image(systemName: "shift")
                 case .once: Image(systemName: "shift.fill")
                 case .locked: Image(systemName: "capslock.fill")
@@ -79,20 +82,16 @@
             }
         }
 
-        /// A button of its own: held, it goes on deleting.
         private var delete: some View {
-            Button {
+            KeyCap(label: words.delete, repeats: true) {
                 onKey(.delete)
-            } label: {
-                Image(systemName: "delete.left").keyFace(Palette.quietKey)
+            } face: {
+                Image(systemName: "delete.left")
             }
-            .buttonStyle(.plain)
-            .buttonRepeatBehavior(.enabled)
-            .accessibilityLabel(words.delete)
         }
 
         private func page(_ page: KeyTyping.Page) -> some View {
-            KeyCap(label: Self.name(page), isQuiet: true) {
+            KeyCap(label: Self.name(page)) {
                 onKey(.page(page))
             } face: {
                 Text(verbatim: Self.sign(page)).font(Typography.callout)
@@ -118,34 +117,27 @@
         }
     }
 
-    /// One key: it acts as the finger lands, and is darker until it lifts.
+    /// One key: it acts as the finger lands, and is darker until it lifts; one that `repeats` goes on while held.
     private struct KeyCap<Face: View>: View {
         let label: String
-        var isQuiet = false
         var isOn = false
+        var repeats = false
         let action: () -> Void
         @ViewBuilder let face: Face
         @State private var isPressed = false
 
         var body: some View {
             face
-                .keyFace(isOn ? Palette.keyOn : isQuiet ? Palette.quietKey : Palette.key, isOn: isOn)
-                .opacity(isPressed ? Palette.disabledDim : 1)
-                .accessibilityHidden(true)
-                .overlay { KeyTouch(label: label, isOn: isOn, isPressed: $isPressed, action: action) }
-        }
-    }
-
-    extension View {
-        /// A key's cap, its share of the gaps round it: a touch between two keys belongs to one of them.
-        fileprivate func keyFace(_ ground: Color, isOn: Bool = false) -> some View {
-            foregroundStyle(isOn ? Palette.onKey : Palette.primaryText)
+                .foregroundStyle(Palette.primaryText)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(ground, in: .rect(cornerRadius: Radius.block))
+                .background(Palette.key, in: .rect(cornerRadius: Radius.block))
+                // Its share of the gaps: a touch between two keys belongs to one of them.
                 .padding(.horizontal, Layout.keyInset.width)
                 .padding(.vertical, Layout.keyInset.height)
-                .contentShape(.rect)
+                .opacity(isPressed ? Palette.disabledDim : 1)
+                .accessibilityHidden(true)
+                .overlay { KeyTouch(label: label, isOn: isOn, repeats: repeats, isPressed: $isPressed, action: action) }
         }
     }
 
@@ -153,6 +145,7 @@
     private struct KeyTouch: UIViewRepresentable {
         let label: String
         let isOn: Bool
+        let repeats: Bool
         @Binding var isPressed: Bool
         let action: () -> Void
 
@@ -174,8 +167,11 @@
             button.accessibilityTraits = isOn ? [.keyboardKey, .selected] : .keyboardKey
         }
 
+        static func dismantleUIView(_ button: UIButton, coordinator: Coordinator) { coordinator.lift() }
+
         @MainActor final class Coordinator: NSObject {
             var touch: KeyTouch
+            private var holding: Task<Void, Never>?
 
             init(_ touch: KeyTouch) {
                 self.touch = touch
@@ -184,9 +180,20 @@
             @objc func press() {
                 touch.isPressed = true
                 touch.action()
+                guard touch.repeats else { return }
+                holding = Task { [weak self] in
+                    try? await Task.sleep(for: Motion.keyHold)
+                    while !Task.isCancelled {
+                        self?.touch.action()
+                        try? await Task.sleep(for: Motion.keyRepeat)
+                    }
+                }
             }
 
-            @objc func lift() { touch.isPressed = false }
+            @objc func lift() {
+                touch.isPressed = false
+                holding?.cancel()
+            }
         }
     }
 

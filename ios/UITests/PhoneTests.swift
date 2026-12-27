@@ -468,7 +468,7 @@ final class PhoneTests: XCTestCase {
         for name in ["H", "i"] { app.keys[name].tap() }
         app.keys["space"].doubleTap()
         for name in ["Y", "e", "s", "x"] { app.keys[name].tap() }
-        app.buttons["Delete"].firstMatch.tap()
+        app.keys["Delete"].tap()
         for name in ["Numbers", "1"] { app.keys[name].tap() }
         XCTAssertEqual(composer.value as? String, "Hi. Yes1")
         picture("50-keyboard-numbers")
