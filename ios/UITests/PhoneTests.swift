@@ -228,6 +228,30 @@ final class PhoneTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["Microphone"].frame, microphone, "setup moved")
     }
 
+    /// U21: the Macs are one tap away on Chats too, a switch there stays there, and one Mac needs no button.
+    func testSwitchingAMacFromHome() {
+        let macs = app.buttons["Your Macs"]
+        XCTAssert(macs.waitForExistence(timeout: 5))
+        XCTAssertEqual(macs.value as? String, "Studio Mac")
+        for name in ["Activity", "Your Macs", "Search", "Settings"] {
+            XCTAssert(app.buttons[name].firstMatch.isHittable, "\(name) has its place beside the title")
+        }
+        picture("51-home-macs")
+        macs.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'MacBook Air'")).firstMatch.tap()
+        XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 5), "it stays on Chats")
+        XCTAssertEqual(macs.value as? String, "MacBook Air")
+        picture("52-home-switched")
+        app.buttons["Settings"].tap()
+        let remove = app.buttons["Remove “MacBook Air”"]
+        XCTAssert(macs.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !remove.isHittable { app.swipeUp() }
+        remove.tap()
+        app.alerts.buttons["Remove"].tap()
+        XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(macs.exists)
+    }
+
     /// U10b: the header of Settings switches Macs; removing one asks first, then opens the other.
     func testSwitchingAndRemovingAMac() {
         app.buttons["Settings"].tap()

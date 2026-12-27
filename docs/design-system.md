@@ -24,7 +24,8 @@ place. Approved before any further UI is written.
 - Where the two differ, the kit has two files: `Name+Mac.swift` and `Name+Phone.swift`. A part only one system has is left
   out of the other's build whole.
 - iPhone type is iOS's own text styles, so it follows the reader's text size. Touch targets are at least 44 pt.
-- The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings; at the bottom,
+- The iPhone app (`Features/Phone`): Chats is home. Its large title shares a line with Search and Settings, and with two Macs or more
+  the menu of Macs before them and the open one's name under the title. A switch stays where it was made; at the bottom,
   `AskBar`: a field that opens a new chat, and the mic on glass. Dictations stands over the chats. A chat, an artifact, Search,
   Dictations and Settings push over it. A page only the Mac has says so.
 - The welcome page is the app's colours from the top (`ColorSweep`), then the mark, one headline, one quiet line and Get Started, centred; pairing is the sheet it opens.

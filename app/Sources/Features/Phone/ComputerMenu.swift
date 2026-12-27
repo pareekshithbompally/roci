@@ -3,19 +3,17 @@
     import SwiftUI
     import UI
 
-    /// The open Mac's name in the header of Settings: the other Macs, and pairing one more.
-    struct ComputerMenu: View {
+    /// The Macs to switch to, and pairing one more: under the open one's name in Settings, under an icon on Chats.
+    struct ComputerMenu<Label: View>: View {
         let model: PhoneViewModel
         let computers: ComputersViewModel
+        @ViewBuilder let label: () -> Label
 
         var body: some View {
             MenuButton {
                 entries()
             } label: {
-                HStack(spacing: Spacing.xSmall) {
-                    Text(model.computer.name).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-                }
+                label()
             }
             .accessibilityLabel(PhoneCopy.yourMacs)
             .accessibilityValue(model.computer.name)

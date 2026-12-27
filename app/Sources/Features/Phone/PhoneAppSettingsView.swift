@@ -12,7 +12,14 @@
             Page(title: PhoneCopy.settings) { form.glyphRefresh { model.checkConnection() } }
                 .toolbar {
                     if let computers = model.computers {
-                        ToolbarItem(placement: .topBarTrailing) { ComputerMenu(model: model, computers: computers) }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ComputerMenu(model: model, computers: computers) {
+                                HStack(spacing: Spacing.xSmall) {
+                                    Text(model.computer.name).lineLimit(1)
+                                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                                }
+                            }
+                        }
                     }
                 }
         }

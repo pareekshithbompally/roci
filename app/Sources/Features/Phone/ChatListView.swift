@@ -12,6 +12,7 @@
             Page(title: PhoneCopy.chats) { list }
                 // The title shares its line with the buttons.
                 .toolbarTitleDisplayMode(.inlineLarge)
+                .navigationSubtitle(choice == nil ? "" : model.computer.name)
                 .connectionNotice(model)
                 .safeAreaBar(edge: .top, spacing: .zero) {
                     if let leave = model.leaveSample {
@@ -33,6 +34,9 @@
                 .onChange(of: model.speech.hasActivity) { _, isOn in if !isOn { showsActivity = false } }
         }
 
+        /// The Macs, once there are some to choose from.
+        private var choice: ComputersViewModel? { model.computers.flatMap { $0.isChoice ? $0 : nil } }
+
         @ToolbarContentBuilder private var buttons: some ToolbarContent {
             if model.speech.hasActivity {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -46,6 +50,9 @@
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if let choice {
+                    ComputerMenu(model: model, computers: choice) { Image(systemName: "laptopcomputer") }
+                }
                 Button(SharedCopy.search, systemImage: "magnifyingglass", action: model.openSearch)
                 Button(PhoneCopy.settings, systemImage: "gearshape") { model.path.append(.settings) }
             }

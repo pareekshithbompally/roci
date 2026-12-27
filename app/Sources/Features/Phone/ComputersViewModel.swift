@@ -9,6 +9,8 @@
         public private(set) var paired: [PairedComputer] = []
         /// The public key of the one open.
         public private(set) var opened: String?
+        /// More than one, so which is open has to be said and can be changed.
+        var isChoice: Bool { paired.count > 1 }
         public var isPairing = false
         /// Why the last change didn't happen.
         public var failure: String?

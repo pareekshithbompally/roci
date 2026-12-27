@@ -262,8 +262,10 @@
             if !showsPairing { notice = failure }
         }
 
-        /// Opens Settings, where the Mac was switched.
-        public func openSettings() { path = [.settings] }
+        /// Opens where the Mac was switched from: Settings, or its chats.
+        public func open(after before: PhoneViewModel?) {
+            if before?.path.last == .settings { path = [.settings] }
+        }
 
         /// Reads `chat` once the Mac is back.
         func reopen(_ chat: ChatViewModel) async {

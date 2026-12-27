@@ -134,8 +134,9 @@ final class PhoneSession {
     private func switchTo(_ computer: PairedComputer) async {
         await change {
             guard let next = pairings.first(where: { $0.computer.key == computer.key }) else { return }
+            let before = phone
             try await open(next)
-            phone?.openSettings()
+            phone?.open(after: before)
         }
     }
 
@@ -369,8 +370,9 @@ final class PhoneSession {
             }
             computers.show(paired, opened: computer.key)
             computers.onOpen = { [weak self] next in
+                let before = self?.phone
                 self?.openTestSample(next, of: paired)
-                self?.phone?.openSettings()
+                self?.phone?.open(after: before)
             }
             computers.onRemove = { [weak self] in
                 let left = paired.filter { $0.key != computer.key }
