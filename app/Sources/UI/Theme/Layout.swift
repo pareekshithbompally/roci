@@ -68,6 +68,8 @@ public enum Layout {
     public static let bannerToolbarTitle: CGFloat = 200
     /// The same on a page too narrow for its tabs.
     public static let bannerToolbarTitleShort: CGFloat = 120
+    /// The people an `OfferCard` shows before it counts the rest.
+    static let offerFaces = 2
     /// A grid's cards (`CardGrid`): as many of at least this width as fit; the lines a card's words may take.
     public static let cardMinWidth: CGFloat = 260
     public static let cardLines = 2

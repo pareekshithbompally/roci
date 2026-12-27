@@ -96,6 +96,8 @@ impl JobProcessing {
 pub struct GeneralSettings {
     pub hide_tool_calls: bool,
     pub show_model_avatars: bool,
+    /// The new chat page has no suggestion cards, and nothing is read for them.
+    pub hide_start_cards: bool,
     /// What Record captures when the caller doesn't say.
     pub capture_source: CaptureSource,
     pub transcribe: Transcribe,
@@ -119,6 +121,7 @@ impl GeneralSettings {
 pub enum GeneralChange {
     SetHideToolCalls(bool),
     SetShowModelAvatars(bool),
+    SetHideStartCards(bool),
     SetCaptureSource(CaptureSource),
     /// Writes both stored switches.
     SetTranscribe(Transcribe),
@@ -136,6 +139,7 @@ impl GeneralChange {
         Ok(match self {
             GeneralChange::SetHideToolCalls(on) => vec![Patch::set(SettingKey::HideToolCalls, on)],
             GeneralChange::SetShowModelAvatars(on) => vec![Patch::set(SettingKey::ShowModelAvatars, on)],
+            GeneralChange::SetHideStartCards(on) => vec![Patch::set(SettingKey::HideStartCards, on)],
             GeneralChange::SetRefineSearch(on) => vec![Patch::set(SettingKey::RefineSearch, on)],
             GeneralChange::SetOnboarded(done) => vec![Patch::set_at(SettingKey::Onboarding, &["completed"], done)],
             GeneralChange::SetSilenceCheckMinutes(minutes) => {
@@ -185,6 +189,7 @@ pub fn read_general(settings: &SettingValues) -> GeneralSettings {
     GeneralSettings {
         hide_tool_calls: flag(SettingKey::HideToolCalls),
         show_model_avatars: flag(SettingKey::ShowModelAvatars),
+        hide_start_cards: flag(SettingKey::HideStartCards),
         capture_source: read_capture_source(settings),
         transcribe: Transcribe::from_switches(flag(SettingKey::LiveTranscription), flag(SettingKey::AutoTranscribe)),
         job_processing: read_object(get_value(settings, SettingKey::JobProcessing)),

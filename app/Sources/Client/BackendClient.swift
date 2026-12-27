@@ -149,6 +149,8 @@ public protocol BackendClient: AnyObject, Sendable {
     func getMeetingRelations(meetingId: String) async throws -> MeetingRelations
     /// The Agenda's Overview: today and the week ahead.
     func getOverview() async throws -> Overview
+    /// The new chat page's cards: what is worth doing now; none when the user hid them.
+    func getStartPage() async throws -> StartPage
     /// The names meetings heard that are in no one's card, matching `query`.
     func listHeardNames(query: String, limit: Int) async throws -> [HeardName]
     /// Says who a name in one meeting is: `entity`, or a new card by that name when nil.

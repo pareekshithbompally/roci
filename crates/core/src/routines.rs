@@ -17,6 +17,7 @@ use crate::store::Store;
 use crate::{Error, Result, collapse_spaces, define_id, now_ms};
 
 pub(crate) use app_routines::add_app_routines;
+pub use app_routines::find_idle_morning_plan;
 use triggers::Trigger;
 
 define_id!(

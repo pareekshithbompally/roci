@@ -13,6 +13,8 @@ public enum Transcribe: Sendable, Hashable, CaseIterable {
 public struct GeneralSettings: Sendable, Hashable {
     public var hideToolCalls: Bool
     public var showModelAvatars: Bool
+    /// The new chat page has no suggestion cards.
+    public var hideStartCards: Bool
     public var captureSource: CaptureSource
     public var transcribe: Transcribe
     /// Imports processed at once (1 is one at a time).
@@ -30,13 +32,14 @@ public struct GeneralSettings: Sendable, Hashable {
     public var onboarded: Bool
 
     public init(
-        hideToolCalls: Bool = false, showModelAvatars: Bool = false,
+        hideToolCalls: Bool = false, showModelAvatars: Bool = false, hideStartCards: Bool = false,
         captureSource: CaptureSource = .systemAndMicrophone, transcribe: Transcribe = .after, importsAtOnce: Int = 1,
         maxImportsAtOnce: Int = 5, refineSearch: Bool = false, silenceCheckMinutes: Int? = 5,
         silenceCheckOptions: [Int] = [1, 2, 5, 10], silenceAnswerMinutes: Int = 2, onboarded: Bool = true
     ) {
         self.hideToolCalls = hideToolCalls
         self.showModelAvatars = showModelAvatars
+        self.hideStartCards = hideStartCards
         self.captureSource = captureSource
         self.transcribe = transcribe
         self.importsAtOnce = importsAtOnce
@@ -52,6 +55,7 @@ public struct GeneralSettings: Sendable, Hashable {
 public enum GeneralChange: Sendable, Hashable {
     case setHideToolCalls(Bool)
     case setShowModelAvatars(Bool)
+    case setHideStartCards(Bool)
     case setCaptureSource(CaptureSource)
     case setTranscribe(Transcribe)
     case setRefineSearch(Bool)

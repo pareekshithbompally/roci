@@ -16,6 +16,16 @@ import Testing
         #expect(!model.showToolActivity)
     }
 
+    // T1: "Suggestions" is the inverse of the stored hideStartCards, and Off empties the page.
+    @Test func suggestionsSwitchSendsItsInverse() async throws {
+        let client = MockClient.demo()
+        let model = GeneralSettingsViewModel(client: client, system: PreviewSystemServices())
+        #expect(try await !client.getStartPage().cards.isEmpty)
+        await model.setShowStartCards(false)
+        #expect(client.state.general.hideStartCards)
+        #expect(try await client.getStartPage().cards.isEmpty)
+    }
+
     // T2: a provider edit is one change; the screen reloads the rows Rust returns.
     @Test func providerEditsAreOneChangeEach() async {
         let client = MockClient()

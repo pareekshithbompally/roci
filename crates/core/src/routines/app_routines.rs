@@ -1,10 +1,13 @@
 //! The four routines the app starts with: ordinary rows, added once and turned off.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::triggers::Trigger;
 use super::{Notify, RoutineId, ToolGrants, make_grants};
 use crate::Result;
+
+/// The skill Morning Plan follows, which tells it from the user's own routines.
+const MORNING_PLAN_SKILL: &str = "app-morning-plan";
 
 struct AppRoutine {
     name: &'static str,
@@ -29,7 +32,7 @@ fn list_app_routines() -> [AppRoutine; 4] {
         },
         AppRoutine {
             name: "Morning Plan",
-            skill_id: "app-morning-plan",
+            skill_id: MORNING_PLAN_SKILL,
             trigger: Trigger::Schedule {
                 days: vec![1, 2, 3, 4, 5],
                 hour: 8,
@@ -48,6 +51,20 @@ fn list_app_routines() -> [AppRoutine; 4] {
             tools: &["roci_knowledge", "roci_todo"],
         },
     ]
+}
+
+/// Morning Plan, while no routine that follows its skill is on; None once one is, or it was deleted.
+pub fn find_idle_morning_plan(conn: &Connection) -> Result<Option<RoutineId>> {
+    let id = conn
+        .query_row(
+            "SELECT id FROM routines WHERE skill_id = ?1
+               AND NOT EXISTS (SELECT 1 FROM routines WHERE skill_id = ?1 AND enabled = 1)
+             ORDER BY created_at LIMIT 1",
+            [MORNING_PLAN_SKILL],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(id)
 }
 
 /// Adds them after the skills they use; called once per database, so a deleted one doesn't come back.

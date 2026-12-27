@@ -1,0 +1,22 @@
+{
+ "images": [
+  {
+   "filename": "recording-light.png",
+   "idiom": "universal"
+  },
+  {
+   "filename": "recording-dark.png",
+   "idiom": "universal",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}

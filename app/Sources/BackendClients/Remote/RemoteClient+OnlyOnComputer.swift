@@ -67,6 +67,7 @@
         public func prepareMeeting(for event: CalendarEvent) async throws -> [PersonBrief] { throw .onlyOnComputer }
         public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations { throw .onlyOnComputer }
         public func getOverview() async throws -> Overview { throw .onlyOnComputer }
+        public func getStartPage() async throws -> StartPage { throw .onlyOnComputer }
         public func listHeardNames(query: String, limit: Int) async throws -> [HeardName] { throw .onlyOnComputer }
         public func linkName(meetingId: String, heard: EntityRef, entity: String?) async throws {
             throw .onlyOnComputer

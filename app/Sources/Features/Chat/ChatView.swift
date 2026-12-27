@@ -12,6 +12,8 @@ public struct ChatView: View {
     private let openSettings: (SettingsPane) -> Void
     /// Dictation in the composer; nil hides the mic.
     private let voice: VoiceViewModel?
+    /// The suggestions under a new chat's composer; nil has none.
+    private let startCards: StartCardsModel?
     /// Each change focuses the composer (⌘L).
     private let focusRequest: Int
     @State private var composerFocused = false
@@ -41,7 +43,8 @@ public struct ChatView: View {
     public init(
         model: ChatViewModel, appName: String, showToolActivity: Bool = true, recorder: RecorderState = .idle,
         focusRequest: Int = 0, voice: VoiceViewModel? = nil, isPage: Bool = false, actions: SessionActions? = nil,
-        openSettings: @escaping (SettingsPane) -> Void = { _ in }, onRecord: @escaping () -> Void = {}
+        startCards: StartCardsModel? = nil, openSettings: @escaping (SettingsPane) -> Void = { _ in },
+        onRecord: @escaping () -> Void = {}
     ) {
         self.isPage = isPage
         self.actions = actions
@@ -52,6 +55,7 @@ public struct ChatView: View {
         self.recorder = recorder
         self.onRecord = onRecord
         self.voice = voice
+        self.startCards = startCards
         self.focusRequest = focusRequest
         // Everything its first frame needs, known before it draws.
         let spot = model.place.spot(last: model.turns.last?.id)
@@ -124,6 +128,17 @@ public struct ChatView: View {
                             .transition(.opacity.animation(Motion.quick))
                     }
                 }
+                .background(alignment: .bottom) {
+                    if let startCards, showsStartCards {
+                        // Hangs from the composer's bottom edge, so it never moves the composer.
+                        StartCards(model: startCards)
+                            .padding(.vertical, Spacing.medium)
+                            .frame(height: roomUnderLanding, alignment: .top)
+                            .pageColumn()
+                            .frame(height: .zero, alignment: .top)
+                            .transition(.opacity.animation(Motion.quick))
+                    }
+                }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(
@@ -169,6 +184,17 @@ public struct ChatView: View {
     private var belowComposerTop: CGFloat {
         ComposerPage.roomUnderComposer(
             pageHeight: pageHeight, composerHeight: composerHeight, bottomGap: Self.composerGap, isDocked: !isLanding)
+    }
+
+    /// The suggestions stand aside for the first words typed or said, or a file.
+    private var showsStartCards: Bool {
+        isLanding && model.draft.isEmpty && model.attachments.isEmpty && voice?.isCapturing(in: model) != true
+    }
+
+    /// The page's room under the centred composer.
+    private var roomUnderLanding: CGFloat {
+        ComposerPage.roomBesideComposer(
+            pageHeight: pageHeight, composerHeight: composerHeight, bottomGap: Self.composerGap, isDocked: false)
     }
 
     /// How far the conversation runs on behind the composer: to the page's bottom on an iPhone, not at all on the Mac.

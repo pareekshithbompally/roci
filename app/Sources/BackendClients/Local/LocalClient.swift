@@ -489,6 +489,12 @@
             }
         }
 
+        @concurrent public func getStartPage() async throws -> StartPage {
+            try await ClientError.mapping {
+                StartPage(try await backend.getStartPage())
+            }
+        }
+
         @concurrent public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations {
             try await ClientError.mapping {
                 MeetingRelations(try await backend.getMeetingRelations(meetingId: meetingId))

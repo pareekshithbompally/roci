@@ -68,6 +68,8 @@
         public let todos: TodosViewModel
         public let overview: OverviewViewModel
         public let routines: RoutinesViewModel
+        /// The new chat page's suggestions.
+        public let startCards: StartCardsModel
         /// Open at Login, offered with the first routine turned on.
         public let loginOffer: LoginOffer
         /// Which person the user is, asked until they say.
@@ -119,10 +121,12 @@
             upcoming = CalendarViewModel(client: client, system: system)
             todos = TodosViewModel(client: client)
             overview = OverviewViewModel(client: client)
+            startCards = StartCardsModel(client: client)
             loginOffer = LoginOffer(system: system)
             selfQuestion = SelfQuestionModel(client: client)
             routines = RoutinesViewModel(client: client, loginOffer: loginOffer)
             voice.stopRecording = { [weak self] in await self?.stopRecording(saveForLater: false) }
+            startCards.take = { [weak self] in await self?.take($0) }
         }
 
         /// Loads the first page and the recorder, then follows the backend's events (once; a later call only reloads).
@@ -639,6 +643,35 @@
             let title = event.title.trimmingCharacters(in: .whitespaces)
             await startRecording(
                 title: title.isEmpty ? String(localized: "Meeting") : title, calendarEvent: event)
+        }
+
+        /// Does what a suggestion on the new chat page offers.
+        private func take(_ card: StartCard) async {
+            switch card {
+            case .meeting(let upcoming): await take(upcoming)
+            case .approval(let run), .result(let run):
+                if let chat = run.chatId { open(.result(chatId: chat)) }
+            case .todo(let todo): await complete(todo)
+            case .firstRecording: await startRecording(title: nil)
+            case .connectCalendar: openSettings(.integrations)
+            case .morningPlan(let id): open(.routine(id: id))
+            }
+        }
+
+        private func take(_ upcoming: UpcomingEvent) async {
+            switch upcoming.startOffer {
+            case .record(let join): await record(upcoming.event, join: join)
+            case .open(let meeting): open(.meeting(id: meeting))
+            case .brief: startChat(with: StartCopy.briefQuestion(upcoming.event.title))
+            }
+        }
+
+        private func complete(_ todo: TodoItem) async {
+            do {
+                try await client.setTodoCompleted(id: todo.id, completed: true)
+            } catch let error as ClientError {
+                notice = error
+            } catch {}
         }
 
         /// The first-run setup, while it shows (until finished or skipped; Settings › General runs it again).

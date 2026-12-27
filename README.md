@@ -35,6 +35,7 @@
 **Stay on top**
 
 - **Agenda.** Your late to-dos, your next meeting, and what others owe you.
+- **Suggestions.** A new chat shows what is worth doing now, such as your next meeting. You can turn them off.
 - **People and projects.** Who and what you work with. Names Roci only heard wait for your yes.
 - **Routines.** Roci can plan your morning, brief you before a meeting, or review your week. It uses only what you allow.
   Routines run while Roci is open and your Mac is awake.

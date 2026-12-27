@@ -38,4 +38,5 @@ public enum SettingKey: Sendable, Hashable {
     case pdfMarkup
     case pairing
     case micSessionMinutes
+    case hideStartCards
 }

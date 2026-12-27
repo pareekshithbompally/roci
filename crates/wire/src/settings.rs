@@ -22,6 +22,9 @@ pub enum Transcribe {
 pub struct GeneralSettings {
     pub hide_tool_calls: bool,
     pub show_model_avatars: bool,
+    /// The new chat page has no suggestion cards; false from a computer too old to say.
+    #[serde(default)]
+    pub hide_start_cards: bool,
     pub capture_source: CaptureSource,
     pub transcribe: Transcribe,
     /// Imports processed at once (1: one at a time).
@@ -46,6 +49,9 @@ pub enum GeneralChange {
         on: bool,
     },
     SetShowModelAvatars {
+        on: bool,
+    },
+    SetHideStartCards {
         on: bool,
     },
     SetCaptureSource {
@@ -449,6 +455,7 @@ pub enum SettingKey {
     PdfMarkup,
     Pairing,
     MicSessionMinutes,
+    HideStartCards,
 }
 
 /// Where a set's models run, in the screen's order: a cloud provider, a server running here, this Mac's own models.

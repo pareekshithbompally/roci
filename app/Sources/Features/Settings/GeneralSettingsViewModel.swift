@@ -23,6 +23,7 @@ public final class GeneralSettingsViewModel {
 
     public var showToolActivity: Bool { !settings.hideToolCalls }
     public var showModelIcons: Bool { settings.showModelAvatars }
+    public var showStartCards: Bool { !settings.hideStartCards }
     public var captureSource: CaptureSource { settings.captureSource }
     public var transcribe: Transcribe { settings.transcribe }
     /// Imports processed at once (1 is one at a time).
@@ -52,6 +53,11 @@ public final class GeneralSettingsViewModel {
     public func setShowModelIcons(_ on: Bool) async {
         settings.showModelAvatars = on
         await save(.setShowModelAvatars(on))
+    }
+
+    public func setShowStartCards(_ on: Bool) async {
+        settings.hideStartCards = !on
+        await save(.setHideStartCards(!on))
     }
 
     public func setCaptureSource(_ source: CaptureSource) async {

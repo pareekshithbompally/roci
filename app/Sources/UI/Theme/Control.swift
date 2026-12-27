@@ -12,6 +12,8 @@ public enum Control {
 public enum IconSize {
     /// A page's own badge, on its banner (`NameBadge`).
     public static let banner: CGFloat = 72
+    /// A suggestion's drawing (`OfferCard`).
+    public static let offer: CGFloat = 48
     /// The connection's mark in a row or on a page; only a line of text (`StatusLine`) has it smaller.
     public static let connection: CGFloat = 28
     /// The column every row's leading glyph sits in (sidebars, menus, settings rows), so titles line up.

@@ -85,16 +85,7 @@ enum TodosCopy {
     /// When a to-do is due: "Today", "Tomorrow, 4:00 PM", "Mon, 7 Dec"; old text as it is; empty with no date.
     static func due(_ item: TodoItem) -> String {
         guard let due = item.due, let day = due.date else { return item.dueText ?? "" }
-        let calendar = Calendar.current
-        let name =
-            calendar.isDateInToday(day)
-            ? String(localized: "Today")
-            : calendar.isDateInTomorrow(day)
-                ? String(localized: "Tomorrow")
-                : calendar.isDateInYesterday(day)
-                    ? String(localized: "Yesterday") : CalendarCopy.day(day)
-        guard due.time != nil else { return name }
-        return "\(name), \(day.formatted(date: .omitted, time: .shortened))"
+        return due.time == nil ? SharedCopy.namedDay(day) : SharedCopy.namedDayAndTime(day)
     }
 
     /// A to-do's details: due, reminder, then the owner and the meeting it came from, each when it has one.

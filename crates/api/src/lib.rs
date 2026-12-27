@@ -43,6 +43,7 @@ mod sessions;
 mod settings;
 mod settings_catalog;
 mod skills;
+mod start_page;
 mod storage;
 mod tool_activity;
 mod transcription;
@@ -132,6 +133,7 @@ pub use settings::{
     SetGroup,
 };
 pub use skills::SkillExport;
+pub use start_page::{StartCard, StartPage};
 pub use storage::{IndexRow, RetentionRow, StorageSettings};
 pub use tool_activity::{ToolActivity, ToolArgument, list_arguments};
 pub use transcription::{DictationItem, DictationLevelsStream, DictationPage};

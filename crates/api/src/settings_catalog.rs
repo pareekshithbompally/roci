@@ -208,6 +208,7 @@ fn find_section(setting: &str) -> &'static str {
         id if id.starts_with("mcp_") => "mcp_servers",
         "hide_tool_calls"
         | "model_icons"
+        | "hide_start_cards"
         | "capture_source"
         | "transcribe"
         | "imports_at_once"
@@ -465,6 +466,12 @@ impl Backend {
             SettingRow::switch("model_icons", "Model Icons", now.show_model_avatars, |on| {
                 G(C::SetShowModelAvatars(on))
             }),
+            SettingRow::switch(
+                "hide_start_cards",
+                "Hide Start Page Suggestions",
+                now.hide_start_cards,
+                |on| G(C::SetHideStartCards(on)),
+            ),
             SettingRow::switch("refine_search", "Refine Search Results", now.refine_search, |on| {
                 G(C::SetRefineSearch(on))
             }),

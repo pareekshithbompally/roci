@@ -43,6 +43,7 @@ extension SettingKey {
             case .pdfMarkup: .pdfMarkup
             case .pairing: .pairing
             case .micSessionMinutes: .micSessionMinutes
+            case .hideStartCards: .hideStartCards
             }
     }
 }

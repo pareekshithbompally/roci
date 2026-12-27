@@ -25,6 +25,7 @@ mod routines;
 mod sessions;
 mod settings;
 mod skills;
+mod start_page;
 mod usage;
 
 pub use conversation::{read_piece, write_told};

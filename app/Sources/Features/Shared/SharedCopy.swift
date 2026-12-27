@@ -4,6 +4,7 @@ import UI
 /// Words more than one screen shows.
 enum SharedCopy {
     static let today = String(localized: "Today")
+    static let tomorrow = String(localized: "Tomorrow")
     static let yesterday = String(localized: "Yesterday")
     static let lastWeek = String(localized: "Previous 7 Days")
     static let lastMonth = String(localized: "Previous 30 Days")
@@ -23,6 +24,19 @@ enum SharedCopy {
         let calendar = Calendar.current
         let isNear = calendar.isDateInToday(date) || calendar.isDateInYesterday(date)
         return isNear ? date.formatted(date: .omitted, time: .shortened) : day(date)
+    }
+
+    /// A day by its name when it is near: "Today", "Tomorrow", "Yesterday", else "Mon 7 Dec".
+    static func namedDay(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return today }
+        if calendar.isDateInTomorrow(date) { return tomorrow }
+        return calendar.isDateInYesterday(date) ? yesterday : CalendarCopy.day(date)
+    }
+
+    /// "Tomorrow, 4:00 PM".
+    static func namedDayAndTime(_ date: Date) -> String {
+        "\(namedDay(date)), \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     static let ask = String(localized: "Ask")

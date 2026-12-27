@@ -200,6 +200,11 @@ impl Backend {
         Ok(self.inner.get_overview().await?.into())
     }
 
+    /// The new chat page's cards: what is worth doing now; none when the user hid them.
+    pub async fn get_start_page(&self) -> Result<StartPage, ApiError> {
+        Ok(self.inner.get_start_page().await?.into())
+    }
+
     /// Who and what a meeting is linked to, the other names it heard, and the meetings that relate to it.
     pub async fn get_meeting_relations(&self, meeting_id: String) -> Result<MeetingRelations, ApiError> {
         Ok(self.inner.get_meeting_relations(meeting_id).await?.into())

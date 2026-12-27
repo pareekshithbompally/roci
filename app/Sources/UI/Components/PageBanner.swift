@@ -130,25 +130,12 @@ private struct BannerHeader: View {
             }
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if widthClass == .regular, !banner.faces.isEmpty { faces }
+            if widthClass == .regular, !banner.faces.isEmpty {
+                NameBadges(banner.faces, limit: Layout.bannerFaces, isOnBanner: true)
+            }
         }
         .opacity(max(1 - scroll.progress * Banner.headerPace, 0))
         .offset(y: reduceMotion ? .zero : scroll.progress * Spacing.large)
-    }
-
-    private var faces: some View {
-        HStack(spacing: Spacing.xSmall) {
-            ForEach(Array(banner.faces.prefix(Layout.bannerFaces).enumerated()), id: \.offset) { _, name in
-                NameBadge(.person(name), size: .row, isOnBanner: true).help(name)
-            }
-            if banner.faces.count > Layout.bannerFaces {
-                Text(verbatim: "+\(banner.faces.count - Layout.bannerFaces)")
-                    .font(Typography.figure)
-                    .foregroundStyle(Palette.bannerText)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel(banner.faces.formatted(.list(type: .and)))
     }
 }
 

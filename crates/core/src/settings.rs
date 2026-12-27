@@ -304,6 +304,7 @@ mod tests {
         let cases: Vec<(GeneralChange, &[&str])> = vec![
             (GeneralChange::SetHideToolCalls(true), &["hideToolCalls"]),
             (GeneralChange::SetShowModelAvatars(true), &["showModelAvatars"]),
+            (GeneralChange::SetHideStartCards(true), &["hideStartCards"]),
             (GeneralChange::SetRefineSearch(true), &["refineSearch"]),
             (GeneralChange::SetOnboarded(false), &["onboarding.completed"]),
             (

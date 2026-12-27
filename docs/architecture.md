@@ -221,6 +221,13 @@ opening it, and kept with `commit_markup`, which sends `FileMarked`: the indexer
 boxes, kept as pieces of their own after the document's. `PendingSave` (`Features/Shared`) is the one wait-then-save for
 written notes and markup.
 
+## The new chat page's suggestions
+
+`api::start_page` picks them: `SOURCES` is the one ordered list of functions that each offer a `StartCard` from the Overview's
+facts, and the first three win. It reads nothing while `hideStartCards` is on, watches nothing the user does, and calls no model.
+`StartCardsModel` reads them while the page shows, again on a change or at `next_change_at`; `StartCopy` turns each into the
+kit's `Offer`, and `ShellViewModel.take` does what its button says. The iPhone's new chat has none.
+
 ## Settings
 
 Rust owns every setting's rules, defaults, catalogs and what it drives; the app sends one typed change at a time and

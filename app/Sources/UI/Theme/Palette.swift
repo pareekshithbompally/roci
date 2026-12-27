@@ -158,6 +158,16 @@ public enum Palette {
         role(light: hex(light).withAlphaComponent(0.8), dark: hex(dark).withAlphaComponent(0.72))
     }
 
+    // MARK: Offers (`OfferCard`): each kind's one colour beside the copper, the same as the accent in its drawing
+
+    static let offerMeeting = role(light: hex(0x6B3DF0), dark: hex(0xAB8FFF))
+    static let offerRoutine = role(light: hex(0x2472EA), dark: hex(0x6FABFF))
+    static let offerApproval = role(light: hex(0xB32FAE), dark: hex(0xF07FDC))
+    static let offerTodo = role(light: hex(0x14808A), dark: hex(0x45C9B8))
+    static let offerRecording = role(light: hex(0xDD3F5B), dark: hex(0xFF7387))
+    /// A tinted badge's ground: its colour at this strength (`NameBadge`).
+    static let badgeTint: Double = 0.16
+
     // MARK: Horizon (dictation's voice line, tokens.css `--horizon-*`)
 
     /// Copper ribbons for your voice: low, mid and the hiss of "s" and "sh".

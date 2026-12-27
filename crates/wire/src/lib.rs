@@ -54,6 +54,7 @@ mod skills;
 mod sound;
 #[cfg(feature = "speech")]
 mod speech;
+mod start_page;
 mod usage;
 
 pub use activity::*;
@@ -89,6 +90,7 @@ pub use sessions::*;
 pub use settings::*;
 pub use skills::*;
 pub use sound::*;
+pub use start_page::*;
 pub use usage::*;
 
 uniffi::setup_scaffolding!("wire");

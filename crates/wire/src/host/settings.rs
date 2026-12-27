@@ -40,6 +40,7 @@ impl From<general::GeneralSettings> for GeneralSettings {
         Self {
             hide_tool_calls: settings.hide_tool_calls,
             show_model_avatars: settings.show_model_avatars,
+            hide_start_cards: settings.hide_start_cards,
             capture_source: settings.capture_source.into(),
             transcribe: settings.transcribe.into(),
             imports_at_once: settings.imports_at_once(),
@@ -58,6 +59,7 @@ impl From<GeneralChange> for general::GeneralChange {
         match change {
             GeneralChange::SetHideToolCalls { on } => Self::SetHideToolCalls(on),
             GeneralChange::SetShowModelAvatars { on } => Self::SetShowModelAvatars(on),
+            GeneralChange::SetHideStartCards { on } => Self::SetHideStartCards(on),
             GeneralChange::SetCaptureSource { source } => Self::SetCaptureSource(source.into()),
             GeneralChange::SetTranscribe { when } => Self::SetTranscribe(when.into()),
             GeneralChange::SetImportsAtOnce { count } => Self::SetImportsAtOnce(count),
@@ -494,6 +496,7 @@ impl From<roci_core::settings::SettingKey> for SettingKey {
             K::PdfMarkup => Self::PdfMarkup,
             K::Pairing => Self::Pairing,
             K::MicSessionMinutes => Self::MicSessionMinutes,
+            K::HideStartCards => Self::HideStartCards,
         }
     }
 }

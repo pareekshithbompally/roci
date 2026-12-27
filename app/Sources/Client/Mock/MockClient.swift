@@ -1128,6 +1128,22 @@ public final class MockClient: BackendClient {
         }
     }
 
+    /// The demo's cards from its Overview, in Rust's order, roughly.
+    public func getStartPage() async throws -> StartPage {
+        guard !store.withLock({ $0.general.hideStartCards }) else { return StartPage() }
+        let overview = try await getOverview()
+        let meeting = overview.next.map { StartCard.meeting($0.meeting) }
+        let isToday = overview.next?.isToday == true
+        let cards: [StartCard?] = [
+            isToday ? meeting : nil, overview.toApprove.first.map(StartCard.approval),
+            overview.newResults.first.map(StartCard.result), overview.dueToday.first.map(StartCard.todo),
+            isToday ? nil : meeting,
+        ]
+        let isNew = store.withLock { $0.meetings.isEmpty }
+        let firstSteps: [StartCard] = isNew ? [.firstRecording, .connectCalendar] : []
+        return StartPage(cards: Array((cards.compactMap(\.self) + firstSteps).prefix(3)))
+    }
+
     public func getMeetingRelations(meetingId: String) async throws -> MeetingRelations {
         try enter()
         return store.withLock {
@@ -2021,6 +2037,9 @@ public final class MockClient: BackendClient {
             case .setShowModelAvatars(let on):
                 state.general.showModelAvatars = on
                 return .showModelAvatars
+            case .setHideStartCards(let on):
+                state.general.hideStartCards = on
+                return .hideStartCards
             case .setCaptureSource(let source):
                 state.general.captureSource = source
                 return .defaultAudioSource

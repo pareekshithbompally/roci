@@ -400,6 +400,11 @@ pub fn find_meeting_status(conn: &Connection, id: &MeetingId) -> Result<Option<(
         .optional()?)
 }
 
+/// Whether there is any meeting yet.
+pub fn has_meetings(conn: &Connection) -> Result<bool> {
+    Ok(conn.query_row("SELECT EXISTS (SELECT 1 FROM meetings)", [], |row| row.get(0))?)
+}
+
 /// Every meeting's id.
 pub fn list_meeting_ids(conn: &Connection) -> Result<Vec<MeetingId>> {
     let mut stmt = conn.prepare("SELECT id FROM meetings")?;

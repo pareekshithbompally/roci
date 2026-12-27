@@ -18,7 +18,7 @@
                     String(localized: "Appearance"),
                     footer: String(
                         localized:
-                            "Tool Activity shows the tools used in each answer. Model Icons shows a local model’s maker in model menus."
+                            "Tool Activity shows the tools used in each answer. Model Icons shows a local model’s maker in model menus. Suggestions are the cards on the new chat page, such as your next meeting."
                     )
                 ) {
                     SettingsRow(String(localized: "Theme")) {
@@ -28,6 +28,10 @@
                     }
                     SettingsRow(String(localized: "Menu Bar")) {
                         Toggle("Show in menu bar", isOn: $showsMenuBarItem).settingsSwitch()
+                    }
+                    SettingsRow(String(localized: "Suggestions")) {
+                        Toggle("Show suggestions", isOn: .saving(model.showStartCards, model.setShowStartCards))
+                            .settingsSwitch()
                     }
                     SettingsRow(String(localized: "Model Icons")) {
                         Toggle("Show model icons", isOn: .saving(model.showModelIcons, model.setShowModelIcons))

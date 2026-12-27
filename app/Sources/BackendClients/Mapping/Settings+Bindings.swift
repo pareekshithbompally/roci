@@ -27,6 +27,7 @@ extension GeneralSettings {
         self.init(
             hideToolCalls: value.hideToolCalls,
             showModelAvatars: value.showModelAvatars,
+            hideStartCards: value.hideStartCards,
             captureSource: CaptureSource(value.captureSource),
             transcribe: Transcribe(value.transcribe),
             importsAtOnce: Int(value.importsAtOnce),
@@ -45,6 +46,7 @@ extension GeneralChange {
         switch self {
         case .setHideToolCalls(let on): .setHideToolCalls(on: on)
         case .setShowModelAvatars(let on): .setShowModelAvatars(on: on)
+        case .setHideStartCards(let on): .setHideStartCards(on: on)
         case .setCaptureSource(let source): .setCaptureSource(source: source.bindings)
         case .setTranscribe(let when): .setTranscribe(when: when.bindings)
         case .setImportsAtOnce(let count): .setImportsAtOnce(count: UInt32(clamping: count))

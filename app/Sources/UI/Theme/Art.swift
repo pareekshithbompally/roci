@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// The app's own pictures: brand logo tiles, Settings pane art, coding agents' marks.
+/// The app's own pictures: brand logo tiles, Settings pane art, the start page's drawings, coding agents' marks.
 public enum Art {
     /// A brand's square logo tile (`openai`, `gemma`, `device-mac`, `ai` …).
     public static func logo(_ name: String) -> Image { Image("Logos/\(name)", bundle: .module) }
     /// A Settings pane's art, in the current appearance (`providers`, `welcome-talk` …).
     public static func pane(_ name: String) -> Image { Image("Panes/\(name)", bundle: .module) }
+    /// A start page card's drawing, in the current appearance (`OfferArt`).
+    static func start(_ name: String) -> Image { Image("Start/\(name)", bundle: .module) }
     /// A one-colour brand mark (`claudecode`, `codex`, `opencode`, `github`).
     public static func mark(_ name: String) -> Image { Image("Marks/\(name)", bundle: .module) }
     public static func picture(_ name: String) -> Image { Image("Pictures/\(name)", bundle: .module) }

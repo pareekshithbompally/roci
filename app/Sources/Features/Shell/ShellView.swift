@@ -349,7 +349,8 @@
             ChatView(
                 model: chat, appName: model.appName, showToolActivity: model.showToolActivity,
                 recorder: model.recorder, focusRequest: model.composerFocusRequest, voice: model.voice,
-                isPage: isPage, actions: isPage ? actions(of: chat) : nil, openSettings: model.openSettings
+                isPage: isPage, actions: isPage ? actions(of: chat) : nil,
+                startCards: isPage ? model.startCards : nil, openSettings: model.openSettings
             ) {
                 Task { await model.toggleRecording() }
             }
