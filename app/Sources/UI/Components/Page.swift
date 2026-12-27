@@ -13,7 +13,8 @@ public struct Page<Content: View>: View {
     public var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.page)
+            // Under the bars and the keyboard too, whose round corners show it.
+            .background { Palette.page.ignoresSafeArea() }
             .navigationTitle(title)
             .runsUnderItsBars()
     }
